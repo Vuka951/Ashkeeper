@@ -36,6 +36,13 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "file_action":
+              return {
+                created: false,
+                limited: false,
+                skipped: 0,
+                matches: ["example.txt"],
+              };
             case "voice_status":
               return { whisper: true, model: true, playback: true };
             case "dictate":
@@ -173,4 +180,18 @@ test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Delete Cinder" }).click();
   await expect(page.getByTitle("Remove Cinder")).toHaveCount(0);
+});
+
+test("filenames stay out of chat until added to the draft", async ({
+  page,
+}) => {
+  await page.getByText("File agent", { exact: true }).click();
+  await page.getByLabel("Filename contains").fill("example");
+  await page.getByText("Choose folder and search").click();
+  await expect(page.getByText("example.txt")).toBeVisible();
+  await expect(page.locator("textarea")).toHaveValue("");
+  await page.getByText("Add filenames to draft").click();
+  await expect(
+    page.getByRole("textbox", { name: "Message Ashkeeper" }),
+  ).toHaveValue("example.txt");
 });

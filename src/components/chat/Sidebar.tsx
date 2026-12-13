@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Flame,
   AudioLines,
+  FolderSearch,
   Search,
   SquarePen,
   Boxes,
@@ -129,6 +130,14 @@ export default function Sidebar({
           ))}
         </nav>
         <div className="mt-3 space-y-1 border-t border-line pt-3">
+          <button
+            className={ROW}
+            disabled={busy}
+            onClick={() => panel("files")}
+          >
+            <FolderSearch size={18} className="text-muted" />
+            File agent
+          </button>
           <button
             className={ROW}
             disabled={busy}

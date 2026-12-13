@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod files;
 mod models;
 mod store;
 mod voice;
@@ -21,6 +22,7 @@ fn main() {
             voice::dictate,
             voice::voice_control,
             voice::speak,
+            files::file_action,
             models::models,
             models::add_model,
             models::download,

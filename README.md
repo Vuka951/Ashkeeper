@@ -56,6 +56,12 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 **Attachments** accept one searchable PDF or UTF-8 text file per message, including Markdown and code. Choose a file up to 20 MB. For PDFs the reader examines the first 100 pages. It picks up to four excerpts using words from your question. Ask about a specific topic for better results. Scans require OCR beforehand. Reattach a file to ask about another passage.
 
+## Give the Keeper one errand
+
+Open **File agent** and try "Find my invoices". A local model can suggest a filename search or a single folder to create. Review the suggestion or set the action yourself. Choose the folder in the system picker each time. Creating a folder requires another confirmation and never replaces an existing item.
+
+Search reads filenames only. It checks up to 10,000 entries, six levels down, and returns at most 60 matches. It skips dotfiles, symbolic links and `node_modules`. The list stays in the dialog unless you add it to your draft. Check the names before you send them.
+
 ## Talk to the Keeper
 
 Click the microphone, speak, then click **Done**. Whisper adds the words at your cursor. Edit the draft and press Enter when you're ready. Escape discards the recording. The microphone stops after two minutes.

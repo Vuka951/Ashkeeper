@@ -1,3 +1,4 @@
+import FileAgent from "./components/agent/FileAgent";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
@@ -216,6 +217,16 @@ export default function App() {
           </div>
         </div>
       </main>
+      {panel === "files" && (
+        <FileAgent
+          model={ready.data ? model?.id : undefined}
+          close={close}
+          insert={(text) => {
+            chat.setText((old) => (old ? old + "\n" + text : text));
+            close();
+          }}
+        />
+      )}
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "models" && (
         <Library

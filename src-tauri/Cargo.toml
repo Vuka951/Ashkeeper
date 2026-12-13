@@ -19,6 +19,7 @@ rfd = "0.15"
 uuid = {version = "1", features= ["v4"] }
 sha2 = "0.10"
 cpal = "0.16"
+cap-std = "3"
 
 [profile.dev]
 debug = 0
