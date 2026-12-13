@@ -95,12 +95,12 @@ export default function Composer({
           {cinder && (
             <button
               type="button"
-              className={BUTTON + " bg-hover px-3 py-1.5 text-ember"}
+              className={BUTTON + " max-w-full bg-hover px-3 py-1.5 text-ember"}
               title="Remove Cinder"
               onClick={clear}
             >
               <Flame size={16} />
-              {cinder.name}
+              <span className="truncate">{cinder.name}</span>
               <X size={14} />
             </button>
           )}

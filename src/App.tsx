@@ -110,7 +110,10 @@ export default function App() {
         chats={chat.history.data}
         active={chat.active?.id}
         busy={blocked}
-        panel={setPanel}
+        panel={(next) => {
+          if (window.innerWidth < 768) setOpen(false);
+          setPanel(next);
+        }}
         select={choose}
         remove={(c) => {
           if (voice.speak.isPending) voice.cancel();

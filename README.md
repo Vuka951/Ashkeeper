@@ -42,7 +42,15 @@ To make a standalone desktop build, run `npm run tauri build`. Look under `src-t
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
 
-**Cinders** add instructions for code review, drafting replies, or explaining a topic. They cannot run commands or edit your files. Selecting a starter puts an editable prompt in the composer.
+## Teach the Keeper a trick
+
+A Cinder is a set of instructions you can reuse. Choose **Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
+
+> Ask me what I expected the code to do, then what happened. Ask one question at a time. Let me find the bug before you suggest a fix.
+
+Choose **Save and use** to apply it to this chat. The pencil lets you edit or delete your own Cinders. The built-in three are always available. To switch off a Cinder, click its name in the composer. Cinders provide instructions and have no file permissions.
+
+## Chat tips
 
 **Reasoning** appears for files starting with `Qwen3.5-`. It requests thinking through the model's chat template. Support depends on the template and llama.cpp version.
 
@@ -68,7 +76,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
 The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for the optional model download after installation.
 

@@ -12,6 +12,7 @@ impl Store {
         std::fs::create_dir_all(self.0.join("models")).map_err(|e| e.to_string())?;
         self.open()?.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS collections (name TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS models (path TEXT PRIMARY KEY);"
         ).map_err(|e|e.to_string())
     }
@@ -59,6 +60,56 @@ pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
     store
         .open()?
         .execute("DELETE FROM chats WHERE id=?1", [id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Collection {
+    Cinders,
+}
+impl Collection {
+    fn key(&self) -> &'static str {
+        match self {
+            Self::Cinders => "cinders",
+        }
+    }
+}
+
+#[tauri::command]
+pub fn load_collection(
+    store: State<Store>,
+    name: Collection,
+) -> Result<Vec<serde_json::Value>, String> {
+    use rusqlite::OptionalExtension;
+    let raw: Option<String> = store
+        .open()?
+        .query_row(
+            "SELECT data FROM collections WHERE name = ?1",
+            [name.key()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    serde_json::from_str(raw.as_deref().unwrap_or("[]")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_collection(
+    store: State<Store>,
+    name: Collection,
+    items: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    let raw = serde_json::to_string(&items).map_err(|e| e.to_string())?;
+    if raw.len() > 2_000_000 {
+        return Err("This collection is too large to save.".into());
+    }
+    store
+        .open()?
+        .execute(
+            "INSERT OR REPLACE INTO collections VALUES (?1,?2)",
+            params![name.key(), raw],
+        )
         .map_err(|e| e.to_string())?;
     Ok(())
 }

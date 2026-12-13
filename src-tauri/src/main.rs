@@ -27,6 +27,8 @@ fn main() {
             engine::ready,
             engine::reply,
             engine::stop,
+            store::load_collection,
+            store::save_collection,
             store::history,
             store::save_chat,
             store::delete_chat

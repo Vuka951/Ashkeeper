@@ -14,6 +14,8 @@ test.beforeEach(async ({ page }) => {
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
             cancel: boolean;
+            name: string;
+            items: unknown[];
             id: string;
             chat: Chat;
           },
@@ -50,6 +52,11 @@ test.beforeEach(async ({ page }) => {
               return;
             case "ready":
               return true;
+            case "load_collection":
+              return JSON.parse(localStorage.getItem(args.name) ?? "[]");
+            case "save_collection":
+              localStorage.setItem(args.name, JSON.stringify(args.items));
+              return;
             case "history":
               return chats;
             case "reply":
@@ -143,4 +150,27 @@ test("dictation edits a draft, cancels and stops playback", async ({
   await page.getByRole("button", { name: "Read aloud" }).click();
   await page.getByRole("button", { name: "Stop reading" }).click();
   await expect(mic).toBeEnabled();
+});
+
+test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
+  const show = () =>
+    page.getByRole("button", { name: "Cinders", exact: true }).click();
+  await show();
+  await page.getByText("New Cinder").click();
+  await page.getByLabel("Name", { exact: true }).fill("Proofread");
+  await page
+    .getByLabel("Instructions", { exact: true })
+    .fill("Only correct typos.");
+  await page.getByRole("button", { name: "Save and use" }).click();
+  await expect(page.getByTitle("Remove Cinder")).toContainText("Proofread");
+  await page.reload();
+  await show();
+  await page.getByRole("button", { name: "Edit Proofread" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Proofreader");
+  await page.getByRole("button", { name: "Save and use" }).click();
+  await show();
+  await page.getByRole("button", { name: "Edit Proofreader" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete Cinder" }).click();
+  await expect(page.getByTitle("Remove Cinder")).toHaveCount(0);
 });
