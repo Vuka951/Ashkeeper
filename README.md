@@ -12,6 +12,18 @@ Ashkeeper runs a language model on your computer. Download it before the storm, 
 
 This is an early desktop build. The macOS version has run on Apple silicon with Qwen 3.5 2B. Windows and Linux share the codebase and still need native testing.
 
+## Download a preview
+
+Open [Desktop builds](https://github.com/Vuka951/Ashkeeper/actions/workflows/desktop.yml?query=branch%3Amain), sign in to GitHub and pick a successful **main** run. Look under **Artifacts**. Unzip the download for your computer.
+
+| Artifact | Inside |
+| --- | --- |
+| Ashkeeper-macOS-arm64 | DMG for Apple silicon |
+| Ashkeeper-Windows-x64 | NSIS installer for 64-bit Windows |
+| Ashkeeper-Linux-x64 | DEB package for 64-bit Ubuntu 24.04 |
+
+These are developer previews. They expire after 14 days and have no trusted publisher signature. macOS builds are not notarized. If your system blocks a preview, build from source instead. Install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) separately and make sure `llama-server` is on PATH. The installers leave out models, Whisper and personal data. Once the app opens, skip to [First conversation](#first-conversation).
+
 ## Build and run
 
 Use Node.js 24 LTS or 26 with npm, stable [Rust](https://rustup.rs/), and a recent [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) build. Install the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
@@ -90,7 +102,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 
 The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, Bonfires, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
-The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for the optional model download after installation.
+The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for optional model downloads after installation.
 
 ## Development
 

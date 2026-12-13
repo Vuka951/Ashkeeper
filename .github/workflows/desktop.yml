@@ -1,0 +1,79 @@
+name: Desktop
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS-arm64
+            runner: macos-15
+            format: dmg
+            installer: dmg/*.dmg
+          - name: Windows-x64
+            runner: windows-2025
+            format: nsis
+            installer: nsis/*.exe
+          - name: Linux-x64
+            runner: ubuntu-24.04
+            format: deb
+            installer: deb/*.deb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libasound2-dev libxdo-dev libgtk-3-dev
+      - name: Set up stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Check UI and prompt logic
+        run: |
+          npm run lint
+          npm test
+      - name: Test chat interactions
+        if: runner.os == 'Linux'
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:ui
+      - name: Check native code
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Build installer
+        run: npm run tauri build -- --bundles ${{ matrix.format }} --ci
+      - name: Upload preview installer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Ashkeeper-${{ matrix.name }}
+          path: src-tauri/target/release/bundle/${{ matrix.installer }}
+          if-no-files-found: error
+          retention-days: 14
