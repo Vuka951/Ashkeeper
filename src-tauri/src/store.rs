@@ -67,11 +67,13 @@ pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
 #[serde(rename_all = "lowercase")]
 pub enum Collection {
     Cinders,
+    Workflows,
 }
 impl Collection {
     fn key(&self) -> &'static str {
         match self {
             Self::Cinders => "cinders",
+            Self::Workflows => "workflows",
         }
     }
 }

@@ -195,3 +195,26 @@ test("filenames stay out of chat until added to the draft", async ({
     page.getByRole("textbox", { name: "Message Ashkeeper" }),
   ).toHaveValue("example.txt");
 });
+
+test("a saved Bonfire runs both steps and appends the answer without sending", async ({
+  page,
+}) => {
+  const show = () => page.getByRole("button", { name: "Bonfires" }).click();
+  await show();
+  await page.getByText("New Bonfire").click();
+  await page.getByLabel("Name", { exact: true }).fill("Code teacher");
+  await page.getByText("Add step", { exact: true }).click();
+  await page.getByRole("button", { name: "Remove step 3" }).click();
+  await page.getByText("Save Bonfire").click();
+  await expect(page.getByText("Run Bonfire")).toBeVisible();
+  await page.reload();
+  await show();
+  await page.getByText("Code teacher").click();
+  await page.getByLabel("Starting text").fill("let a = 0");
+  await page.getByText("Run Bonfire").click();
+  await expect(page.getByText("Done", { exact: true })).toHaveCount(2);
+  await page.getByText("Append result to draft").click();
+  await expect(
+    page.getByRole("textbox", { name: "Message Ashkeeper" }),
+  ).toHaveValue("Example reply");
+});

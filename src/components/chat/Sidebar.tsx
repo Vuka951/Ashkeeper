@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  Workflow,
   AudioLines,
   FolderSearch,
   Search,
@@ -47,7 +48,7 @@ export default function Sidebar({
         onClick={collapse}
       />
       <aside className="absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col border-r border-line bg-sidebar p-3 md:static">
-        <div className="mb-6 flex h-10 items-center gap-2 pl-2">
+        <div className="mb-6 flex h-10 [@media(max-height:620px)]:mb-2 items-center gap-2 pl-2">
           <img alt="" className="size-8" src="/keeper.png" />
           <span className="flex-1 font-display text-xl font-semibold tracking-tight">
             Ashkeeper
@@ -86,7 +87,7 @@ export default function Sidebar({
             placeholder="Search chats"
           />
         </label>
-        <h2 className="mt-7 mb-2 px-3 text-caption font-medium text-muted">
+        <h2 className="mt-7 mb-2 [@media(max-height:620px)]:mt-2 px-3 text-caption font-medium text-muted">
           {search ? "Results" : "Recent chats"}
         </h2>
         <nav className="min-h-0 flex-1 overflow-y-auto">
@@ -130,6 +131,14 @@ export default function Sidebar({
           ))}
         </nav>
         <div className="mt-3 space-y-1 border-t border-line pt-3">
+          <button
+            className={ROW}
+            disabled={busy}
+            onClick={() => panel("workflows")}
+          >
+            <Workflow size={18} className="text-muted" />
+            Bonfires
+          </button>
           <button
             className={ROW}
             disabled={busy}

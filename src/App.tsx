@@ -1,3 +1,4 @@
+import Bonfires from "./components/workflows/Bonfires";
 import FileAgent from "./components/agent/FileAgent";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
@@ -217,6 +218,17 @@ export default function App() {
           </div>
         </div>
       </main>
+      {panel === "workflows" && (
+        <Bonfires
+          draft={chat.text}
+          model={ready.data ? model : undefined}
+          close={close}
+          insert={(text) => {
+            chat.setText((old) => (old ? old + "\n\n" + text : text));
+            close();
+          }}
+        />
+      )}
       {panel === "files" && (
         <FileAgent
           model={ready.data ? model?.id : undefined}

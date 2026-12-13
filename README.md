@@ -56,6 +56,12 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 **Attachments** accept one searchable PDF or UTF-8 text file per message, including Markdown and code. Choose a file up to 20 MB. For PDFs the reader examines the first 100 pages. It picks up to four excerpts using words from your question. Ask about a specific topic for better results. Scans require OCR beforehand. Reattach a file to ask about another passage.
 
+## Build a Bonfire
+
+A Cinder gives the Keeper one job. A Bonfire puts several jobs in order. For example, start with **Review code** and follow it with **Explain a topic**. Paste in a function and the Keeper will review it, then explain the review in plain language.
+
+Choose **Bonfires → New Bonfire**, name the sequence and pick two to five steps. Each step sees the previous answer. You can inspect each result, stop early or append the final answer to your draft. Closing the window discards the results. Bonfires remember their instructions even if you later change a Cinder. They cannot run the file agent.
+
 ## Give the Keeper one errand
 
 Open **File agent** and try "Find my invoices". A local model can suggest a filename search or a single folder to create. Review the suggestion or set the action yourself. Choose the folder in the system picker each time. Creating a folder requires another confirmation and never replaces an existing item.
@@ -82,7 +88,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, Bonfires, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
 The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for the optional model download after installation.
 
