@@ -1,0 +1,65 @@
+<p align="center"><img src="public/keeper.png" width="104" alt="Keeper holding a small flame"></p>
+
+# Ashkeeper
+
+Ask a question, review code or read a file with a language model running on your own computer. After setup, chat works without an internet connection or an account.
+
+![Ashkeeper's new chat screen with the Keeper and the model picker](docs/home.png)
+
+This is an early desktop build. The macOS version has run on Apple silicon with Qwen 3.5 2B. Windows and Linux share the codebase and still need native testing.
+
+## Build and run
+
+Use Node.js 24 LTS or 26 with npm, stable [Rust](https://rustup.rs/), and a recent [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) build. Install the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+
+| Platform | Setup |
+| --- | --- |
+| macOS | Install the Xcode Command Line Tools with `xcode-select --install`. Install llama.cpp with `brew install llama.cpp`. |
+| Windows | Install Microsoft C++ Build Tools with Desktop development with C++, WebView2, and the MSVC Rust toolchain. Try `winget install llama.cpp`. |
+| Linux | Install WebKitGTK 4.1 and the other Tauri development packages for your distribution. Put a compatible llama.cpp release on your PATH, keeping its shared libraries together. |
+
+Check that `node -v`, `cargo -V` and `llama-server --version` work in a new terminal. On macOS or Linux, run `source "$HOME/.cargo/env"` if Rust is installed but the shell cannot find Cargo.
+
+```sh
+git clone https://github.com/Vuka951/Ashkeeper.git
+cd Ashkeeper
+npm ci
+npm run tauri dev
+```
+
+The desktop command starts Vite and the Rust application. The first compilation takes a few minutes. Opening the Vite URL alone won't connect to the native commands.
+
+To make a standalone desktop build, run `npm run tauri build`. Look under `src-tauri/target/release/bundle/`. On macOS use `npm run tauri build -- --bundles app` to build just the .app. The installed app starts and stops llama-server itself. Keep llama.cpp installed. It looks for the executable beside the app binary, in the usual Homebrew locations, or on PATH.
+
+## First conversation
+
+1. Open **Model library** and select **Add a GGUF file**. Choose a trusted chat model with a built-in chat template. Ashkeeper remembers its location without copying the weights.
+2. If you have no model yet, choose the [Qwen 3.5 2B Q4_K_M download](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF). Allow about 1.3 GB of disk space. Ashkeeper checks the SHA-256 digest before adding the file.
+3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
+4. Quit and reopen the app without a network connection to check your setup.
+
+**Cinders** add instructions for code review, drafting replies, or explaining a topic. They cannot run commands or edit your files. Selecting a starter puts an editable prompt in the composer.
+
+**Reasoning** appears for files starting with `Qwen3.5-`. It requests thinking through the model's chat template. Support depends on the template and llama.cpp version.
+
+**Attachments** accept one searchable PDF or UTF-8 text file per message, including Markdown and code. Choose a file up to 20 MB. For PDFs the reader examines the first 100 pages. It picks up to four excerpts using words from your question. Ask about a specific topic for better results. Scans require OCR beforehand. Reattach a file to ask about another passage.
+
+## Data on your computer
+
+Ashkeeper uses the system application data directory under `io.github.vuka951.ashkeeper`.
+
+| OS | Directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/io.github.vuka951.ashkeeper/` |
+| Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
+| Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
+
+The unencrypted `ashkeeper.sqlite` stores chats, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+
+The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for the optional model download after installation.
+
+## Development
+
+See [Contributing](CONTRIBUTING.md) for the architecture, tests and checks. The current build covers text chat. Voice input, executable skills, and multi-step workflows are future work.
+
+[MIT license](LICENSE). Model weights have their own licenses and stay outside this repository.

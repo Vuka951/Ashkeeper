@@ -1,0 +1,40 @@
+# Contributing to Ashkeeper
+
+Follow the [setup guide](README.md#build-and-run) first. Use a throwaway conversation for tests and screenshots.
+
+## Where changes belong
+
+| Path | Responsibility |
+| --- | --- |
+| `src/App.tsx` | Compose the chat, library and dialogs |
+| `src/components/` | Feature folders with one default-exported component per PascalCase file. Put shared controls under `shared/`. |
+| `src/globals.css` | Tailwind theme tokens. Style components with utilities. |
+| `src/lib/queries/` | TanStack Query, Tauri IPC and streamed reply state |
+| `src/lib/constants/` | Built-in Cinders and shared control styles |
+| `src/lib/types/` and `src/lib/utils/` | Shared types, excerpt selection and prompt assembly |
+| `src-tauri/src/engine.rs` | Loopback inference process, cancellation, model switching and streaming |
+| `src-tauri/src/models.rs` | File selection, inventory and download verification |
+| `src-tauri/src/store.rs` | SQLite history and model registry |
+| `tests/` | Prompt unit tests and desktop UI tests |
+
+Keep file access and process management in Rust. Treat attachments and model output as untrusted text. Don't load remote images from responses or give a model unrestricted access to the shell. Keep app data, credentials, personal file paths and model weights out of commits.
+
+## Run checks
+
+```sh
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:ui
+cd src-tauri
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+The Playwright tests use a test-only IPC implementation. They check chat interaction at desktop and narrow widths without downloading a model. To use an installed Chrome on macOS or Linux, run `CHROME_CHANNEL=chrome npm run test:ui`.
+
+To exercise a real model, set `ASHKEEPER_TEST_MODEL` to the absolute path of a local Qwen 3.5 2B GGUF and run `cargo test --locked local_inference -- --ignored` inside `src-tauri/`. The test starts llama-server, requests a short numeric answer and stops it.
+
+Before submitting a UI change, check keyboard focus, reduced motion, narrow windows and the empty model library. For engine changes, check cancellation during startup, switching models and reopening offline. Include the OS, model and llama.cpp version when reporting a failure. Remove private content from logs.

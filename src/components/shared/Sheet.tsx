@@ -1,0 +1,51 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
+import { ICON } from "../../lib/constants/styles";
+export default function Sheet({
+  title,
+  description,
+  close,
+  children,
+}: {
+  title: string;
+  description: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(v) => {
+        if (!v) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-black/55" />
+        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 w-[min(90%,30rem)] -translate-1/2 outline-none">
+          <motion.div
+            initial={reduced ? false : { scale: 0.97, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="max-h-[86dvh] overflow-auto rounded-2xl border border-edge bg-raised p-6 text-ink shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <Dialog.Title className="font-display text-2xl font-semibold">
+                {title}
+              </Dialog.Title>
+              <Dialog.Close className={ICON} aria-label="Close" title="Close">
+                <X size={18} />
+              </Dialog.Close>
+            </div>
+            <Dialog.Description className="mt-1 mb-5 text-sm text-muted">
+              {description}
+            </Dialog.Description>
+            {children}
+          </motion.div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

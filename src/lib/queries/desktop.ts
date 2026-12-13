@@ -1,0 +1,51 @@
+import { invoke, Channel } from "@tauri-apps/api/core";
+import { queryOptions } from "@tanstack/react-query";
+import type { Chat, Model } from "../types/chat";
+import type { prompt } from "../utils/prompt";
+export const historyOptions = queryOptions({
+  queryKey: ["history"],
+  queryFn: () => invoke<Chat[]>("history"),
+});
+export const modelOptions = queryOptions({
+  queryKey: ["models"],
+  queryFn: () => invoke<Model[]>("models"),
+});
+export const readyOptions = queryOptions({
+  queryKey: ["ready"],
+  queryFn: () => invoke<boolean>("ready"),
+});
+export function save(chat: Chat) {
+  return invoke<void>("save_chat", { chat });
+}
+export function remove(id: string) {
+  return invoke<void>("delete_chat", { id });
+}
+export function addModel() {
+  return invoke<string | null>("add_model");
+}
+export function download(onProgress: (bytes: number) => void) {
+  const progress = new Channel<number>();
+  progress.onmessage = onProgress;
+  return invoke<string>("download", { progress });
+}
+export function stop() {
+  return invoke<void>("stop");
+}
+export function reply({
+  model,
+  thinking,
+  messages,
+  emit,
+}: {
+  model: string;
+  thinking: boolean;
+  messages: ReturnType<typeof prompt>;
+  emit: (text: string) => void;
+}) {
+  const tokens = new Channel<string>();
+  tokens.onmessage = emit;
+  return invoke<boolean>("reply", {
+    request: { model, thinking, messages },
+    tokens,
+  });
+}

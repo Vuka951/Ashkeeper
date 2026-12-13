@@ -1,0 +1,101 @@
+import { useRef, useLayoutEffect, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Check, Copy, FileText } from "lucide-react";
+import { ICON } from "../../lib/constants/styles";
+import type { Message } from "../../lib/types/chat";
+export default function MessageList({
+  messages,
+  busy,
+}: {
+  messages: Message[];
+  busy: boolean;
+}) {
+  const region = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const [copied, setCopied] = useState(-1);
+  useLayoutEffect(() => {
+    const el = region.current;
+    if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+  return (
+    <div
+      ref={region}
+      className="min-h-0 flex-1 overflow-y-auto px-6"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        nearBottom.current =
+          el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      }}
+    >
+      <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
+        {messages.map((m, i) =>
+          m.role === "user" ? (
+            <div
+              className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap"
+              key={i}
+            >
+              {m.file && (
+                <span className="mb-2 flex items-center gap-2 text-sm text-ember">
+                  <FileText size={16} />
+                  {m.file}
+                </span>
+              )}
+              {m.content}
+            </div>
+          ) : (
+            <article key={i}>
+              <div className="mb-2 flex items-center gap-2">
+                <img className="size-7" src="/keeper.png" alt="" />
+                <strong className="font-semibold">Ashkeeper</strong>
+                <span className="truncate text-caption text-muted">
+                  {[m.model, m.cinder].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+              <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
+                <Markdown
+                  remarkPlugins={[remarkGfm]}
+                  skipHtml
+                  components={{
+                    img: () => null,
+                    a: ({ children }) => <span>{children}</span>,
+                  }}
+                >
+                  {m.content}
+                </Markdown>
+              </div>
+              {busy && i === messages.length - 1 ? (
+                !m.content && (
+                  <p
+                    role="status"
+                    className="text-sm text-muted motion-safe:animate-pulse"
+                  >
+                    Preparing a reply…
+                  </p>
+                )
+              ) : (
+                <div className="mt-1 flex items-center gap-2 text-sm text-muted">
+                  {m.stopped && "Stopped"}
+                  {m.content && (
+                    <button
+                      className={ICON}
+                      title="Copy reply"
+                      aria-label="Copy reply"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(m.content);
+                        setCopied(i);
+                        setTimeout(() => setCopied(-1), 1400);
+                      }}
+                    >
+                      {copied === i ? <Check size={16} /> : <Copy size={16} />}
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}

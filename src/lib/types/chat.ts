@@ -1,0 +1,18 @@
+export type Model = {
+  id: string;
+  name: string;
+  size: number;
+  thinking: boolean;
+};
+export type Message = {
+  role: "user" | "assistant";
+  content: string;
+  model?: string;
+  file?: string;
+  cinder?: string;
+  stopped?: boolean;
+};
+export type Chat = { id: string; title: string; messages: Message[] };
+export type Attachment = { name: string; text: string };
+export type Cinder = { name: string; instruction: string };
+export type Panel = "models" | "cinders" | "delete" | null;
