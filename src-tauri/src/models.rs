@@ -93,19 +93,38 @@ pub async fn add_model(store: State<'_, Store>) -> Result<Option<String>, String
 }
 #[tauri::command]
 pub async fn download(store: State<'_, Store>, progress: Channel<u64>) -> Result<String, String> {
+    let path = download_file(&store, FILE, URL, SHA, 1_400_000_000, progress).await?;
+    Ok(inspect(&path).ok_or("Could not open the saved model.")?.id)
+}
+pub async fn download_file(
+    store: &Store,
+    filename: &str,
+    url: &str,
+    sha: &str,
+    max: u64,
+    progress: Channel<u64>,
+) -> Result<PathBuf, String> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err("A download is already running.".into());
     }
     let dir = store.0.join("models");
     let part = dir.join(format!("{}.part", uuid::Uuid::new_v4()));
-    let result = fetch(&part, &dir.join(FILE), progress).await;
+    let target = dir.join(filename);
+    let result = fetch(&part, &target, url, sha, max, progress).await;
     if result.is_err() {
         let _ = tokio::fs::remove_file(part).await;
     }
     DOWNLOADING.store(false, Ordering::SeqCst);
-    result
+    result.map(|_| target)
 }
-async fn fetch(part: &Path, target: &Path, progress: Channel<u64>) -> Result<String, String> {
+async fn fetch(
+    part: &Path,
+    target: &Path,
+    url: &str,
+    sha: &str,
+    max: u64,
+    progress: Channel<u64>,
+) -> Result<(), String> {
     if target.exists() {
         return Err("A file with this name already exists in the models folder.".into());
     }
@@ -115,7 +134,7 @@ async fn fetch(part: &Path, target: &Path, progress: Channel<u64>) -> Result<Str
         .build()
         .map_err(|e| e.to_string())?;
     let mut response = client
-        .get(URL)
+        .get(url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
@@ -132,7 +151,7 @@ async fn fetch(part: &Path, target: &Path, progress: Channel<u64>) -> Result<Str
         .map_err(|_| "Download interrupted. Try again.")?
     {
         total += bytes.len() as u64;
-        if total > 1_400_000_000 {
+        if total > max {
             return Err("Unexpected model size.".into());
         }
         output.write_all(&bytes).await.map_err(|e| e.to_string())?;
@@ -144,11 +163,11 @@ async fn fetch(part: &Path, target: &Path, progress: Channel<u64>) -> Result<Str
     }
     output.flush().await.map_err(|e| e.to_string())?;
     drop(output);
-    if format!("{:x}", hash.finalize()) != SHA {
+    if format!("{:x}", hash.finalize()) != sha {
         return Err("The model failed verification. Try downloading it again.".into());
     }
     tokio::fs::rename(part, target)
         .await
         .map_err(|e| e.to_string())?;
-    Ok(inspect(target).ok_or("Could not open the saved model.")?.id)
+    Ok(())
 }

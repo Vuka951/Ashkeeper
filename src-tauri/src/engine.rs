@@ -35,11 +35,10 @@ impl Engine {
 }
 
 fn binary() -> Option<PathBuf> {
-    let exe = if cfg!(windows) {
-        "llama-server.exe"
-    } else {
-        "llama-server"
-    };
+    executable("llama-server")
+}
+pub(crate) fn executable(name: &str) -> Option<PathBuf> {
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let mut dirs = vec![];
     if let Some(home) = std::env::current_exe()
         .ok()
@@ -58,7 +57,7 @@ fn binary() -> Option<PathBuf> {
     ));
     dirs.into_iter()
         .filter(|d| d.is_absolute())
-        .map(|d| d.join(exe))
+        .map(|d| d.join(&exe))
         .find(|p| p.is_file())
 }
 #[tauri::command]

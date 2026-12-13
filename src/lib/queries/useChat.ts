@@ -88,6 +88,7 @@ export function useChat() {
               String(e),
           );
         }
+        return complete ? result : undefined;
       } catch (e) {
         setText(text);
         setActive(active);

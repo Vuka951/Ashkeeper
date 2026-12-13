@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  AudioLines,
   Search,
   SquarePen,
   Boxes,
@@ -135,6 +136,14 @@ export default function Sidebar({
           >
             <Flame size={18} className="text-ember" />
             Cinders
+          </button>
+          <button
+            className={ROW}
+            disabled={busy}
+            onClick={() => panel("voice")}
+          >
+            <AudioLines size={18} className="text-muted" />
+            Voice
           </button>
           <button
             className={ROW}

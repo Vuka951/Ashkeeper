@@ -1,3 +1,5 @@
+import Dictation from "../voice/Dictation";
+import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
 import {
   Paperclip,
@@ -14,6 +16,8 @@ import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import { readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
+  voice: Voice;
+  setup: () => void;
   text: string;
   change: (s: string) => void;
   send: () => void;
@@ -31,6 +35,8 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
+  voice,
+  setup,
   text,
   change,
   send,
@@ -56,7 +62,8 @@ export default function Composer({
       input.current?.focus();
     },
   });
-  const disabled = !text.trim() || read.isPending || busy;
+  const listening = voice.dictate.isPending;
+  const disabled = listening || !text.trim() || read.isPending || busy;
   function submit() {
     if (!disabled) {
       if (!model || !ready) manage();
@@ -121,8 +128,26 @@ export default function Composer({
           </button>
         </p>
       )}
+      {voice.error && (
+        <p
+          role="alert"
+          className="flex items-center justify-between pl-2 text-sm text-danger"
+        >
+          {voice.error}
+          <button
+            className={ICON}
+            onClick={voice.clear}
+            type="button"
+            aria-label="Dismiss voice error"
+            title="Dismiss"
+          >
+            <X size={16} />
+          </button>
+        </p>
+      )}
       <textarea
         ref={input}
+        readOnly={listening}
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
@@ -157,6 +182,7 @@ export default function Composer({
         />
         <button
           type="button"
+          hidden={listening}
           className={ICON}
           disabled={busy || read.isPending}
           onClick={() => upload.current?.click()}
@@ -165,7 +191,7 @@ export default function Composer({
         >
           <Paperclip size={19} />
         </button>
-        {model?.thinking && (
+        {!listening && model?.thinking && (
           <Switch.Root
             disabled={busy}
             className={
@@ -183,20 +209,27 @@ export default function Composer({
             </Switch.Thumb>
           </Switch.Root>
         )}
-        {busy ? (
+        <div className={listening ? "flex flex-1" : "ml-auto"}>
+          <Dictation
+            busy={busy || read.isPending}
+            setup={setup}
+            voice={voice}
+          />
+        </div>
+        {listening ? null : busy ? (
           <button
             type="button"
             onClick={stop}
             aria-label="Stop reply"
             title="Stop reply"
-            className={ACTION + " ml-auto size-10 rounded-full! px-0!"}
+            className={ACTION + " size-10 rounded-full! px-0!"}
           >
             <Square size={16} fill="currentColor" />
           </button>
         ) : model && ready ? (
           <button
             type="submit"
-            className={ACTION + " ml-auto size-10 rounded-full! px-0!"}
+            className={ACTION + " size-10 rounded-full! px-0!"}
             disabled={disabled}
             title="Send message"
             aria-label="Send message"
@@ -204,11 +237,7 @@ export default function Composer({
             <ArrowUp size={21} />
           </button>
         ) : (
-          <button
-            type="button"
-            className={ACTION + " ml-auto"}
-            onClick={manage}
-          >
+          <button type="button" className={ACTION} onClick={manage}>
             {ready ? "Choose model" : "Set up engine"}
           </button>
         )}

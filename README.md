@@ -2,7 +2,11 @@
 
 # Ashkeeper
 
-Ask a question, review code or read a file with a language model running on your own computer. After setup, chat works without an internet connection or an account.
+The storm has taken the last tower on the ridge. Your laptop has three hours of battery left, the bug is still there, and the little figure in the purple hood has just put another log on the fire.
+
+Pull up a chair. The Keeper can still read your code.
+
+Ashkeeper runs a language model on your computer. Download it before the storm, then ask questions, talk through a draft, or bring a stubborn piece of code to the fire. Your chats stay on this machine. You don't need an account.
 
 ![Ashkeeper's new chat screen with the Keeper and the model picker](docs/home.png)
 
@@ -16,7 +20,7 @@ Use Node.js 24 LTS or 26 with npm, stable [Rust](https://rustup.rs/), and a rece
 | --- | --- |
 | macOS | Install the Xcode Command Line Tools with `xcode-select --install`. Install llama.cpp with `brew install llama.cpp`. |
 | Windows | Install Microsoft C++ Build Tools with Desktop development with C++, WebView2, and the MSVC Rust toolchain. Try `winget install llama.cpp`. |
-| Linux | Install WebKitGTK 4.1 and the other Tauri development packages for your distribution. Put a compatible llama.cpp release on your PATH, keeping its shared libraries together. |
+| Linux | Install ALSA development headers such as `libasound2-dev`, WebKitGTK 4.1 and the other Tauri development packages for your distribution. Put a compatible llama.cpp release on your PATH, keeping its shared libraries together. |
 
 Check that `node -v`, `cargo -V` and `llama-server --version` work in a new terminal. On macOS or Linux, run `source "$HOME/.cargo/env"` if Rust is installed but the shell cannot find Cargo.
 
@@ -44,6 +48,16 @@ To make a standalone desktop build, run `npm run tauri build`. Look under `src-t
 
 **Attachments** accept one searchable PDF or UTF-8 text file per message, including Markdown and code. Choose a file up to 20 MB. For PDFs the reader examines the first 100 pages. It picks up to four excerpts using words from your question. Ask about a specific topic for better results. Scans require OCR beforehand. Reattach a file to ask about another passage.
 
+## Talk to the Keeper
+
+Click the microphone, speak, then click **Done**. Whisper adds the words at your cursor. Edit the draft and press Enter when you're ready. Escape discards the recording. The microphone stops after two minutes.
+
+Install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for dictation. On macOS, use `brew install whisper-cpp`. Check that `whisper-cli` is on PATH, then restart Ashkeeper. Under **Voice**, download the multilingual [Whisper Base model](https://huggingface.co/ggerganov/whisper.cpp) once, or put `ggml-base.bin` in the app's `models/` folder. Choose a language if automatic detection struggles with short phrases.
+
+Click the speaker below a reply to hear it. Escape stops playback. **Voice** lets you change speed and turn on automatic reading. The app uses macOS `say`, Windows PowerShell with System.Speech, or `espeak-ng` on Linux. Reading works without Whisper.
+
+Ashkeeper passes audio to Whisper in memory. It saves the text as part of your conversation when you send it.
+
 ## Data on your computer
 
 Ashkeeper uses the system application data directory under `io.github.vuka951.ashkeeper`.
@@ -60,6 +74,6 @@ The engine listens on a random loopback port with a per-process token. The app s
 
 ## Development
 
-See [Contributing](CONTRIBUTING.md) for the architecture, tests and checks. The current build covers text chat. Voice input, executable skills, and multi-step workflows are future work.
+See [Contributing](CONTRIBUTING.md) for the architecture, tests and checks.
 
 [MIT license](LICENSE). Model weights have their own licenses and stay outside this repository.

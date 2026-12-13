@@ -19,6 +19,8 @@ Follow the [setup guide](README.md#build-and-run) first. Use a throwaway convers
 
 Keep file access and process management in Rust. Treat attachments and model output as untrusted text. Don't load remote images from responses or give a model unrestricted access to the shell. Keep app data, credentials, personal file paths and model weights out of commits.
 
+The native recorder and speech adapters live in `src-tauri/src/voice/`. Run `cargo test --locked synthetic_dictation -- --ignored` from `src-tauri` with `ASHKEEPER_TEST_WHISPER` pointing to the multilingual base model and `ASHKEEPER_TEST_WAV` pointing to a 16 kHz mono WAV of "Please review my code and explain the changes." The macOS test `render_without_playback` synthesizes a sentence to a temporary file. Neither test opens the microphone.
+
 ## Run checks
 
 ```sh

@@ -15,3 +15,8 @@ src-tauri/gen/
 coverage/
 test-results/
 playwright-report/
+
+*.wav
+*.aiff
+*.m4a
+ggml-*.bin

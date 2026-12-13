@@ -1,13 +1,16 @@
+import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useLayoutEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, FileText } from "lucide-react";
+import { Check, Copy, FileText, Volume2, Square } from "lucide-react";
 import { ICON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
 export default function MessageList({
+  voice,
   messages,
   busy,
 }: {
+  voice: Voice;
   messages: Message[];
   busy: boolean;
 }) {
@@ -76,6 +79,33 @@ export default function MessageList({
               ) : (
                 <div className="mt-1 flex items-center gap-2 text-sm text-muted">
                   {m.stopped && "Stopped"}
+                  {m.content && (
+                    <button
+                      className={ICON}
+                      disabled={
+                        voice.dictate.isPending ||
+                        busy ||
+                        (voice.speak.isPending && voice.playing !== i)
+                      }
+                      aria-label={
+                        voice.playing === i ? "Stop reading" : "Read aloud"
+                      }
+                      title={
+                        voice.playing === i ? "Stop reading" : "Read aloud"
+                      }
+                      onClick={() =>
+                        voice.playing === i
+                          ? voice.cancel()
+                          : voice.speak.mutate({ text: m.content, index: i })
+                      }
+                    >
+                      {voice.playing === i ? (
+                        <Square size={16} className="text-ember" />
+                      ) : (
+                        <Volume2 size={17} />
+                      )}
+                    </button>
+                  )}
                   {m.content && (
                     <button
                       className={ICON}

@@ -15,4 +15,4 @@ export type Message = {
 export type Chat = { id: string; title: string; messages: Message[] };
 export type Attachment = { name: string; text: string };
 export type Cinder = { name: string; instruction: string };
-export type Panel = "models" | "cinders" | "delete" | null;
+export type Panel = "models" | "cinders" | "delete" | "voice" | null;

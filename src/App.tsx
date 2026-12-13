@@ -1,3 +1,5 @@
+import VoiceSettings from "./components/voice/VoiceSettings";
+import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PanelLeft, ShieldCheck, SquarePen } from "lucide-react";
@@ -26,13 +28,35 @@ export default function App() {
   const [thinking, setThinking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
+  const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
+  const blocked = busy || voice.dictate.isPending;
+  function send() {
+    if (!model || blocked) return;
+    if (voice.speak.isPending) voice.cancel();
+    chat.send.mutate(
+      { model, thinking },
+      {
+        onSuccess: (result) => {
+          const m = result?.messages.at(-1);
+          if (m && voice.auto && voice.status.data?.playback)
+            voice.speak.mutate({
+              index: result!.messages.length - 1,
+              text: m.content,
+            });
+        },
+      },
+    );
+  }
   function select(id: string) {
     localStorage.setItem("model", id);
     setModelId(id);
     setThinking(false);
   }
   function choose(c?: Chat) {
+    if (blocked) return;
+    if (voice.speak.isPending) voice.cancel();
+    voice.clear();
     chat.select(c);
     if (window.innerWidth < 768) setOpen(false);
     input.current?.focus();
@@ -44,12 +68,13 @@ export default function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (panel) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !busy) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !blocked) {
         e.preventDefault();
         choose();
       }
       if (e.key === "Escape") {
-        if (busy) void chat.stop();
+        if (voice.dictate.isPending || voice.speak.isPending) voice.cancel();
+        else if (busy) void chat.stop();
         else if (innerWidth < 768) setOpen(false);
       }
     }
@@ -84,10 +109,11 @@ export default function App() {
         collapse={() => setOpen(false)}
         chats={chat.history.data}
         active={chat.active?.id}
-        busy={busy}
+        busy={blocked}
         panel={setPanel}
         select={choose}
         remove={(c) => {
+          if (voice.speak.isPending) voice.cancel();
           setDeleting(c);
           setPanel("delete");
         }}
@@ -109,7 +135,7 @@ export default function App() {
                 title="New chat"
                 aria-label="New chat"
                 onClick={() => choose()}
-                disabled={busy}
+                disabled={blocked}
               >
                 <SquarePen size={18} />
               </button>
@@ -120,7 +146,7 @@ export default function App() {
             selected={model}
             select={select}
             manage={manage}
-            busy={busy}
+            busy={blocked}
           />
           <span
             title="Chats are stored on this device"
@@ -132,9 +158,10 @@ export default function App() {
         </header>
         {chat.active && (
           <MessageList
+            voice={voice}
             messages={chat.active.messages}
             key={chat.active.id}
-            busy={busy}
+            busy={blocked}
           />
         )}
         <div
@@ -156,6 +183,8 @@ export default function App() {
               </p>
             )}
             <Composer
+              voice={voice}
+              setup={() => setPanel("voice")}
               text={chat.text}
               change={chat.setText}
               input={input}
@@ -170,9 +199,9 @@ export default function App() {
               thinking={thinking}
               think={setThinking}
               stop={chat.stop}
-              send={() => model && chat.send.mutate({ model, thinking })}
+              send={send}
             />
-            {!chat.active && (
+            {!chat.active && !blocked && (
               <Starters
                 select={(c) => {
                   chat.setCinder(c);
@@ -184,6 +213,7 @@ export default function App() {
           </div>
         </div>
       </main>
+      {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "models" && (
         <Library
           models={models.data}

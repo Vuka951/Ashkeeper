@@ -1,0 +1,104 @@
+import { useRef, useState, type RefObject } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { invoke, Channel } from "@tauri-apps/api/core";
+import { insertSpeech, spokenText } from "../utils/speech";
+
+type Status = { whisper: boolean; model: boolean; playback: boolean };
+type Phase = "starting" | "recording" | "transcribing";
+export function useVoice(
+  input: RefObject<HTMLTextAreaElement | null>,
+  change: (value: string) => void,
+) {
+  const status = useQuery({
+    queryKey: ["voice"],
+    queryFn: () => invoke<Status>("voice_status"),
+  });
+  const [phase, setPhase] = useState<Phase>("starting");
+  const [playing, setPlaying] = useState<number>();
+  const [error, setError] = useState("");
+  const [lang, setLang] = useState(
+    localStorage.getItem("voice.lang") ?? "auto",
+  );
+  const [speed, setSpeed] = useState(
+    Number(localStorage.getItem("voice.speed")) || 180,
+  );
+  const [auto, setAuto] = useState(
+    localStorage.getItem("voice.auto") === "yes",
+  );
+  const [progress, setProgress] = useState(0);
+  const aborted = useRef(false);
+  const download = useMutation({
+    mutationFn: async () => {
+      setProgress(0);
+      const channel = new Channel<number>(setProgress);
+      await invoke("download_whisper", { progress: channel });
+      await status.refetch();
+    },
+  });
+  const control = useMutation({
+    mutationFn: (cancel: boolean) => invoke("voice_control", { cancel }),
+    onError: (e) => setError(String(e)),
+  });
+  const dictate = useMutation({
+    mutationFn: async () => {
+      const field = input.current;
+      if (!field) return;
+      const { value, selectionStart, selectionEnd } = field;
+      aborted.current = false;
+      setError("");
+      setPhase("starting");
+      const notify = new Channel<Phase>(setPhase);
+      const text = await invoke<string | null>("dictate", { lang, notify });
+      if (!text || aborted.current) return;
+      const next = insertSpeech(value, text, selectionStart, selectionEnd);
+      change(next.value);
+      requestAnimationFrame(() => {
+        field.focus();
+        field.setSelectionRange(next.caret, next.caret);
+      });
+    },
+    onError: (e) => setError(String(e)),
+  });
+  const speak = useMutation({
+    mutationFn: async ({ index, text }: { index: number; text: string }) => {
+      setPlaying(index);
+      setError("");
+      await invoke("speak", { text: spokenText(text), speed });
+    },
+    onError: (e) => setError(String(e)),
+    onSettled: () => setPlaying(undefined),
+  });
+  const cancel = () => {
+    aborted.current = true;
+    control.mutate(true);
+  };
+  return {
+    status,
+    download,
+    progress,
+    error,
+    phase,
+    playing,
+    dictate,
+    speak,
+    auto,
+    speed,
+    lang,
+    cancel,
+    finish: () => control.mutate(false),
+    clear: () => setError(""),
+    setLang: (v: string) => {
+      localStorage.setItem("voice.lang", v);
+      setLang(v);
+    },
+    setSpeed: (v: number) => {
+      localStorage.setItem("voice.speed", String(v));
+      setSpeed(v);
+    },
+    setAuto: (v: boolean) => {
+      localStorage.setItem("voice.auto", v ? "yes" : "no");
+      setAuto(v);
+    },
+  };
+}
+export type Voice = ReturnType<typeof useVoice>;

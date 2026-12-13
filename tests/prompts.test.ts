@@ -1,3 +1,4 @@
+import { insertSpeech, spokenText } from "../src/lib/utils/speech";
 import { expect, test } from "vitest";
 import { prompt } from "../src/lib/utils/prompt";
 import { excerpt } from "../src/lib/utils/files";
@@ -33,4 +34,17 @@ test("history drops old pairs without splitting a turn", () => {
     "because",
     "again",
   ]);
+});
+
+test("dictation preserves the surrounding draft", () => {
+  expect(insertSpeech("one two", "and", 3, 3)).toEqual({
+    value: "one and two",
+    caret: 7,
+  });
+  expect(insertSpeech("one.", "more", 3, 3).value).toBe("one more.");
+});
+test("speech skips code fences and link destinations", () => {
+  expect(
+    spokenText("**Try** [this](https://local.test)\n```ts\nrun()\n```"),
+  ).toBe("Try this\n Code block.");
 });

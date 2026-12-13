@@ -2,6 +2,7 @@
 mod engine;
 mod models;
 mod store;
+mod voice;
 use tauri::Manager;
 
 fn main() {
@@ -10,10 +11,16 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
+            app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            voice::voice_status,
+            voice::download_whisper,
+            voice::dictate,
+            voice::voice_control,
+            voice::speak,
             models::models,
             models::add_model,
             models::download,
@@ -28,6 +35,7 @@ fn main() {
         .expect("Could not start Ashkeeper")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                app.state::<voice::Voice>().cancel();
                 app.state::<engine::Engine>().shutdown();
             }
         });

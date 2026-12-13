@@ -4,6 +4,7 @@ import type { Chat } from "../src/lib/types/chat";
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     let chats: Chat[] = [];
+    let done: ((cancel: boolean) => void) | undefined;
     Object.assign(window, {
       __TAURI_INTERNALS__: {
         transformCallback: () => 1,
@@ -11,6 +12,8 @@ test.beforeEach(async ({ page }) => {
           cmd: string,
           args: {
             tokens: { onmessage: (s: string) => void };
+            notify: { onmessage: (s: string) => void };
+            cancel: boolean;
             id: string;
             chat: Chat;
           },
@@ -31,6 +34,20 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "voice_status":
+              return { whisper: true, model: true, playback: true };
+            case "dictate":
+              args.notify.onmessage("recording");
+              return new Promise((resolve) => {
+                done = (cancel) => resolve(cancel ? null : "test sentence");
+              });
+            case "speak":
+              return new Promise((resolve) => {
+                done = () => resolve(null);
+              });
+            case "voice_control":
+              done?.(args.cancel);
+              return;
             case "ready":
               return true;
             case "history":
@@ -66,13 +83,11 @@ test("model picker, attached code, saved chat and deletion", async ({
   const field = page.getByRole("textbox", { name: "Message Ashkeeper" });
   await page.getByText("Review code", { exact: true }).click();
   await expect(field).toHaveValue(/Review this/);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "hello.ts",
-      mimeType: "text/plain",
-      buffer: Buffer.from("let hello = true"),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "hello.ts",
+    mimeType: "text/plain",
+    buffer: Buffer.from("let hello = true"),
+  });
   await expect(page.getByText("hello.ts")).toBeVisible();
   await field.press("Enter");
   await expect(page.getByText("Example reply")).toBeVisible();
@@ -108,3 +123,24 @@ for (const width of [1440, 580]) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 }
+
+test("dictation edits a draft, cancels and stops playback", async ({
+  page,
+}) => {
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Insert here");
+  await input.evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(7, 11));
+  const mic = page.getByRole("button", { name: "Dictate message" });
+  await mic.click();
+  await page.getByText("Done", { exact: true }).click();
+  await expect(input).toHaveValue("Insert test sentence");
+  await mic.click();
+  await expect(page.getByText(/Listening/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveValue("Insert test sentence");
+  await expect(input).toBeEditable();
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  await page.getByRole("button", { name: "Stop reading" }).click();
+  await expect(mic).toBeEnabled();
+});
