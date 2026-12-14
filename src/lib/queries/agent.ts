@@ -15,7 +15,10 @@ export type Report = {
 };
 export type Folder = { id: string; path: string; desktop: boolean };
 export function choose(
-  permissions: Permissions & { edit?: "ask" | "allow" },
+  permissions: Permissions & {
+    edit?: "ask" | "allow";
+    duplicate?: "ask" | "allow";
+  },
   desktop = false,
 ) {
   return invoke<Folder | null>("choose_workspace", { permissions, desktop });

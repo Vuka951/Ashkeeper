@@ -223,7 +223,7 @@ export default function Composer({
             <Monitor size={18} />
           </button>
         )}
-        {!listening && !tools.active && model?.thinking && (
+        {!listening && model?.thinking && (
           <Switch.Root
             disabled={busy}
             className={

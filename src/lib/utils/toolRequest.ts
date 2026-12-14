@@ -22,7 +22,7 @@ export function namedCommand(task: string, commands: Command[]) {
   return { command, input: text.slice(command.name.length + 1).trim() };
 }
 // Match only the read-only request. Never repair command arguments or file paths.
-const desktopWord =
+export const desktopWord =
   /\b(?:d\s*e\s*s\s*k\s*t\s*o\s*p|desktpo|deskotp|destkop|deskop|desktp|desktoop)\b/i;
 export function imageRequest(
   task: string,
@@ -31,7 +31,7 @@ export function imageRequest(
   if (
     !/\b(list|show|find|which|what)\b/i.test(text) ||
     !/\b(images?|photos?|pictures?|screenshots?)\b/i.test(text) ||
-    /\b(move|delete|edit|remove|copy|change|rename|replace|update)\b/i.test(
+    /\b(duplicate|copies|move|delete|edit|remove|copy|change|rename|replace|update)\b/i.test(
       text,
     )
   )
@@ -42,6 +42,19 @@ export function imageRequest(
 }
 export function wantsTools(task: string) {
   if (imageRequest(task)) return true;
+  if (
+    /\b(duplicate|copy|copies|duplicates)\b/i.test(task) &&
+    /\b(files?|screenshots?|screen shots?|pictures?|images?|photos?|desktop|folder|documents?|pdf|png|txt|md)\b/i.test(
+      task,
+    )
+  )
+    return true;
+  if (
+    /\b(find|locate|look for|search for)\b.+\b(on (my |the )?desktop|in (this |my |the )?folder)\b/i.test(
+      task,
+    )
+  )
+    return true;
   if (
     /\bfind\b.+\band\b.+\b(add|append|edit|replace|change|update|insert)\b/i.test(
       task,

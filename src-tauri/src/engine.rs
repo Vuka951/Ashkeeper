@@ -152,6 +152,7 @@ pub struct Request {
     model: String,
     thinking: bool,
     messages: Vec<Value>,
+    tools: Option<Vec<Value>>,
 }
 
 fn delta(line: &[u8]) -> Result<Option<String>, String> {
@@ -178,12 +179,24 @@ async fn generate(
     req: Request,
     thinking: bool,
     mut emit: impl FnMut(String),
-) -> Result<(), String> {
+) -> Result<Value, String> {
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"max_tokens":1536,"temperature":0.65});
     if thinking {
         body["chat_template_kwargs"] = json!({"enable_thinking":req.thinking});
         if req.thinking {
             body["reasoning_budget"] = json!(768);
+        }
+    }
+    let calling = req.tools.is_some();
+    if let Some(tools) = req.tools {
+        body["tools"] = json!(tools);
+        body["stream"] = json!(false);
+        body["parallel_tool_calls"] = json!(false);
+        body["tool_choice"] = json!("auto");
+        body["temperature"] = json!(0.1);
+        body["max_tokens"] = json!(if req.thinking { 768 } else { 384 });
+        if thinking && req.thinking {
+            body["reasoning_budget"] = json!(384);
         }
     }
     let mut response = server
@@ -200,6 +213,15 @@ async fn generate(
             response.status()
         ));
     }
+    if calling {
+        let response: Value = response
+            .json()
+            .await
+            .map_err(|_| "The local model returned an unreadable tool response.")?;
+        let message = &response["choices"][0]["message"];
+        // Forward only the public tool proposals. Model text never invokes native actions.
+        return Ok(json!({"calls":message["tool_calls"]}));
+    }
     let mut buffer = Vec::new();
     let mut printed = false;
     while let Some(bytes) = response
@@ -211,7 +233,7 @@ async fn generate(
         while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
             let line: Vec<u8> = buffer.drain(..=end).collect();
             match delta(&line)? {
-                None if printed => return Ok(()),
+                None if printed => return Ok(json!(true)),
                 None => {
                     return Err(
                         "No answer returned. Try turning off reasoning or shortening the message."
@@ -235,7 +257,7 @@ pub async fn reply(
     store: State<'_, Store>,
     request: Request,
     tokens: Channel<String>,
-) -> Result<bool, String> {
+) -> Result<Value, String> {
     let mut cancel = engine.stop.subscribe();
     let mut guard = engine.server.try_lock().map_err(|_| "Already replying.")?;
     let model = inventory(&store)?
@@ -243,7 +265,7 @@ pub async fn reply(
         .find(|m| m.id == request.model)
         .ok_or("Select a model in the library.")?;
     tokio::select! {
-        _=cancel.changed()=>{guard.take();Ok(false)}
+        _=cancel.changed()=>{guard.take();Ok(json!(false))}
         res=async {
             let restart=match guard.as_mut(){
                 Some(s)=>s.id!=model.id||!matches!(s.child.try_wait(),Ok(None)),
@@ -254,7 +276,7 @@ pub async fn reply(
                 *guard=Some(start(&model).await?);
             }
             generate(guard.as_ref().unwrap(),request,model.thinking,|s|{let _=tokens.send(s);}).await
-        }=>res.map(|_|true)
+        }=>res
     }
 }
 #[tauri::command]
@@ -291,8 +313,19 @@ mod tests {
         };
         let mut server = start(&model).await.unwrap();
         let mut answer = String::new();
-        generate(&server,Request{model:"test".into(),thinking:false,messages:vec![json!({"role":"user","content":"Reply with the number that equals 12 + 19. Just digits."})]},true,|s|answer.push_str(&s)).await.unwrap();
+        generate(&server,Request{model:"test".into(),tools:None,thinking:false,messages:vec![json!({"role":"user","content":"Reply with the number that equals 12 + 19. Just digits."})]},true,|s|answer.push_str(&s)).await.unwrap();
+        let tools = vec![json!({"type":"function","function":{
+            "name":"list_images","description":"List image files in this folder.",
+            "parameters":{"type":"object","properties":{},"required":[]}
+        }})];
+        let calls = generate(&server, Request {
+            model:"test".into(),
+            tools: Some(tools),
+            thinking:false,
+            messages:vec![json!({"role":"user","content":"Call list_images to list images in my folder."})],
+        },true,|_|panic!("Tool proposals must not stream to the chat")).await.unwrap();
         server.child.kill().await.unwrap();
+        assert_eq!(calls["calls"][0]["function"]["name"], "list_images");
         assert!(answer.contains("31"), "{answer}");
     }
 }

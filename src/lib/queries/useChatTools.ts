@@ -17,6 +17,16 @@ export function useChatTools() {
   const [folder, setFolder] = useState<Folder | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const resolve = useRef<((value: Choice | null) => void) | null>(null);
+  const [copies, setCopies] = useState<{
+    names: string[];
+    suggested: string[];
+  } | null>(null);
+  const selected = useRef<((names: string[]) => void) | null>(null);
+  function chooseCopies(names: string[]) {
+    selected.current?.(names);
+    selected.current = null;
+    setCopies(null);
+  }
   const abort = useRef<AbortController | null>(null);
   function answer(value: Choice | null) {
     resolve.current?.(value);
@@ -26,6 +36,7 @@ export function useChatTools() {
   function cancel() {
     abort.current?.abort();
     answer(null);
+    chooseCopies([]);
   }
   const disconnect = useMutation({ mutationFn: forget });
   function clear() {
@@ -49,13 +60,24 @@ export function useChatTools() {
         if (folder)
           throw Error("Disconnect the current folder before choosing Desktop.");
         const picked = await choose(
-          { find: mode, create: mode, append: mode, edit: mode },
+          {
+            find: mode,
+            create: mode,
+            append: mode,
+            edit: mode,
+            duplicate: mode,
+          },
           desktop,
         );
         if (!picked) throw Error("No folder selected.");
         setFolder(picked);
         return picked;
       },
+      pick: (names, suggested) =>
+        new Promise<string[]>((resolve) => {
+          selected.current = resolve;
+          setCopies({ names, suggested });
+        }),
       review: async (request) => {
         setReview(request);
         const choice = await new Promise<Choice | null>((accept) => {
@@ -89,6 +111,8 @@ export function useChatTools() {
     setAutomatic,
     folder,
     review,
+    copies,
+    chooseCopies,
     answer,
     clear,
     cancel,

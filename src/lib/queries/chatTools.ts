@@ -1,3 +1,6 @@
+import { planWithTools, type PickCopies } from "./modelTools";
+import { desktopWord } from "../utils/toolRequest";
+import { copyRequested, screenshotName } from "../utils/toolCatalog";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
 import { execute, type Folder, type Report } from "./agent";
@@ -15,16 +18,13 @@ async function plan(
   model: string,
   task: string,
   commands: Command[],
+  thinking: boolean,
 ): Promise<Intent> {
-  const images = imageRequest(task);
-  if (images) return images;
-  const named = namedCommand(task, commands);
-  if (named) return stepsFor(named.command, named.input);
   const menu = commands.slice(0, 20);
   let raw = "";
   const complete = await reply({
     model,
-    thinking: false,
+    thinking,
     messages: [
       {
         role: "system",
@@ -49,11 +49,14 @@ export type Choice = { file: string; after: string };
 export type ToolInput = {
   model: string;
   task: string;
+  thinking: boolean;
   progress: (message: string) => void;
 };
 export async function runComputer({
   model,
   task,
+  thinking,
+  pick,
   progress,
   commands,
   connect,
@@ -62,6 +65,7 @@ export async function runComputer({
   automatic,
 }: ToolInput & {
   commands: Command[];
+  pick: PickCopies;
   connect: (desktop: boolean) => Promise<Folder>;
   review: (request: Review) => Promise<Choice>;
   signal: AbortSignal;
@@ -77,8 +81,53 @@ export async function runComputer({
   }
   try {
     progress("Choosing a command…");
-    const action = await plan(model, task, commands);
+    const named = namedCommand(task, commands);
+    let connected: Folder | undefined;
+    const images = imageRequest(task);
+    const desktop = images?.desktop ?? desktopWord.test(task);
+    const getFolder = async () => {
+      connected ??= await connect(desktop);
+      check();
+      if (desktop && !connected.desktop && copyRequested(task))
+        throw Error(
+          "Nothing copied. Disconnect this folder and choose Desktop.",
+        );
+      return connected;
+    };
+    if (
+      /\b(copy|copies|duplicate|duplicates)\b/i.test(task) &&
+      !copyRequested(task) &&
+      !named
+    )
+      return "No copies made. Ask directly for a copy to use this command.";
+    const action =
+      images ??
+      (named
+        ? stepsFor(named.command, named.input)
+        : ((await planWithTools({
+            model,
+            task,
+            thinking,
+            commands,
+            connect: getFolder,
+            pick,
+            record,
+            check,
+          })) ?? (await plan(model, task, commands, thinking))));
+    if (action.kind === "done") return [...log, action.text].join("\n\n");
     check();
+    const changesFiles =
+      action.kind === "edit" ||
+      (action.kind === "steps" &&
+        action.steps.some((step) => step.kind !== "find"));
+    if (
+      changesFiles &&
+      !named &&
+      /\b(don['’]t|do not|not|never|avoid|without|instead of|how (?:to|can i|do i)|delete|remove|move|overwrite)\b/i.test(
+        task,
+      )
+    )
+      throw Error("Nothing changed. Ask directly for a single action.");
     if (
       action.kind === "edit" &&
       !/\b(add|append|put|replace|update|edit|change|write|correct|fix|insert|include|switch|set)\b/i.test(
@@ -103,21 +152,23 @@ export async function runComputer({
       throw Error(
         "Tell me the exact text to replace, or ask me to append new text.",
       );
-    const folder = await connect(action.kind === "images" && action.desktop);
+    const folder = await getFolder();
     check();
     const id = folder.id;
     if (action.kind === "images") {
       progress("Checking image extensions…");
       const result = await invoke<Report | null>("list_images", { id });
       if (!result) throw Error("Search canceled.");
+      const screenshots =
+        /\bscreenshots?\b/i.test(task) &&
+        !/\b(images?|pictures?|photos?)\b/i.test(task);
+      const what = screenshots ? "Screenshots by filename" : "Images";
       return (
         listResult(
-          result.matches,
+          screenshots ? result.matches.filter(screenshotName) : result.matches,
           result.limited,
           result.skipped,
-          folder.desktop
-            ? "Images on Desktop"
-            : "Images in the selected folder",
+          what + (folder.desktop ? " on Desktop" : " in the selected folder"),
         ) + "\n\nBy extension, excluding hidden files and subfolders."
       );
     }

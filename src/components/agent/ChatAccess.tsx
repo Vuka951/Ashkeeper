@@ -1,3 +1,4 @@
+import CopySelection from "./CopySelection";
 import { useState } from "react";
 import { FolderOpen, ShieldCheck } from "lucide-react";
 import { ACTION, BUTTON, FIELD } from "../../lib/constants/styles";
@@ -14,6 +15,8 @@ export default function ChatAccess({
     review?.files.length === 1 ? review.files[0] : "",
   );
   const [after, setAfter] = useState(review?.after ?? "");
+  if (tools.copies)
+    return <CopySelection {...tools.copies} choose={tools.chooseCopies} />;
   if (review)
     return (
       <div className="mb-3 space-y-3 rounded-xl border border-edge bg-raised p-4 text-sm">
@@ -98,8 +101,8 @@ export default function ChatAccess({
       <p className="mt-1 text-caption text-muted">
         <ShieldCheck size={14} className="mr-1 inline" />
         {automatic
-          ? "Searches, new folders and note edits run without prompts in this folder for this chat."
-          : "Review actions before they run. Search results stay in this chat."}
+          ? "Allow searches, copies, new folders and note edits here for this chat. The local model can see matching names."
+          : "Review actions before they run. The local model can see matching names."}
       </p>
       {tools.disconnect.isError && (
         <p role="alert">

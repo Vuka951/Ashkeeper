@@ -76,6 +76,7 @@ export function useChat() {
           content = await tools.run({
             model: model?.id ?? "",
             task: body,
+            thinking: !!model?.thinking && thinking,
             progress: (message) => {
               content = message;
               setActive(render());

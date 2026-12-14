@@ -11,6 +11,11 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            request: {
+              tools?: { function: { name: string } }[];
+              thinking: boolean;
+              messages: { role: string; content: string }[];
+            };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
             cancel: boolean;
@@ -37,7 +42,23 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "duplicate_files":
+              localStorage.setItem("copies", JSON.stringify(args));
+              return {
+                created: ["Screenshot A copy.png", "Screenshot B copy.png"],
+              };
             case "list_images":
+              if (localStorage.getItem("testCopies"))
+                return {
+                  matches: [
+                    "Screenshot A.png",
+                    "Screenshot B.png",
+                    "Screenshot A copy.png",
+                    "family.jpg",
+                  ],
+                  limited: false,
+                  skipped: 0,
+                };
               return {
                 matches: ["Sunset.JPG", "Lake.heic"],
                 skipped: 0,
@@ -56,6 +77,8 @@ test.beforeEach(async ({ page }) => {
             case "forget_workspace":
               return;
             case "file_action":
+              if (localStorage.getItem("testCopies"))
+                return { matches: [], limited: false, skipped: 0 };
               return {
                 created: false,
                 limited: false,
@@ -91,6 +114,23 @@ test.beforeEach(async ({ page }) => {
             case "history":
               return chats;
             case "reply":
+              if (localStorage.getItem("testCopies")) {
+                const request = args.request;
+                localStorage.setItem("lastCall", JSON.stringify(request));
+                const count = request.messages.filter(
+                  (m) => m.role === "tool",
+                ).length;
+                const proposal =
+                  count === 0
+                    ? {
+                        name: "search_files",
+                        arguments: '{"query":"screenshots"}',
+                      }
+                    : count === 1
+                      ? { name: "list_images", arguments: "{}" }
+                      : { name: "duplicate_files", arguments: '{"ids":[1,2]}' };
+                return { calls: [{ type: "function", function: proposal }] };
+              }
               if (localStorage.getItem("packing")) {
                 args.tokens.onmessage(
                   JSON.stringify({
@@ -403,4 +443,42 @@ test("image lists and named commands work before choosing a model", async ({
   await input.fill("Plan a trip: Vienna");
   await input.press("Enter");
   await expect(page.getByText("Created folder “Vienna”.")).toBeVisible();
+});
+
+test("a model can retry a miss and copy both screenshots by result ID", async ({
+  page,
+}, info) => {
+  await page.evaluate(() => localStorage.setItem("testCopies", "true"));
+  await page.getByRole("button", { name: "Computer commands" }).click();
+  await page.getByLabel("File permissions").selectOption("allow");
+  await page.getByRole("switch", { name: "Reasoning" }).click();
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill(
+    "can you duplicate the screenshots on desktop so there are copies of both",
+  );
+  await input.press("Enter");
+  await expect(
+    page.getByText("Screenshot B copy.png", { exact: true }),
+  ).toBeVisible();
+  const [chosen, request, copies] = await page.evaluate(() =>
+    ["choice", "lastCall", "copies"].map((k) =>
+      JSON.parse(localStorage.getItem(k)!),
+    ),
+  );
+  expect(chosen).toMatchObject({
+    desktop: true,
+    permissions: { duplicate: "allow" },
+  });
+  expect(request.thinking).toBe(true);
+  expect(
+    request.messages.filter((m: { role: string }) => m.role === "tool"),
+  ).toHaveLength(2);
+  expect(JSON.stringify(request.messages)).toContain("Screenshot B.png");
+  expect(JSON.stringify(request.messages)).not.toContain("family.jpg");
+  expect(copies).toEqual({
+    id: "test-folder",
+    names: ["Screenshot A.png", "Screenshot B.png"],
+    review: false,
+  });
+  await page.screenshot({ path: info.outputPath("copies.png") });
 });

@@ -1,3 +1,4 @@
+pub mod copies;
 pub mod edits;
 use cap_std::{ambient_authority, fs::Dir};
 use serde::{Deserialize, Serialize};
@@ -194,6 +195,7 @@ pub struct Permissions {
     create: Mode,
     append: Mode,
     edit: Option<Mode>,
+    duplicate: Option<Mode>,
 }
 
 struct Grant {
@@ -257,7 +259,7 @@ pub async fn choose_workspace(
     let desktop_dir = app.path().desktop_dir().ok();
     let mut picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these commands");
     if desktop == Some(true) {
-        picker = picker.set_title("Choose Desktop to list image filenames");
+        picker = picker.set_title("Choose Desktop for this request");
         if let Some(path) = &desktop_dir {
             picker = picker.set_directory(path);
         }
@@ -269,6 +271,10 @@ pub async fn choose_workspace(
         Dir::open_ambient_dir(folder.path(), ambient_authority()).map_err(|e| e.to_string())?;
     let path = folder.path().display().to_string();
     let allowed = [
+        (
+            permissions.duplicate.unwrap_or(Mode::Block),
+            "Make copies of matching images and documents in this folder",
+        ),
         (
             permissions.edit.unwrap_or(Mode::Block),
             "Append or replace text in matching .txt or .md notes here and in subfolders",
@@ -358,6 +364,46 @@ pub async fn file_action(
     Ok(Some(report))
 }
 
+fn is_image(name: &str) -> bool {
+    let ext = Path::new(name)
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jpe"
+            | "jfif"
+            | "apng"
+            | "webp"
+            | "bmp"
+            | "gif"
+            | "tif"
+            | "tiff"
+            | "avif"
+            | "heic"
+            | "heif"
+            | "svg"
+            | "ico"
+            | "jxl"
+            | "raw"
+            | "cr2"
+            | "dng"
+            | "arw"
+            | "nef"
+            | "psd"
+            | "cr3"
+            | "orf"
+            | "raf"
+            | "rw2"
+            | "svgz"
+            | "jp2"
+            | "exr"
+    )
+}
 fn image_names(dir: &Dir) -> Result<Report, String> {
     let mut report = Report::default();
     for entry in dir.entries().map_err(|e| e.to_string())? {
@@ -377,44 +423,7 @@ fn image_names(dir: &Dir) -> Result<Report, String> {
         if name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
-        let ext = Path::new(&name)
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_ascii_lowercase();
-        if matches!(
-            ext.as_str(),
-            "png"
-                | "jpg"
-                | "jpeg"
-                | "jpe"
-                | "jfif"
-                | "apng"
-                | "webp"
-                | "bmp"
-                | "gif"
-                | "tif"
-                | "tiff"
-                | "avif"
-                | "heic"
-                | "heif"
-                | "svg"
-                | "ico"
-                | "jxl"
-                | "raw"
-                | "cr2"
-                | "dng"
-                | "arw"
-                | "nef"
-                | "psd"
-                | "cr3"
-                | "orf"
-                | "raf"
-                | "rw2"
-                | "svgz"
-                | "jp2"
-                | "exr"
-        ) {
+        if is_image(&name) {
             report.matches.push(name);
         }
     }
@@ -433,10 +442,16 @@ pub async fn list_images(
     let (_, path, mode) = state.current(&id, &find)?;
     if mode==Mode::Ask && !confirm("List image filenames in chat?",format!("Show image filenames directly in this folder and save the list in this chat? No image contents will be read.\n\n{path}")).await{return Ok(None)}
     let (dir, _, _) = state.current(&id, &find)?;
-    tauri::async_runtime::spawn_blocking(move || image_names(&dir))
+    let report = tauri::async_runtime::spawn_blocking(move || image_names(&dir))
         .await
-        .map_err(|_| "Search interrupted.")?
-        .map(Some)
+        .map_err(|_| "Search interrupted.")??;
+    let mut lock = state.0.lock().map_err(|_| "Folder unavailable.")?;
+    let grant = lock
+        .as_mut()
+        .filter(|g| g.id == id)
+        .ok_or("Folder disconnected.")?;
+    grant.matches.clone_from(&report.matches);
+    Ok(Some(report))
 }
 #[cfg(test)]
 mod tests {
@@ -570,6 +585,7 @@ mod tests {
                 create: Mode::Ask,
                 append: Mode::Block,
                 edit: None,
+                duplicate: None,
             },
         })));
         let search = Action::Find {

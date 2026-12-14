@@ -1,0 +1,173 @@
+import { test, expect, vi, beforeEach } from "vitest";
+import { reply } from "../src/lib/queries/desktop";
+import { invoke } from "@tauri-apps/api/core";
+import { runComputer } from "../src/lib/queries/chatTools";
+import {
+  catalog,
+  decodeCall,
+  selectedNames,
+} from "../src/lib/utils/toolCatalog";
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../src/lib/queries/desktop", () => ({ reply: vi.fn() }));
+const task = "Duplicate both screenshots on Desktop";
+const matches = ["Screenshot A.png", "Screenshot B.png", "Sunset.jpg"];
+const args = () => ({
+  task,
+  model: "test",
+  thinking: false,
+  progress: vi.fn(),
+  commands: [],
+  signal: new AbortController().signal,
+  automatic: true,
+  connect: vi.fn(async () => ({ id: "grant", desktop: true, path: "Desktop" })),
+  review: vi.fn(),
+  pick: vi.fn(async () => [] as string[]),
+});
+const calls = vi.mocked(reply);
+const ipc = vi.mocked(invoke);
+const packet = (name: string, parameters: unknown) =>
+  JSON.stringify({
+    calls: [
+      {
+        type: "function",
+        function: { name, arguments: JSON.stringify(parameters) },
+      },
+    ],
+  });
+function propose(name: string, parameters: unknown) {
+  calls.mockImplementationOnce(async ({ emit }) => {
+    emit(packet(name, parameters));
+    return true;
+  });
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+test("rejects foreign tools, extra keys, invalid IDs and attempts to escalate a search", () => {
+  expect(
+    decodeCall(
+      packet("duplicate_files", { ids: [1] }),
+      catalog("Find notes", []),
+      0,
+    ),
+  ).toBeNull();
+  expect(
+    decodeCall(
+      packet("search_files", { query: "x", path: "/" }),
+      catalog(task, []),
+      0,
+    ),
+  ).toBeNull();
+  for (const ids of [[1, 1], [0], [4], ["1"], ["../file"], []])
+    expect(selectedNames(ids, matches)).toBeNull();
+});
+test("permission denial and cancellation stop the loop", async () => {
+  propose("list_images", {});
+  ipc.mockResolvedValueOnce(null);
+  expect(await runComputer(args())).toContain("canceled");
+  expect(calls).toHaveBeenCalledTimes(1);
+  const controller = new AbortController();
+  propose("list_images", {});
+  ipc.mockImplementationOnce(async () => {
+    controller.abort();
+    return { matches };
+  });
+  expect(await runComputer({ ...args(), signal: controller.signal })).toContain(
+    "Stopped",
+  );
+  expect(calls).toHaveBeenCalledTimes(2);
+  expect(ipc).toHaveBeenCalledTimes(2);
+});
+test("ambiguous screenshots always require a choice", async () => {
+  const options = args();
+  propose("list_images", {});
+  propose("duplicate_files", { ids: [1, 2] });
+  ipc.mockResolvedValueOnce({ matches: [...matches, "Screenshot C.jpg"] });
+  expect(await runComputer(options)).toContain("No copies made");
+  expect(options.pick).toHaveBeenCalledOnce();
+  expect(ipc).toHaveBeenCalledTimes(1);
+});
+test("bounds repeated searches and a misbehaving model cannot trigger writes", async () => {
+  const options = args();
+  for (let i = 0; i < 8; i++) propose("search_files", { query: "same" });
+  ipc.mockResolvedValue({ matches: [], skipped: 0, limited: false });
+  await runComputer(options);
+  expect(calls.mock.calls.length).toBeLessThanOrEqual(4);
+  expect(ipc.mock.calls.map((c) => c[0])).toEqual([
+    "file_action",
+    "list_images",
+  ]);
+});
+test("partial copy errors report the verified names without repeating writes", async () => {
+  propose("list_images", {});
+  propose("duplicate_files", { ids: [1, 2] });
+  ipc
+    .mockResolvedValueOnce({ matches, skipped: 0, limited: false })
+    .mockResolvedValueOnce({
+      created: ["Screenshot A copy.png"],
+      error: "Stopped at B.",
+    });
+  const result = await runComputer(args());
+  expect(result).toContain("Screenshot A copy.png");
+  expect(result).toContain("Stopped at B.");
+  expect(ipc).toHaveBeenCalledTimes(2);
+});
+test("a negative instruction cannot trigger a duplicate", async () => {
+  await runComputer({ ...args(), task: "Do not duplicate the screenshots" });
+  expect(ipc).not.toHaveBeenCalled();
+  expect(calls).not.toHaveBeenCalled();
+});
+
+test("finding existing copies cannot create files", async () => {
+  for (const task of [
+    "Find copies of both screenshots",
+    "List duplicate screenshots on desktop",
+    "How do I copy screenshots?",
+  ]) {
+    await runComputer({ ...args(), task });
+  }
+  expect(ipc).not.toHaveBeenCalled();
+  expect(calls).not.toHaveBeenCalled();
+});
+test("a Desktop copy request cannot run in another folder", async () => {
+  propose("list_images", {});
+  const options = args();
+  options.connect.mockResolvedValue({
+    id: "elsewhere",
+    desktop: false,
+    path: "Downloads",
+  });
+  expect(await runComputer(options)).toContain("choose Desktop");
+  expect(ipc).not.toHaveBeenCalled();
+});
+test("screenshot lists leave out other photos", async () => {
+  ipc.mockResolvedValueOnce({ matches, limited: false, skipped: 0 });
+  const text = await runComputer({
+    ...args(),
+    task: "List screenshots on my desktop",
+  });
+  expect(text).toContain("Screenshot A.png");
+  expect(text).not.toContain("Sunset.jpg");
+  expect(calls).not.toHaveBeenCalled();
+});
+
+test("qualified requests leave the choice to the user", async () => {
+  const options = args();
+  propose("list_images", {});
+  propose("duplicate_files", { ids: [1, 2] });
+  ipc.mockResolvedValueOnce({ matches, skipped: 0, limited: false });
+  await runComputer({
+    ...options,
+    task: "Duplicate both screenshots from yesterday",
+  });
+  expect(options.pick).toHaveBeenCalledOnce();
+  expect(ipc).toHaveBeenCalledTimes(1);
+});
+test("a negative instruction cannot trigger a proposed folder creation", async () => {
+  propose("create_folder", { name: "Images" });
+  await runComputer({
+    ...args(),
+    task: "Do not create a folder called Images",
+  });
+  expect(ipc).not.toHaveBeenCalled();
+});
