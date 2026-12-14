@@ -76,16 +76,23 @@ export function parsePlan(raw: string): Plan {
 }
 export function suggestion(raw: string, commands: Command[]) {
   const data = parse(raw);
+  // Some small models quote numeric choices, even with an integer example.
+  const index =
+    typeof data?.command === "string" && /^[1-9]\d?$/.test(data.command)
+      ? Number(data.command)
+      : data?.command;
   if (
     data &&
-    Number.isInteger(data.command) &&
-    data.command > 0 &&
-    data.command <= commands.length &&
+    Number.isInteger(index) &&
+    index > 0 &&
+    index <= commands.length &&
     Object.keys(data).length === 2 &&
     typeof data.input === "string" &&
     data.input.length <= 500
   ) {
-    const command = commands[data.command - 1];
+    const command = commands[index - 1];
+    if (command.name.trim().toLowerCase() === data.input.trim().toLowerCase())
+      return { command, input: "" };
     return { command, input: data.input };
   }
   return { command: { id: "", name: "", steps: [parsePlan(raw)] }, input: "" };

@@ -50,3 +50,16 @@ test("a refusal ends a sequence immediately", async () => {
   expect(call).toHaveBeenCalledTimes(1);
   expect(record).not.toHaveBeenCalled();
 });
+
+test("quoted command numbers work and an echoed command name leaves the argument blank", () => {
+  expect(suggestion('{"command":"1","input":"Prague"}', [trip])).toEqual({
+    command: trip,
+    input: "Prague",
+  });
+  expect(suggestion('{"command":"1","input":"Plan trip"}', [trip]).input).toBe(
+    "",
+  );
+  expect(() =>
+    suggestion('{"command":"1.0","input":"Prague"}', [trip]),
+  ).toThrow();
+});

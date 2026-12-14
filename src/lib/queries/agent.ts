@@ -59,13 +59,13 @@ export async function planAction({
       {
         role: "system",
         content:
-          "Suggest one action. Output only JSON. " +
+          "Choose one tool for the user. Reply with a JSON object only. " +
           (menu.length
-            ? 'Prefer a numbered saved command. Example {"command":1,"input":"Trip"}. Use an empty input if unnecessary. Names: ' +
-              JSON.stringify(menu.map((c, i) => [i + 1, c.name])) +
-              ". "
+            ? 'For a saved command return its number and just the argument from the user. Never put the command name in input. Example: if command 3 is "Start project" and the user says "Start a project called Atlas", return {"command":3,"input":"Atlas"}. If no argument is needed use "". Available commands:\n' +
+              menu.map((c, i) => i + 1 + ". " + c.name).join("\n") +
+              "\nFor other tasks, "
             : "") +
-          'Otherwise find a filename with {"kind":"find","value":"invoice"} or make a folder with {"kind":"create","value":"Trip"}. No paths. Return {} for anything else.',
+          'search filenames with {"kind":"find","value":"invoice"} or make a folder with {"kind":"create","value":"Trip"}. No paths. Return {} for anything else.',
       },
       { role: "user", content: task },
     ],
