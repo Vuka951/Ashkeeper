@@ -68,12 +68,14 @@ pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
 pub enum Collection {
     Cinders,
     Workflows,
+    Commands,
 }
 impl Collection {
     fn key(&self) -> &'static str {
         match self {
             Self::Cinders => "cinders",
             Self::Workflows => "workflows",
+            Self::Commands => "commands",
         }
     }
 }

@@ -7,6 +7,7 @@ use std::path::Path;
 pub enum Action {
     Find { value: String },
     Create { value: String },
+    Append { value: String, text: String },
 }
 
 #[derive(Default, Serialize)]
@@ -22,7 +23,7 @@ pub struct Report {
 impl Action {
     fn validate(&self) -> Result<(), String> {
         let value = match self {
-            Self::Find { value } | Self::Create { value } => value,
+            Self::Find { value } | Self::Create { value } | Self::Append { value, .. } => value,
         };
         if value.is_empty()
             || value != value.trim()
@@ -34,7 +35,7 @@ impl Action {
         {
             return Err("Enter a name of up to 80 characters without a path.".into());
         }
-        if let Self::Create { value } = self {
+        if !matches!(self, Self::Find { .. }) {
             let base = value.split('.').next().unwrap().trim().to_uppercase();
             let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
                 || ["COM", "LPT"].iter().any(|prefix| {
@@ -48,7 +49,25 @@ impl Action {
                     .chars()
                     .all(|c| c.is_alphanumeric() || " ._-()".contains(c))
             {
-                return Err("Use a single visible folder name. Letters, numbers, spaces, dots, dashes, underscores and parentheses are allowed.".into());
+                return Err("Use a single visible name. Letters, numbers, spaces, dots, dashes, underscores and parentheses are allowed.".into());
+            }
+        }
+        if let Self::Append { value, text } = self {
+            if !matches!(
+                Path::new(value)
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .map(str::to_ascii_lowercase)
+                    .as_deref(),
+                Some("md" | "txt")
+            ) || text.trim().is_empty()
+                || text.chars().count() > 500
+                || text.chars().any(|c| {
+                    (c.is_control() && c != '\n' && c != '\t')
+                        || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+                })
+            {
+                return Err("Choose a .txt or .md note and enter up to 500 characters.".into());
             }
         }
         Ok(())
@@ -98,6 +117,41 @@ fn search(dir: &Dir, base: &Path, needle: &str, depth: usize, report: &mut Repor
     }
 }
 
+fn append_note(dir: &Dir, name: &str, text: &str) -> Result<(), String> {
+    use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
+    use cap_std::fs::OpenOptions;
+    use std::io::{Read, Write};
+    const LIMIT: u64 = 1_048_576;
+    let invalid = "Choose an existing plain UTF-8 note under 1 MiB. Links are off limits.";
+    if !dir.symlink_metadata(name).is_ok_and(|m| m.is_file()) {
+        return Err(invalid.into());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).append(true).follow(FollowSymlinks::No);
+    let mut file = dir.open_with(name, &options).map_err(|_| invalid)?;
+    let meta = file.metadata().map_err(|_| invalid)?;
+    if !meta.is_file() || meta.nlink() != 1 || meta.len() > LIMIT {
+        return Err(invalid.into());
+    }
+    let mut existing = String::new();
+    (&mut file)
+        .take(LIMIT + 1)
+        .read_to_string(&mut existing)
+        .map_err(|_| invalid)?;
+    let prefix = if existing.is_empty() || existing.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let suffix = format!("{prefix}{text}\n");
+    if existing.contains('\0') || (existing.len() + suffix.len()) as u64 > LIMIT {
+        return Err(invalid.into());
+    }
+    file.write_all(suffix.as_bytes())
+        .and_then(|_| file.sync_data())
+        .map_err(|e| format!("Check the note before retrying. {e}"))
+}
+
 fn run(dir: Dir, action: Action) -> Result<Report, String> {
     action.validate()?;
     let mut report = Report::default();
@@ -106,6 +160,7 @@ fn run(dir: Dir, action: Action) -> Result<Report, String> {
             search(&dir, Path::new(""), &value.to_lowercase(), 0, &mut report);
             report.matches.sort();
         }
+        Action::Append { value, text } => append_note(&dir, &value, &text)?,
         Action::Create { value } => {
             dir.create_dir(&value).map_err(|e| {
                 if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -120,38 +175,161 @@ fn run(dir: Dir, action: Action) -> Result<Report, String> {
     Ok(report)
 }
 
+use std::sync::Mutex;
+use tauri::State;
+
+#[derive(Clone, Copy, PartialEq, Deserialize, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Ask,
+    Allow,
+    Block,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Permissions {
+    find: Mode,
+    create: Mode,
+    append: Mode,
+}
+
+struct Grant {
+    id: String,
+    path: String,
+    dir: Dir,
+    permissions: Permissions,
+}
+
+#[derive(Default)]
+pub struct Workspace(Mutex<Option<Grant>>);
+
+#[derive(Serialize)]
+pub struct Selection {
+    id: String,
+    path: String,
+}
+
+impl Workspace {
+    fn current(&self, id: &str, action: &Action) -> Result<(Dir, String, Mode), String> {
+        let lock = self.0.lock().map_err(|_| "Folder unavailable.")?;
+        let grant = lock
+            .as_ref()
+            .filter(|g| g.id == id)
+            .ok_or("Choose the folder again.")?;
+        let mode = match action {
+            Action::Find { .. } => grant.permissions.find,
+            Action::Create { .. } => grant.permissions.create,
+            Action::Append { .. } => grant.permissions.append,
+        };
+        if mode == Mode::Block {
+            return Err("This action is blocked for the chosen folder.".into());
+        }
+        Ok((
+            grant.dir.try_clone().map_err(|e| e.to_string())?,
+            grant.path.clone(),
+            mode,
+        ))
+    }
+}
+
+async fn confirm(title: &str, text: String) -> bool {
+    rfd::AsyncMessageDialog::new()
+        .set_title(title)
+        .set_description(text)
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .show()
+        .await
+        == rfd::MessageDialogResult::Ok
+}
+
 #[tauri::command]
-pub async fn file_action(action: Action) -> Result<Option<Report>, String> {
-    action.validate()?;
+pub async fn choose_workspace(
+    state: State<'_, Workspace>,
+    permissions: Permissions,
+) -> Result<Option<Selection>, String> {
     let Some(folder) = rfd::AsyncFileDialog::new()
-        .set_title("Choose a folder for this action only")
+        .set_title("Choose a folder for these commands")
         .pick_folder()
         .await
     else {
         return Ok(None);
     };
-    // Hold the chosen directory handle across confirmation. No renderer-supplied path.
     let dir =
         Dir::open_ambient_dir(folder.path(), ambient_authority()).map_err(|e| e.to_string())?;
-    if let Action::Create { value } = &action {
-        let decision = rfd::AsyncMessageDialog::new()
-            .set_title("Create one folder?")
-            .set_description(format!(
-                "Create “{value}” inside this folder?\n\n{}",
-                folder.path().display()
-            ))
-            .set_buttons(rfd::MessageButtons::OkCancel)
-            .show()
-            .await;
-        if decision != rfd::MessageDialogResult::Ok {
+    let path = folder.path().display().to_string();
+    let allowed = [
+        (
+            permissions.find,
+            "Search filenames in this folder and its subfolders",
+        ),
+        (permissions.create, "Create folders here"),
+        (
+            permissions.append,
+            "Append text to existing .txt and .md files here",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(mode, label)| (mode == Mode::Allow).then_some(label))
+    .collect::<Vec<_>>();
+    if !allowed.is_empty()
+        && !confirm(
+            "Allow these actions without asking?",
+            format!(
+                "{path}\n\n{}\n\nUntil you disconnect this folder or close File agent.",
+                allowed.join("\n")
+            ),
+        )
+        .await
+    {
+        return Ok(None);
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    *state.0.lock().map_err(|_| "Folder unavailable.")? = Some(Grant {
+        id: id.clone(),
+        path: path.clone(),
+        dir,
+        permissions,
+    });
+    Ok(Some(Selection { id, path }))
+}
+
+#[tauri::command]
+pub fn forget_workspace(state: State<Workspace>) -> Result<(), String> {
+    state.0.lock().map_err(|_| "Folder unavailable.")?.take();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn file_action(
+    state: State<'_, Workspace>,
+    id: String,
+    action: Action,
+) -> Result<Option<Report>, String> {
+    action.validate()?;
+    let (_, path, mode) = state.current(&id, &action)?;
+    if mode == Mode::Ask {
+        let request = match &action {
+            Action::Find { value } => {
+                format!("Search filenames containing “{value}” here and in subfolders?")
+            }
+            Action::Create { value } => format!("Create folder “{value}” here?"),
+            Action::Append { value, text } => {
+                format!("Add this text to the end of “{value}”?\n\n{text}")
+            }
+        };
+        if !confirm("Allow this step once?", format!("{path}\n\n{request}")).await {
             return Ok(None);
         }
     }
+    // A folder may have been disconnected while a native prompt was open.
+    let (dir, _, _) = state.current(&id, &action)?;
     tauri::async_runtime::spawn_blocking(move || run(dir, action))
         .await
         .map_err(|_| "File action interrupted.")?
         .map(Some)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,5 +382,72 @@ mod tests {
         assert_eq!(report.matches.len(), 1);
         assert!(report.matches[0].ends_with("paper.TXT"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn note(name: &str) -> Action {
+        Action::Append {
+            value: name.into(),
+            text: "Day two".into(),
+        }
+    }
+    #[test]
+    fn only_append_to_small_visible_regular_notes() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&root).unwrap();
+        let open = || Dir::open_ambient_dir(&root, ambient_authority()).unwrap();
+        for name in [
+            "../secret.md",
+            ".hidden.txt",
+            "a.rs",
+            "NUL.md",
+            "a.md:alt",
+            "missing.md",
+        ] {
+            assert!(run(open(), note(name)).is_err());
+        }
+        let file = root.join("Log.md");
+        std::fs::write(&file, "Day one").unwrap();
+        run(open(), note("Log.md")).unwrap();
+        let expected = "Day one\nDay two\n";
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&file, root.join("link.md")).unwrap();
+            assert!(run(open(), note("link.md")).is_err());
+        }
+        std::fs::hard_link(&file, root.join("alias.md")).unwrap();
+        assert!(run(open(), note("alias.md")).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+        std::fs::write(root.join("broken.txt"), [0xff]).unwrap();
+        assert!(run(open(), note("broken.txt")).is_err());
+        std::fs::write(root.join("huge.txt"), vec![b'a'; 1_048_576]).unwrap();
+        assert!(run(open(), note("huge.txt")).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn permissions_are_bound_to_one_live_grant() {
+        let dir = Dir::open_ambient_dir(std::env::temp_dir(), ambient_authority()).unwrap();
+        let state = Workspace(Mutex::new(Some(Grant {
+            id: "current".into(),
+            path: "test".into(),
+            dir,
+            permissions: Permissions {
+                find: Mode::Allow,
+                create: Mode::Ask,
+                append: Mode::Block,
+            },
+        })));
+        let search = Action::Find {
+            value: "invoice".into(),
+        };
+        assert!(state.current("previous", &search).is_err());
+        assert_eq!(state.current("current", &search).unwrap().2, Mode::Allow);
+        assert_eq!(
+            state.current("current", &create("Trip")).unwrap().2,
+            Mode::Ask
+        );
+        assert!(state.current("current", &note("Log.md")).is_err());
+        state.0.lock().unwrap().take();
+        assert!(state.current("current", &search).is_err());
     }
 }

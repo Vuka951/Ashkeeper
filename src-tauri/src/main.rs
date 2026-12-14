@@ -12,6 +12,7 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
+            app.manage(files::Workspace::default());
             app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
             Ok(())
@@ -22,6 +23,8 @@ fn main() {
             voice::dictate,
             voice::voice_control,
             voice::speak,
+            files::choose_workspace,
+            files::forget_workspace,
             files::file_action,
             models::models,
             models::add_model,

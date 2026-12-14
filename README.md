@@ -74,11 +74,21 @@ A Cinder gives the Keeper one job. A Bonfire puts several jobs in order. For exa
 
 Choose **Bonfires → New Bonfire**, name the sequence and pick two to five steps. Each step sees the previous answer. You can inspect each result, stop early or append the final answer to your draft. Closing the window discards the results. Bonfires remember their instructions even if you later change a Cinder. They cannot run the file agent.
 
-## Give the Keeper one errand
+## Send the Keeper on an errand
 
-Open **File agent** and try "Find my invoices". A local model can suggest a filename search or a single folder to create. Review the suggestion or set the action yourself. Choose the folder in the system picker each time. Creating a folder requires another confirmation and never replaces an existing item.
+A summer storm has washed out the road. You have a dozen trips to rearrange. Open **File agent** and teach the Keeper a command called **Plan a trip**.
 
-Search reads filenames only. It checks up to 10,000 entries, six levels down, and returns at most 60 matches. It skips dotfiles, symbolic links and `node_modules`. The list stays in the dialog unless you add it to your draft. Check the names before you send them.
+1. Choose **Create folder**. Enter `{input}` as the folder name.
+2. Click **Add step**, choose **Append to note** and enter `Trips.md`. This note must already exist in the folder you’ll choose. For the text, try `Plan a route to {input}`.
+3. Open **Save command**, name it and save. Enter `Prague` under **Input for this run**. Check the preview and click **Choose folder and run**.
+
+Next time, pick the command and change the city. Even without a model you can run up to five steps in order. With a model loaded, **Ask the Keeper** can suggest a search, a folder name or one of your 20 most recently saved commands. It sees the request and command names. It cannot grant permissions or start a run.
+
+Open **Ask before each step** to choose access for each action. **Ask** shows a native prompt each time. **Block** prevents that action. **Allow** asks once for the selected folder and then skips prompts for that action across commands there. **Disconnect** or close File agent to revoke access. A refusal or failure stops the sequence. Earlier steps stay in place.
+
+- **Find files** searches names only, up to 10,000 entries, six levels down and 60 matches. It skips dotfiles, symbolic links and `node_modules`. You decide whether to add the results to a chat draft.
+- **Create folder** makes one new folder directly inside the selected one. It won't replace anything.
+- **Append to note** adds up to 500 characters to an existing UTF-8 `.txt` or `.md` file directly inside the selected folder. The result must fit within 1 MiB. Ashkeeper checks the text locally and rejects linked files. There is no shell, deletion or overwrite action.
 
 ## Talk to the Keeper
 
@@ -100,7 +110,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, Bonfires, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, Bonfires, file command templates, attachment names and registered model paths. Replies may quote private file content. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
 The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for optional model downloads after installation.
 

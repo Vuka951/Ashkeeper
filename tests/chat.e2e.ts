@@ -37,6 +37,10 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "choose_workspace":
+              return { id: "test-folder", path: "Example folder" };
+            case "forget_workspace":
+              return;
             case "file_action":
               return {
                 created: false,
@@ -188,7 +192,7 @@ test("filenames stay out of chat until added to the draft", async ({
 }) => {
   await page.getByText("File agent", { exact: true }).click();
   await page.getByLabel("Filename contains").fill("example");
-  await page.getByText("Choose folder and search").click();
+  await page.getByText("Choose folder and run").click();
   await expect(page.getByText("example.txt")).toBeVisible();
   await expect(page.locator("textarea")).toHaveValue("");
   await page.getByText("Add filenames to draft").click();
@@ -226,4 +230,43 @@ test("a fresh library offers both verified model sizes", async ({ page }) => {
   await page.getByRole("button", { name: "Choose model" }).last().click();
   await expect(page.getByText("Download 1.28 GB")).toBeVisible();
   await expect(page.getByText("Download 2.74 GB")).toBeVisible();
+});
+
+test("reusable command has one input and forgets access on close", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const open = () => page.getByText("File agent", { exact: true }).click();
+  await open();
+  await page.getByLabel("Action 1").selectOption("create");
+  await page.getByLabel("New folder name").fill("{input}");
+  await page.getByText("Add step", { exact: true }).click();
+  await page.getByLabel("Action 2").selectOption("append");
+  await page.getByLabel("Existing note").fill("Trips.md");
+  await page.getByLabel("Text to add").fill("Planned {input}");
+  await page.getByText("Save command", { exact: true }).click();
+  await page.getByLabel("Command name").fill("Plan trip");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByLabel("Saved commands")).toBeVisible();
+  await page.reload();
+  await open();
+  await page.getByLabel("Saved commands").selectOption({ label: "Plan trip" });
+  await page.getByLabel("Input for this run").fill("Prague");
+  await page.getByText("Ask before each step").click();
+  await page
+    .getByRole("combobox", { name: "Create folder", exact: true })
+    .selectOption("block");
+  const button = page.getByText("Choose folder and run");
+  await expect(button).toBeDisabled();
+  await page
+    .getByRole("combobox", { name: "Create folder", exact: true })
+    .selectOption("allow");
+  await button.click();
+  await expect(page.getByText("Added text to “Trips.md”.")).toBeVisible();
+  await expect(page.getByText("Created “Prague”.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await open();
+  await expect(page.getByText("Ask before each step")).toBeVisible();
+  await expect(page.getByText("Disconnect", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("commands.png") });
 });
