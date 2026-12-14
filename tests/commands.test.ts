@@ -1,3 +1,8 @@
+import {
+  intent,
+  imageRequest,
+  namedCommand,
+} from "../src/lib/utils/toolRequest";
 import { test, expect, vi } from "vitest";
 import {
   defaults,
@@ -62,4 +67,30 @@ test("quoted command numbers work and an echoed command name leaves the argument
   expect(() =>
     suggestion('{"command":"1.0","input":"Prague"}', [trip]),
   ).toThrow();
+});
+
+test("a missing original is accepted for an explicit append only", () => {
+  const raw = JSON.stringify({
+    kind: "edit",
+    value: "packing list",
+    before: "",
+    after: "raincoat",
+  });
+  expect(
+    intent(raw, [], "Find my packing list and add a raincoat"),
+  ).toMatchObject({ kind: "edit", before: null });
+  expect(() => intent(raw, [], "change my packing list")).toThrow();
+  expect(() =>
+    intent(
+      '{"kind":"edit","value":"../secrets","before":null,"after":"x"}',
+      [],
+    ),
+  ).toThrow();
+});
+test("direct requests don't need a model", () => {
+  expect(
+    imageRequest("Can you list all files on my desktop that are images?"),
+  ).toBe(true);
+  expect(imageRequest("How do I edit desktop images?")).toBe(false);
+  expect(namedCommand("Plan trip: Oslo", [trip])?.input).toBe("Oslo");
 });

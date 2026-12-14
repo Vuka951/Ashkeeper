@@ -11,6 +11,7 @@ export type Message = {
   file?: string;
   cinder?: string;
   stopped?: boolean;
+  tool?: boolean;
 };
 export type Chat = { id: string; title: string; messages: Message[] };
 export type Attachment = { name: string; text: string };

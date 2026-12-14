@@ -74,21 +74,34 @@ A Cinder gives the Keeper one job. A Bonfire puts several jobs in order. For exa
 
 Choose **Bonfires → New Bonfire**, name the sequence and pick two to five steps. Each step sees the previous answer. You can inspect each result, stop early or append the final answer to your draft. Closing the window discards the results. Bonfires remember their instructions even if you later change a Cinder. They cannot run the file agent.
 
+## Ask in chat
+
+The v0.4.0 source build adds computer commands in chat. The v0.3.0 preview has the command editor under **File agent**.
+
+Try “Can you list all files on my desktop that are images?” Choose Desktop in the system picker. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
+
+For other requests, click the monitor beside the paperclip. Try “Find my packing list and add a raincoat” or “In Plans.md change Monday to Friday.” The model proposes a search and an edit. Ashkeeper searches for the note and checks that any text to replace occurs exactly once. It asks which file to use if there are several matches. The model sees your request and command names. It doesn't see the note or the search results.
+
+- **Manual** lets you review the steps and adjust the proposed text. This is the default.
+- **Always allow** grants searches, new folders and note edits in the chosen folder for the current chat. The model can make mistakes. Choose a folder you can afford to edit. Click **Disconnect** to revoke access. Switching chats, opening the command editor or quitting the app clears it too.
+
+Search and edit can reach nested notes. Each edit appends or replaces up to 500 characters in one writable UTF-8 Markdown or text file, up to 1 MiB. Saving an edit replaces the file and may change its metadata. Tool results stay out of subsequent model prompts. Clear attachments and Cinders before using computer commands.
+
 ## Send the Keeper on an errand
 
-A summer storm has washed out the road. You have a dozen trips to rearrange. Open **File agent** and teach the Keeper a command called **Plan a trip**.
+A summer storm has washed out the road. You have a dozen trips to rearrange. Open **Commands** and teach the Keeper a command called **Plan a trip**.
 
 1. Choose **Create folder**. Enter `{input}` as the folder name.
 2. Click **Add step**, choose **Append to note** and enter `Trips.md`. This note must already exist in the folder you’ll choose. For the text, try `Plan a route to {input}`.
 3. Open **Save command**, name it and save. Enter `Prague` under **Input for this run**. Check the preview and click **Choose folder and run**.
 
-Next time, pick the command and change the city. Even without a model you can run up to five steps in order. With a model loaded, **Ask the Keeper** can suggest a search, a folder name or one of your 20 most recently saved commands. It sees the request and command names. It cannot grant permissions or start a run.
+Next time, type `Plan a trip: Vienna` in chat, or pick the command in the editor and change the city. Even without a model you can run up to five steps in order. With a model loaded, **Ask the Keeper** can suggest a search, a folder name or one of your 20 most recently saved commands. It sees the request and command names. It cannot grant permissions. In the editor, click Run after reviewing its suggestion.
 
-Open **Ask before each step** to choose access for each action. **Ask** shows a native prompt each time. **Block** prevents that action. **Allow** asks once for the selected folder and then skips prompts for that action across commands there. **Disconnect** or close File agent to revoke access. A refusal or failure stops the sequence. Earlier steps stay in place.
+Open **Ask before each step** to choose access for each action. **Ask** shows a native prompt each time. **Block** prevents that action. **Allow** asks once for the selected folder and then skips prompts for that action across commands there. **Disconnect** or close Commands to revoke access. A refusal or failure stops the sequence. Earlier steps stay in place.
 
 - **Find files** searches names only, up to 10,000 entries, six levels down and 60 matches. It skips dotfiles, symbolic links and `node_modules`. You decide whether to add the results to a chat draft.
 - **Create folder** makes one new folder directly inside the selected one. It won't replace anything.
-- **Append to note** adds up to 500 characters to an existing UTF-8 `.txt` or `.md` file directly inside the selected folder. The result must fit within 1 MiB. Ashkeeper checks the text locally and rejects linked files. There is no shell, deletion or overwrite action.
+- **Append to note** adds up to 500 characters to an existing UTF-8 `.txt` or `.md` file directly inside the selected folder. The result must fit within 1 MiB. Ashkeeper checks the text locally and rejects linked files. Commands cannot run shell scripts or delete files.
 
 ## Talk to the Keeper
 

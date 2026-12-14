@@ -1,8 +1,10 @@
+import type { ChatTools } from "../../lib/queries/useChatTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
 import {
   Paperclip,
+  Monitor,
   ArrowUp,
   Square,
   X,
@@ -16,6 +18,7 @@ import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import { readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
+  tools: ChatTools;
   voice: Voice;
   setup: () => void;
   text: string;
@@ -35,6 +38,7 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
+  tools,
   voice,
   setup,
   text,
@@ -63,10 +67,11 @@ export default function Composer({
     },
   });
   const listening = voice.dictate.isPending;
+  const direct = !file && !cinder && tools.direct(text);
   const disabled = listening || !text.trim() || read.isPending || busy;
   function submit() {
     if (!disabled) {
-      if (!model || !ready) manage();
+      if (!direct && (!model || !ready)) manage();
       else send();
     }
   }
@@ -151,7 +156,11 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder="Message Ashkeeper…"
+        placeholder={
+          tools.active
+            ? "Find a file, edit a note or run a command…"
+            : "Message Ashkeeper…"
+        }
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onCompositionStart={() => setComposing(true)}
@@ -184,14 +193,37 @@ export default function Composer({
           type="button"
           hidden={listening}
           className={ICON}
-          disabled={busy || read.isPending}
+          disabled={busy || tools.active || read.isPending}
           onClick={() => upload.current?.click()}
           title="Attach a searchable PDF, text or code file"
           aria-label="Attach file"
         >
           <Paperclip size={19} />
         </button>
-        {!listening && model?.thinking && (
+        {!listening && (
+          <button
+            type="button"
+            className={ICON + " aria-pressed:bg-hover aria-pressed:text-ember"}
+            title="Use computer commands"
+            aria-label="Computer commands"
+            aria-pressed={tools.active}
+            disabled={
+              busy ||
+              !!file ||
+              !!cinder ||
+              read.isPending ||
+              tools.disconnect.isPending
+            }
+            onClick={() => {
+              if (tools.active) tools.clear();
+              else tools.setActive(true);
+              input.current?.focus();
+            }}
+          >
+            <Monitor size={18} />
+          </button>
+        )}
+        {!listening && !tools.active && model?.thinking && (
           <Switch.Root
             disabled={busy}
             className={
@@ -226,7 +258,7 @@ export default function Composer({
           >
             <Square size={16} fill="currentColor" />
           </button>
-        ) : model && ready ? (
+        ) : direct || (model && ready) ? (
           <button
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}

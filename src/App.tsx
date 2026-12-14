@@ -1,3 +1,4 @@
+import ChatAccess from "./components/agent/ChatAccess";
 import Bonfires from "./components/workflows/Bonfires";
 import FileAgent from "./components/agent/FileAgent";
 import VoiceSettings from "./components/voice/VoiceSettings";
@@ -32,16 +33,17 @@ export default function App() {
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
-  const blocked = busy || voice.dictate.isPending;
+  const blocked =
+    busy || voice.dictate.isPending || chat.tools.disconnect.isPending;
   function send() {
-    if (!model || blocked) return;
+    if (blocked) return;
     if (voice.speak.isPending) voice.cancel();
     chat.send.mutate(
       { model, thinking },
       {
         onSuccess: (result) => {
           const m = result?.messages.at(-1);
-          if (m && voice.auto && voice.status.data?.playback)
+          if (m && !m.tool && voice.auto && voice.status.data?.playback)
             voice.speak.mutate({
               index: result!.messages.length - 1,
               text: m.content,
@@ -114,6 +116,7 @@ export default function App() {
         busy={blocked}
         panel={(next) => {
           if (window.innerWidth < 768) setOpen(false);
+          if (next === "files") chat.tools.clear();
           setPanel(next);
         }}
         select={choose}
@@ -187,7 +190,13 @@ export default function App() {
                 {chat.error}
               </p>
             )}
+            <ChatAccess
+              key={chat.tools.review ? "review" : "tools"}
+              tools={chat.tools}
+              busy={blocked}
+            />
             <Composer
+              tools={chat.tools}
               voice={voice}
               setup={() => setPanel("voice")}
               text={chat.text}
@@ -206,7 +215,7 @@ export default function App() {
               stop={chat.stop}
               send={send}
             />
-            {!chat.active && !blocked && (
+            {!chat.active && !blocked && !chat.tools.active && (
               <Starters
                 select={(c) => {
                   chat.setCinder(c);

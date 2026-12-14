@@ -26,6 +26,8 @@ fn main() {
             files::choose_workspace,
             files::forget_workspace,
             files::file_action,
+            files::edits::edit_match,
+            files::list_images,
             models::models,
             models::add_model,
             models::download,

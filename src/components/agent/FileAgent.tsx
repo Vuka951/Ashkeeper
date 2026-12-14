@@ -116,8 +116,8 @@ export default function FileAgent({
   const error = run.error ?? propose.error ?? disconnect.error ?? save.error;
   return (
     <Sheet
-      title="File agent"
-      description="Run a single step or save a command to use again. You choose where it runs."
+      title="Commands"
+      description="Save a command here, then ask for it in chat. You can also try it below."
       close={() => dismiss(close)}
     >
       <fieldset disabled={pending}>

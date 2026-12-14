@@ -13,9 +13,12 @@ export type Report = {
   skipped: number;
   created: boolean;
 };
-export type Folder = { id: string; path: string };
-export function choose(permissions: Permissions) {
-  return invoke<Folder | null>("choose_workspace", { permissions });
+export type Folder = { id: string; path: string; desktop: boolean };
+export function choose(
+  permissions: Permissions & { edit?: "ask" | "allow" },
+  desktop = false,
+) {
+  return invoke<Folder | null>("choose_workspace", { permissions, desktop });
 }
 export function forget() {
   return invoke<void>("forget_workspace");

@@ -1,0 +1,101 @@
+import { useMutation } from "@tanstack/react-query";
+import { useState, useRef } from "react";
+import { useCollection } from "./useCollection";
+import { choose, forget, type Folder } from "./agent";
+import {
+  runComputer,
+  type ToolInput,
+  type Choice,
+  type Review,
+} from "./chatTools";
+import { wantsTools, namedCommand, imageRequest } from "../utils/toolRequest";
+
+export function useChatTools() {
+  const commands = useCollection("commands");
+  const [automatic, setAutomatic] = useState(false);
+  const [active, setActive] = useState(false);
+  const [folder, setFolder] = useState<Folder | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const resolve = useRef<((value: Choice | null) => void) | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  function answer(value: Choice | null) {
+    resolve.current?.(value);
+    resolve.current = null;
+    setReview(null);
+  }
+  function cancel() {
+    abort.current?.abort();
+    answer(null);
+  }
+  const disconnect = useMutation({ mutationFn: forget });
+  function clear() {
+    cancel();
+    setFolder(null);
+    setAutomatic(false);
+    setActive(false);
+    if (folder) disconnect.mutate();
+  }
+  async function run(input: ToolInput) {
+    const controller = new AbortController();
+    abort.current = controller;
+    const mode = automatic ? "allow" : "ask";
+    return runComputer({
+      ...input,
+      commands: commands.items,
+      automatic,
+      signal: controller.signal,
+      connect: async (desktop) => {
+        if (folder && (!desktop || folder.desktop)) return folder;
+        if (folder)
+          throw Error("Disconnect the current folder before choosing Desktop.");
+        const picked = await choose(
+          { find: mode, create: mode, append: mode, edit: mode },
+          desktop,
+        );
+        if (!picked) throw Error("No folder selected.");
+        setFolder(picked);
+        return picked;
+      },
+      review: async (request) => {
+        setReview(request);
+        const choice = await new Promise<Choice | null>((accept) => {
+          resolve.current = accept;
+        });
+        if (!choice) throw Error("Edit canceled. Nothing changed.");
+        return choice;
+      },
+    });
+  }
+  function direct(text: string) {
+    return imageRequest(text) || !!namedCommand(text, commands.items);
+  }
+  function matches(text: string) {
+    return (
+      active ||
+      wantsTools(text) ||
+      direct(text) ||
+      commands.items.some((c) =>
+        text
+          .trim()
+          .toLowerCase()
+          .startsWith(c.name.toLowerCase() + " "),
+      )
+    );
+  }
+  return {
+    active,
+    setActive,
+    automatic,
+    setAutomatic,
+    folder,
+    review,
+    answer,
+    clear,
+    cancel,
+    run,
+    matches,
+    direct,
+    disconnect,
+  };
+}
+export type ChatTools = ReturnType<typeof useChatTools>;

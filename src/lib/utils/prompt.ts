@@ -21,7 +21,7 @@ export function prompt(
   const history = [];
   for (let i = prior.length - 2; i >= 0; i -= 2) {
     const pair = prior.slice(i, i + 2);
-    if (pair[1].stopped) continue;
+    if (pair[1].stopped || pair[1].tool) continue;
     budget -= pair[0].content.length + pair[1].content.length + 64;
     if (budget < 0) break;
     history.unshift(...pair.map(({ role, content }) => ({ role, content })));

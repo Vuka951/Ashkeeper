@@ -37,8 +37,22 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "list_images":
+              return {
+                matches: ["Sunset.JPG", "Lake.heic"],
+                skipped: 0,
+                limited: false,
+              };
+            case "edit_match":
+              localStorage.setItem("edited", JSON.stringify(args));
+              return true;
             case "choose_workspace":
-              return { id: "test-folder", path: "Example folder" };
+              localStorage.setItem("choice", JSON.stringify(args));
+              return {
+                id: "test-folder",
+                path: "Example folder",
+                desktop: true,
+              };
             case "forget_workspace":
               return;
             case "file_action":
@@ -46,7 +60,12 @@ test.beforeEach(async ({ page }) => {
                 created: false,
                 limited: false,
                 skipped: 0,
-                matches: ["example.txt"],
+                matches:
+                  localStorage.getItem("packing") === "one"
+                    ? ["Travel/packing.md"]
+                    : localStorage.getItem("packing")
+                      ? ["Travel/packing.md", "Other/packing.txt"]
+                      : ["example.txt"],
               };
             case "voice_status":
               return { whisper: true, model: true, playback: true };
@@ -72,6 +91,17 @@ test.beforeEach(async ({ page }) => {
             case "history":
               return chats;
             case "reply":
+              if (localStorage.getItem("packing")) {
+                args.tokens.onmessage(
+                  JSON.stringify({
+                    kind: "edit",
+                    value: "packing",
+                    before: null,
+                    after: "Raincoat",
+                  }),
+                );
+                return true;
+              }
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
               return true;
@@ -190,7 +220,7 @@ test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
 test("filenames stay out of chat until added to the draft", async ({
   page,
 }) => {
-  await page.getByText("File agent", { exact: true }).click();
+  await page.getByText("Commands", { exact: true }).click();
   await page.getByLabel("Filename contains").fill("example");
   await page.getByText("Choose folder and run").click();
   await expect(page.getByText("example.txt")).toBeVisible();
@@ -236,7 +266,7 @@ test("reusable command has one input and forgets access on close", async ({
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const open = () => page.getByText("File agent", { exact: true }).click();
+  const open = () => page.getByText("Commands", { exact: true }).click();
   await open();
   await page.getByLabel("Action 1").selectOption("create");
   await page.getByLabel("New folder name").fill("{input}");
@@ -269,4 +299,95 @@ test("reusable command has one input and forgets access on close", async ({
   await expect(page.getByText("Ask before each step")).toBeVisible();
   await expect(page.getByText("Disconnect", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("commands.png") });
+});
+
+test("the Desktop image request runs through ordinary chat and shows real tool results", async ({
+  page,
+}, info) => {
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Can you list all files on my desktop that are images?");
+  await input.press("Enter");
+  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
+  await expect(page.getByText("Lake.heic", { exact: true })).toBeVisible();
+  await expect(page.getByText("Example reply")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("desktop.png") });
+  await page.getByRole("button", { name: "New chat" }).first().click();
+  await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
+});
+test("manual file edits search, disambiguate and save the reviewed text", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("packing", "true"));
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Find my packing list and add a raincoat");
+  await input.press("Enter");
+  const selector = page.getByRole("combobox", { name: "Choose the note" });
+  await expect(selector).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("edited"))).toBeNull();
+  await selector.selectOption("Travel/packing.md");
+  await page.getByLabel("Text to append").fill("Yellow raincoat");
+  await page.getByRole("button", { name: "Review change" }).click();
+  await expect(page.getByText(/Updated “Travel/)).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("edited")!).edit),
+  ).toEqual({
+    file: "Travel/packing.md",
+    before: null,
+    after: "Yellow raincoat",
+  });
+});
+
+test("always allow runs a single match but asks when several notes match", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("packing", "one"));
+  await page.getByRole("button", { name: "Computer commands" }).click();
+  await page.getByLabel("File permissions").selectOption("allow");
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Find my packing list and add a raincoat");
+  await input.press("Enter");
+  await expect(page.getByText(/Updated “Travel/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("choice")!).permissions.edit,
+    ),
+  ).toEqual("allow");
+  await page.evaluate(() => {
+    localStorage.setItem("packing", "two");
+    localStorage.removeItem("edited");
+  });
+  await input.fill("Find my packing list and add a raincoat");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("combobox", { name: "Choose the note" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/Edit canceled/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("edited"))).toBeNull();
+});
+test("image lists and named commands work before choosing a model", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("emptyLibrary", "yes");
+    localStorage.setItem(
+      "commands",
+      JSON.stringify([
+        {
+          id: "demo",
+          name: "Plan a trip",
+          steps: [{ kind: "create", value: "{input}" }],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("List all images on my desktop");
+  await input.press("Enter");
+  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
+  await input.fill("Plan a trip: Vienna");
+  await input.press("Enter");
+  await expect(page.getByText("Created folder “Vienna”.")).toBeVisible();
 });

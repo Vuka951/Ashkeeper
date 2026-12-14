@@ -1,3 +1,4 @@
+pub mod edits;
 use cap_std::{ambient_authority, fs::Dir};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -107,7 +108,7 @@ fn search(dir: &Dir, base: &Path, needle: &str, depth: usize, report: &mut Repor
                 report.limited = true;
                 continue;
             }
-            match dir.open_dir(&name) {
+            match cap_fs_ext::DirExt::open_dir_nofollow(dir, &name) {
                 Ok(sub) => search(&sub, &relative, needle, depth + 1, report),
                 Err(_) => report.skipped += 1,
             }
@@ -176,7 +177,7 @@ fn run(dir: Dir, action: Action) -> Result<Report, String> {
 }
 
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State};
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -192,9 +193,11 @@ pub struct Permissions {
     find: Mode,
     create: Mode,
     append: Mode,
+    edit: Option<Mode>,
 }
 
 struct Grant {
+    matches: Vec<String>,
     id: String,
     path: String,
     dir: Dir,
@@ -206,6 +209,7 @@ pub struct Workspace(Mutex<Option<Grant>>);
 
 #[derive(Serialize)]
 pub struct Selection {
+    desktop: bool,
     id: String,
     path: String,
 }
@@ -245,20 +249,30 @@ async fn confirm(title: &str, text: String) -> bool {
 
 #[tauri::command]
 pub async fn choose_workspace(
+    app: tauri::AppHandle,
+    desktop: Option<bool>,
     state: State<'_, Workspace>,
     permissions: Permissions,
 ) -> Result<Option<Selection>, String> {
-    let Some(folder) = rfd::AsyncFileDialog::new()
-        .set_title("Choose a folder for these commands")
-        .pick_folder()
-        .await
-    else {
+    let desktop_dir = app.path().desktop_dir().ok();
+    let mut picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these commands");
+    if desktop == Some(true) {
+        picker = picker.set_title("Choose Desktop to list image filenames");
+        if let Some(path) = &desktop_dir {
+            picker = picker.set_directory(path);
+        }
+    }
+    let Some(folder) = picker.pick_folder().await else {
         return Ok(None);
     };
     let dir =
         Dir::open_ambient_dir(folder.path(), ambient_authority()).map_err(|e| e.to_string())?;
     let path = folder.path().display().to_string();
     let allowed = [
+        (
+            permissions.edit.unwrap_or(Mode::Block),
+            "Append or replace text in matching .txt or .md notes here and in subfolders",
+        ),
         (
             permissions.find,
             "Search filenames in this folder and its subfolders",
@@ -276,7 +290,7 @@ pub async fn choose_workspace(
         && !confirm(
             "Allow these actions without asking?",
             format!(
-                "{path}\n\n{}\n\nUntil you disconnect this folder or close File agent.",
+                "{path}\n\n{}\n\nUntil you disconnect this folder or leave the active chat or command editor.",
                 allowed.join("\n")
             ),
         )
@@ -286,12 +300,17 @@ pub async fn choose_workspace(
     }
     let id = uuid::Uuid::new_v4().to_string();
     *state.0.lock().map_err(|_| "Folder unavailable.")? = Some(Grant {
+        matches: Vec::new(),
         id: id.clone(),
         path: path.clone(),
         dir,
         permissions,
     });
-    Ok(Some(Selection { id, path }))
+    Ok(Some(Selection {
+        id,
+        path,
+        desktop: desktop_dir.as_deref() == Some(folder.path()),
+    }))
 }
 
 #[tauri::command]
@@ -324,15 +343,129 @@ pub async fn file_action(
     }
     // A folder may have been disconnected while a native prompt was open.
     let (dir, _, _) = state.current(&id, &action)?;
-    tauri::async_runtime::spawn_blocking(move || run(dir, action))
+    let searching = matches!(action, Action::Find { .. });
+    let report = tauri::async_runtime::spawn_blocking(move || run(dir, action))
         .await
-        .map_err(|_| "File action interrupted.")?
-        .map(Some)
+        .map_err(|_| "File action interrupted.")??;
+    if searching {
+        let mut guard = state.0.lock().map_err(|_| "Folder unavailable.")?;
+        let grant = guard
+            .as_mut()
+            .filter(|g| g.id == id)
+            .ok_or("Folder disconnected.")?;
+        grant.matches.clone_from(&report.matches);
+    }
+    Ok(Some(report))
 }
 
+fn image_names(dir: &Dir) -> Result<Report, String> {
+    let mut report = Report::default();
+    for entry in dir.entries().map_err(|e| e.to_string())? {
+        if report.matches.len() >= 2000 || report.visited >= 50000 {
+            report.limited = true;
+            break;
+        }
+        report.visited += 1;
+        let Ok(entry) = entry else {
+            report.skipped += 1;
+            continue;
+        };
+        let Ok(name) = entry.file_name().into_string() else {
+            report.skipped += 1;
+            continue;
+        };
+        if name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        let ext = Path::new(&name)
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        if matches!(
+            ext.as_str(),
+            "png"
+                | "jpg"
+                | "jpeg"
+                | "jpe"
+                | "jfif"
+                | "apng"
+                | "webp"
+                | "bmp"
+                | "gif"
+                | "tif"
+                | "tiff"
+                | "avif"
+                | "heic"
+                | "heif"
+                | "svg"
+                | "ico"
+                | "jxl"
+                | "raw"
+                | "cr2"
+                | "dng"
+                | "arw"
+                | "nef"
+                | "psd"
+                | "cr3"
+                | "orf"
+                | "raf"
+                | "rw2"
+                | "svgz"
+                | "jp2"
+                | "exr"
+        ) {
+            report.matches.push(name);
+        }
+    }
+    report.matches.sort();
+    Ok(report)
+}
+
+#[tauri::command]
+pub async fn list_images(
+    state: State<'_, Workspace>,
+    id: String,
+) -> Result<Option<Report>, String> {
+    let find = Action::Find {
+        value: "images".into(),
+    };
+    let (_, path, mode) = state.current(&id, &find)?;
+    if mode==Mode::Ask && !confirm("List image filenames in chat?",format!("Show image filenames directly in this folder and save the list in this chat? No image contents will be read.\n\n{path}")).await{return Ok(None)}
+    let (dir, _, _) = state.current(&id, &find)?;
+    tauri::async_runtime::spawn_blocking(move || image_names(&dir))
+        .await
+        .map_err(|_| "Search interrupted.")?
+        .map(Some)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn images_are_direct_visible_files_only() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(root.join("folder.png")).unwrap();
+        for name in [
+            "Photo.HEIC",
+            "design.png",
+            "file.jpg.txt",
+            "folder.png/nested.jpg",
+            ".secret.gif",
+            "data",
+        ] {
+            std::fs::write(root.join(name), "").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("Photo.HEIC"), root.join("link.jpg")).unwrap();
+        let dir = Dir::open_ambient_dir(&root, ambient_authority()).unwrap();
+        assert_eq!(
+            image_names(&dir).unwrap().matches,
+            ["Photo.HEIC", "design.png"]
+        );
+        drop(dir);
+        std::fs::remove_dir_all(root).unwrap();
+    }
     fn create(value: &str) -> Action {
         Action::Create {
             value: value.into(),
@@ -428,6 +561,7 @@ mod tests {
     fn permissions_are_bound_to_one_live_grant() {
         let dir = Dir::open_ambient_dir(std::env::temp_dir(), ambient_authority()).unwrap();
         let state = Workspace(Mutex::new(Some(Grant {
+            matches: Vec::new(),
             id: "current".into(),
             path: "test".into(),
             dir,
@@ -435,6 +569,7 @@ mod tests {
                 find: Mode::Allow,
                 create: Mode::Ask,
                 append: Mode::Block,
+                edit: None,
             },
         })));
         let search = Action::Find {

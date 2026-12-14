@@ -145,7 +145,7 @@ export default function Sidebar({
             onClick={() => panel("files")}
           >
             <FolderSearch size={18} className="text-muted" />
-            File agent
+            Commands
           </button>
           <button
             className={ROW}
