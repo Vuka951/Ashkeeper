@@ -21,15 +21,27 @@ export function namedCommand(task: string, commands: Command[]) {
   const command = matches[0];
   return { command, input: text.slice(command.name.length + 1).trim() };
 }
-export function imageRequest(task: string) {
-  return (
-    /\b(list|show|find|which|what)\b/i.test(task) &&
-    /\b(images?|photos?|pictures?|screenshots?)\b/i.test(task) &&
-    /\b(desktop|folder|directory)\b/i.test(task) &&
-    !/\b(move|delete|edit|remove|copy|change)\b/i.test(task)
-  );
+// Match only the read-only request. Never repair command arguments or file paths.
+const desktopWord =
+  /\b(?:d\s*e\s*s\s*k\s*t\s*o\s*p|desktpo|deskotp|destkop|deskop|desktp|desktoop)\b/i;
+export function imageRequest(
+  task: string,
+): Extract<Intent, { kind: "images" }> | undefined {
+  const text = task.replace(/[\u200B-\u200D\uFEFF]/gu, "");
+  if (
+    !/\b(list|show|find|which|what)\b/i.test(text) ||
+    !/\b(images?|photos?|pictures?|screenshots?)\b/i.test(text) ||
+    /\b(move|delete|edit|remove|copy|change|rename|replace|update)\b/i.test(
+      text,
+    )
+  )
+    return;
+  const desktop = desktopWord.test(text);
+  if (!desktop && !/\b(folder|directory)\b/i.test(text)) return;
+  return { kind: "images", desktop };
 }
 export function wantsTools(task: string) {
+  if (imageRequest(task)) return true;
   if (
     /\bfind\b.+\band\b.+\b(add|append|edit|replace|change|update|insert)\b/i.test(
       task,
@@ -37,7 +49,6 @@ export function wantsTools(task: string) {
   )
     return true;
   return (
-    imageRequest(task) ||
     /^(?:in |open )?.{1,80}\.(?:txt|md)\b.*\b(change|replace|edit|add|append|update)\b/i.test(
       task.trim(),
     ) ||

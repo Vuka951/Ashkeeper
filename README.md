@@ -76,7 +76,7 @@ Choose **Bonfires → New Bonfire**, name the sequence and pick two to five step
 
 ## Ask in chat
 
-The v0.4.0 source build adds computer commands in chat. The v0.3.0 preview has the command editor under **File agent**.
+The v0.4.x source build adds computer commands in chat. The v0.3.0 preview has the command editor under **File agent**.
 
 Try “Can you list all files on my desktop that are images?” Choose Desktop in the system picker. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
 

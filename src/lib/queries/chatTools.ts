@@ -16,8 +16,8 @@ async function plan(
   task: string,
   commands: Command[],
 ): Promise<Intent> {
-  if (imageRequest(task))
-    return { kind: "images", desktop: /\bdesktop\b/i.test(task) };
+  const images = imageRequest(task);
+  if (images) return images;
   const named = namedCommand(task, commands);
   if (named) return stepsFor(named.command, named.input);
   const menu = commands.slice(0, 20);

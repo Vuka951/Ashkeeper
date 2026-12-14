@@ -301,6 +301,19 @@ test("reusable command has one input and forgets access on close", async ({
   await page.screenshot({ path: info.outputPath("commands.png") });
 });
 
+test("split Desktop in ordinary chat requests the Desktop picker before listing images", async ({
+  page,
+}) => {
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Find all images on the d esktop");
+  await input.press("Enter");
+  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("choice")!)),
+  ).toMatchObject({ desktop: true, permissions: { find: "ask" } });
+  await expect(page.getByText("Example reply")).toHaveCount(0);
+});
+
 test("the Desktop image request runs through ordinary chat and shows real tool results", async ({
   page,
 }, info) => {

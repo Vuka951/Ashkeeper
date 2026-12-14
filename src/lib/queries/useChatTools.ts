@@ -67,13 +67,13 @@ export function useChatTools() {
     });
   }
   function direct(text: string) {
-    return imageRequest(text) || !!namedCommand(text, commands.items);
+    return !!imageRequest(text) || !!namedCommand(text, commands.items);
   }
   function matches(text: string) {
     return (
       active ||
       wantsTools(text) ||
-      direct(text) ||
+      !!namedCommand(text, commands.items) ||
       commands.items.some((c) =>
         text
           .trim()

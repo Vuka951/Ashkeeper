@@ -90,7 +90,34 @@ test("a missing original is accepted for an explicit append only", () => {
 test("direct requests don't need a model", () => {
   expect(
     imageRequest("Can you list all files on my desktop that are images?"),
-  ).toBe(true);
-  expect(imageRequest("How do I edit desktop images?")).toBe(false);
+  ).toEqual({ kind: "images", desktop: true });
+  expect(imageRequest("List pictures in this folder")).toEqual({
+    kind: "images",
+    desktop: false,
+  });
+  expect(imageRequest("How do I edit desktop images?")).toBeUndefined();
   expect(namedCommand("Plan trip: Oslo", [trip])?.input).toBe("Oslo");
+});
+
+test.each([
+  "d esktop",
+  "desk top",
+  "desk\u200Btop",
+  "DESKOTP",
+  "desktpo",
+  "desktoop",
+])("image searches tolerate %s", (location) => {
+  expect(imageRequest("Find all images on the " + location)).toEqual({
+    kind: "images",
+    desktop: true,
+  });
+});
+test("image searches do not absorb unrelated or modifying requests", () => {
+  for (const text of [
+    "Find all images on the internet",
+    "Find and delete images on the d esktop",
+    "Find my desktop notes",
+    "What is an image format?",
+  ])
+    expect(imageRequest(text)).toBeUndefined();
 });
