@@ -92,8 +92,22 @@ pub async fn add_model(store: State<'_, Store>) -> Result<Option<String>, String
     Ok(Some(model.id))
 }
 #[tauri::command]
-pub async fn download(store: State<'_, Store>, progress: Channel<u64>) -> Result<String, String> {
-    let path = download_file(&store, FILE, URL, SHA, 1_400_000_000, progress).await?;
+pub async fn download(
+    store: State<'_, Store>,
+    variant: String,
+    progress: Channel<u64>,
+) -> Result<String, String> {
+    let (file, url, sha, limit) = match variant.as_str() {
+        "2B" => (FILE, URL, SHA, 1_400_000_000),
+        "4B" => (
+            "Qwen3.5-4B-Q4_K_M.gguf",
+            "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+            "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+            2_800_000_000,
+        ),
+        _ => return Err("Choose a model from the library.".into()),
+    };
+    let path = download_file(&store, file, url, sha, limit, progress).await?;
     Ok(inspect(&path).ok_or("Could not open the saved model.")?.id)
 }
 pub async fn download_file(

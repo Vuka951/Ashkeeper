@@ -44,6 +44,12 @@ pub(crate) fn executable(name: &str) -> Option<PathBuf> {
         .ok()
         .and_then(|p| p.parent().map(PathBuf::from))
     {
+        if matches!(name, "llama-server" | "whisper-cli") {
+            let bundled = home.join(format!("ashkeeper-{exe}"));
+            if bundled.is_file() {
+                return Some(bundled);
+            }
+        }
         dirs.push(home);
     }
     if cfg!(target_os = "macos") {

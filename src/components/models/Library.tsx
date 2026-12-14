@@ -22,8 +22,8 @@ export default function Library({
   const client = useQueryClient();
   const [progress, setProgress] = useState(0);
   const task = useMutation({
-    mutationFn: (op: "download" | "add") =>
-      op === "download" ? download(setProgress) : addModel(),
+    mutationFn: (op: "2B" | "4B" | "add") =>
+      op === "add" ? addModel() : download(op, setProgress),
     onSuccess: async (id) => {
       if (id) {
         await client.invalidateQueries({ queryKey: modelOptions.queryKey });
@@ -35,7 +35,7 @@ export default function Library({
   return (
     <Sheet
       title="Model library"
-      description="Choose one model at a time. Added files stay in their original folder."
+      description="Download once from Hugging Face, then chat offline. Files you add yourself stay where they are."
       close={() => {
         if (!task.isPending) close();
       }}
@@ -72,28 +72,34 @@ export default function Library({
         <FolderOpen size={17} />
         Add a GGUF file
       </button>
-      {!models.some((m) => m.name === "Qwen3.5-2B-Q4_K_M") && (
-        <div className="mt-4 border-t border-edge pt-4">
-          <h3 className="font-medium">Qwen 3.5 2B</h3>
-          <p className="mt-1 mb-4 text-sm text-muted">
-            A small model for general chat. One download from Unsloth on Hugging
-            Face, then it works offline.
-          </p>
-          <button
-            disabled={task.isPending}
-            className={ACTION}
-            onClick={() => {
-              setProgress(0);
-              task.mutate("download");
-            }}
-          >
-            <Download size={16} />
-            {task.isPending && task.variables === "download"
-              ? size(progress) + " of 1.28 GB"
-              : "Download 1.28 GB"}
-          </button>
-        </div>
-      )}
+      {(["2B", "4B"] as const).map((variant) => {
+        if (models.some((m) => m.name === "Qwen3.5-" + variant + "-Q4_K_M"))
+          return null;
+        const small = variant === "2B";
+        const amount = small ? "1.28 GB" : "2.74 GB";
+        const active = task.isPending && task.variables === variant;
+        return (
+          <div key={variant} className="mt-4 border-t border-edge pt-4">
+            <h3 className="font-medium">Qwen 3.5 {variant}</h3>
+            <p className="my-2 text-sm text-muted">
+              {small
+                ? "Start here on an 8 GB laptop. Good for quick questions and drafts."
+                : "Try this for longer explanations and code. It uses more memory and replies more slowly."}
+            </p>
+            <button
+              disabled={task.isPending}
+              className={ACTION}
+              onClick={() => {
+                setProgress(0);
+                task.mutate(variant);
+              }}
+            >
+              <Download size={16} />
+              {active ? size(progress) + " of " + amount : "Download " + amount}
+            </button>
+          </div>
+        );
+      })}
       {task.isError && (
         <p role="alert" className="mt-3 text-sm text-danger">
           {String(task.error)}

@@ -14,17 +14,17 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Download a preview
 
-Open [Desktop builds](https://github.com/Vuka951/Ashkeeper/actions/workflows/desktop.yml?query=branch%3Amain), sign in to GitHub and pick a successful **main** run. Look under **Artifacts**. Unzip the download for your computer.
+Grab the installer for your computer from [GitHub Releases](https://github.com/Vuka951/Ashkeeper/releases). Look for **v0.3.0** or newer. The chat and dictation engines travel with the Keeper. You choose the model after you open the app.
 
-| Artifact | Inside |
+| Computer | What to open |
 | --- | --- |
-| Ashkeeper-macOS-arm64 | DMG for Apple silicon |
-| Ashkeeper-Windows-x64 | NSIS installer for 64-bit Windows |
-| Ashkeeper-Linux-x64 | DEB package for 64-bit Ubuntu 24.04 |
+| Mac with Apple silicon | Open the DMG and drag Ashkeeper into Applications. |
+| Windows x64 | Run the setup EXE. It includes the WebView2 offline installer. |
+| Ubuntu 24.04 x64 | Open the DEB in App Center. Allow it to fetch any missing system libraries and eSpeak NG. |
 
-These are developer previews. They expire after 14 days and have no trusted publisher signature. macOS builds are not notarized. If your system blocks a preview, build from source instead. Install [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) separately and make sure `llama-server` is on PATH. The installers leave out models, Whisper and personal data. Once the app opens, skip to [First conversation](#first-conversation).
+The x64 builds target CPUs with AVX2. These previews have no trusted publisher signature or Apple notarization. Your OS may block them. Check the release checksums before opening a download. If your device requires a signed installer, follow your administrator’s policy.
 
-## Build and run
+## Build and run from source
 
 Use Node.js 24 LTS or 26 with npm, stable [Rust](https://rustup.rs/), and a recent [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) build. Install the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
@@ -45,12 +45,12 @@ npm run tauri dev
 
 The desktop command starts Vite and the Rust application. The first compilation takes a few minutes. Opening the Vite URL alone won't connect to the native commands.
 
-To make a standalone desktop build, run `npm run tauri build`. Look under `src-tauri/target/release/bundle/`. On macOS use `npm run tauri build -- --bundles app` to build just the .app. The installed app starts and stops llama-server itself. Keep llama.cpp installed. It looks for the executable beside the app binary, in the usual Homebrew locations, or on PATH.
+For a standalone installer, install CMake, curl and tar, then run `npm run package -- --bundles dmg` on macOS, `npm run package -- --bundles nsis` on Windows or `npm run package -- --bundles deb` on Ubuntu. The first build downloads and verifies the engine sources and compiles them for your host. Look in `src-tauri/target/release/bundle/`. The plain Tauri development build uses tools on PATH or in Homebrew instead.
 
 ## First conversation
 
-1. Open **Model library** and select **Add a GGUF file**. Choose a trusted chat model with a built-in chat template. Ashkeeper remembers its location without copying the weights.
-2. If you have no model yet, choose the [Qwen 3.5 2B Q4_K_M download](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF). Allow about 1.3 GB of disk space. Ashkeeper checks the SHA-256 digest before adding the file.
+1. Click **Choose model** in the message box. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest.
+2. Already have a trusted chat model with a chat template? Choose **Add a GGUF file** instead. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
 
@@ -84,7 +84,7 @@ Search reads filenames only. It checks up to 10,000 entries, six levels down, an
 
 Click the microphone, speak, then click **Done**. Whisper adds the words at your cursor. Edit the draft and press Enter when you're ready. Escape discards the recording. The microphone stops after two minutes.
 
-Install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for dictation. On macOS, use `brew install whisper-cpp`. Check that `whisper-cli` is on PATH, then restart Ashkeeper. Under **Voice**, download the multilingual [Whisper Base model](https://huggingface.co/ggerganov/whisper.cpp) once, or put `ggml-base.bin` in the app's `models/` folder. Choose a language if automatic detection struggles with short phrases.
+The preview includes [whisper.cpp](https://github.com/ggml-org/whisper.cpp). For source development, put `whisper-cli` on PATH. Under **Voice**, download the multilingual [Whisper Base model](https://huggingface.co/ggerganov/whisper.cpp) once, or put `ggml-base.bin` in the app's `models/` folder. Choose a language if automatic detection struggles with short phrases.
 
 Click the speaker below a reply to hear it. Escape stops playback. **Voice** lets you change speed and turn on automatic reading. The app uses macOS `say`, Windows PowerShell with System.Speech, or `espeak-ng` on Linux. Reading works without Whisper.
 

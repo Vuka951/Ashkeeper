@@ -1,14 +1,16 @@
 {
   "name": "ashkeeper",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "engines": "node scripts/engines.mjs",
+    "package": "npm run engines && tauri build --config src-tauri/standalone.json",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "test": "vitest run",
+    "test": "vitest run --dir tests",
     "format": "prettier --write src",
     "lint": "tsc --noEmit && prettier --check src",
     "test:ui": "playwright test"

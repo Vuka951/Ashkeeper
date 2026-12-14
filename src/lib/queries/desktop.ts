@@ -23,10 +23,13 @@ export function remove(id: string) {
 export function addModel() {
   return invoke<string | null>("add_model");
 }
-export function download(onProgress: (bytes: number) => void) {
+export function download(
+  variant: "2B" | "4B",
+  onProgress: (bytes: number) => void,
+) {
   const progress = new Channel<number>();
   progress.onmessage = onProgress;
-  return invoke<string>("download", { progress });
+  return invoke<string>("download", { variant, progress });
 }
 export function stop() {
   return invoke<void>("stop");

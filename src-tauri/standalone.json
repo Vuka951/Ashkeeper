@@ -1,0 +1,26 @@
+{
+  "bundle": {
+    "externalBin": [
+      "runtime/ashkeeper-llama-server",
+      "runtime/ashkeeper-whisper-cli"
+    ],
+    "resources": ["runtime/Engines.txt"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0t64",
+          "libayatana-appindicator3-1",
+          "libasound2t64",
+          "libxdo3",
+          "espeak-ng"
+        ]
+      }
+    }
+  }
+}

@@ -20,3 +20,4 @@ playwright-report/
 *.aiff
 *.m4a
 ggml-*.bin
+src-tauri/runtime/

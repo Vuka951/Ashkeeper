@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
         ) => {
           switch (cmd) {
             case "models":
+              if (localStorage.getItem("emptyLibrary")) return [];
               return [
                 {
                   id: "small",
@@ -217,4 +218,12 @@ test("a saved Bonfire runs both steps and appends the answer without sending", a
   await expect(
     page.getByRole("textbox", { name: "Message Ashkeeper" }),
   ).toHaveValue("Example reply");
+});
+
+test("a fresh library offers both verified model sizes", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("emptyLibrary", "yes"));
+  await page.reload();
+  await page.getByRole("button", { name: "Choose model" }).last().click();
+  await expect(page.getByText("Download 1.28 GB")).toBeVisible();
+  await expect(page.getByText("Download 2.74 GB")).toBeVisible();
 });

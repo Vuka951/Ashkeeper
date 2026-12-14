@@ -46,3 +46,9 @@ Before submitting a UI change, check keyboard focus, reduced motion, narrow wind
 [Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux also runs the Playwright interaction tests. The Rust suite uses temporary folders and skips tests that need real model weights or system voices.
 
 Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull requests build without publishing artifacts. The workflow has read-only repository access. Check the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles before cutting a new build.
+
+### Packaging the engines
+
+`scripts/engines.mjs` pins the source archives and SHA-256 checksums for llama.cpp and whisper.cpp. Verify new digests against upstream before changing them. Build on each target OS. Run `npm run engines` to compile the tools and stage their license notices. The package script applies `src-tauri/standalone.json` so Tauri installs both executables beside Ashkeeper. Keep the platform suffix on staged files. Tauri removes it when bundling.
+
+Check the installed app on a machine without developer tools. Download a model, disconnect, send a message and test dictation with the optional speech model. Check the release files against SHA256SUMS. Never include a model, conversation, recording or personal configuration in the installer.
