@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            hit?: { relative: string };
             request: {
               tools?: { function: { name: string } }[];
               thinking: boolean;
@@ -76,11 +77,21 @@ test.beforeEach(async ({ page }) => {
             case "edit_match":
               localStorage.setItem("edited", JSON.stringify(args));
               return true;
+            case "find_folders":
+              localStorage.setItem("search", JSON.stringify(args));
+              return {
+                hits: [
+                  { location: "downloads", relative: "Travel/Archive" },
+                  { location: "documents", relative: "Books/Archive" },
+                ],
+                skipped: 0,
+                limited: false,
+              };
             case "choose_workspace":
               localStorage.setItem("choice", JSON.stringify(args));
               return {
                 id: "test-folder",
-                path: "Example folder",
+                path: args.hit?.relative ?? "Example folder",
                 desktop: true,
               };
             case "forget_workspace":
@@ -350,7 +361,7 @@ test("reusable command has one input and forgets access on close", async ({
   await page.screenshot({ path: info.outputPath("commands.png") });
 });
 
-test("split Desktop in ordinary chat requests the Desktop picker before listing images", async ({
+test("split Desktop in ordinary chat resolves Desktop by name before listing images", async ({
   page,
 }) => {
   const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
@@ -359,7 +370,7 @@ test("split Desktop in ordinary chat requests the Desktop picker before listing 
   await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem("choice")!)),
-  ).toMatchObject({ desktop: true, permissions: { find: "ask" } });
+  ).toMatchObject({ location: "desktop", permissions: { find: "ask" } });
   await expect(page.getByText("Example reply")).toHaveCount(0);
 });
 
@@ -475,7 +486,7 @@ test("a model can retry a miss and copy both screenshots by result ID", async ({
     ),
   );
   expect(chosen).toMatchObject({
-    desktop: true,
+    location: "desktop",
     permissions: { duplicate: "allow" },
   });
   expect(request.thinking).toBe(true);
@@ -507,4 +518,28 @@ test("a model can retry a miss and copy both screenshots by result ID", async ({
   await input.fill("Move those copies to Another");
   await input.press("Enter");
   await expect(page.getByText(/I don’t have those results/)).toBeVisible();
+});
+
+test("find a folder and connect by number without opening the picker", async ({
+  page,
+}) => {
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Find a folder called Archive");
+  await input.press("Enter");
+  await expect(
+    page.getByText("2. Documents/Books/Archive", { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
+  await input.fill("Use folder 2");
+  await input.press("Enter");
+  await expect(page.getByText(/Connected to “Books/)).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("choice")!)),
+  ).toMatchObject({
+    hit: { location: "documents", relative: "Books/Archive" },
+  });
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await input.fill("Use folder 2");
+  await input.press("Enter");
+  await expect(page.getByText(/Find a folder first/)).toBeVisible();
 });

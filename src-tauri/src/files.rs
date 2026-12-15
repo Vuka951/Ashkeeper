@@ -1,5 +1,6 @@
 pub mod copies;
 pub mod edits;
+pub mod folders;
 pub mod moves;
 use cap_std::{ambient_authority, fs::Dir};
 use serde::{Deserialize, Serialize};
@@ -255,24 +256,25 @@ async fn confirm(title: &str, text: String) -> bool {
 #[tauri::command]
 pub async fn choose_workspace(
     app: tauri::AppHandle,
-    desktop: Option<bool>,
+    location: Option<folders::Location>,
+    hit: Option<folders::Hit>,
+    id: Option<String>,
     state: State<'_, Workspace>,
     permissions: Permissions,
 ) -> Result<Option<Selection>, String> {
     let desktop_dir = app.path().desktop_dir().ok();
-    let mut picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these commands");
-    if desktop == Some(true) {
-        picker = picker.set_title("Choose Desktop for this request");
-        if let Some(path) = &desktop_dir {
-            picker = picker.set_directory(path);
-        }
-    }
-    let Some(folder) = picker.pick_folder().await else {
-        return Ok(None);
+    let (dir, folder) = if location.is_some() || hit.is_some() {
+        folders::resolve(&app, &state, location, hit, id)?
+    } else {
+        let picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these commands");
+        let Some(folder) = picker.pick_folder().await else {
+            return Ok(None);
+        };
+        let dir =
+            Dir::open_ambient_dir(folder.path(), ambient_authority()).map_err(|e| e.to_string())?;
+        (dir, folder.path().to_path_buf())
     };
-    let dir =
-        Dir::open_ambient_dir(folder.path(), ambient_authority()).map_err(|e| e.to_string())?;
-    let path = folder.path().display().to_string();
+    let path = folder.display().to_string();
     let allowed = [
         (
             permissions.move_copies.unwrap_or(Mode::Block),
@@ -288,7 +290,7 @@ pub async fn choose_workspace(
         ),
         (
             permissions.find,
-            "Search filenames in this folder and its subfolders",
+            "Search file and folder names here and in subfolders",
         ),
         (permissions.create, "Create folders here"),
         (
@@ -323,7 +325,7 @@ pub async fn choose_workspace(
     Ok(Some(Selection {
         id,
         path,
-        desktop: desktop_dir.as_deref() == Some(folder.path()),
+        desktop: desktop_dir.as_ref() == Some(&folder),
     }))
 }
 

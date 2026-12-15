@@ -1,6 +1,13 @@
 import { followUp, runFollowUp, type ToolMemory } from "./toolMemory";
 import { planWithTools, type PickCopies } from "./modelTools";
-import { desktopWord } from "../utils/toolRequest";
+import {
+  folderRequest,
+  imageFolder,
+  locationFor,
+  type Location,
+  type Hit,
+} from "../utils/folders";
+import { findFolders } from "./findFolders";
 import { copyRequested, screenshotName } from "../utils/toolCatalog";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
@@ -71,7 +78,7 @@ export async function runComputer({
   memory?: ToolMemory;
   connectedId?: string;
   pick: PickCopies;
-  connect: (desktop: boolean) => Promise<Folder>;
+  connect: (location?: Location, hit?: Hit) => Promise<Folder>;
   review: (request: Review) => Promise<Choice>;
   signal: AbortSignal;
   automatic: boolean;
@@ -92,9 +99,12 @@ export async function runComputer({
     const named = namedCommand(task, commands);
     let connected: Folder | undefined;
     const images = imageRequest(task);
-    const desktop = images?.desktop ?? desktopWord.test(task);
+    const request = named ? undefined : folderRequest(task);
+    const location =
+      request?.kind === "location" ? request.location : locationFor(task);
+    const desktop = location === "desktop";
     const getFolder = async () => {
-      connected ??= await connect(desktop);
+      connected ??= await connect(location);
       check();
       if (desktop && !connected.desktop && copyRequested(task))
         throw Error(
@@ -102,6 +112,40 @@ export async function runComputer({
         );
       return connected;
     };
+    if (request?.kind === "use") {
+      const hits = memory.hits;
+      if (!hits?.length) return "Find a folder first, then choose its number.";
+      if (request.index === undefined && hits.length !== 1)
+        return "Which one? Say “Use folder” followed by its number.";
+      const hit = hits[request.index ?? 0];
+      if (!hit) return "Choose a number from the last folder search.";
+      const chosen = await connect(undefined, hit);
+      check();
+      return "Connected to “" + chosen.path + "”.";
+    }
+    if (request?.kind === "location")
+      return "Connected to “" + (await getFolder()).path + "”.";
+    const searchFolders = async (query: string) => {
+      progress("Looking for folders…");
+      const id = location ? (await getFolder()).id : connectedId;
+      return findFolders(query, id, memory, check);
+    };
+    if (request?.kind === "find") return await searchFolders(request.query);
+    const target = images && !location ? imageFolder(task) : undefined;
+    if (target) {
+      const summary = await searchFolders(target);
+      const hits = memory.hits;
+      if (
+        hits?.length !== 1 ||
+        memory.last?.limited ||
+        memory.last?.skipped ||
+        hits[0].relative.split("/").at(-1)?.toLowerCase() !==
+          target.toLowerCase()
+      )
+        return summary;
+      connected = await connect(undefined, hits[0]);
+      check();
+    }
     if (
       /\b(copy|copies|duplicate|duplicates)\b/i.test(task) &&
       !copyRequested(task) &&
@@ -118,6 +162,7 @@ export async function runComputer({
             thinking,
             commands,
             connect: getFolder,
+            searchFolders,
             memory,
             pick,
             record,

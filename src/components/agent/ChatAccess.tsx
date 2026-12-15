@@ -72,7 +72,7 @@ export default function ChatAccess({
       <div className="flex flex-wrap items-center gap-2">
         <FolderOpen size={16} className="text-ember" />
         <span className="min-w-0 flex-1 truncate" title={folder?.path}>
-          {folder?.path ?? "Choose a folder when asked"}
+          {folder?.path ?? "Name a folder in chat or choose one when asked"}
         </span>
         {folder ? (
           <span className="text-ember">

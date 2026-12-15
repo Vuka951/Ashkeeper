@@ -205,3 +205,76 @@ test("follow-ups use a live receipt and never accept names from the model", asyn
   expect(ipc).toHaveBeenCalledTimes(4);
   expect(calls).not.toHaveBeenCalled();
 });
+
+test("the Desktop screenshot wording and common locations use the OS resolver", async () => {
+  const options = args();
+  ipc.mockResolvedValue({ matches, limited: false, skipped: 0 });
+  for (const [text, location] of [
+    ["can you tell me what images i have on the desktop", "desktop"],
+    ["Show pictures in Downloads", "downloads"],
+    ["List images in the Pictures folder", "pictures"],
+    ["List screenshots in Documents", "documents"],
+  ]) {
+    await runComputer({ ...options, task: text });
+    expect(options.connect).toHaveBeenLastCalledWith(location);
+  }
+  expect(calls).not.toHaveBeenCalled();
+});
+test("find subfolders by name within a live grant and ask on ambiguous follow-ups", async () => {
+  const memory: ToolMemory = {};
+  const opts = { ...args(), memory, connectedId: "grant" };
+  const hits = [
+    { location: null, relative: "Books/Archive" },
+    { location: null, relative: "Work/Archive" },
+  ];
+  ipc.mockResolvedValueOnce({ hits, limited: false, skipped: 0 });
+  const text = await runComputer({
+    ...opts,
+    task: "Find a folder called Archive",
+  });
+  expect(text).toContain("Books/Archive");
+  expect(ipc).toHaveBeenCalledWith("find_folders", {
+    id: "grant",
+    query: "Archive",
+  });
+  expect(await runComputer({ ...opts, task: "Use that folder" })).toContain(
+    "Which one",
+  );
+  expect(await runComputer({ ...opts, task: "Use folder 3" })).toContain(
+    "Choose a number",
+  );
+  expect(opts.connect).not.toHaveBeenCalled();
+  await runComputer({ ...opts, task: "Use folder 2" });
+  expect(opts.connect).toHaveBeenCalledWith(undefined, hits[1]);
+});
+test("a local model can call find_folders but cannot supply a path", async () => {
+  const opts = args();
+  const task = "Could you look around for folders about books?";
+  propose("find_folders", { query: "books" });
+  ipc.mockResolvedValueOnce({ hits: [], limited: false, skipped: 0 });
+  await runComputer({ ...opts, task });
+  expect(ipc).toHaveBeenCalledWith("find_folders", {
+    query: "books",
+    id: undefined,
+  });
+  propose("find_folders", { query: "../books" });
+  expect(await runComputer({ ...opts, task })).toContain("without a path");
+  expect(ipc).toHaveBeenCalledTimes(1);
+});
+
+test("a named image folder resolves a single exact match and stops on ambiguity", async () => {
+  const options = { ...args(), task: "Show images in the Travel folder" };
+  const hit = { location: "documents", relative: "Books/Travel" };
+  ipc.mockResolvedValueOnce({ hits: [hit], limited: false, skipped: 0 });
+  ipc.mockResolvedValueOnce({ matches, limited: false, skipped: 0 });
+  expect(await runComputer(options)).toContain("Sunset.jpg");
+  expect(options.connect).toHaveBeenCalledWith(undefined, hit);
+  ipc.mockResolvedValueOnce({
+    hits: [hit, { location: "pictures", relative: "Travel" }],
+    limited: false,
+    skipped: 0,
+  });
+  expect(await runComputer(options)).toContain("Use folder 1");
+  expect(options.connect).toHaveBeenCalledTimes(1);
+  expect(ipc).toHaveBeenCalledTimes(3);
+});

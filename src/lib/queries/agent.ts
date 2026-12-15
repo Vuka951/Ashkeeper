@@ -1,3 +1,4 @@
+import type { Location, Hit } from "../utils/folders";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
 import {
@@ -13,16 +14,28 @@ export type Report = {
   skipped: number;
   created: boolean;
 };
-export type Folder = { id: string; path: string; desktop: boolean };
+export type Folder = {
+  id: string;
+  path: string;
+  desktop: boolean;
+  location?: Location;
+};
 export function choose(
   permissions: Permissions & {
     edit?: "ask" | "allow";
     duplicate?: "ask" | "allow";
     move_copies?: "ask" | "allow";
   },
-  desktop = false,
+  location?: Location,
+  hit?: Hit,
+  id?: string,
 ) {
-  return invoke<Folder | null>("choose_workspace", { permissions, desktop });
+  return invoke<Folder | null>("choose_workspace", {
+    permissions,
+    location,
+    hit,
+    id,
+  });
 }
 export function forget() {
   return invoke<void>("forget_workspace");

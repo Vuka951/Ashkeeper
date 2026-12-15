@@ -1,3 +1,4 @@
+import { folderRequest } from "../utils/folders";
 import { followUp, type ToolMemory } from "./toolMemory";
 import { useMutation } from "@tanstack/react-query";
 import { useState, useRef } from "react";
@@ -60,10 +61,16 @@ export function useChatTools() {
       commands: commands.items,
       automatic,
       signal: controller.signal,
-      connect: async (desktop) => {
-        if (folder && (!desktop || folder.desktop)) return folder;
-        if (folder)
-          throw Error("Disconnect the current folder before choosing Desktop.");
+      connect: async (location, hit) => {
+        if (
+          !hit &&
+          folder &&
+          (!location ||
+            location === folder.location ||
+            (location === "desktop" && folder.desktop))
+        )
+          return folder;
+        if (controller.signal.aborted) throw Error("Stopped.");
         const picked = await choose(
           {
             find: mode,
@@ -73,11 +80,22 @@ export function useChatTools() {
             duplicate: mode,
             move_copies: mode,
           },
-          desktop,
+          location,
+          hit,
+          folder?.id,
         );
         if (!picked) throw Error("No folder selected.");
-        setFolder(picked);
-        return picked;
+        if (controller.signal.aborted) {
+          await forget();
+          setFolder(null);
+          throw Error("Stopped.");
+        }
+        const next = { ...picked, location };
+        delete memory.current.copies;
+        delete memory.current.last;
+        delete memory.current.hits;
+        setFolder(next);
+        return next;
       },
       pick: (names, suggested) =>
         new Promise<string[]>((resolve) => {
@@ -101,6 +119,7 @@ export function useChatTools() {
   function direct(text: string) {
     return (
       follows(text) ||
+      !!folderRequest(text) ||
       !!imageRequest(text) ||
       !!namedCommand(text, commands.items)
     );

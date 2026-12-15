@@ -76,18 +76,22 @@ Choose **Bonfires → New Bonfire**, name the sequence and pick two to five step
 
 ## Ask in chat
 
-In the v0.5.0 source build, the Keeper can use tools in chat. The v0.3.0 preview has the command editor under **File agent**.
+In the v0.6.0 source build, the Keeper can use tools in chat. The v0.3.0 preview has the command editor under **File agent**.
 
-Try “Can you list all files on my desktop that are images?” Choose Desktop in the system picker. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
+Try “Can you list all files on my desktop that are images?” The Keeper looks up Desktop on your computer. You can also name Documents, Downloads, Pictures, Music or Videos. You may still see a permission prompt. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
 
-For a longer errand, choose a local model and click the monitor beside the paperclip. Try **“Can you duplicate the screenshots on Desktop so there are copies of both?”** Choose Desktop when asked. Watch the search unfold in chat. If the Keeper comes back empty-handed, it can try another search. If there are three screenshots, you get to pick the two you meant.
+Lost a folder? Ask “Find a folder called Archive.” If you’ve connected a folder, the Keeper searches inside it. Otherwise it asks once to search Desktop, Documents, Downloads and Pictures. To narrow the search, try “Find a folder called Archive in Downloads.” It skips links, hidden folders and `node_modules`, searches up to six levels deep and returns up to 40 matches.
+
+Say “Use that folder” for a single result or “Use folder 2” for a numbered match. You can also ask “Show images in the Travel folder.” The Keeper can open a single exact match directly. When several folders match, you choose. Connecting a different folder ends the previous connection.
+
+For a longer errand, choose a local model and click the monitor beside the paperclip. Try **“Can you duplicate the screenshots on Desktop so there are copies of both?”** Watch the search unfold in chat. If the Keeper comes back empty-handed, it can try another search. If there are three screenshots, you get to pick the two you meant.
 
 Ashkeeper recognizes screenshots by filename. It skips common copy suffixes and gives each new file a fresh name, like `Screenshot copy 2.png`. It compares the bytes before it reports success. You can copy up to ten images or PDF, CSV, TXT and Markdown files at once, each up to 64 MiB. Choose files directly inside the selected folder. Hidden files and links are off limits.
 
 For notes, try “Find my packing list and add a raincoat” or “In Plans.md change Monday to Friday.” Ashkeeper checks that the original text occurs exactly once before replacing it.
 
 - **Manual** asks before each action. You can review note edits and adjust the text. This is the default.
-- **Always allow** grants searches, new folders, copies and note edits in the chosen folder for this chat. You still choose the files when a copy request is ambiguous. Start with a test folder while you learn how your model behaves. Click **Disconnect** to revoke access. Switching chats, opening the command editor or quitting the app clears it too.
+- **Always allow** grants searches, new folders, copies, moves of those copies and note edits in the chosen folder for this chat. You still choose the files when a copy request is ambiguous. Start with a test folder while you learn how your model behaves. Click **Disconnect** to revoke access. Switching chats, opening the command editor or quitting the app clears it too.
 
 Models that support tool calls can see the available commands, your request and up to 20 matching names per search, shortened to 100 characters each. File contents stay out of these requests. The Keeper can take up to four tool turns, or five with **Reasoning** on. Ashkeeper checks each proposal and reports what actually ran. It never retries a write. If a model struggles with the second step of a screenshot request, you can choose from the images it found.
 

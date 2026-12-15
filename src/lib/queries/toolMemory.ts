@@ -1,3 +1,4 @@
+import type { Hit } from "../utils/folders";
 import { invoke } from "@tauri-apps/api/core";
 import { listResult } from "../utils/toolRequest";
 import { originals } from "../utils/toolCatalog";
@@ -11,6 +12,7 @@ type ResultSet = {
   kind: "files" | "copies" | "moved" | "folders";
 };
 export type ToolMemory = {
+  hits?: Hit[];
   last?: ResultSet;
   copies?: { id: string; receipt: string; names: string[] };
 };

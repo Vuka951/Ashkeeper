@@ -26,6 +26,7 @@ type Options = {
   thinking: boolean;
   commands: Command[];
   connect: () => Promise<Folder>;
+  searchFolders: (query: string) => Promise<string>;
   check: () => void;
   record: (text: string) => void;
   pick: PickCopies;
@@ -114,6 +115,13 @@ export async function planWithTools(opts: Options): Promise<Outcome | null> {
           content: JSON.stringify(result),
         },
       );
+    }
+    if (name === "find_folders") {
+      if (typeof args.query !== "string") {
+        feedback({ error: "Use a folder name." });
+        continue;
+      }
+      return done(await opts.searchFolders(args.query));
     }
     if (name === "duplicate_files") {
       const chosen = selectedNames(args.ids, names);

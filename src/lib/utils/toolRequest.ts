@@ -1,3 +1,4 @@
+import { desktopWord, locationFor, folderRequest } from "./folders";
 import {
   defaults,
   expand,
@@ -22,8 +23,6 @@ export function namedCommand(task: string, commands: Command[]) {
   return { command, input: text.slice(command.name.length + 1).trim() };
 }
 // Match only the read-only request. Never repair command arguments or file paths.
-export const desktopWord =
-  /\b(?:d\s*e\s*s\s*k\s*t\s*o\s*p|desktpo|deskotp|destkop|deskop|desktp|desktoop)\b/i;
 export function imageRequest(
   task: string,
 ): Extract<Intent, { kind: "images" }> | undefined {
@@ -37,11 +36,14 @@ export function imageRequest(
   )
     return;
   const desktop = desktopWord.test(text);
-  if (!desktop && !/\b(folder|directory)\b/i.test(text)) return;
+  if (!desktop && !locationFor(text) && !/\b(folder|directory)\b/i.test(text))
+    return;
   return { kind: "images", desktop };
 }
 export function wantsTools(task: string) {
-  if (imageRequest(task)) return true;
+  if (imageRequest(task) || folderRequest(task)) return true;
+  if (locationFor(task) && /\b(find|search|list|look for|locate)\b/i.test(task))
+    return true;
   if (
     /\b(duplicate|copy|copies|duplicates)\b/i.test(task) &&
     /\b(files?|screenshots?|screen shots?|pictures?|images?|photos?|desktop|folder|documents?|pdf|png|txt|md)\b/i.test(

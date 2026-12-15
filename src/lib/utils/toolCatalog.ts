@@ -72,6 +72,19 @@ export function catalog(task: string, commands: Command[]) {
       {},
     ),
   ];
+  if (
+    /\b(folders?|directories|directory|subfolders?)\b/i.test(task) &&
+    /\b(find|locate|search|look|list|where|show)\b/i.test(task) &&
+    !copyRequested(task)
+  ) {
+    tools.push(
+      tool(
+        "find_folders",
+        "Locate directories by a short folder name, without a path. Use an empty query to list direct subfolders.",
+        { query: text },
+      ),
+    );
+  }
   if (copyRequested(task)) {
     tools.push(
       tool(

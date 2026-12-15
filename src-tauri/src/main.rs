@@ -28,6 +28,7 @@ fn main() {
             files::file_action,
             files::edits::edit_match,
             files::list_images,
+            files::folders::find_folders,
             files::copies::duplicate_files,
             files::moves::move_copies,
             models::models,
