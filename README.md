@@ -76,7 +76,7 @@ Choose **Bonfires → New Bonfire**, name the sequence and pick two to five step
 
 ## Ask in chat
 
-In the v0.6.0 source build, the Keeper can use tools in chat. The v0.3.0 preview has the command editor under **File agent**.
+In the v0.7.0 source build, type your request in ordinary chat. Ask “What can you do with files?” or “Show my commands” for the built-in actions and your saved commands. Asking what the Keeper can do won’t open a folder. The v0.3.0 preview has the command editor under **File agent**.
 
 Try “Can you list all files on my desktop that are images?” The Keeper looks up Desktop on your computer. You can also name Documents, Downloads, Pictures, Music or Videos. You may still see a permission prompt. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
 
@@ -84,22 +84,39 @@ Lost a folder? Ask “Find a folder called Archive.” If you’ve connected a f
 
 Say “Use that folder” for a single result or “Use folder 2” for a numbered match. You can also ask “Show images in the Travel folder.” The Keeper can open a single exact match directly. When several folders match, you choose. Connecting a different folder ends the previous connection.
 
-For a longer errand, choose a local model and click the monitor beside the paperclip. Try **“Can you duplicate the screenshots on Desktop so there are copies of both?”** Watch the search unfold in chat. If the Keeper comes back empty-handed, it can try another search. If there are three screenshots, you get to pick the two you meant.
+For a longer errand, choose a local model. Try **“Can you duplicate the screenshots on Desktop so there are copies of both?”** Watch the search unfold in chat. If the Keeper comes back empty-handed, it can try another search. If there are three screenshots, you get to pick the two you meant.
 
 Ashkeeper recognizes screenshots by filename. It skips common copy suffixes and gives each new file a fresh name, like `Screenshot copy 2.png`. It compares the bytes before it reports success. You can copy up to ten images or PDF, CSV, TXT and Markdown files at once, each up to 64 MiB. Choose files directly inside the selected folder. Hidden files and links are off limits.
 
 For notes, try “Find my packing list and add a raincoat” or “In Plans.md change Monday to Friday.” Ashkeeper checks that the original text occurs exactly once before replacing it.
 
-- **Manual** asks before each action. You can review note edits and adjust the text. This is the default.
-- **Always allow** grants searches, new folders, copies, moves of those copies and note edits in the chosen folder for this chat. You still choose the files when a copy request is ambiguous. Start with a test folder while you learn how your model behaves. Click **Disconnect** to revoke access. Switching chats, opening the command editor or quitting the app clears it too.
+Try a few turns in the same chat.
 
-Models that support tool calls can see the available commands, your request and up to 20 matching names per search, shortened to 100 characters each. File contents stay out of these requests. The Keeper can take up to four tool turns, or five with **Reasoning** on. Ashkeeper checks each proposal and reports what actually ran. It never retries a write. If a model struggles with the second step of a screenshot request, you can choose from the images it found.
+| Ask the Keeper | What happens |
+| --- | --- |
+| “What files are in Downloads?” | Lists visible files directly inside Downloads. |
+| “Create a note called Trip.md in Documents” | Asks before creating a new Markdown or text file. Existing files stay put. |
+| “Append Pack a coat to it” | Adds a line to the note. |
+| “Preview it” | Saves up to 16 KiB of UTF-8 text or code in this chat. |
+| “Check it” | Shows the file size and last modification time. |
+| “Rename it to Journey.md” | Shows both names. The extension must stay the same. |
+| “Open it” | Asks before handing the document to your system’s default app. |
+
+If a search returns several files, try “Open the second one.” Renaming works on individual images, PDFs, CSV, Markdown and text documents. Opening supports those formats except SVG. The receiving app has its own privacy settings and may use the internet. Ashkeeper can’t delete files or run shell commands.
+
+### Folder access
+
+For searches, folder creation, note edits, copies and moving those copies, choose **Allow once** or **Allow for this chat** when the action comes up. Approval applies only to that action in that folder. Each prompt describes whether it includes subfolders. Cross-folder discovery, file details, text previews, opening, renaming and creating a note ask each time.
+
+To revoke access, click **Local only → Disconnect** in the top right. Changing folders, switching chats, opening the command editor or quitting the app also clears access. Folder permissions in the Commands editor apply only while that editor is open.
+
+Ordinary chat tells the local model what Ashkeeper can do, including the names and step types of up to 20 saved commands. It can propose a search. Requests for file actions get a smaller set of relevant tools. When planning the next step the model can see up to 20 matching names per search, shortened to 100 characters each. The Keeper displays text previews in chat and leaves their contents out of later prompts. The Keeper can take up to four tool turns, or five with **Reasoning** on. Ashkeeper checks each proposal and reports what actually ran. It never retries a write. If a model struggles with the second step of a screenshot request, you can choose from the images it found.
 
 Once the Keeper makes your copies, try **“Now move those copies into a new folder called Archive.”** It checks that each copy is still the same file with the same contents. Originals stay put. If Archive already exists, say “Move those copies into the existing folder Archive.” A name collision stops the move.
 
 The Keeper remembers the latest results and the last complete set of copies while this folder stays connected. Try “What did you find?” or “Copy those.” You can review the list before copying. A move uses only the copies Ashkeeper just made. Disconnecting or leaving the chat clears this memory. Old chat messages can’t restore permission.
 
-Search and edit can reach nested notes. Each edit appends or replaces up to 500 characters in one writable UTF-8 Markdown or text file, up to 1 MiB. Saving an edit replaces the file and may change its metadata. A follow-up can include matching names in a local tool request. Ordinary chat prompts skip tool results. Clear attachments and Cinders before using computer commands.
+Search and edit can reach nested notes. Each edit appends or replaces up to 500 characters in one writable UTF-8 Markdown or text file, up to 1 MiB. Saving an edit replaces the file and may change its metadata. A follow-up can include matching names in a local tool request. Ordinary chat prompts skip tool results. Clear attachments and Cinders before asking for local file actions.
 
 ## Send the Keeper on an errand
 

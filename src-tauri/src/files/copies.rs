@@ -22,7 +22,7 @@ pub struct Copies {
     error: Option<String>,
 }
 
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     !name.starts_with('.')
         && !name.contains(['/', '\\', ':'])
         && !name
@@ -160,16 +160,17 @@ pub async fn duplicate_files(
     review: bool,
 ) -> Result<Option<Copies>, String> {
     let (_, path, mode) = state.copy_scope(&id, &names)?;
-    if (mode == Mode::Ask || review)
-        && !confirm(
-            "Make copies in this folder?",
-            format!(
-                "{path}\n\n{}\n\nCopies get new names. Originals stay in place.",
-                names.join("\n")
-            ),
-        )
-        .await
-    {
+    let details = format!(
+        "{path}\n\n{}\n\nCopies get new names. Originals stay in place.",
+        names.join("\n")
+    );
+    let title = "Make copies in this folder?";
+    let allowed = if mode == Mode::Ask {
+        state.ask(&id, super::Access::Copy, title, details).await?
+    } else {
+        !review || confirm(title, details).await
+    };
+    if !allowed {
         return Ok(None);
     }
     let (dir, _, _) = state.copy_scope(&id, &names)?;
@@ -224,6 +225,7 @@ mod tests {
             path: String::new(),
             id: "current".into(),
             permissions: Permissions {
+                chat: false,
                 find: Mode::Ask,
                 create: Mode::Block,
                 append: Mode::Block,

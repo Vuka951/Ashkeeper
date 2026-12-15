@@ -28,6 +28,8 @@ fn main() {
             files::file_action,
             files::edits::edit_match,
             files::list_images,
+            files::list_files,
+            files::documents::document,
             files::folders::find_folders,
             files::copies::duplicate_files,
             files::moves::move_copies,

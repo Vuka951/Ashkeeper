@@ -4,7 +4,6 @@ import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
 import {
   Paperclip,
-  Monitor,
   ArrowUp,
   Square,
   X,
@@ -156,11 +155,7 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder={
-          tools.active
-            ? "Find a file, edit a note or run a command…"
-            : "Message Ashkeeper…"
-        }
+        placeholder="Message Ashkeeper…"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onCompositionStart={() => setComposing(true)}
@@ -193,36 +188,13 @@ export default function Composer({
           type="button"
           hidden={listening}
           className={ICON}
-          disabled={busy || tools.active || read.isPending}
+          disabled={busy || read.isPending}
           onClick={() => upload.current?.click()}
           title="Attach a searchable PDF, text or code file"
           aria-label="Attach file"
         >
           <Paperclip size={19} />
         </button>
-        {!listening && (
-          <button
-            type="button"
-            className={ICON + " aria-pressed:bg-hover aria-pressed:text-ember"}
-            title="Use computer commands"
-            aria-label="Computer commands"
-            aria-pressed={tools.active}
-            disabled={
-              busy ||
-              !!file ||
-              !!cinder ||
-              read.isPending ||
-              tools.disconnect.isPending
-            }
-            onClick={() => {
-              if (tools.active) tools.clear();
-              else tools.setActive(true);
-              input.current?.focus();
-            }}
-          >
-            <Monitor size={18} />
-          </button>
-        )}
         {!listening && model?.thinking && (
           <Switch.Root
             disabled={busy}

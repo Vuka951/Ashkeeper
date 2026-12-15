@@ -13,6 +13,7 @@ export type Report = {
   limited: boolean;
   skipped: number;
   created: boolean;
+  edit_allowed?: boolean;
 };
 export type Folder = {
   id: string;
@@ -22,6 +23,7 @@ export type Folder = {
 };
 export function choose(
   permissions: Permissions & {
+    chat?: boolean;
     edit?: "ask" | "allow";
     duplicate?: "ask" | "allow";
     move_copies?: "ask" | "allow";

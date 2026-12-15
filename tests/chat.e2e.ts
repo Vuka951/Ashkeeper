@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            file?: string;
             hit?: { relative: string };
             request: {
               tools?: { function: { name: string } }[];
@@ -43,6 +44,11 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "document":
+              localStorage.setItem("document", JSON.stringify(args));
+              return { file: args.file };
+            case "list_files":
+              return { matches: ["A.md", "B.md"], limited: false, skipped: 0 };
             case "move_copies":
               localStorage.setItem("move", JSON.stringify(args));
               return {
@@ -100,6 +106,7 @@ test.beforeEach(async ({ page }) => {
               if (localStorage.getItem("testCopies"))
                 return { matches: [], limited: false, skipped: 0 };
               return {
+                edit_allowed: localStorage.getItem("packing") === "one",
                 created: false,
                 limited: false,
                 skipped: 0,
@@ -134,6 +141,20 @@ test.beforeEach(async ({ page }) => {
             case "history":
               return chats;
             case "reply":
+              if (localStorage.getItem("autoSearch")) {
+                localStorage.setItem(
+                  "autoRequest",
+                  JSON.stringify(args.request),
+                );
+                return {
+                  calls: [
+                    {
+                      type: "function",
+                      function: { name: "list_files", arguments: "{}" },
+                    },
+                  ],
+                };
+              }
               if (localStorage.getItem("testCopies")) {
                 const request = args.request;
                 localStorage.setItem("lastCall", JSON.stringify(request));
@@ -383,10 +404,13 @@ test("the Desktop image request runs through ordinary chat and shows real tool r
   await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
   await expect(page.getByText("Lake.heic", { exact: true })).toBeVisible();
   await expect(page.getByText("Example reply")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Local only" })).toBeVisible();
+  await expect(
+    page.getByText("Name a folder in chat", { exact: false }),
+  ).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await page.getByRole("button", { name: "New chat" }).first().click();
-  await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Local only" })).toHaveCount(0);
 });
 test("manual file edits search, disambiguate and save the reviewed text", async ({
   page,
@@ -415,8 +439,10 @@ test("always allow runs a single match but asks when several notes match", async
   page,
 }) => {
   await page.evaluate(() => localStorage.setItem("packing", "one"));
-  await page.getByRole("button", { name: "Computer commands" }).click();
-  await page.getByLabel("File permissions").selectOption("allow");
+  await expect(
+    page.getByRole("button", { name: "Computer commands" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("File permissions")).toHaveCount(0);
   const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
   await input.fill("Find my packing list and add a raincoat");
   await input.press("Enter");
@@ -425,7 +451,7 @@ test("always allow runs a single match but asks when several notes match", async
     await page.evaluate(
       () => JSON.parse(localStorage.getItem("choice")!).permissions.edit,
     ),
-  ).toEqual("allow");
+  ).toEqual("ask");
   await page.evaluate(() => {
     localStorage.setItem("packing", "two");
     localStorage.removeItem("edited");
@@ -469,8 +495,10 @@ test("a model can retry a miss and copy both screenshots by result ID", async ({
   page,
 }, info) => {
   await page.evaluate(() => localStorage.setItem("testCopies", "true"));
-  await page.getByRole("button", { name: "Computer commands" }).click();
-  await page.getByLabel("File permissions").selectOption("allow");
+  await expect(
+    page.getByRole("button", { name: "Computer commands" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("File permissions")).toHaveCount(0);
   await page.getByRole("switch", { name: "Reasoning" }).click();
   const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
   await input.fill(
@@ -487,7 +515,7 @@ test("a model can retry a miss and copy both screenshots by result ID", async ({
   );
   expect(chosen).toMatchObject({
     location: "desktop",
-    permissions: { duplicate: "allow" },
+    permissions: { chat: true, duplicate: "ask" },
   });
   expect(request.thinking).toBe(true);
   expect(
@@ -538,8 +566,41 @@ test("find a folder and connect by number without opening the picker", async ({
   ).toMatchObject({
     hit: { location: "documents", relative: "Books/Archive" },
   });
-  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Local only" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
   await input.fill("Use folder 2");
   await input.press("Enter");
   await expect(page.getByText(/Find a folder first/)).toBeVisible();
+});
+
+test("plain chat knows the commands and can choose a search with no mode switch", async ({
+  page,
+}, info) => {
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("can you reanem files?");
+  await input.press("Enter");
+  await expect(page.getByText(/I can rename one/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
+  await page.evaluate(() => localStorage.setItem("autoSearch", "1"));
+  await input.fill("Anything waiting for me in Downloads?");
+  await input.press("Enter");
+  await expect(page.getByText("B.md", { exact: true })).toBeVisible();
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("autoRequest")!),
+  );
+  expect(request.messages[0].content).toContain("rename one");
+  expect(
+    request.tools.map((t: { function: { name: string } }) => t.function.name),
+  ).toEqual(["search_files", "list_images", "list_files", "find_folders"]);
+  await input.fill("Open the second one");
+  await input.press("Enter");
+  await expect(page.getByText(/to the default app/)).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("document")!)),
+  ).toMatchObject({ file: "B.md", request: { kind: "open" } });
+  await expect(
+    page.getByRole("button", { name: "Computer commands" }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("File permissions")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("implicit.png") });
 });

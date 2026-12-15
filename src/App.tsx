@@ -1,3 +1,4 @@
+import LocalStatus from "./components/chat/LocalStatus";
 import ChatAccess from "./components/agent/ChatAccess";
 import Bonfires from "./components/workflows/Bonfires";
 import FileAgent from "./components/agent/FileAgent";
@@ -5,7 +6,7 @@ import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { PanelLeft, ShieldCheck, SquarePen } from "lucide-react";
+import { PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
 import type { Chat, Panel } from "./lib/types/chat";
@@ -156,13 +157,7 @@ export default function App() {
             manage={manage}
             busy={blocked}
           />
-          <span
-            title="Chats are stored on this device"
-            className="ml-auto flex shrink-0 items-center gap-1.5 pr-2 text-caption text-muted"
-          >
-            <ShieldCheck size={16} />
-            Local only
-          </span>
+          <LocalStatus tools={chat.tools} busy={blocked} />
         </header>
         {chat.active && (
           <MessageList
@@ -193,7 +188,6 @@ export default function App() {
             <ChatAccess
               key={chat.tools.review ? "review" : "tools"}
               tools={chat.tools}
-              busy={blocked}
             />
             <Composer
               tools={chat.tools}
@@ -215,7 +209,7 @@ export default function App() {
               stop={chat.stop}
               send={send}
             />
-            {!chat.active && !blocked && !chat.tools.active && (
+            {!chat.active && !blocked && (
               <Starters
                 select={(c) => {
                   chat.setCinder(c);

@@ -1,4 +1,4 @@
-use super::{confirm, Action, Mode, Workspace};
+use super::{Access, Action, Mode, Workspace};
 use cap_fs_ext::{DirExt, FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, Metadata, OpenOptions};
 use serde::Deserialize;
@@ -177,11 +177,14 @@ pub async fn edit_match(
             Some(original) => format!("Replace this text\n{original}\n\nWith\n{}", edit.after),
             None => format!("Append this text\n{}", edit.after),
         };
-        if !confirm(
-            "Save changes to this note?",
-            format!("{path}\n{}\n\n{change}", edit.file),
-        )
-        .await
+        if !state
+            .ask(
+                &id,
+                Access::Edit,
+                "Save changes to this note?",
+                format!("{path}\n{}\n\n{change}", edit.file),
+            )
+            .await?
         {
             return Ok(false);
         }

@@ -1,4 +1,7 @@
+mod access;
+use access::Access;
 pub mod copies;
+pub mod documents;
 pub mod edits;
 pub mod folders;
 pub mod moves;
@@ -16,6 +19,7 @@ pub enum Action {
 
 #[derive(Default, Serialize)]
 pub struct Report {
+    edit_allowed: bool,
     matches: Vec<String>,
     limited: bool,
     skipped: usize,
@@ -193,6 +197,8 @@ enum Mode {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
+    #[serde(default)]
+    chat: bool,
     find: Mode,
     create: Mode,
     append: Mode,
@@ -301,6 +307,9 @@ pub async fn choose_workspace(
     .into_iter()
     .filter_map(|(mode, label)| (mode == Mode::Allow).then_some(label))
     .collect::<Vec<_>>();
+    if permissions.chat && !allowed.is_empty() {
+        return Err("Chat access needs approval for each action.".into());
+    }
     if !allowed.is_empty()
         && !confirm(
             "Allow these actions without asking?",
@@ -353,14 +362,27 @@ pub async fn file_action(
                 format!("Add this text to the end of “{value}”?\n\n{text}")
             }
         };
-        if !confirm("Allow this step once?", format!("{path}\n\n{request}")).await {
+        let access = match &action {
+            Action::Find { .. } => Access::Search,
+            Action::Create { .. } => Access::Create,
+            Action::Append { .. } => Access::Append,
+        };
+        if !state
+            .ask(
+                &id,
+                access,
+                "Allow this action?",
+                format!("{path}\n\n{request}"),
+            )
+            .await?
+        {
             return Ok(None);
         }
     }
     // A folder may have been disconnected while a native prompt was open.
     let (dir, _, _) = state.current(&id, &action)?;
     let searching = matches!(action, Action::Find { .. });
-    let report = tauri::async_runtime::spawn_blocking(move || run(dir, action))
+    let mut report = tauri::async_runtime::spawn_blocking(move || run(dir, action))
         .await
         .map_err(|_| "File action interrupted.")??;
     if searching {
@@ -370,6 +392,7 @@ pub async fn file_action(
             .filter(|g| g.id == id)
             .ok_or("Folder disconnected.")?;
         grant.matches.clone_from(&report.matches);
+        report.edit_allowed = grant.permissions.edit == Some(Mode::Allow);
     }
     Ok(Some(report))
 }
@@ -414,7 +437,7 @@ fn is_image(name: &str) -> bool {
             | "exr"
     )
 }
-fn image_names(dir: &Dir) -> Result<Report, String> {
+fn visible_files(dir: &Dir, images: bool) -> Result<Report, String> {
     let mut report = Report::default();
     for entry in dir.entries().map_err(|e| e.to_string())? {
         if report.matches.len() >= 2000 || report.visited >= 50000 {
@@ -433,7 +456,7 @@ fn image_names(dir: &Dir) -> Result<Report, String> {
         if name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
-        if is_image(&name) {
+        if !images || is_image(&name) {
             report.matches.push(name);
         }
     }
@@ -446,13 +469,29 @@ pub async fn list_images(
     state: State<'_, Workspace>,
     id: String,
 ) -> Result<Option<Report>, String> {
-    let find = Action::Find {
-        value: "images".into(),
+    list(state, id, true).await
+}
+
+#[tauri::command]
+pub async fn list_files(state: State<'_, Workspace>, id: String) -> Result<Option<Report>, String> {
+    list(state, id, false).await
+}
+
+async fn list(
+    state: State<'_, Workspace>,
+    id: String,
+    images: bool,
+) -> Result<Option<Report>, String> {
+    let what = if images {
+        "image filenames"
+    } else {
+        "filenames"
     };
+    let find = Action::Find { value: what.into() };
     let (_, path, mode) = state.current(&id, &find)?;
-    if mode==Mode::Ask && !confirm("List image filenames in chat?",format!("Show image filenames directly in this folder and save the list in this chat? No image contents will be read.\n\n{path}")).await{return Ok(None)}
+    if mode==Mode::Ask && !state.ask(&id,Access::Search,"List files?",format!("Show {what} in this folder and save the list in this chat? The local model can see matching names.\n\n{path}")).await?{return Ok(None)}
     let (dir, _, _) = state.current(&id, &find)?;
-    let report = tauri::async_runtime::spawn_blocking(move || image_names(&dir))
+    let report = tauri::async_runtime::spawn_blocking(move || visible_files(&dir, images))
         .await
         .map_err(|_| "Search interrupted.")??;
     let mut lock = state.0.lock().map_err(|_| "Folder unavailable.")?;
@@ -485,7 +524,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("Photo.HEIC"), root.join("link.jpg")).unwrap();
         let dir = Dir::open_ambient_dir(&root, ambient_authority()).unwrap();
         assert_eq!(
-            image_names(&dir).unwrap().matches,
+            visible_files(&dir, true).unwrap().matches,
             ["Photo.HEIC", "design.png"]
         );
         drop(dir);
@@ -592,6 +631,7 @@ mod tests {
             path: "test".into(),
             dir,
             permissions: Permissions {
+                chat: false,
                 find: Mode::Allow,
                 create: Mode::Ask,
                 append: Mode::Block,

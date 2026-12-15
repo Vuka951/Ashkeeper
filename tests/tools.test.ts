@@ -19,7 +19,6 @@ const args = () => ({
   progress: vi.fn(),
   commands: [],
   signal: new AbortController().signal,
-  automatic: true,
   connect: vi.fn(async () => ({ id: "grant", desktop: true, path: "Desktop" })),
   review: vi.fn(),
   pick: vi.fn(async () => [] as string[]),
@@ -277,4 +276,148 @@ test("a named image folder resolves a single exact match and stops on ambiguity"
   expect(await runComputer(options)).toContain("Use folder 1");
   expect(options.connect).toHaveBeenCalledTimes(1);
   expect(ipc).toHaveBeenCalledTimes(3);
+});
+
+test("capability questions and the screenshot typo never touch the disk", async () => {
+  const opts = args();
+  for (const task of [
+    "can you reanem files?",
+    "Can you rename files?",
+    "What commands do you have?",
+    "What can you do with files?",
+  ]) {
+    expect(await runComputer({ ...opts, task })).toContain("rename one");
+  }
+  expect(
+    await runComputer({ ...opts, task: "Can you delete files?" }),
+  ).toContain("can’t delete");
+  expect(
+    await runComputer({
+      ...opts,
+      commands: [
+        {
+          id: "trip",
+          name: "Plan a trip",
+          steps: [{ kind: "create", value: "{input}" }],
+        },
+      ],
+      task: "Show my commands",
+    }),
+  ).toContain("Plan a trip (Create folder)");
+  expect(opts.connect).not.toHaveBeenCalled();
+  expect(ipc).not.toHaveBeenCalled();
+  expect(calls).not.toHaveBeenCalled();
+});
+test("ordinary chat proposals only get read tools", async () => {
+  const opts = { ...args(), task: "Where might my tax records be?" };
+  ipc.mockResolvedValueOnce({
+    matches: ["Taxes.pdf"],
+    limited: false,
+    skipped: 0,
+  });
+  expect(
+    await runComputer({
+      ...opts,
+      proposal: packet("search_files", { query: "Tax" }),
+    }),
+  ).toContain("Taxes.pdf");
+  await runComputer({
+    ...opts,
+    proposal: packet("rename_file", { file: "Taxes.pdf", to: "Else.pdf" }),
+  });
+  expect(ipc).toHaveBeenCalledTimes(1);
+  expect(calls).not.toHaveBeenCalled();
+});
+test("numbered file follow-ups resolve the selected result and use the new name", async () => {
+  const memory: ToolMemory = {};
+  const opts = { ...args(), memory };
+  ipc.mockResolvedValueOnce({
+    matches: ["A.md", "B.md"],
+    limited: false,
+    skipped: 0,
+  });
+  expect(
+    await runComputer({ ...opts, task: "What files are in Downloads?" }),
+  ).toContain("B.md");
+  expect(await runComputer({ ...opts, task: "Open it" })).toContain(
+    "Which file",
+  );
+  ipc.mockResolvedValueOnce({ file: "C.md" });
+  expect(
+    await runComputer({ ...opts, task: "Rename file 2 to C.md" }),
+  ).toContain("C.md");
+  expect(ipc).toHaveBeenLastCalledWith("document", {
+    id: "grant",
+    file: "B.md",
+    request: { kind: "rename", to: "C.md" },
+  });
+  ipc.mockResolvedValueOnce({ file: "C.md", text: "# trip" });
+  expect(await runComputer({ ...opts, task: "Preview it" })).toContain(
+    "# trip",
+  );
+  ipc.mockResolvedValueOnce(null);
+  expect(await runComputer({ ...opts, task: "Open it" })).toContain("Canceled");
+  expect(ipc).toHaveBeenLastCalledWith("document", {
+    id: "grant",
+    file: "C.md",
+    request: { kind: "open" },
+  });
+  expect(calls).not.toHaveBeenCalled();
+});
+test("new notes are explicit and a partial filename cannot choose between matches", async () => {
+  const opts = { ...args(), memory: {} };
+  ipc.mockResolvedValueOnce({ file: "Trip.md" });
+  await runComputer({
+    ...opts,
+    task: "Create a note called Trip.md in Documents",
+  });
+  expect(ipc).toHaveBeenLastCalledWith("document", {
+    id: "grant",
+    file: "Trip.md",
+    request: { kind: "create_note", text: "" },
+  });
+  ipc.mockResolvedValueOnce({
+    matches: ["Paris/Trip.md", "Rome/Trip.md"],
+    limited: false,
+    skipped: 0,
+  });
+  expect(await runComputer({ ...opts, task: "Open Trip.md" })).toContain(
+    "Choose a file by number",
+  );
+  expect(ipc).toHaveBeenCalledTimes(2);
+});
+
+test("edit, preview and open the note made in this chat", async () => {
+  const opts = { ...args(), connectedId: "grant", memory: {} };
+  ipc.mockResolvedValueOnce({ file: "Trip.md" });
+  await runComputer({ ...opts, task: "Create a note called Trip.md" });
+  ipc.mockResolvedValueOnce(true);
+  expect(
+    await runComputer({ ...opts, task: "Append Pack a coat to it" }),
+  ).toContain("Updated");
+  expect(ipc).toHaveBeenLastCalledWith("edit_match", {
+    id: "grant",
+    edit: { file: "Trip.md", before: null, after: "Pack a coat" },
+  });
+  ipc.mockResolvedValueOnce({ file: "Trip.md", text: "Pack a coat" });
+  expect(await runComputer({ ...opts, task: "Read it" })).toContain(
+    "Pack a coat",
+  );
+  ipc.mockResolvedValueOnce({
+    matches: ["Trip.md"],
+    limited: false,
+    skipped: 0,
+  });
+  ipc.mockResolvedValueOnce({ file: "Trip.md" });
+  expect(
+    await runComputer({ ...opts, task: "Find Trip.md and open it" }),
+  ).toContain("default app");
+});
+
+test("a copy plan only offers tools that can continue through verification", () => {
+  expect(
+    catalog("Duplicate the screenshots on Desktop", []).map(
+      (t) => t.function.name,
+    ),
+  ).toEqual(["search_files", "list_images", "duplicate_files"]);
 });

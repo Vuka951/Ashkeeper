@@ -1,3 +1,4 @@
+import { readTools } from "../utils/toolCatalog";
 import { useChatTools } from "./useChatTools";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ export function useChat() {
       setError("");
       const prior = active?.messages ?? [];
       const body = text.trim();
-      const tool = !file && !cinder && tools.matches(body);
+      let tool = !file && !cinder && tools.matches(body);
       const question: Message = {
         role: "user",
         content: body,
@@ -61,7 +62,7 @@ export function useChat() {
           {
             role: "assistant",
             content,
-            model: tool || !model ? "Computer" : label(model.name),
+            model: model ? label(model.name) : undefined,
             tool,
             cinder: cinder?.name,
             stopped,
@@ -72,8 +73,29 @@ export function useChat() {
         setText("");
         setActive(render());
         let complete = true;
-        if (tool || !model) {
+        let proposal: string | undefined;
+        if (!tool && model) {
+          const available = !file && !cinder;
+          complete = await reply({
+            model: model.id,
+            thinking,
+            messages: prompt(prior, body, cinder, file, tools.commands),
+            tools: available ? readTools() : undefined,
+            onTool: available
+              ? (raw) => {
+                  proposal = raw;
+                }
+              : undefined,
+            emit: (chunk) => {
+              content += chunk;
+              setActive(render());
+            },
+          });
+        }
+        if (complete && (tool || proposal)) {
+          tool = true;
           content = await tools.run({
+            proposal,
             model: model?.id ?? "",
             task: body,
             thinking: !!model?.thinking && thinking,
@@ -82,16 +104,7 @@ export function useChat() {
               setActive(render());
             },
           });
-        } else
-          complete = await reply({
-            model: model.id,
-            thinking,
-            messages: prompt(prior, body, cinder, file),
-            emit: (chunk) => {
-              content += chunk;
-              setActive(render());
-            },
-          });
+        }
         if (!complete && !content) {
           setActive(active);
           setText(text);

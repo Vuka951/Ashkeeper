@@ -58,7 +58,7 @@ function tool(
     },
   };
 }
-export function catalog(task: string, commands: Command[]) {
+export function readTools() {
   const text = { type: "string" };
   const tools = [
     tool(
@@ -71,21 +71,34 @@ export function catalog(task: string, commands: Command[]) {
       "List image files in the chosen folder with IDs. Use this to find screenshots.",
       {},
     ),
+    tool(
+      "list_files",
+      "List visible filenames directly inside the requested local folder.",
+      {},
+    ),
+    tool(
+      "find_folders",
+      "Locate directories by a short folder name without a path. Empty query lists direct subfolders.",
+      { query: text },
+    ),
   ];
-  if (
-    /\b(folders?|directories|directory|subfolders?)\b/i.test(task) &&
-    /\b(find|locate|search|look|list|where|show)\b/i.test(task) &&
-    !copyRequested(task)
-  ) {
-    tools.push(
-      tool(
-        "find_folders",
-        "Locate directories by a short folder name, without a path. Use an empty query to list direct subfolders.",
-        { query: text },
-      ),
-    );
-  }
-  if (copyRequested(task)) {
+  return tools;
+}
+export function catalog(task: string, commands: Command[]) {
+  const text = { type: "string" };
+  // Keep the small model focused on searches that can feed the next action.
+  const copying = copyRequested(task);
+  const tools = readTools().filter(({ function: fn }) => {
+    if (fn.name === "list_files") return false;
+    if (fn.name === "find_folders")
+      return (
+        !copying &&
+        /\b(folders?|directories|directory|subfolders?)\b/i.test(task) &&
+        /\b(find|locate|search|look|list|where|show)\b/i.test(task)
+      );
+    return true;
+  });
+  if (copying) {
     tools.push(
       tool(
         "duplicate_files",
@@ -95,7 +108,49 @@ export function catalog(task: string, commands: Command[]) {
     );
     return tools;
   }
-  if (/\b(create|make|start)\b/i.test(task))
+  if (/\b(open|launch)\b/i.test(task))
+    tools.push(
+      tool(
+        "open_file",
+        "Open a local image, PDF, CSV, txt or md in its default app after confirmation.",
+        { file: text },
+      ),
+    );
+  if (/\b(inspect|details|size|check|modified|big)\b/i.test(task))
+    tools.push(
+      tool("file_details", "Check one file's size and modification time.", {
+        file: text,
+      }),
+    );
+  if (/\b(preview|read|contents)\b/i.test(task))
+    tools.push(
+      tool("preview_file", "Preview text or code in chat after confirmation.", {
+        file: text,
+      }),
+    );
+  if (/\b(rename|reanem)\b/i.test(task))
+    tools.push(
+      tool(
+        "rename_file",
+        "Rename one image or document. Keep the extension. Never overwrite.",
+        { file: text, to: text },
+      ),
+    );
+  if (
+    /\b(create|make|start|write)\b/i.test(task) &&
+    /\b(file|note|txt|md)\b/i.test(task)
+  )
+    tools.push(
+      tool(
+        "create_note",
+        "Create a new plain .txt or .md note. Empty text is allowed.",
+        { file: text, text },
+      ),
+    );
+  if (
+    /\b(create|make|start)\b/i.test(task) &&
+    !/\b(notes?|txt|md)\b/i.test(task)
+  )
     tools.push(
       tool("create_folder", "Make one folder in the selected directory.", {
         name: text,

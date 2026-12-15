@@ -1,3 +1,4 @@
+import { runDocument, type DocumentTask } from "./documents";
 import { makeCopies, supported, type ToolMemory } from "./toolMemory";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
@@ -5,6 +6,7 @@ import type { Command } from "../utils/plan";
 import {
   actionFor,
   catalog,
+  readTools,
   clearScreenshotSet,
   copyRequested,
   decodeCall,
@@ -20,6 +22,7 @@ export type PickCopies = (
   suggested: string[],
 ) => Promise<string[]>;
 type Options = {
+  proposal?: string;
   memory: ToolMemory;
   task: string;
   model: string;
@@ -36,10 +39,10 @@ const done = (text: string): Outcome => ({ kind: "done", text });
 
 export async function planWithTools(opts: Options): Promise<Outcome | null> {
   const { task, model, thinking, record, check } = opts;
-  const copying = copyRequested(task);
+  const copying = !opts.proposal && copyRequested(task);
   const screenshots = /\bscreen[\s_-]*(?:shots?|captures?)\b/i.test(task);
   const menu = opts.commands.slice(0, 20);
-  const tools = catalog(task, menu);
+  const tools = opts.proposal ? readTools() : catalog(task, menu);
   const messages: Turn[] = [
     {
       role: "system",
@@ -76,25 +79,36 @@ export async function planWithTools(opts: Options): Promise<Outcome | null> {
     let raw = "";
     let proposal;
     try {
-      const finished = await reply({
-        model,
-        thinking,
-        messages,
-        tools,
-        emit: (chunk) => {
-          raw += chunk;
-        },
-      });
-      if (!finished) return done("Stopped.");
+      if (turn === 0 && opts.proposal) raw = opts.proposal;
+      else {
+        const finished = await reply({
+          model,
+          thinking,
+          messages,
+          tools,
+          emit: (chunk) => {
+            raw += chunk;
+          },
+        });
+        if (!finished) return done("Stopped.");
+      }
       proposal = decodeCall(raw, tools, turn);
     } catch (error) {
       check();
+      if (!turn && opts.proposal)
+        return done(
+          "I couldn’t use that search. Try a filename or folder name.",
+        );
       if (!copying && !turn) return null;
       if (!copying) throw error;
       break;
     }
     check();
     if (!proposal) {
+      if (!turn && opts.proposal)
+        return done(
+          "I couldn’t use that search. Try a filename or folder name.",
+        );
       if (!turn && !copying) return null;
       if (turn === 0) {
         messages.push({
@@ -115,6 +129,40 @@ export async function planWithTools(opts: Options): Promise<Outcome | null> {
           content: JSON.stringify(result),
         },
       );
+    }
+    if (name === "list_files")
+      return done(
+        await runDocument({ list: true }, opts.connect, opts.memory, check),
+      );
+    if (
+      [
+        "open_file",
+        "file_details",
+        "preview_file",
+        "rename_file",
+        "create_note",
+      ].includes(name)
+    ) {
+      if (
+        typeof args.file !== "string" ||
+        (name === "rename_file" && typeof args.to !== "string") ||
+        (name === "create_note" && typeof args.text !== "string")
+      )
+        return done("Give me the filename to use.");
+      const action: DocumentTask = {
+        target: args.file,
+        request:
+          name === "open_file"
+            ? { kind: "open" }
+            : name === "preview_file"
+              ? { kind: "preview" }
+              : name === "file_details"
+                ? { kind: "details" }
+                : name === "rename_file"
+                  ? { kind: "rename", to: args.to }
+                  : { kind: "create_note", text: args.text },
+      };
+      return done(await runDocument(action, opts.connect, opts.memory, check));
     }
     if (name === "find_folders") {
       if (typeof args.query !== "string") {
@@ -186,7 +234,12 @@ export async function planWithTools(opts: Options): Promise<Outcome | null> {
       else if (!images) names = [];
     }
     const editing = tools.some((t) => t.function.name === "edit_note");
-    if (names.length && !copying && !editing)
+    const inspecting = tools.some((t) =>
+      ["open_file", "file_details", "preview_file", "rename_file"].includes(
+        t.function.name,
+      ),
+    );
+    if (names.length && !copying && !editing && !inspecting)
       return done(
         listResult(names, report.limited, report.skipped, "Matching filenames"),
       );
@@ -205,7 +258,9 @@ export async function planWithTools(opts: Options): Promise<Outcome | null> {
         ? "Try a different query."
         : copying
           ? "Call duplicate_files with the requested IDs."
-          : "Use the matching note.",
+          : inspecting
+            ? "Use the requested file tool with the matching filename."
+            : "Use the matching note.",
     });
   }
   check();

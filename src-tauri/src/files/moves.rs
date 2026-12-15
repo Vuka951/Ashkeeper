@@ -51,13 +51,19 @@ fn unchanged(root: &Dir, file: &Recorded) -> bool {
 
 // Both directory descriptors stay open. Never use an overwriting rename.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn transfer(root: &Dir, dest: &Dir, name: &str) -> io::Result<()> {
-    rustix::fs::renameat_with(root, name, dest, name, rustix::fs::RenameFlags::NOREPLACE)?;
+pub(super) fn transfer(root: &Dir, dest: &Dir, name: &str, new_name: &str) -> io::Result<()> {
+    rustix::fs::renameat_with(
+        root,
+        name,
+        dest,
+        new_name,
+        rustix::fs::RenameFlags::NOREPLACE,
+    )?;
     Ok(())
 }
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn transfer(root: &Dir, dest: &Dir, name: &str) -> io::Result<()> {
-    root.hard_link(name, dest, name)?;
+pub(super) fn transfer(root: &Dir, dest: &Dir, name: &str, new_name: &str) -> io::Result<()> {
+    root.hard_link(name, dest, new_name)?;
     root.remove_file(name)
 }
 
@@ -84,7 +90,7 @@ fn authorized<'a>(
     }
     Ok((
         batch,
-        if modes.contains(&Mode::Ask) {
+        if modes[2] == Mode::Ask {
             Mode::Ask
         } else {
             Mode::Allow
@@ -126,7 +132,7 @@ fn relocate(root: &Dir, batch: &Batch, folder: &str, new_folder: bool) -> Result
     for file in &batch.files {
         if !root.symlink_metadata(&file.name).is_ok_and(|m| {
             m.is_file() && m.dev() == file.dev && m.ino() == file.ino && m.nlink() == 1
-        }) || transfer(root, &dest, &file.name).is_err()
+        }) || transfer(root, &dest, &file.name, &file.name).is_err()
         {
             report.error = Some(format!(
                 "Stopped at “{}”. Check both folders before trying again.",
@@ -154,7 +160,7 @@ pub async fn move_copies(
         value: folder.clone(),
     }
     .validate()?;
-    let (ask, details) = {
+    let (mode, details) = {
         let lock = state.0.lock().map_err(|_| "Folder unavailable.")?;
         let (batch, mode) = authorized(lock.as_ref(), &id, &receipt)?;
         let names = batch
@@ -169,9 +175,16 @@ pub async fn move_copies(
         } else {
             "Move these copies into the existing folder"
         };
-        (review || mode==Mode::Ask,format!("{action}?\n\n{path}\n→ {folder}\n\n{names}\n\nThe originals will stay where they are."))
+        (mode,format!("{action}?\n\n{path}\n→ {folder}\n\n{names}\n\nThe originals will stay where they are."))
     };
-    if ask && !confirm("Move copies?", details).await {
+    let allowed = if mode == Mode::Ask {
+        state
+            .ask(&id, super::Access::Move, "Move copies?", details)
+            .await?
+    } else {
+        !review || confirm("Move copies?", details).await
+    };
+    if !allowed {
         return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -214,6 +227,7 @@ mod tests {
                 receipt: "batch".into(),
             }),
             permissions: Permissions {
+                chat: false,
                 find: Mode::Allow,
                 create: Mode::Allow,
                 append: Mode::Block,

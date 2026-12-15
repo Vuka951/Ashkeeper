@@ -40,21 +40,23 @@ export async function reply({
   thinking,
   messages,
   tools,
+  onTool,
   emit,
 }: {
   model: string;
   thinking: boolean;
   messages: ReturnType<typeof prompt> | Turn[];
   tools?: Tool[];
+  onTool?: (raw: string) => void;
   emit: (text: string) => void;
 }) {
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
   const result = await invoke<boolean | { calls: unknown }>("reply", {
-    request: { model, thinking, messages, tools },
+    request: { model, thinking, messages, tools, conversational: !!onTool },
     tokens,
   });
   if (typeof result === "boolean") return result;
-  emit(JSON.stringify(result));
+  (onTool ?? emit)(JSON.stringify(result));
   return true;
 }

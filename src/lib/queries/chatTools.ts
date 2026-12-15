@@ -1,3 +1,10 @@
+import { helpRequest } from "../utils/capabilities";
+import {
+  documentRequest,
+  runDocument,
+  noteReference,
+  editLastNote,
+} from "./documents";
 import { followUp, runFollowUp, type ToolMemory } from "./toolMemory";
 import { planWithTools, type PickCopies } from "./modelTools";
 import {
@@ -52,9 +59,15 @@ async function plan(
   if (!complete) throw Error("Stopped.");
   return intent(raw, menu, task);
 }
-export type Review = { files: string[]; after: string; before: string | null };
+export type Review = {
+  allowed?: boolean;
+  files: string[];
+  after: string;
+  before: string | null;
+};
 export type Choice = { file: string; after: string };
 export type ToolInput = {
+  proposal?: string;
   model: string;
   task: string;
   thinking: boolean;
@@ -65,6 +78,7 @@ export async function runComputer({
   task,
   thinking,
   memory = {},
+  proposal,
   connectedId,
   pick,
   progress,
@@ -72,7 +86,6 @@ export async function runComputer({
   connect,
   review,
   signal,
-  automatic,
 }: ToolInput & {
   commands: Command[];
   memory?: ToolMemory;
@@ -81,7 +94,6 @@ export async function runComputer({
   connect: (location?: Location, hit?: Hit) => Promise<Folder>;
   review: (request: Review) => Promise<Choice>;
   signal: AbortSignal;
-  automatic: boolean;
 }) {
   const log: string[] = [];
   function check() {
@@ -92,7 +104,11 @@ export async function runComputer({
     progress(log.join("\n\n"));
   }
   try {
+    const help = helpRequest(task, commands);
+    if (help) return help;
     progress("Choosing a command…");
+    const note = noteReference(task);
+    if (note) return await editLastNote(note, memory, connectedId);
     const follow = followUp(task);
     if (follow)
       return await runFollowUp(follow, memory, connectedId, pick, check);
@@ -112,6 +128,8 @@ export async function runComputer({
         );
       return connected;
     };
+    const doc = !named && !request ? documentRequest(task) : undefined;
+    if (doc) return await runDocument(doc, getFolder, memory, check);
     if (request?.kind === "use") {
       const hits = memory.hits;
       if (!hits?.length) return "Find a folder first, then choose its number.";
@@ -163,11 +181,15 @@ export async function runComputer({
             commands,
             connect: getFolder,
             searchFolders,
+            proposal,
             memory,
             pick,
             record,
             check,
-          })) ?? (await plan(model, task, commands, thinking))));
+          })) ??
+          (proposal
+            ? { kind: "done" as const, text: "I couldn’t complete the search." }
+            : await plan(model, task, commands, thinking))));
     if (action.kind === "done") return [...log, action.text].join("\n\n");
     check();
     const changesFiles =
@@ -303,19 +325,25 @@ export async function runComputer({
           (found.limited || found.skipped ? " The search was incomplete." : ""),
       );
       const choice =
-        automatic &&
+        found.edit_allowed &&
         !broadened &&
         files.length === 1 &&
         !found.limited &&
         !found.skipped
           ? { file: files[0], after: action.after }
-          : await review({ files, before: action.before, after: action.after });
+          : await review({
+              allowed: found.edit_allowed,
+              files,
+              before: action.before,
+              after: action.after,
+            });
       check();
       if (!files.includes(choice.file)) throw Error("Choose a search result.");
       const saved = await invoke<boolean>("edit_match", {
         id,
         edit: { file: choice.file, before: action.before, after: choice.after },
       });
+      if (saved) memory.last = { kind: "files", names: [choice.file] };
       record(
         saved
           ? "Updated “" + choice.file + "”."

@@ -1,3 +1,5 @@
+import { documentRequest, noteReference } from "./documents";
+import { helpRequest } from "../utils/capabilities";
 import { folderRequest } from "../utils/folders";
 import { followUp, type ToolMemory } from "./toolMemory";
 import { useMutation } from "@tanstack/react-query";
@@ -15,8 +17,6 @@ import { wantsTools, namedCommand, imageRequest } from "../utils/toolRequest";
 export function useChatTools() {
   const memory = useRef<ToolMemory>({});
   const commands = useCollection("commands");
-  const [automatic, setAutomatic] = useState(false);
-  const [active, setActive] = useState(false);
   const [folder, setFolder] = useState<Folder | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const resolve = useRef<((value: Choice | null) => void) | null>(null);
@@ -46,20 +46,18 @@ export function useChatTools() {
     cancel();
     memory.current = {};
     setFolder(null);
-    setAutomatic(false);
-    setActive(false);
     if (folder) disconnect.mutate();
   }
   async function run(input: ToolInput) {
     const controller = new AbortController();
     abort.current = controller;
-    const mode = automatic ? "allow" : "ask";
+    const mode = "ask";
     return runComputer({
       ...input,
       memory: memory.current,
       connectedId: folder?.id,
       commands: commands.items,
-      automatic,
+
       signal: controller.signal,
       connect: async (location, hit) => {
         if (
@@ -73,6 +71,7 @@ export function useChatTools() {
         if (controller.signal.aborted) throw Error("Stopped.");
         const picked = await choose(
           {
+            chat: true,
             find: mode,
             create: mode,
             append: mode,
@@ -118,6 +117,9 @@ export function useChatTools() {
   }
   function direct(text: string) {
     return (
+      !!helpRequest(text, commands.items) ||
+      !!documentRequest(text) ||
+      !!noteReference(text) ||
       follows(text) ||
       !!folderRequest(text) ||
       !!imageRequest(text) ||
@@ -126,10 +128,8 @@ export function useChatTools() {
   }
   function matches(text: string) {
     return (
-      active ||
-      follows(text) ||
+      direct(text) ||
       wantsTools(text) ||
-      !!namedCommand(text, commands.items) ||
       commands.items.some((c) =>
         text
           .trim()
@@ -139,10 +139,7 @@ export function useChatTools() {
     );
   }
   return {
-    active,
-    setActive,
-    automatic,
-    setAutomatic,
+    commands: commands.items,
     folder,
     review,
     copies,

@@ -42,6 +42,15 @@ export function imageRequest(
 }
 export function wantsTools(task: string) {
   if (imageRequest(task) || folderRequest(task)) return true;
+  if (
+    /^(?:(?:can|could|will|would) you |please |now )*(?:open|preview|inspect|check|rename|read|look for|locate|find|search for|show me)\b/i.test(
+      task.trim(),
+    ) &&
+    /\b(files?|documents?|notes?|folders?|screenshots?|pictures?|images?|downloads|desktop|directories|pdfs?)\b|\.\w{1,8}\b/i.test(
+      task,
+    )
+  )
+    return true;
   if (locationFor(task) && /\b(find|search|list|look for|locate)\b/i.test(task))
     return true;
   if (

@@ -153,9 +153,40 @@ pub struct Request {
     thinking: bool,
     messages: Vec<Value>,
     tools: Option<Vec<Value>>,
+    #[serde(default)]
+    conversational: bool,
 }
 
-fn delta(line: &[u8]) -> Result<Option<String>, String> {
+#[derive(Default)]
+struct StreamCall {
+    name: String,
+    arguments: String,
+}
+
+impl StreamCall {
+    fn push(&mut self, delta: &Value) -> Result<(), String> {
+        if let Some(parts) = delta["tool_calls"].as_array() {
+            for part in parts {
+                if part["index"].as_u64().unwrap_or_default() != 0 {
+                    return Err("Only one tool at a time is supported.".into());
+                }
+                let f = &part["function"];
+                self.name.push_str(f["name"].as_str().unwrap_or_default());
+                self.arguments
+                    .push_str(f["arguments"].as_str().unwrap_or_default());
+                if self.name.len() > 64 || self.arguments.len() > 2048 {
+                    return Err("Invalid tool request.".into());
+                }
+            }
+        }
+        Ok(())
+    }
+    fn finish(&self) -> Value {
+        json!({"calls":[{"type":"function","function":{"name":self.name,"arguments":self.arguments}}]})
+    }
+}
+
+fn delta(line: &[u8], call: &mut StreamCall) -> Result<Option<String>, String> {
     let raw = std::str::from_utf8(line).map_err(|e| e.to_string())?.trim();
     let Some(data) = raw.strip_prefix("data:") else {
         return Ok(Some(String::new()));
@@ -167,6 +198,7 @@ fn delta(line: &[u8]) -> Result<Option<String>, String> {
     if packet.get("error").is_some() {
         return Err("Model stream failed. Try a shorter prompt.".into());
     }
+    call.push(&packet["choices"][0]["delta"])?;
     Ok(Some(
         packet["choices"][0]["delta"]["content"]
             .as_str()
@@ -187,16 +219,18 @@ async fn generate(
             body["reasoning_budget"] = json!(768);
         }
     }
-    let calling = req.tools.is_some();
+    let calling = req.tools.is_some() && !req.conversational;
     if let Some(tools) = req.tools {
         body["tools"] = json!(tools);
-        body["stream"] = json!(false);
+        body["stream"] = json!(req.conversational);
         body["parallel_tool_calls"] = json!(false);
         body["tool_choice"] = json!("auto");
-        body["temperature"] = json!(0.1);
-        body["max_tokens"] = json!(if req.thinking { 768 } else { 384 });
-        if thinking && req.thinking {
-            body["reasoning_budget"] = json!(384);
+        if calling {
+            body["temperature"] = json!(0.1);
+            body["max_tokens"] = json!(if req.thinking { 768 } else { 384 });
+            if thinking && req.thinking {
+                body["reasoning_budget"] = json!(384);
+            }
         }
     }
     let mut response = server
@@ -207,6 +241,20 @@ async fn generate(
         .send()
         .await
         .map_err(|_| "Lost contact with llama-server. Try again.")?;
+    if req.conversational && body.get("tools").is_some() && !response.status().is_success() {
+        // Imported models may lack a tool template. Preserve ordinary chat.
+        for key in ["tools", "tool_choice", "parallel_tool_calls"] {
+            body.as_object_mut().unwrap().remove(key);
+        }
+        response = server
+            .client
+            .post(format!("{}/v1/chat/completions", server.endpoint))
+            .bearer_auth(&server.key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| "Lost contact with llama-server.")?;
+    }
     if !response.status().is_success() {
         return Err(format!(
             "The model rejected this request ({}). Try a shorter message or a new chat.",
@@ -224,6 +272,7 @@ async fn generate(
     }
     let mut buffer = Vec::new();
     let mut printed = false;
+    let mut call = StreamCall::default();
     while let Some(bytes) = response
         .chunk()
         .await
@@ -232,7 +281,8 @@ async fn generate(
         buffer.extend_from_slice(&bytes);
         while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
             let line: Vec<u8> = buffer.drain(..=end).collect();
-            match delta(&line)? {
+            match delta(&line, &mut call)? {
+                None if req.conversational && !call.name.is_empty() => return Ok(call.finish()),
                 None if printed => return Ok(json!(true)),
                 None => {
                     return Err(
@@ -290,15 +340,35 @@ mod tests {
     #[test]
     fn only_visible_answer_reaches_chat() {
         assert_eq!(
-            delta(br#"data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}"#).unwrap(),
+            delta(
+                br#"data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}"#,
+                &mut StreamCall::default()
+            )
+            .unwrap(),
             Some(String::new())
         );
         assert_eq!(
-            delta(br#"data: {"choices":[{"delta":{"content":"hi"}}]}"#).unwrap(),
+            delta(
+                br#"data: {"choices":[{"delta":{"content":"hi"}}]}"#,
+                &mut StreamCall::default()
+            )
+            .unwrap(),
             Some("hi".into())
         );
-        assert!(delta(b"data: [DONE]").unwrap().is_none());
-        assert!(delta(b"data: invalid").is_err());
+        assert!(delta(b"data: [DONE]", &mut StreamCall::default())
+            .unwrap()
+            .is_none());
+        assert!(delta(b"data: invalid", &mut StreamCall::default()).is_err());
+    }
+    #[test]
+    fn streamed_calls_join_fragments_without_prose() {
+        let mut call = StreamCall::default();
+        for arg in [r#"{"query":"foo"#, r#""}"#] {
+            call.push(&json!({"tool_calls":[{"index":0,"function":{"arguments":arg}}]}))
+                .unwrap();
+        }
+        assert_eq!(call.arguments, r#"{"query":"foo"}"#);
+        assert!(call.push(&json!({"tool_calls":[{"index":1}]})).is_err());
     }
     #[tokio::test]
     #[ignore = "requires ASHKEEPER_TEST_MODEL and llama-server"]
@@ -313,18 +383,23 @@ mod tests {
         };
         let mut server = start(&model).await.unwrap();
         let mut answer = String::new();
-        generate(&server,Request{model:"test".into(),tools:None,thinking:false,messages:vec![json!({"role":"user","content":"Reply with the number that equals 12 + 19. Just digits."})]},true,|s|answer.push_str(&s)).await.unwrap();
+        generate(&server,Request{model:"test".into(),tools:None,conversational:false,thinking:false,messages:vec![json!({"role":"user","content":"Reply with the number that equals 12 + 19. Just digits."})]},true,|s|answer.push_str(&s)).await.unwrap();
         let tools = vec![json!({"type":"function","function":{
             "name":"list_images","description":"List image files in this folder.",
             "parameters":{"type":"object","properties":{},"required":[]}
         }})];
         let calls = generate(&server, Request {
             model:"test".into(),
-            tools: Some(tools),
+            tools: Some(tools.clone()),conversational:false,
             thinking:false,
             messages:vec![json!({"role":"user","content":"Call list_images to list images in my folder."})],
         },true,|_|panic!("Tool proposals must not stream to the chat")).await.unwrap();
+        let streamed = generate(&server, Request {
+            model:"test".into(),tools: Some(tools),conversational:true,thinking:false,
+            messages:vec![json!({"role":"user","content":"Call list_images to list images in my folder."})],
+        },true,|_|{}).await.unwrap();
         server.child.kill().await.unwrap();
+        assert_eq!(streamed["calls"][0]["function"]["name"], "list_images");
         assert_eq!(calls["calls"][0]["function"]["name"], "list_images");
         assert!(answer.contains("31"), "{answer}");
     }

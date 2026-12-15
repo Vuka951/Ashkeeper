@@ -43,7 +43,7 @@ pub struct Hit {
     relative: String,
 }
 
-fn visible(name: &str) -> bool {
+pub(super) fn visible(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('.')
         && name != "node_modules"
@@ -53,7 +53,7 @@ fn visible(name: &str) -> bool {
             .any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
 }
 
-fn descend(mut dir: Dir, relative: &str) -> Result<Dir, String> {
+pub(super) fn descend(mut dir: Dir, relative: &str) -> Result<Dir, String> {
     for (depth, part) in relative.split('/').enumerate() {
         if depth >= 6 || !visible(part) {
             return Err("Invalid folder result.".into());
@@ -182,7 +182,19 @@ pub async fn find_folders(
     } else {
         format!("Look for folder names containing “{query}” inside")
     };
-    if ask && !confirm("Find folders?",format!("{request} {label}?\n\nMatching folder names will appear in this chat. No files will be opened.")).await{return Ok(None);}
+    if ask {
+        let details=format!("{request} {label}?\n\nMatching folder names will appear in this chat. No files will be opened.");
+        let allowed = if let Some(id) = &id {
+            state
+                .ask(id, super::Access::Search, "Find folders?", details)
+                .await?
+        } else {
+            confirm("Find folders?", details).await
+        };
+        if !allowed {
+            return Ok(None);
+        }
+    }
     let connected = if let Some(id) = &id {
         Some(state.current(id, &find)?.0)
     } else {
