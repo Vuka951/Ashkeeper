@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import type { Chat } from "../src/lib/types/chat";
 
 test.beforeEach(async ({ page }) => {
@@ -604,3 +604,84 @@ test("plain chat knows the commands and can choose a search with no mode switch"
   await expect(page.getByLabel("File permissions")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("implicit.png") });
 });
+
+async function checkFormControls(scope: Locator) {
+  const fields = scope.locator(
+    'select:visible, input:not([type]):visible, input[type="text"]:visible, textarea:visible',
+  );
+  await expect(fields.first()).toBeVisible();
+  const sizes = await fields.evaluateAll((nodes) =>
+    nodes.map((el) => {
+      const style = getComputedStyle(el);
+      return {
+        tag: el.tagName,
+        height: el.getBoundingClientRect().height,
+        radius: style.borderRadius,
+        padding: style.paddingLeft,
+        font: style.fontSize,
+        appearance: style.appearance,
+        box: style.boxSizing,
+      };
+    }),
+  );
+  for (const field of sizes) {
+    expect(field).toMatchObject({
+      height: field.tag === "TEXTAREA" ? 96 : 40,
+      radius: "8px",
+      padding: "12px",
+      font: "14px",
+      box: "border-box",
+    });
+    if (field.tag === "SELECT") expect(field.appearance).toBe("none");
+  }
+  expect(
+    await scope.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+}
+
+for (const width of [1440, 580]) {
+  test("shared form controls at " + width, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    const dialog = page.getByRole("dialog");
+    async function open(name: string) {
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByRole("button", { name, exact: true }).click();
+      await expect(dialog).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+    }
+    await open("Commands");
+    const action = dialog.getByLabel("Action 1");
+    const input = dialog.getByLabel("Filename contains");
+    await action.focus();
+    await page.screenshot({ path: info.outputPath("controls.png") });
+    await checkFormControls(dialog);
+    const box = await action.boundingBox();
+    expect(await input.boundingBox()).toMatchObject({
+      x: box!.x,
+      width: box!.width,
+    });
+    await input.focus();
+    expect(await action.boundingBox()).toEqual(box);
+    const run = dialog.getByRole("button", { name: "Choose folder and run" });
+    await expect(run).toBeInViewport({ ratio: 0.99 });
+    expect((await run.boundingBox())?.height).toBe(40);
+    await action.selectOption("append");
+    await dialog.getByText("Ask before each step").click();
+    await dialog.getByText("Save command", { exact: true }).click();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    await open("Voice");
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    await open("Cinders");
+    await page.getByText("New Cinder").click();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    await open("Bonfires");
+    await page.getByText("New Bonfire").click();
+    await checkFormControls(dialog);
+  });
+}

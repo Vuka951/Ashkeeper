@@ -76,7 +76,7 @@ export default function Sidebar({
             {navigator.platform.includes("Mac") ? "⌘ N" : "Ctrl N"}
           </kbd>
         </button>
-        <label className="mt-2 flex h-10 items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
+        <label className="mt-2 flex h-control items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
           <Search size={17} />
           <input
             aria-label="Search chats"

@@ -5,7 +5,7 @@ import type { Workflow, Model } from "../../lib/types/chat";
 import { runWorkflow, type StepResult } from "../../lib/queries/workflow";
 import { stop } from "../../lib/queries/desktop";
 import { label } from "../../lib/utils/models";
-import { ACTION, FIELD, BUTTON } from "../../lib/constants/styles";
+import { ACTION, LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
 export default function WorkflowRun({
   flow,
   model,
@@ -52,7 +52,7 @@ export default function WorkflowRun({
       <label className="block">
         Starting text
         <textarea
-          className={FIELD + " mt-1.5 min-h-24"}
+          className={LABELED_FIELD}
           value={value}
           onChange={(e) => {
             setResults([]);

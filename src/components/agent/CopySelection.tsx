@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Copy } from "lucide-react";
-import { ACTION, BUTTON } from "../../lib/constants/styles";
+import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 
 export default function CopySelection({
   names,
@@ -29,7 +29,7 @@ export default function CopySelection({
           >
             <input
               type="checkbox"
-              className="mt-1 accent-ember"
+              className={CHECKBOX + " mt-0.5"}
               checked={selected.includes(name)}
               disabled={selected.length >= 10 && !selected.includes(name)}
               onChange={(e) =>

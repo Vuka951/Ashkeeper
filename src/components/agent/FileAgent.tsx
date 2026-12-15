@@ -20,7 +20,12 @@ import {
   type Command,
   type Plan,
 } from "../../lib/utils/plan";
-import { FIELD, BUTTON, ACTION } from "../../lib/constants/styles";
+import {
+  FIELD,
+  LABELED_FIELD,
+  BUTTON,
+  ACTION,
+} from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 import StepEditor from "./StepEditor";
 import FolderAccess from "./FolderAccess";
@@ -117,10 +122,10 @@ export default function FileAgent({
   return (
     <Sheet
       title="Commands"
-      description="Save a command here, then ask for it in chat. You can also try it below."
+      description="Save steps to run by name in chat, even without a model."
       close={() => dismiss(close)}
     >
-      <fieldset disabled={pending}>
+      <fieldset className="min-w-0" disabled={pending}>
         {items.length > 0 && (
           <select
             aria-label="Saved commands"
@@ -139,9 +144,9 @@ export default function FileAgent({
           </select>
         )}
         {model && (
-          <details className="mb-4 text-sm">
+          <details className="mb-3 text-sm">
             <summary className="cursor-pointer text-ember">
-              Ask the Keeper to suggest a command
+              Ask the Keeper to suggest steps
             </summary>
             <p className="mt-2 text-caption text-muted">
               The model sees your request and up to 20 command names. You review
@@ -189,7 +194,7 @@ export default function FileAgent({
         ))}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
-            className={BUTTON + " h-8 text-ember"}
+            className={BUTTON + " min-h-control text-ember"}
             disabled={command.steps.length >= 5}
             onClick={() => edit([...command.steps, blank()])}
           >
@@ -203,7 +208,7 @@ export default function FileAgent({
             <label className="mt-2 block">
               Command name
               <input
-                className={FIELD + " mt-1"}
+                className={LABELED_FIELD}
                 maxLength={60}
                 placeholder="Start a trip"
                 value={command.name}
@@ -214,7 +219,7 @@ export default function FileAgent({
             </label>
             <div className="mt-2 flex justify-between">
               <button
-                className={BUTTON + " h-8 text-ember"}
+                className={BUTTON + " min-h-control text-ember"}
                 disabled={
                   loading ||
                   failed ||
@@ -244,7 +249,7 @@ export default function FileAgent({
           </details>
         </div>
         <p className="mt-1 text-caption text-muted">
-          Use <code>{"{input}"}</code> where the name or text changes each run.
+          Use <code>{"{input}"}</code> for a value that changes each time.
         </p>
         {variable && (
           <>
@@ -252,7 +257,7 @@ export default function FileAgent({
               Input for this run
               <input
                 value={input}
-                className={FIELD + " mt-1"}
+                className={LABELED_FIELD}
                 maxLength={500}
                 onChange={(e) => load(command, e.target.value)}
               />

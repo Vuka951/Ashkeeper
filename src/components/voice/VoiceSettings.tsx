@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
 import Sheet from "../shared/Sheet";
-import { ACTION, FIELD } from "../../lib/constants/styles";
+import { ACTION, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 const languages = {
   auto: "Detect automatically",
@@ -66,7 +66,7 @@ export default function VoiceSettings({
         <label className="block">
           Dictation language
           <select
-            className={FIELD + " mt-1.5 h-11"}
+            className={LABELED_FIELD}
             value={voice.lang}
             onChange={(e) => voice.setLang(e.target.value)}
           >
@@ -87,7 +87,7 @@ export default function VoiceSettings({
           <label className="flex items-center gap-3">
             <input
               type="checkbox"
-              className="size-4 accent-ember"
+              className={CHECKBOX}
               checked={voice.auto}
               disabled={!status.data?.playback}
               onChange={(e) => voice.setAuto(e.target.checked)}
@@ -97,7 +97,7 @@ export default function VoiceSettings({
           <label className="block">
             Reading speed
             <select
-              className={FIELD + " mt-1.5 h-11"}
+              className={LABELED_FIELD}
               value={voice.speed}
               onChange={(e) => voice.setSpeed(Number(e.target.value))}
             >

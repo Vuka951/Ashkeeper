@@ -4,7 +4,11 @@ export default defineConfig({
   testMatch: "**/*.e2e.ts",
   use: {
     baseURL: "http://127.0.0.1:1420",
-    channel: process.env.CHROME_CHANNEL,
+    browserName: process.env.ASHKEEPER_WEBKIT === "1" ? "webkit" : "chromium",
+    channel:
+      process.env.ASHKEEPER_WEBKIT === "1"
+        ? undefined
+        : process.env.CHROME_CHANNEL,
   },
   webServer: {
     command: "npm run dev",

@@ -1,6 +1,7 @@
+import { useId } from "react";
 import { X } from "lucide-react";
 import { actions, kinds, type Plan } from "../../lib/utils/plan";
-import { FIELD, ICON } from "../../lib/constants/styles";
+import { LABELED_FIELD, ICON } from "../../lib/constants/styles";
 export default function StepEditor({
   step,
   index,
@@ -12,13 +13,27 @@ export default function StepEditor({
   onChange: (step: Plan) => void;
   remove?: () => void;
 }) {
+  const id = useId();
   return (
-    <div className="mb-3 space-y-2 border-b border-edge pb-3">
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-muted">{index + 1}.</span>
+    <div className="mb-2 space-y-4 border-b border-edge pb-4">
+      <div>
+        <div className="flex items-center justify-between text-sm">
+          <label htmlFor={id}>Action {index + 1}</label>
+          {remove && (
+            <button
+              type="button"
+              aria-label={"Remove step " + (index + 1)}
+              title="Remove step"
+              onClick={remove}
+              className={ICON}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
         <select
-          aria-label={"Action " + (index + 1)}
-          className={FIELD}
+          id={id}
+          className={LABELED_FIELD}
           value={step.kind}
           onChange={(event) => {
             const kind = event.target.value as Plan["kind"];
@@ -35,15 +50,6 @@ export default function StepEditor({
             </option>
           ))}
         </select>
-        {remove && (
-          <button
-            aria-label={"Remove step " + (index + 1)}
-            onClick={remove}
-            className={ICON}
-          >
-            <X size={15} />
-          </button>
-        )}
       </div>
       <label className="block text-sm">
         {step.kind === "find"
@@ -52,7 +58,7 @@ export default function StepEditor({
             ? "New folder name"
             : "Existing note in this folder"}
         <input
-          className={FIELD + " mt-1"}
+          className={LABELED_FIELD}
           value={step.value}
           maxLength={80}
           placeholder={
@@ -70,8 +76,7 @@ export default function StepEditor({
           Text to add at the end
           <textarea
             maxLength={500}
-            className={FIELD + " mt-1"}
-            rows={2}
+            className={LABELED_FIELD}
             placeholder="Today I finished {input}"
             value={step.text}
             onChange={(e) => onChange({ ...step, text: e.target.value })}

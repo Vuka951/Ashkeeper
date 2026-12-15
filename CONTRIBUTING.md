@@ -37,13 +37,20 @@ cargo test --locked
 
 The Playwright tests use a test-only IPC implementation. They check chat interaction at desktop and narrow widths without downloading a model. To use an installed Chrome on macOS or Linux, run `CHROME_CHANNEL=chrome npm run test:ui`.
 
+Follow the [shared control sizing rule](AGENTS.md#keep-form-controls-consistent) for UI changes. Run the form checks in WebKit as well. This catches native dropdown sizing differences on macOS.
+
+```sh
+npx playwright install webkit
+ASHKEEPER_WEBKIT=1 npm run test:ui -- -g "shared form controls"
+```
+
 To exercise a real model, set `ASHKEEPER_TEST_MODEL` to the absolute path of a local Qwen 3.5 2B GGUF and run `cargo test --locked local_inference -- --ignored` inside `src-tauri/`. The test starts llama-server, requests a short numeric answer and stops it.
 
 Before submitting a UI change, check keyboard focus, reduced motion, narrow windows and the empty model library. For engine changes, check cancellation during startup, switching models and reopening offline. Include the OS, model and llama.cpp version when reporting a failure. Remove private content from logs.
 
 ## Desktop previews
 
-[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux also runs the Playwright interaction tests. The Rust suite uses temporary folders and skips tests that need real model weights or system voices.
+[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux runs the full Playwright suite in Chromium. macOS checks form dimensions in WebKit. The Rust suite uses temporary folders and skips tests that need real model weights or system voices.
 
 Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull requests build without publishing artifacts. The workflow has read-only repository access. Check the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles before cutting a new build.
 

@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { Cinder, Workflow } from "../../lib/types/chat";
-import { ACTION, FIELD, BUTTON, ICON } from "../../lib/constants/styles";
+import {
+  ACTION,
+  LABELED_FIELD,
+  BUTTON,
+  ICON,
+} from "../../lib/constants/styles";
 export default function WorkflowEditor({
   initial,
   choices,
@@ -64,7 +69,7 @@ export default function WorkflowEditor({
       <label className="block">
         Name
         <input
-          className={FIELD + " mt-1.5"}
+          className={LABELED_FIELD}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Review and explain"
@@ -89,7 +94,7 @@ export default function WorkflowEditor({
                 Step {i + 1}
                 <select
                   aria-label={"Step " + (i + 1)}
-                  className={FIELD + " mt-1.5 h-10"}
+                  className={LABELED_FIELD}
                   value={index}
                   onChange={(e) =>
                     setSteps(
@@ -127,7 +132,7 @@ export default function WorkflowEditor({
       })}
       {steps.length < 5 && (
         <button
-          className={BUTTON + " h-8 text-ember"}
+          className={BUTTON + " min-h-control text-ember"}
           type="button"
           onClick={() => setSteps([...steps, choices[0]])}
         >

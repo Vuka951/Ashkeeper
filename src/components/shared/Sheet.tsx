@@ -29,7 +29,7 @@ export default function Sheet({
             initial={reduced ? false : { scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            className="max-h-[86dvh] overflow-auto rounded-2xl border border-edge bg-raised p-6 text-ink shadow-xl"
+            className="max-h-[86dvh] overflow-auto rounded-2xl border border-edge bg-raised p-6 text-ink shadow-xl [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:py-4"
           >
             <div className="flex items-center justify-between">
               <Dialog.Title className="font-display text-2xl font-semibold">
@@ -39,7 +39,7 @@ export default function Sheet({
                 <X size={18} />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="mt-1 mb-5 text-sm text-muted">
+            <Dialog.Description className="mt-1 mb-5 text-sm text-muted [@media(max-height:600px)]:mb-3">
               {description}
             </Dialog.Description>
             {children}

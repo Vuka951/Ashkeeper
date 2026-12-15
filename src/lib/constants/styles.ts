@@ -3,8 +3,9 @@ export const BUTTON =
 export const ICON =
   BUTTON + " size-9 shrink-0 text-muted hover:bg-hover hover:text-ink";
 export const ACTION =
-  BUTTON + " min-h-10 bg-ember px-4 text-coal hover:brightness-110";
+  BUTTON + " min-h-control bg-ember px-4 text-coal hover:brightness-110";
 export const ROW =
-  BUTTON + " min-h-10 w-full justify-start! px-3 text-ink hover:bg-hover";
-export const FIELD =
-  "w-full rounded-lg border border-edge bg-sidebar px-3 py-2 text-sm text-ink outline-none focus:border-ember placeholder:text-muted";
+  BUTTON + " min-h-control w-full justify-start! px-3 text-ink hover:bg-hover";
+export const FIELD = "form-field";
+export const LABELED_FIELD = FIELD + " mt-1.5";
+export const CHECKBOX = "size-4 shrink-0 accent-ember";

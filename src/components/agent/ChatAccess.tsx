@@ -1,6 +1,6 @@
 import CopySelection from "./CopySelection";
 import { useState } from "react";
-import { ACTION, BUTTON, FIELD } from "../../lib/constants/styles";
+import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import type { ChatTools } from "../../lib/queries/useChatTools";
 export default function ChatAccess({ tools }: { tools: ChatTools }) {
   const { review } = tools;
@@ -16,7 +16,7 @@ export default function ChatAccess({ tools }: { tools: ChatTools }) {
         <label className="block">
           Choose the note
           <select
-            className={FIELD + " mt-1"}
+            className={LABELED_FIELD}
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
           >
@@ -40,7 +40,7 @@ export default function ChatAccess({ tools }: { tools: ChatTools }) {
           <textarea
             autoFocus
             maxLength={500}
-            className={FIELD + " mt-1"}
+            className={LABELED_FIELD}
             value={after}
             onChange={(e) => setAfter(e.target.value)}
           />

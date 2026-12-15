@@ -18,7 +18,7 @@ export default function FolderAccess({
   disconnect: () => void;
 }) {
   return (
-    <div className="my-4 space-y-2 text-sm">
+    <div className="my-3 space-y-2 text-sm">
       {path && (
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 wrap-anywhere">{path}</span>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ACTION, BUTTON, FIELD } from "../../lib/constants/styles";
+import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import type { Cinder } from "../../lib/types/chat";
 export default function CinderEditor({
   initial,
@@ -61,7 +61,7 @@ export default function CinderEditor({
       <label className="block">
         Name
         <input
-          className={FIELD + " mt-1.5"}
+          className={LABELED_FIELD}
           placeholder="Rubber duck"
           maxLength={48}
           value={name}
@@ -76,7 +76,7 @@ export default function CinderEditor({
       <label className="block">
         Instructions
         <textarea
-          className={FIELD + " mt-1.5 min-h-32"}
+          className={LABELED_FIELD}
           maxLength={1600}
           placeholder="Ask me one question at a time about my bug."
           value={instruction}
