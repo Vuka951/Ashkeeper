@@ -1,3 +1,4 @@
+import { followUp, runFollowUp, type ToolMemory } from "./toolMemory";
 import { planWithTools, type PickCopies } from "./modelTools";
 import { desktopWord } from "../utils/toolRequest";
 import { copyRequested, screenshotName } from "../utils/toolCatalog";
@@ -56,6 +57,8 @@ export async function runComputer({
   model,
   task,
   thinking,
+  memory = {},
+  connectedId,
   pick,
   progress,
   commands,
@@ -65,6 +68,8 @@ export async function runComputer({
   automatic,
 }: ToolInput & {
   commands: Command[];
+  memory?: ToolMemory;
+  connectedId?: string;
   pick: PickCopies;
   connect: (desktop: boolean) => Promise<Folder>;
   review: (request: Review) => Promise<Choice>;
@@ -81,6 +86,9 @@ export async function runComputer({
   }
   try {
     progress("Choosing a command…");
+    const follow = followUp(task);
+    if (follow)
+      return await runFollowUp(follow, memory, connectedId, pick, check);
     const named = namedCommand(task, commands);
     let connected: Folder | undefined;
     const images = imageRequest(task);
@@ -110,6 +118,7 @@ export async function runComputer({
             thinking,
             commands,
             connect: getFolder,
+            memory,
             pick,
             record,
             check,
@@ -163,9 +172,18 @@ export async function runComputer({
         /\bscreenshots?\b/i.test(task) &&
         !/\b(images?|pictures?|photos?)\b/i.test(task);
       const what = screenshots ? "Screenshots by filename" : "Images";
+      const names = screenshots
+        ? result.matches.filter(screenshotName)
+        : result.matches;
+      memory.last = {
+        kind: "files",
+        names,
+        limited: result.limited,
+        skipped: result.skipped,
+      };
       return (
         listResult(
-          screenshots ? result.matches.filter(screenshotName) : result.matches,
+          names,
           result.limited,
           result.skipped,
           what + (folder.desktop ? " on Desktop" : " in the selected folder"),
@@ -177,7 +195,16 @@ export async function runComputer({
         id,
         steps: action.steps,
         signal,
-        record: (step, r) =>
+        record: (step, r) => {
+          if (step.kind === "find")
+            memory.last = {
+              kind: "files",
+              names: r.matches,
+              limited: r.limited,
+              skipped: r.skipped,
+            };
+          if (step.kind === "create")
+            memory.last = { kind: "folders", names: [step.value] };
           record(
             step.kind === "find"
               ? listResult(
@@ -189,7 +216,8 @@ export async function runComputer({
               : step.kind === "create"
                 ? "Created folder “" + step.value + "”."
                 : "Added text to “" + step.value + "”.",
-          ),
+          );
+        },
       });
     } else {
       progress("Looking for “" + action.value + "”…");
@@ -212,6 +240,12 @@ export async function runComputer({
         });
         if (!found) throw Error("Search canceled.");
       }
+      memory.last = {
+        kind: "files",
+        names: found.matches,
+        limited: found.limited,
+        skipped: found.skipped,
+      };
       const files = found.matches.filter((n) => /\.(md|txt)$/i.test(n));
       if (!files.length)
         throw Error("No matching .md or .txt note found. Nothing changed.");

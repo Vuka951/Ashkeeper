@@ -1,7 +1,12 @@
-use super::{confirm, is_image, Mode, Workspace};
+use super::{
+    confirm, is_image,
+    moves::{Batch, Recorded},
+    Mode, Workspace,
+};
 use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, File, OpenOptions};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     io::{self, Read, Seek, Write},
     path::Path,
@@ -13,6 +18,7 @@ const MAX_BYTES: u64 = 64 * 1024 * 1024;
 #[derive(Default, Serialize)]
 pub struct Copies {
     created: Vec<String>,
+    receipt: Option<String>,
     error: Option<String>,
 }
 
@@ -84,7 +90,7 @@ fn reserve(dir: &Dir, name: &str) -> io::Result<(File, String)> {
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-fn duplicate(dir: &Dir, name: &str) -> Result<String, String> {
+pub(super) fn duplicate(dir: &Dir, name: &str) -> Result<Recorded, String> {
     let invalid = "Choose a regular file up to 64 MiB. Links are off limits.";
     if !valid_name(name) || !dir.symlink_metadata(name).is_ok_and(|m| m.is_file()) {
         return Err(invalid.into());
@@ -98,6 +104,7 @@ fn duplicate(dir: &Dir, name: &str) -> Result<String, String> {
     }
     let (mut output, next) =
         reserve(dir, name).map_err(|e| format!("Couldn’t create a new copy. {e}"))?;
+    let mut digest = Sha256::new();
     let result = (|| -> io::Result<()> {
         let written = io::copy(&mut (&mut source).take(MAX_BYTES + 1), &mut output)?;
         output.flush()?;
@@ -117,6 +124,7 @@ fn duplicate(dir: &Dir, name: &str) -> Result<String, String> {
             if left[..n] != right[..n] {
                 return Err(io::ErrorKind::InvalidData.into());
             }
+            digest.update(&right[..n]);
             remaining -= n as u64;
         }
         if source.metadata()?.len() != written || output.metadata()?.len() != written {
@@ -133,7 +141,15 @@ fn duplicate(dir: &Dir, name: &str) -> Result<String, String> {
         }
         return Err("Couldn’t verify the new copy. The original is unchanged.".into());
     }
-    Ok(next)
+    let meta = output
+        .metadata()
+        .map_err(|_| format!("Check “{next}”. I couldn't record its file ID."))?;
+    Ok(Recorded {
+        name: next,
+        dev: meta.dev(),
+        ino: meta.ino(),
+        digest: digest.finalize().into(),
+    })
 }
 
 #[tauri::command]
@@ -157,21 +173,39 @@ pub async fn duplicate_files(
         return Ok(None);
     }
     let (dir, _, _) = state.copy_scope(&id, &names)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let (mut report, files) = tauri::async_runtime::spawn_blocking(move || {
+        let mut files = Vec::new();
         let mut report = Copies::default();
         for name in names {
             match duplicate(&dir, &name) {
-                Ok(new) => report.created.push(new),
+                Ok(new) => {
+                    report.created.push(new.name.clone());
+                    files.push(new);
+                }
                 Err(error) => {
                     report.error = Some(format!("Stopped at “{name}”. {error}"));
                     break;
                 }
             }
         }
-        Some(report)
+        (report, files)
     })
     .await
-    .map_err(|_| "Copy interrupted. Check the destination before retrying.".into())
+    .map_err(|_| "Copy interrupted. Check the destination before retrying.".to_string())?;
+    if let Ok(mut lock) = state.0.lock() {
+        if let Some(grant) = lock.as_mut().filter(|g| g.id == id) {
+            grant.batch = None;
+            if report.error.is_none() && !files.is_empty() {
+                let receipt = uuid::Uuid::new_v4().to_string();
+                grant.batch = Some(Batch {
+                    receipt: receipt.clone(),
+                    files,
+                });
+                report.receipt = Some(receipt);
+            }
+        }
+    }
+    Ok(Some(report))
 }
 
 #[cfg(test)]
@@ -184,6 +218,7 @@ mod tests {
         let state = Workspace::default();
         let names = vec![String::from("a.png")];
         *state.0.lock().unwrap() = Some(Grant {
+            batch: None,
             dir: Dir::open_ambient_dir(std::env::temp_dir(), ambient_authority()).unwrap(),
             matches: names.clone(),
             path: String::new(),
@@ -194,6 +229,7 @@ mod tests {
                 append: Mode::Block,
                 edit: None,
                 duplicate: Some(Mode::Ask),
+                move_copies: None,
             },
         });
         assert!(state.copy_scope("current", &names).is_ok());
@@ -220,11 +256,11 @@ mod tests {
         for name in ["Screenshot 1.png", "Screenshot 2.png"] {
             dir.write(name, vec![42; 33001]).unwrap();
             let copy = duplicate(&dir, name).unwrap();
-            assert_eq!(dir.read(copy).unwrap(), dir.read(name).unwrap());
+            assert_eq!(dir.read(copy.name).unwrap(), dir.read(name).unwrap());
         }
         dir.write("Screenshot 1 copy.png", b"keep").unwrap();
         assert_eq!(
-            duplicate(&dir, "Screenshot 1.png").unwrap(),
+            duplicate(&dir, "Screenshot 1.png").unwrap().name,
             "Screenshot 1 copy 2.png"
         );
         assert_eq!(dir.read("Screenshot 1 copy.png").unwrap(), b"keep");

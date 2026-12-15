@@ -1,5 +1,6 @@
 pub mod copies;
 pub mod edits;
+pub mod moves;
 use cap_std::{ambient_authority, fs::Dir};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -196,9 +197,11 @@ pub struct Permissions {
     append: Mode,
     edit: Option<Mode>,
     duplicate: Option<Mode>,
+    move_copies: Option<Mode>,
 }
 
 struct Grant {
+    batch: Option<moves::Batch>,
     matches: Vec<String>,
     id: String,
     path: String,
@@ -272,6 +275,10 @@ pub async fn choose_workspace(
     let path = folder.path().display().to_string();
     let allowed = [
         (
+            permissions.move_copies.unwrap_or(Mode::Block),
+            "Move the last copies Ashkeeper made into a subfolder",
+        ),
+        (
             permissions.duplicate.unwrap_or(Mode::Block),
             "Make copies of matching images and documents in this folder",
         ),
@@ -306,6 +313,7 @@ pub async fn choose_workspace(
     }
     let id = uuid::Uuid::new_v4().to_string();
     *state.0.lock().map_err(|_| "Folder unavailable.")? = Some(Grant {
+        batch: None,
         matches: Vec::new(),
         id: id.clone(),
         path: path.clone(),
@@ -576,6 +584,7 @@ mod tests {
     fn permissions_are_bound_to_one_live_grant() {
         let dir = Dir::open_ambient_dir(std::env::temp_dir(), ambient_authority()).unwrap();
         let state = Workspace(Mutex::new(Some(Grant {
+            batch: None,
             matches: Vec::new(),
             id: "current".into(),
             path: "test".into(),
@@ -586,6 +595,7 @@ mod tests {
                 append: Mode::Block,
                 edit: None,
                 duplicate: None,
+                move_copies: None,
             },
         })));
         let search = Action::Find {

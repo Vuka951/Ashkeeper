@@ -29,6 +29,7 @@ fn main() {
             files::edits::edit_match,
             files::list_images,
             files::copies::duplicate_files,
+            files::moves::move_copies,
             models::models,
             models::add_model,
             models::download,

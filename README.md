@@ -91,7 +91,11 @@ For notes, try “Find my packing list and add a raincoat” or “In Plans.md c
 
 Models that support tool calls can see the available commands, your request and up to 20 matching names per search, shortened to 100 characters each. File contents stay out of these requests. The Keeper can take up to four tool turns, or five with **Reasoning** on. Ashkeeper checks each proposal and reports what actually ran. It never retries a write. If a model struggles with the second step of a screenshot request, you can choose from the images it found.
 
-Search and edit can reach nested notes. Each edit appends or replaces up to 500 characters in one writable UTF-8 Markdown or text file, up to 1 MiB. Saving an edit replaces the file and may change its metadata. Tool results stay out of subsequent model prompts. Clear attachments and Cinders before using computer commands.
+Once the Keeper makes your copies, try **“Now move those copies into a new folder called Archive.”** It checks that each copy is still the same file with the same contents. Originals stay put. If Archive already exists, say “Move those copies into the existing folder Archive.” A name collision stops the move.
+
+The Keeper remembers the latest results and the last complete set of copies while this folder stays connected. Try “What did you find?” or “Copy those.” You can review the list before copying. A move uses only the copies Ashkeeper just made. Disconnecting or leaving the chat clears this memory. Old chat messages can’t restore permission.
+
+Search and edit can reach nested notes. Each edit appends or replaces up to 500 characters in one writable UTF-8 Markdown or text file, up to 1 MiB. Saving an edit replaces the file and may change its metadata. A follow-up can include matching names in a local tool request. Ordinary chat prompts skip tool results. Clear attachments and Cinders before using computer commands.
 
 ## Send the Keeper on an errand
 

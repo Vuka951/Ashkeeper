@@ -42,9 +42,18 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "move_copies":
+              localStorage.setItem("move", JSON.stringify(args));
+              return {
+                moved: [
+                  "Archive/Screenshot A copy.png",
+                  "Archive/Screenshot B copy.png",
+                ],
+              };
             case "duplicate_files":
               localStorage.setItem("copies", JSON.stringify(args));
               return {
+                receipt: "test-batch",
                 created: ["Screenshot A copy.png", "Screenshot B copy.png"],
               };
             case "list_images":
@@ -481,4 +490,21 @@ test("a model can retry a miss and copy both screenshots by result ID", async ({
     review: false,
   });
   await page.screenshot({ path: info.outputPath("copies.png") });
+  await input.fill("Now move those copies into a new folder called Archive");
+  await input.press("Enter");
+  await expect(
+    page.getByText("Archive/Screenshot B copy.png", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("move")!)),
+  ).toEqual({
+    id: "test-folder",
+    receipt: "test-batch",
+    folder: "Archive",
+    newFolder: true,
+    review: false,
+  });
+  await input.fill("Move those copies to Another");
+  await input.press("Enter");
+  await expect(page.getByText(/I don’t have those results/)).toBeVisible();
 });

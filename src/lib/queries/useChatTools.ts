@@ -1,3 +1,4 @@
+import { followUp, type ToolMemory } from "./toolMemory";
 import { useMutation } from "@tanstack/react-query";
 import { useState, useRef } from "react";
 import { useCollection } from "./useCollection";
@@ -11,6 +12,7 @@ import {
 import { wantsTools, namedCommand, imageRequest } from "../utils/toolRequest";
 
 export function useChatTools() {
+  const memory = useRef<ToolMemory>({});
   const commands = useCollection("commands");
   const [automatic, setAutomatic] = useState(false);
   const [active, setActive] = useState(false);
@@ -41,6 +43,7 @@ export function useChatTools() {
   const disconnect = useMutation({ mutationFn: forget });
   function clear() {
     cancel();
+    memory.current = {};
     setFolder(null);
     setAutomatic(false);
     setActive(false);
@@ -52,6 +55,8 @@ export function useChatTools() {
     const mode = automatic ? "allow" : "ask";
     return runComputer({
       ...input,
+      memory: memory.current,
+      connectedId: folder?.id,
       commands: commands.items,
       automatic,
       signal: controller.signal,
@@ -66,6 +71,7 @@ export function useChatTools() {
             append: mode,
             edit: mode,
             duplicate: mode,
+            move_copies: mode,
           },
           desktop,
         );
@@ -88,12 +94,21 @@ export function useChatTools() {
       },
     });
   }
+  function follows(text: string) {
+    const action = followUp(text);
+    return action?.kind === "recall" ? !!memory.current.last : !!action;
+  }
   function direct(text: string) {
-    return !!imageRequest(text) || !!namedCommand(text, commands.items);
+    return (
+      follows(text) ||
+      !!imageRequest(text) ||
+      !!namedCommand(text, commands.items)
+    );
   }
   function matches(text: string) {
     return (
       active ||
+      follows(text) ||
       wantsTools(text) ||
       !!namedCommand(text, commands.items) ||
       commands.items.some((c) =>

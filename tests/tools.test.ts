@@ -1,3 +1,4 @@
+import { type ToolMemory } from "../src/lib/queries/toolMemory";
 import { test, expect, vi, beforeEach } from "vitest";
 import { reply } from "../src/lib/queries/desktop";
 import { invoke } from "@tauri-apps/api/core";
@@ -170,4 +171,37 @@ test("a negative instruction cannot trigger a proposed folder creation", async (
     task: "Do not create a folder called Images",
   });
   expect(ipc).not.toHaveBeenCalled();
+});
+
+test("follow-ups use a live receipt and never accept names from the model", async () => {
+  const memory: ToolMemory = {};
+  const opts = { ...args(), memory, connectedId: "grant" };
+  ipc.mockResolvedValueOnce({ matches, skipped: 0, limited: false });
+  await runComputer({ ...opts, task: "List screenshots on Desktop" });
+  expect(await runComputer({ ...opts, task: "what did you find?" })).toContain(
+    "Screenshot A.png",
+  );
+  ipc.mockResolvedValueOnce({
+    created: ["Screenshot A copy.png", "Screenshot B copy.png"],
+    receipt: "abcd",
+  });
+  opts.pick.mockResolvedValueOnce(matches.slice(0, 2));
+  await runComputer({ ...opts, task: "duplicate those" });
+  const task = "Now move those copies into a new folder called Archive";
+  expect(await runComputer({ ...opts, task, connectedId: "other" })).toContain(
+    "don’t have",
+  );
+  await runComputer({ ...opts, task: "Move those copies into ../Desktop" });
+  expect(ipc).toHaveBeenCalledTimes(2);
+  ipc.mockResolvedValueOnce(null);
+  expect(await runComputer({ ...opts, task })).toContain("canceled");
+  ipc.mockResolvedValueOnce({
+    moved: ["Archive/Screenshot A copy.png", "Archive/Screenshot B copy.png"],
+  });
+  expect(await runComputer({ ...opts, task })).toContain(
+    "Archive/Screenshot B copy.png",
+  );
+  expect(await runComputer({ ...opts, task })).toContain("don’t have");
+  expect(ipc).toHaveBeenCalledTimes(4);
+  expect(calls).not.toHaveBeenCalled();
 });

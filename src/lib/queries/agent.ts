@@ -18,6 +18,7 @@ export function choose(
   permissions: Permissions & {
     edit?: "ask" | "allow";
     duplicate?: "ask" | "allow";
+    move_copies?: "ask" | "allow";
   },
   desktop = false,
 ) {

@@ -101,7 +101,7 @@ export default function ChatAccess({
       <p className="mt-1 text-caption text-muted">
         <ShieldCheck size={14} className="mr-1 inline" />
         {automatic
-          ? "Allow searches, copies, new folders and note edits here for this chat. The local model can see matching names."
+          ? "Allow searches, new folders, note edits and copying here. The Keeper can move its own copies and see matching names."
           : "Review actions before they run. The local model can see matching names."}
       </p>
       {tools.disconnect.isError && (
