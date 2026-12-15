@@ -2,6 +2,7 @@ import { desktopWord, locationFor, folderRequest } from "./folders";
 import {
   defaults,
   expand,
+  needsInput,
   ready,
   suggestion,
   type Command,
@@ -126,14 +127,7 @@ export function intent(raw: string, commands: Command[], task = ""): Intent {
   return stepsFor(command, input);
 }
 export function stepsFor(command: Command, input: string): Intent {
-  if (
-    !input.trim() &&
-    command.steps.some(
-      (s) =>
-        s.value.includes("{input}") ||
-        (s.kind === "append" && s.text.includes("{input}")),
-    )
-  )
+  if (!input.trim() && needsInput(command.steps))
     throw Error("Give me a value for this command.");
   const steps = expand(command.steps, input);
   if (!ready(steps, defaults))

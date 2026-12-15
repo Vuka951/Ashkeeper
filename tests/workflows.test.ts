@@ -47,3 +47,35 @@ test("cancelling while a reply finishes stops the next step", async () => {
   expect(answer).toBeUndefined();
   expect(call).toHaveBeenCalledTimes(1);
 });
+
+test("file steps count toward the limit and stay outside the model prompt", async () => {
+  const call = vi.mocked(reply).mockReset();
+  call.mockImplementation(async ({ emit }) => {
+    emit("Draft");
+    return true;
+  });
+  const file = {
+    kind: "append" as const,
+    value: "Private.md",
+    text: "{input}",
+  };
+  const options = {
+    model: "local",
+    input: "Write a sentence",
+    signal: new AbortController().signal,
+    onChange: () => {},
+  };
+  expect(
+    await runWorkflow({
+      ...options,
+      flow: { ...flow, steps: [flow.steps[0]], files: [file] },
+    }),
+  ).toBe("Draft");
+  expect(JSON.stringify(call.mock.calls[0][0].messages)).not.toContain(
+    "Private.md",
+  );
+  await expect(
+    runWorkflow({ ...options, flow: { ...flow, files: Array(4).fill(file) } }),
+  ).rejects.toThrow("five steps");
+  expect(call).toHaveBeenCalledTimes(1);
+});

@@ -36,8 +36,8 @@ export default function FolderAccess({
         </summary>
         <p className="my-2 text-caption text-muted">
           {path
-            ? "Disconnect to change access. Closing Commands also clears access."
-            : "Allow skips prompts for that action in one folder until you disconnect or close Commands."}
+            ? "Disconnect to change access. Leaving this Bonfire also clears access."
+            : "Allow skips prompts for that action in one folder until you disconnect or leave this Bonfire."}
         </p>
         {kinds.map((k) => (
           <label key={k} className="mt-1 flex items-center justify-between">

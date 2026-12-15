@@ -101,8 +101,10 @@ test.beforeEach(async ({ page }) => {
                 desktop: true,
               };
             case "forget_workspace":
+              localStorage.removeItem("choice");
               return;
             case "file_action":
+              localStorage.setItem("lastAction", JSON.stringify(args));
               if (localStorage.getItem("testCopies"))
                 return { matches: [], limited: false, skipped: 0 };
               return {
@@ -301,8 +303,12 @@ test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
 test("filenames stay out of chat until added to the draft", async ({
   page,
 }) => {
-  await page.getByText("Commands", { exact: true }).click();
+  await page.getByRole("button", { name: "Bonfires" }).click();
+  await page.getByText("New Bonfire").click();
+  await page.getByLabel("Name", { exact: true }).fill("Find examples");
+  await page.getByLabel("Step 1").selectOption("find");
   await page.getByLabel("Filename contains").fill("example");
+  await page.getByText("Save Bonfire").click();
   await page.getByText("Choose folder and run").click();
   await expect(page.getByText("example.txt")).toBeVisible();
   await expect(page.locator("textarea")).toHaveValue("");
@@ -319,6 +325,10 @@ test("a saved Bonfire runs both steps and appends the answer without sending", a
   await show();
   await page.getByText("New Bonfire").click();
   await page.getByLabel("Name", { exact: true }).fill("Code teacher");
+  await page.getByText("Add step", { exact: true }).click();
+  await page
+    .getByLabel("Step 2", { exact: true })
+    .selectOption({ label: "Explain a topic" });
   await page.getByText("Add step", { exact: true }).click();
   await page.getByRole("button", { name: "Remove step 3" }).click();
   await page.getByText("Save Bonfire").click();
@@ -347,21 +357,24 @@ test("reusable command has one input and forgets access on close", async ({
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const open = () => page.getByText("Commands", { exact: true }).click();
+  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
+  await expect(
+    page.getByRole("button", { name: "Commands", exact: true }),
+  ).toHaveCount(0);
   await open();
-  await page.getByLabel("Action 1").selectOption("create");
+  await page.getByText("New Bonfire").click();
+  await page.getByLabel("Name", { exact: true }).fill("Plan trip");
+  await page.getByLabel("Step 1").selectOption("create");
   await page.getByLabel("New folder name").fill("{input}");
   await page.getByText("Add step", { exact: true }).click();
-  await page.getByLabel("Action 2").selectOption("append");
+  await page.getByLabel("Step 2", { exact: true }).selectOption("append");
   await page.getByLabel("Existing note").fill("Trips.md");
   await page.getByLabel("Text to add").fill("Planned {input}");
-  await page.getByText("Save command", { exact: true }).click();
-  await page.getByLabel("Command name").fill("Plan trip");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByLabel("Saved commands")).toBeVisible();
+  await page.getByText("Save Bonfire").click();
+  await expect(page.getByLabel("Input for this run")).toBeVisible();
   await page.reload();
   await open();
-  await page.getByLabel("Saved commands").selectOption({ label: "Plan trip" });
+  await page.getByRole("button", { name: /^Plan trip / }).click();
   await page.getByLabel("Input for this run").fill("Prague");
   await page.getByText("Ask before each step").click();
   await page
@@ -376,7 +389,11 @@ test("reusable command has one input and forgets access on close", async ({
   await expect(page.getByText("Added text to “Trips.md”.")).toBeVisible();
   await expect(page.getByText("Created “Prague”.")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("choice")))
+    .toBeNull();
   await open();
+  await page.getByRole("button", { name: /^Plan trip / }).click();
   await expect(page.getByText("Ask before each step")).toBeVisible();
   await expect(page.getByText("Disconnect", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("commands.png") });
@@ -652,8 +669,11 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
-    await open("Commands");
-    const action = dialog.getByLabel("Action 1");
+    await open("Bonfires");
+    await dialog.getByText("New Bonfire").click();
+    await dialog.getByLabel("Name", { exact: true }).fill("Find receipts");
+    await dialog.getByLabel("Step 1").selectOption("find");
+    const action = dialog.getByLabel("Step 1");
     const input = dialog.getByLabel("Filename contains");
     await action.focus();
     await page.screenshot({ path: info.outputPath("controls.png") });
@@ -665,12 +685,15 @@ for (const width of [1440, 580]) {
     });
     await input.focus();
     expect(await action.boundingBox()).toEqual(box);
-    const run = dialog.getByRole("button", { name: "Choose folder and run" });
+    const run = dialog.getByRole("button", { name: "Save Bonfire" });
     await expect(run).toBeInViewport({ ratio: 0.99 });
     expect((await run.boundingBox())?.height).toBe(40);
     await action.selectOption("append");
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Existing note").fill("Trips.md");
+    await dialog.getByLabel("Text to add").fill("{input}");
+    await run.click();
     await dialog.getByText("Ask before each step").click();
-    await dialog.getByText("Save command", { exact: true }).click();
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
     await open("Voice");
@@ -685,3 +708,124 @@ for (const width of [1440, 580]) {
     await checkFormControls(dialog);
   });
 }
+
+test("file and text Bonfires share one library and edits reach chat without a model", async ({
+  page,
+}, info) => {
+  await page.evaluate(() => {
+    localStorage.setItem("emptyLibrary", "yes");
+    localStorage.setItem(
+      "commands",
+      JSON.stringify([
+        {
+          id: "file",
+          name: "Plan trip",
+          steps: [{ kind: "create", value: "{input}" }],
+        },
+      ]),
+    );
+    localStorage.setItem(
+      "workflows",
+      JSON.stringify([
+        {
+          id: "text",
+          name: "Teach me",
+          steps: [
+            { name: "Review", instruction: "Review" },
+            { name: "Explain", instruction: "Explain" },
+          ],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
+  await open();
+  await expect(page.getByRole("button", { name: /^Teach me / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Plan trip / })).toBeVisible();
+  await expect(page.getByRole("dialog").locator("div").first()).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await page.screenshot({ path: info.outputPath("library.png") });
+  await page.getByLabel("Edit Plan trip").click();
+  await page.getByLabel("Name", { exact: true }).fill("Trip folder");
+  await page.getByText("Save Bonfire").click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Trip folder / }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Trip folder: Vienna");
+  await input.press("Enter");
+  await expect(page.getByText("Created folder “Vienna”.")).toBeVisible();
+  await open();
+  await page.getByLabel("Edit Trip folder").click();
+  await page.getByLabel("Step 1").selectOption({ label: "Review code" });
+  await page.getByText("Add step", { exact: true }).click();
+  const copy = page.getByRole("button", { name: "Save a copy" });
+  await expect(copy).toBeDisabled();
+  await page.getByLabel("Name", { exact: true }).fill("Review trip");
+  await copy.click();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Review trip / }),
+  ).toBeVisible();
+  await page.getByLabel("Edit Trip folder").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete Bonfire" }).click();
+  await expect(page.getByRole("button", { name: /^Trip folder / })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: /^Teach me / })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("commands")))
+    .toBe("[]");
+});
+
+test("Cinder output waits for review before a file step", async ({
+  page,
+}, info) => {
+  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
+  await open();
+  await page.getByText("New Bonfire").click();
+  await page.getByLabel("Name", { exact: true }).fill("Save explanation");
+  await page.getByLabel("Step 1").selectOption({ label: "Explain a topic" });
+  await page.getByText("Add step").click();
+  await page.getByLabel("Step 2", { exact: true }).selectOption("append");
+  await page.getByLabel("Existing note").fill("Study.md");
+  await page.getByLabel("Text to add").fill("{input}");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: info.outputPath("mixed.png") });
+  await page.getByText("Save Bonfire").click();
+  await expect(page.getByText("Run Bonfire")).toBeVisible();
+  await page.reload();
+  await open();
+  await page.getByRole("button", { name: /^Save explanation / }).click();
+  await page.getByLabel("Starting text").fill("How do trees grow?");
+  await page.getByText("Run Bonfire").click();
+  await page.getByText("Review file steps").click();
+  const field = page.getByLabel("Input for this run");
+  await expect(field).toHaveValue("Example reply");
+  const run = page.getByText("Choose folder and run");
+  await field.fill("x".repeat(501));
+  await expect(run).toBeDisabled();
+  await field.fill("Reviewed reply");
+  expect(
+    await page.evaluate(() => [
+      localStorage.getItem("choice"),
+      localStorage.getItem("lastAction"),
+    ]),
+  ).toEqual([null, null]);
+  await run.click();
+  await expect(page.getByText("Added text to “Study.md”.")).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("lastAction")!)),
+  ).toMatchObject({
+    action: { kind: "append", value: "Study.md", text: "Reviewed reply" },
+  });
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByText("New Bonfire")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
+});

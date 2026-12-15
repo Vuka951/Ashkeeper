@@ -1,7 +1,6 @@
 import LocalStatus from "./components/chat/LocalStatus";
 import ChatAccess from "./components/agent/ChatAccess";
 import Bonfires from "./components/workflows/Bonfires";
-import FileAgent from "./components/agent/FileAgent";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
@@ -117,7 +116,6 @@ export default function App() {
         busy={blocked}
         panel={(next) => {
           if (window.innerWidth < 768) setOpen(false);
-          if (next === "files") chat.tools.clear();
           setPanel(next);
         }}
         select={choose}
@@ -224,20 +222,11 @@ export default function App() {
       {panel === "workflows" && (
         <Bonfires
           draft={chat.text}
+          releaseChat={chat.tools.releaseFolder}
           model={ready.data ? model : undefined}
           close={close}
           insert={(text) => {
             chat.setText((old) => (old ? old + "\n\n" + text : text));
-            close();
-          }}
-        />
-      )}
-      {panel === "files" && (
-        <FileAgent
-          model={ready.data ? model?.id : undefined}
-          close={close}
-          insert={(text) => {
-            chat.setText((old) => (old ? old + "\n" + text : text));
             close();
           }}
         />

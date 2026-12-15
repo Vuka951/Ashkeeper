@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { Cinder, Workflow } from "../../lib/types/chat";
 import {
-  ACTION,
-  LABELED_FIELD,
-  BUTTON,
-  ICON,
-} from "../../lib/constants/styles";
+  blank,
+  defaults,
+  expand,
+  ready,
+  type Plan,
+} from "../../lib/utils/plan";
+import { ACTION, LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
+import StepEditor from "./StepEditor";
+
 export default function WorkflowEditor({
   initial,
   choices,
@@ -25,17 +29,32 @@ export default function WorkflowEditor({
   pending: boolean;
 }) {
   const [name, setName] = useState(initial.name);
-  const [steps, setSteps] = useState(initial.steps);
+
+  const [steps, setSteps] = useState<(Cinder | Plan)[]>([
+    ...initial.steps,
+    ...(initial.files ?? []),
+  ]);
+  const files = steps.filter((s): s is Plan => "kind" in s);
+  const cinders = steps.filter((s): s is Cinder => !("kind" in s));
+  const fileOnly = !cinders.length;
+  const valid = !files.length || ready(expand(files, "sample"), defaults);
+  const complete = fileOnly || steps.length >= 2;
+  // Switching collections keeps the original chat shortcut or Cinder sequence intact.
+  const copy = Boolean(initial.id) && fileOnly !== (initial.steps.length === 0);
   const [deleting, setDeleting] = useState(false);
   const duplicate = existing.some(
     (f) =>
-      f.id !== initial.id && f.name.toLowerCase() === name.trim().toLowerCase(),
+      (copy || f.id !== initial.id) &&
+      f.name.toLowerCase() === name.trim().toLowerCase(),
   );
-  const canSave = !pending && !!name.trim() && !duplicate;
+
+  const canSave = !pending && !!name.trim() && !duplicate && valid && complete;
   if (deleting)
     return (
       <div>
-        <p>Delete "{initial.name}"? Your Cinders will stay in the library.</p>
+        <p>
+          Delete "{initial.name}"? Your files and Cinders will stay in place.
+        </p>
         <div className="mt-5 flex justify-end gap-4">
           <button className={BUTTON} onClick={() => setDeleting(false)}>
             Keep
@@ -52,14 +71,15 @@ export default function WorkflowEditor({
     );
   return (
     <form
-      className="space-y-4 text-sm"
+      className="space-y-3 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSave)
           save({
-            id: initial.id || crypto.randomUUID(),
+            id: !copy && initial.id ? initial.id : crypto.randomUUID(),
             name: name.trim(),
-            steps: steps.map(({ name, instruction }) => ({
+            ...(files.length ? { files } : {}),
+            steps: cinders.map(({ name, instruction }) => ({
               name,
               instruction,
             })),
@@ -72,79 +92,69 @@ export default function WorkflowEditor({
           className={LABELED_FIELD}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Review and explain"
-          maxLength={48}
+          placeholder={fileOnly ? "Plan a trip" : "Review and explain"}
+          maxLength={60}
         />
       </label>
-      {duplicate && (
-        <p role="alert" className="text-danger">
-          Choose a different name.
+      {copy && (
+        <p className="text-caption text-muted">
+          Give this version a new name to keep the original Bonfire.
         </p>
       )}
-      {steps.map((step, i) => {
-        const options = [...choices];
-        let index = options.findIndex(
-          (c) => c.name === step.name && c.instruction === step.instruction,
-        );
-        if (index === -1) index = options.push(step) - 1;
-        return (
-          <div key={i}>
-            <div className="flex items-end gap-2">
-              <label className="min-w-0 flex-1">
-                Step {i + 1}
-                <select
-                  aria-label={"Step " + (i + 1)}
-                  className={LABELED_FIELD}
-                  value={index}
-                  onChange={(e) =>
-                    setSteps(
-                      steps.map((c, j) =>
-                        i === j ? options[Number(e.target.value)] : c,
-                      ),
-                    )
-                  }
-                >
-                  {options.map((c, j) => (
-                    <option value={j} key={j}>
-                      {c.name}
-                      {j >= choices.length ? " (saved copy)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {steps.length > 2 && (
-                <button
-                  type="button"
-                  className={ICON}
-                  title="Remove step"
-                  aria-label={"Remove step " + (i + 1)}
-                  onClick={() => setSteps(steps.filter((_, j) => i !== j))}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            <p className="mt-1.5 text-caption text-muted wrap-anywhere">
-              {step.instruction}
-            </p>
-          </div>
-        );
-      })}
-      {steps.length < 5 && (
-        <button
-          className={BUTTON + " min-h-control text-ember"}
-          type="button"
-          onClick={() => setSteps([...steps, choices[0]])}
-        >
-          <Plus size={16} />
-          Add step
-        </button>
+      {duplicate &&
+        (!copy || initial.name.toLowerCase() !== name.trim().toLowerCase()) && (
+          <p role="alert" className="text-danger">
+            Choose a different name.
+          </p>
+        )}
+      {steps.map((step, i) => (
+        <StepEditor
+          key={i}
+          index={i}
+          step={step}
+          choices={i <= cinders.length ? choices : []}
+          allowFiles={i >= cinders.length - 1}
+          onChange={(next) =>
+            setSteps(steps.map((s, j) => (i === j ? next : s)))
+          }
+          remove={
+            steps.length > 1
+              ? () => setSteps(steps.filter((_, j) => i !== j))
+              : undefined
+          }
+        />
+      ))}
+      {!!files.length && (
+        <p className="text-caption text-muted">
+          Use <code>{"{input}"}</code> for{" "}
+          {fileOnly
+            ? "a value you supply at run time."
+            : "the last Cinder’s answer. Review it before running file steps."}
+        </p>
       )}
-      <div className="flex justify-end gap-5">
-        {initial.id && (
+      {!valid && files.every((s) => s.value) && (
+        <p role="alert" className="text-danger">
+          Use one name without a path. Notes need a .txt or .md filename and up
+          to 500 characters of text.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-4">
+        {steps.length < 5 && (
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            type="button"
+            onClick={() =>
+              setSteps([...steps, files.length ? blank() : choices[0]])
+            }
+          >
+            <Plus size={16} /> Add step
+          </button>
+        )}
+        <span className="flex-1" />
+        {initial.id && !copy && (
           <button
             type="button"
-            className={BUTTON + " mr-auto text-danger"}
+            className={BUTTON + " text-danger"}
             onClick={() => setDeleting(true)}
           >
             Delete
@@ -154,9 +164,14 @@ export default function WorkflowEditor({
           Back
         </button>
         <button className={ACTION} disabled={!canSave}>
-          Save Bonfire
+          {copy ? "Save a copy" : "Save Bonfire"}
         </button>
       </div>
+      {!complete && (
+        <p className="text-caption text-muted">
+          Add a second step to follow this Cinder.
+        </p>
+      )}
     </form>
   );
 }

@@ -54,7 +54,7 @@ impl Workspace {
                 .permissions
                 .chat
         };
-        // The separate command editor has its own explicit permission settings.
+        // A Bonfire has its own explicit permission settings.
         if !chat {
             return Ok(confirm(title, details).await);
         }

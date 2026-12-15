@@ -12,12 +12,14 @@ export default function WorkflowRun({
   initial,
   insert,
   back,
+  review,
 }: {
   flow: Workflow;
   model?: Model;
   initial: string;
   insert: (s: string) => void;
   back: () => void;
+  review: (input: string) => void;
 }) {
   const [value, setValue] = useState(initial);
   const [results, setResults] = useState<StepResult[]>([]);
@@ -114,6 +116,15 @@ export default function WorkflowRun({
           );
         })}
       </ol>
+      {!!flow.files?.length && (
+        <p className="text-muted">
+          You’ll review{" "}
+          {flow.files.length === 1
+            ? "one file step"
+            : flow.files.length + " file steps"}{" "}
+          before choosing a folder.
+        </p>
+      )}
       {run.isError && (
         <p role="alert" className="text-danger">
           {String(run.error)}
@@ -121,9 +132,19 @@ export default function WorkflowRun({
       )}
       {run.isSuccess &&
         (run.data ? (
-          <button className={ACTION} onClick={() => insert(run.data!)}>
-            Append result to draft
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            <button
+              className={flow.files ? BUTTON : ACTION}
+              onClick={() => insert(run.data!)}
+            >
+              Append result to draft
+            </button>
+            {flow.files && (
+              <button className={ACTION} onClick={() => review(run.data!)}>
+                Review file steps
+              </button>
+            )}
+          </div>
         ) : (
           <p role="status">Stopped. No more steps will run.</p>
         ))}

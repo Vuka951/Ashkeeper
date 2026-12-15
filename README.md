@@ -72,11 +72,15 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 A Cinder gives the Keeper one job. A Bonfire puts several jobs in order. For example, start with **Review code** and follow it with **Explain a topic**. Paste in a function and the Keeper will review it, then explain the review in plain language.
 
-Choose **Bonfires → New Bonfire**, name the sequence and pick two to five steps. Each step sees the previous answer. You can inspect each result, stop early or append the final answer to your draft. Closing the window discards the results. Bonfires remember their instructions even if you later change a Cinder. They cannot run the file agent.
+Choose **Bonfires → New Bonfire**, give it a name and pick up to five steps. Use **Add step** to keep going. A pair of Cinders can work through a draft together. The second gets the first one's answer. Each Bonfire keeps its own copy of those instructions.
+
+You can also finish with a file action. Try **Explain a topic → Append to note**. Enter the name of an existing note such as `Study.md` and put `{input}` in the text field. Save the Bonfire, enter a topic and click **Run Bonfire**. When the Keeper finishes, choose **Review file steps**. Edit the answer if needed, check the preview and choose a folder to run the steps. You can also append the answer to your chat draft.
+
+Cinders always run first. Their output can fill a field you marked with `{input}`. It can't choose the actions or approve them. A Bonfire made entirely of file steps runs by name in chat, even without a model. [Try the trip example](#send-the-keeper-on-an-errand).
 
 ## Ask in chat
 
-In the v0.7.0 source build, type your request in ordinary chat. Ask “What can you do with files?” or “Show my commands” for the built-in actions and your saved commands. Asking what the Keeper can do won’t open a folder. The v0.3.0 preview has the command editor under **File agent**.
+Type your request in ordinary chat. Ask “What can you do with files?” or “Show my commands” for the built-in actions and saved file Bonfires. Asking what the Keeper can do won’t open a folder. From v0.8.0, you’ll find previously saved commands under **Bonfires**. Their chat shortcuts still work.
 
 Try “Can you list all files on my desktop that are images?” The Keeper looks up Desktop on your computer. You can also name Documents, Downloads, Pictures, Music or Videos. You may still see a permission prompt. Ashkeeper checks common image extensions without opening the images. It lists visible files directly in the folder, up to 2,000 results or 50,000 entries. The list is saved in this chat. The Keeper can do this even before you choose a model.
 
@@ -108,7 +112,7 @@ If a search returns several files, try “Open the second one.” Renaming works
 
 For searches, folder creation, note edits, copies and moving those copies, choose **Allow once** or **Allow for this chat** when the action comes up. Approval applies only to that action in that folder. Each prompt describes whether it includes subfolders. Cross-folder discovery, file details, text previews, opening, renaming and creating a note ask each time.
 
-To revoke access, click **Local only → Disconnect** in the top right. Changing folders, switching chats, opening the command editor or quitting the app also clears access. Folder permissions in the Commands editor apply only while that editor is open.
+To revoke access, click **Local only → Disconnect** in the top right. Changing folders, switching chats, starting a Bonfire’s file actions or quitting the app also clears chat access. Browsing Bonfires leaves the chat connection alone.
 
 Ordinary chat tells the local model what Ashkeeper can do, including the names and step types of up to 20 saved commands. It can propose a search. Requests for file actions get a smaller set of relevant tools. When planning the next step the model can see up to 20 matching names per search, shortened to 100 characters each. The Keeper displays text previews in chat and leaves their contents out of later prompts. The Keeper can take up to four tool turns, or five with **Reasoning** on. Ashkeeper checks each proposal and reports what actually ran. It never retries a write. If a model struggles with the second step of a screenshot request, you can choose from the images it found.
 
@@ -120,15 +124,15 @@ Search and edit can reach nested notes. Each edit appends or replaces up to 500 
 
 ## Send the Keeper on an errand
 
-A summer storm has washed out the road. You have a dozen trips to rearrange. Open **Commands** and teach the Keeper a command called **Plan a trip**.
+A summer storm has washed out the road. You have a dozen trips to rearrange. Choose **Bonfires → New Bonfire** and name it **Plan a trip**.
 
 1. Choose **Create folder**. Enter `{input}` as the folder name.
 2. Click **Add step**, choose **Append to note** and enter `Trips.md`. This note must already exist in the folder you’ll choose. For the text, try `Plan a route to {input}`.
-3. Open **Save command**, name it and save. Enter `Prague` under **Input for this run**. Check the preview and click **Choose folder and run**.
+3. Click **Save Bonfire**. Enter `Prague` under **Input for this run**. Check the preview and click **Choose folder and run**.
 
-Next time, type `Plan a trip: Vienna` in chat, or pick the command in the editor and change the city. Even without a model you can run up to five steps in order. With a model loaded, **Ask the Keeper** can suggest a search, a folder name or one of your 20 most recently saved commands. It sees the request and command names. It cannot grant permissions. In the editor, click Run after reviewing its suggestion.
+Next time, type `Plan a trip: Vienna` in chat, or pick the Bonfire in the library and change the city. Even without a model you can run up to five steps in order. With a model loaded, **Ask the Keeper** can suggest a search, a folder name or one of your 20 most recently saved file Bonfires. It sees the request and saved names. Review the suggestion before running it.
 
-Open **Ask before each step** to choose access for each action. **Ask** shows a native prompt each time. **Block** prevents that action. **Allow** asks once for the selected folder and then skips prompts for that action across commands there. **Disconnect** or close Commands to revoke access. A refusal or failure stops the sequence. Earlier steps stay in place.
+Open **Ask before each step** to choose access for each action. **Ask** shows a native prompt each time. **Block** prevents that action. **Allow** asks once for the selected folder and then skips prompts for that action during this Bonfire. Click **Disconnect**, go back to the library or close Bonfires to revoke access. A refusal or failure stops the sequence. Earlier steps stay in place.
 
 - **Find files** searches names only, up to 10,000 entries, six levels down and 60 matches. It skips dotfiles, symbolic links and `node_modules`. You decide whether to add the results to a chat draft.
 - **Create folder** makes one new folder directly inside the selected one. It won't replace anything.

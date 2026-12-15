@@ -3,7 +3,6 @@ import {
   Flame,
   Workflow,
   AudioLines,
-  FolderSearch,
   Search,
   SquarePen,
   Boxes,
@@ -138,14 +137,6 @@ export default function Sidebar({
           >
             <Workflow size={18} className="text-muted" />
             Bonfires
-          </button>
-          <button
-            className={ROW}
-            disabled={busy}
-            onClick={() => panel("files")}
-          >
-            <FolderSearch size={18} className="text-muted" />
-            Commands
           </button>
           <button
             className={ROW}

@@ -16,7 +16,8 @@ export async function runWorkflow({
   signal: AbortSignal;
   onChange: (results: StepResult[]) => void;
 }) {
-  if (flow.steps.length < 2 || flow.steps.length > 5 || !input.trim())
+  const count = flow.steps.length + (flow.files?.length ?? 0);
+  if (!flow.steps.length || count < 2 || count > 5 || !input.trim())
     throw Error("Choose two to five steps and give the first step some text.");
   let next = input;
   const results: StepResult[] = [];

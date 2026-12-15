@@ -16,6 +16,13 @@ export const defaults: Permissions = {
   append: "ask",
 };
 export const blank = (): Plan => ({ kind: "find", value: "" });
+export function needsInput(steps: Plan[]) {
+  return steps.some(
+    (s) =>
+      s.value.includes("{input}") ||
+      (s.kind === "append" && s.text.includes("{input}")),
+  );
+}
 export function expand(steps: Plan[], input: string) {
   const fill = (text: string) =>
     text.replaceAll("{input}", () => input.trim()).trim();
@@ -71,7 +78,7 @@ export function parsePlan(raw: string): Plan {
   )
     return { kind: data.kind, value: data.value.trim() };
   throw Error(
-    "The Keeper couldn’t match that request. Choose a command or edit the steps below.",
+    "The Keeper couldn’t match that request. Try a filename or the name of a saved Bonfire.",
   );
 }
 export function suggestion(raw: string, commands: Command[]) {

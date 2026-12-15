@@ -272,7 +272,7 @@ pub async fn choose_workspace(
     let (dir, folder) = if location.is_some() || hit.is_some() {
         folders::resolve(&app, &state, location, hit, id)?
     } else {
-        let picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these commands");
+        let picker = rfd::AsyncFileDialog::new().set_title("Choose a folder for these actions");
         let Some(folder) = picker.pick_folder().await else {
             return Ok(None);
         };
@@ -314,7 +314,7 @@ pub async fn choose_workspace(
         && !confirm(
             "Allow these actions without asking?",
             format!(
-                "{path}\n\n{}\n\nUntil you disconnect this folder or leave the active chat or command editor.",
+                "{path}\n\n{}\n\nUntil you disconnect this folder or leave the active chat or Bonfire.",
                 allowed.join("\n")
             ),
         )

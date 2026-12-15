@@ -21,6 +21,10 @@ Keep file access and process management in Rust. Treat attachments and model out
 
 The native recorder and speech adapters live in `src-tauri/src/voice/`. Run `cargo test --locked synthetic_dictation -- --ignored` from `src-tauri` with `ASHKEEPER_TEST_WHISPER` pointing to the multilingual base model and `ASHKEEPER_TEST_WAV` pointing to a 16 kHz mono WAV of "Please review my code and explain the changes." The macOS test `render_without_playback` synthesizes a sentence to a temporary file. Neither test opens the microphone.
 
+## Bonfires
+
+The Bonfires library reads two existing SQLite collections. Keep file-only Bonfires in `commands` so they work by name in chat without a model. Save Cinders in `workflows` with any trailing file steps in the optional `files` field. Count both kinds toward the five-step limit. Cinders generate text only. Keep the explicit review and folder choice before file actions, even when the answer supplies `{input}`. Opening the library must leave chat permissions intact. Leaving a file run must release its folder.
+
 ## Run checks
 
 ```sh

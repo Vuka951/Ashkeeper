@@ -42,6 +42,11 @@ export function useChatTools() {
     chooseCopies([]);
   }
   const disconnect = useMutation({ mutationFn: forget });
+  async function releaseFolder() {
+    if (folder) await disconnect.mutateAsync();
+    memory.current = {};
+    setFolder(null);
+  }
   function clear() {
     cancel();
     memory.current = {};
@@ -144,6 +149,7 @@ export function useChatTools() {
     review,
     copies,
     chooseCopies,
+    releaseFolder,
     answer,
     clear,
     cancel,
