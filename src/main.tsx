@@ -8,7 +8,14 @@ import "./globals.css";
 import App from "./App";
 const client = new QueryClient({
   defaultOptions: {
-    queries: { retry: false, staleTime: Infinity, refetchOnWindowFocus: false },
+    // These calls go to the local desktop app. Only the native downloader needs the network.
+    mutations: { networkMode: "always" },
+    queries: {
+      networkMode: "always",
+      retry: false,
+      staleTime: Infinity,
+      refetchOnWindowFocus: false,
+    },
   },
 });
 createRoot(document.getElementById("root")!).render(

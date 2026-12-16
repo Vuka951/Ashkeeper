@@ -536,3 +536,21 @@ test("a searchable PDF adds its text to the current question", async ({
     "[Page 1] A lantern by the lake",
   );
 });
+
+test("going offline keeps installed models usable and reports download errors", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("downloadFail", "yes");
+    window.dispatchEvent(new Event("offline"));
+  });
+  await page.getByRole("button", { name: "Qwen 3.5 2B", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Download Qwen 3.5 4B/ }).click();
+  await expect(page.getByRole("alert")).toContainText("Download interrupted");
+  await page.keyboard.press("Escape");
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("Are you still there?");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  await expect(input).toBeEditable();
+});
