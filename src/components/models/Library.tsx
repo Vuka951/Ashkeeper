@@ -1,44 +1,46 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { Check, Download, FolderOpen } from "lucide-react";
-import { addModel, download, modelOptions } from "../../lib/queries/desktop";
+import { installedModel, quickDownloads } from "../../lib/constants/downloads";
 import { ACTION, ROW } from "../../lib/constants/styles";
+import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import { label, size } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
 import Sheet from "../shared/Sheet";
+
 export default function Library({
   models,
   selected,
   select,
   close,
   ready,
+  install,
 }: {
   models: Model[];
   selected?: Model;
   select: (id: string) => void;
   close: () => void;
   ready: boolean;
+  install: ModelInstall;
 }) {
-  const client = useQueryClient();
-  const [progress, setProgress] = useState(0);
-  const task = useMutation({
-    mutationFn: (op: "2B" | "4B" | "add") =>
-      op === "add" ? addModel() : download(op, setProgress),
-    onSuccess: async (id) => {
-      if (id) {
-        await client.invalidateQueries({ queryKey: modelOptions.queryKey });
-        select(id);
-        close();
-      }
-    },
-  });
+  const catalog = quickDownloads.map((item) => ({
+    ...item,
+    local: installedModel(models, item.variant),
+  }));
+  const others = models.filter(
+    (m) => !catalog.some((item) => item.local?.id === m.id),
+  );
+  function choose(id: string) {
+    select(id);
+    dismiss();
+  }
+  function dismiss() {
+    install.dismiss();
+    close();
+  }
   return (
     <Sheet
       title="Model library"
-      description="Download once from Hugging Face, then chat offline. Files you add yourself stay where they are."
-      close={() => {
-        if (!task.isPending) close();
-      }}
+      description="Download once from Hugging Face, then chat offline."
+      close={dismiss}
     >
       {!ready && (
         <p role="alert" className="mb-4 text-sm text-danger">
@@ -46,15 +48,73 @@ export default function Library({
           Ashkeeper.
         </p>
       )}
-      {models.map((m) => (
+      <h3 className="mb-1 text-caption font-medium text-muted">
+        Quick downloads
+      </h3>
+      {catalog.map(({ name, variant, description, bytes, local }) => {
+        const active = install.active === variant;
+        const chosen = local && local.id === selected?.id;
+        return (
+          <div key={variant} className="border-b border-line py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h4 className="font-medium">{name}</h4>
+                <p className="mt-1 text-caption text-muted">{description}</p>
+              </div>
+              {local ? (
+                <button
+                  className={ROW + " w-auto! shrink-0 text-ember!"}
+                  aria-label={(chosen ? "Selected " : "Use ") + name}
+                  aria-pressed={!!chosen}
+                  onClick={() => choose(local.id)}
+                >
+                  {chosen && <Check size={16} />}
+                  {chosen ? "Selected" : "Use model"}
+                </button>
+              ) : (
+                <button
+                  className={ACTION + " shrink-0"}
+                  disabled={!!install.active}
+                  aria-label={"Download " + name + " · " + size(bytes)}
+                  onClick={() => install.start(variant)}
+                >
+                  <Download size={16} />
+                  {active ? "Downloading…" : "Download " + size(bytes)}
+                </button>
+              )}
+            </div>
+            {local && (
+              <p className="mt-1 text-caption text-muted tabular-nums">
+                Installed · {size(local.size)}
+              </p>
+            )}
+            {active && (
+              <div role="status" className="mt-3 text-caption text-muted">
+                <progress
+                  className="block h-1.5 w-full accent-ember"
+                  aria-label={name + " download"}
+                  max={bytes}
+                  value={install.progress}
+                />
+                <p className="mt-2 tabular-nums">
+                  {size(install.progress)} of {size(bytes)} · You can close the
+                  library.
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {!!others.length && (
+        <h3 className="mt-4 mb-1 text-caption font-medium text-muted">
+          Other models
+        </h3>
+      )}
+      {others.map((m) => (
         <button
           key={m.id}
           title={m.name}
-          disabled={task.isPending}
-          onClick={() => {
-            select(m.id);
-            close();
-          }}
+          onClick={() => choose(m.id)}
           className={ROW + " mb-1 py-2"}
         >
           <span className="truncate">{label(m.name)}</span>
@@ -65,44 +125,15 @@ export default function Library({
         </button>
       ))}
       <button
-        disabled={task.isPending}
-        onClick={() => task.mutate("add")}
+        disabled={!!install.active}
+        onClick={() => install.start("add")}
         className={ROW + " mt-2 text-ember!"}
       >
-        <FolderOpen size={17} />
-        Add a GGUF file
+        <FolderOpen size={17} /> Add a GGUF file
       </button>
-      {(["2B", "4B"] as const).map((variant) => {
-        if (models.some((m) => m.name === "Qwen3.5-" + variant + "-Q4_K_M"))
-          return null;
-        const small = variant === "2B";
-        const amount = small ? "1.28 GB" : "2.74 GB";
-        const active = task.isPending && task.variables === variant;
-        return (
-          <div key={variant} className="mt-4 border-t border-edge pt-4">
-            <h3 className="font-medium">Qwen 3.5 {variant}</h3>
-            <p className="my-2 text-sm text-muted">
-              {small
-                ? "Start here on an 8 GB laptop. Good for quick questions and drafts."
-                : "Try this for longer explanations and code. It uses more memory and replies more slowly."}
-            </p>
-            <button
-              disabled={task.isPending}
-              className={ACTION}
-              onClick={() => {
-                setProgress(0);
-                task.mutate(variant);
-              }}
-            >
-              <Download size={16} />
-              {active ? size(progress) + " of " + amount : "Download " + amount}
-            </button>
-          </div>
-        );
-      })}
-      {task.isError && (
+      {install.error && (
         <p role="alert" className="mt-3 text-sm text-danger">
-          {String(task.error)}
+          {String(install.error)}
         </p>
       )}
     </Sheet>

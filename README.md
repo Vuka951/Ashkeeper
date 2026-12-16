@@ -49,8 +49,8 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 
 ## First conversation
 
-1. Click **Choose model** in the message box. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest.
-2. Already have a trusted chat model with a chat template? Choose **Add a GGUF file** instead. Ashkeeper remembers its location.
+1. Open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
+2. Already have a trusted chat model with a chat template? Open **Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
 

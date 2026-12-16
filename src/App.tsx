@@ -1,3 +1,4 @@
+import { useModelInstall } from "./lib/queries/useModelInstall";
 import LocalStatus from "./components/chat/LocalStatus";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
@@ -66,6 +67,10 @@ export default function App() {
     setPanel(null);
     input.current?.focus();
   }
+  const install = useModelInstall((id) => {
+    select(id);
+    close();
+  });
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (panel) return;
@@ -146,6 +151,7 @@ export default function App() {
             </>
           )}
           <ModelMenu
+            install={install}
             models={models.data}
             selected={model}
             select={select}
@@ -214,6 +220,7 @@ export default function App() {
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "models" && (
         <Library
+          install={install}
           models={models.data}
           selected={model}
           select={select}

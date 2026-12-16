@@ -1,26 +1,33 @@
+import { installedModel, quickDownloads } from "../../lib/constants/downloads";
+import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, Check, Box, Settings2 } from "lucide-react";
+import { ChevronDown, Check, Download, Box, Settings2 } from "lucide-react";
 import type { Model } from "../../lib/types/chat";
 import { BUTTON, ROW } from "../../lib/constants/styles";
-import { label } from "../../lib/utils/models";
+import { label, size } from "../../lib/utils/models";
 export default function ModelMenu({
   models,
   selected,
   select,
   manage,
   busy,
+  install,
 }: {
   models: Model[];
   selected?: Model;
   select: (id: string) => void;
   manage: () => void;
   busy: boolean;
+  install: ModelInstall;
 }) {
+  const missing = quickDownloads.filter(
+    (item) => !installedModel(models, item.variant),
+  );
   return (
     <Menu.Root>
       <Menu.Trigger
         disabled={busy}
-        className={BUTTON + " h-10 min-w-0 px-3 hover:bg-raised"}
+        className={BUTTON + " h-control min-w-0 px-3 hover:bg-raised"}
       >
         <Box size={17} className="shrink-0 text-muted" />
         <span className="truncate">
@@ -53,6 +60,42 @@ export default function ModelMenu({
           {models.length > 0 && (
             <Menu.Separator className="my-1 border-b border-line" />
           )}
+          {missing.length > 0 && (
+            <Menu.Label className="px-3 py-1 text-caption text-muted">
+              Quick downloads
+            </Menu.Label>
+          )}
+          {missing.map(({ variant, name, bytes }) => {
+            const active = install.active === variant;
+            return (
+              <Menu.Item
+                key={variant}
+                aria-label={
+                  (active ? "View download for " : "Download ") +
+                  name +
+                  " · " +
+                  size(bytes)
+                }
+                disabled={!!install.active && !active}
+                onSelect={() => {
+                  manage();
+                  if (!install.active) install.start(variant);
+                }}
+                className={
+                  ROW +
+                  " data-disabled:opacity-50 data-highlighted:bg-hover data-highlighted:outline-none"
+                }
+              >
+                <Download size={16} className="text-ember" />
+                {name}
+                <span className="ml-auto text-caption text-muted tabular-nums">
+                  {active
+                    ? Math.floor((install.progress / bytes) * 100) + "%"
+                    : size(bytes)}
+                </span>
+              </Menu.Item>
+            );
+          })}
           <Menu.Item
             onSelect={manage}
             className={

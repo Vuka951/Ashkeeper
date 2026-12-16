@@ -15,6 +15,8 @@ test.beforeEach(async ({ page }) => {
               messages: { role: string; content: string }[];
               thinking: boolean;
             };
+            variant: "2B" | "4B";
+            progress: { onmessage: (n: number) => void };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
             cancel: boolean;
@@ -26,7 +28,33 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "download": {
+              if (localStorage.getItem("downloadFail"))
+                throw Error("Download interrupted. Try again.");
+              const size = args.variant === "2B" ? 1280835840 : 2740937888;
+              args.progress.onmessage(size / 2);
+              if (localStorage.getItem("pauseDownload")) {
+                await new Promise<void>((resolve) =>
+                  window.addEventListener("finish-download", () => resolve(), {
+                    once: true,
+                  }),
+                );
+              }
+              const library = JSON.parse(
+                localStorage.getItem("testLibrary") ?? "[]",
+              );
+              library.push({
+                id: args.variant,
+                name: "Qwen3.5-" + args.variant + "-Q4_K_M",
+                size,
+                thinking: true,
+              });
+              localStorage.setItem("testLibrary", JSON.stringify(library));
+              return args.variant;
+            }
             case "models":
+              if (localStorage.getItem("testLibrary"))
+                return JSON.parse(localStorage.getItem("testLibrary")!);
               if (localStorage.getItem("emptyLibrary")) return [];
               return [
                 {
@@ -192,6 +220,101 @@ test("a fresh library offers both verified model sizes", async ({ page }) => {
   await expect(page.getByText("Download 2.74 GB")).toBeVisible();
 });
 
+for (const width of [580, 1440]) {
+  test(
+    "quick downloads and model switching at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => localStorage.setItem("testLibrary", "[]"));
+      await page.reload();
+      await page.getByRole("button", { name: "Choose model" }).first().click();
+      await page
+        .getByRole("menuitem", { name: /^Download Qwen 3.5 2B/ })
+        .click();
+      const small = page.getByRole("button", {
+        name: "Qwen 3.5 2B",
+        exact: true,
+      });
+      await small.click();
+      await expect(
+        page.getByRole("menuitem", { name: /^Download Qwen 3.5 2B/ }),
+      ).toHaveCount(0);
+      await page.getByRole("menuitem", { name: "Manage models" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("button", { name: "Selected Qwen 3.5 2B" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      const large = dialog.getByRole("button", {
+        name: /^Download Qwen 3.5 4B/,
+      });
+      await large.focus();
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({
+        path: info.outputPath("quick-" + width + ".png"),
+      });
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await large.click();
+      await page
+        .getByRole("button", { name: "Qwen 3.5 4B", exact: true })
+        .click();
+      await expect(
+        page.getByRole("menuitem", { name: /Download/ }),
+      ).toHaveCount(0);
+      await page.getByRole("menuitem", { name: "Manage models" }).click();
+      await expect(dialog.getByText(/^Installed ·/)).toHaveCount(2);
+      await dialog.getByRole("button", { name: "Use Qwen 3.5 2B" }).click();
+      await expect(small).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          JSON.parse(sessionStorage.getItem("ipc")!).filter(
+            (c: string) => c === "download",
+          ),
+        ),
+      ).toHaveLength(2);
+    },
+  );
+}
+test("a failed download can retry in the background without switching models", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "testLibrary",
+      JSON.stringify([
+        { id: "custom", name: "Other", size: 500000000, thinking: false },
+      ]),
+    );
+    localStorage.setItem("downloadFail", "yes");
+  });
+  await page.reload();
+  const current = page.getByRole("button", { name: "Other", exact: true });
+  await current.click();
+  await page.getByRole("menuitem", { name: /^Download Qwen 3.5 2B/ }).click();
+  await expect(page.getByRole("alert")).toContainText("Download interrupted");
+  await page.evaluate(() => {
+    localStorage.removeItem("downloadFail");
+    localStorage.setItem("pauseDownload", "yes");
+  });
+  await page.getByRole("button", { name: /^Download Qwen 3.5 2B/ }).click();
+  await expect(page.getByRole("progressbar")).toHaveJSProperty("position", 0.5);
+  await expect(
+    page.getByRole("button", { name: /^Download Qwen 3.5 4B/ }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await current.click();
+  await expect(
+    page.getByRole("menuitem", { name: /View download/ }),
+  ).toContainText("50%");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-download")));
+  await expect(
+    page.getByRole("menuitem", { name: "Qwen 3.5 2B", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(current).toBeVisible();
+});
 async function checkFormControls(scope: Locator) {
   const fields = scope.locator(
     'select:visible, input:not([type]):visible, input[type="text"]:visible, textarea:visible',

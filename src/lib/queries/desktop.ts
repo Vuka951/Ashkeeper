@@ -1,3 +1,4 @@
+import type { Variant } from "../constants/downloads";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
 import type { Chat, Model } from "../types/chat";
@@ -24,7 +25,7 @@ export function addModel() {
   return invoke<string | null>("add_model");
 }
 export function download(
-  variant: "2B" | "4B",
+  variant: Variant,
   onProgress: (bytes: number) => void,
 ) {
   const progress = new Channel<number>();
