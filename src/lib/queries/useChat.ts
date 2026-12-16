@@ -1,5 +1,3 @@
-import { readTools } from "../utils/toolCatalog";
-import { useChatTools } from "./useChatTools";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
@@ -7,7 +5,6 @@ import { prompt } from "../utils/prompt";
 import { label } from "../utils/models";
 import type { Chat, Message, Model, Attachment, Cinder } from "../types/chat";
 export function useChat() {
-  const tools = useChatTools();
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
   const [text, setText] = useState("");
@@ -30,20 +27,14 @@ export function useChat() {
       model,
       thinking,
     }: {
-      model?: Model;
+      model: Model;
       thinking: boolean;
     }) => {
-      if (
-        lock.current ||
-        !text.trim() ||
-        (!model && (file || cinder || !tools.direct(text)))
-      )
-        return;
+      if (lock.current || !text.trim()) return;
       lock.current = true;
       setError("");
       const prior = active?.messages ?? [];
       const body = text.trim();
-      let tool = !file && !cinder && tools.matches(body);
       const question: Message = {
         role: "user",
         content: body,
@@ -62,8 +53,7 @@ export function useChat() {
           {
             role: "assistant",
             content,
-            model: model ? label(model.name) : undefined,
-            tool,
+            model: label(model.name),
             cinder: cinder?.name,
             stopped,
           },
@@ -72,39 +62,15 @@ export function useChat() {
       try {
         setText("");
         setActive(render());
-        let complete = true;
-        let proposal: string | undefined;
-        if (!tool && model) {
-          const available = !file && !cinder;
-          complete = await reply({
-            model: model.id,
-            thinking,
-            messages: prompt(prior, body, cinder, file, tools.commands),
-            tools: available ? readTools() : undefined,
-            onTool: available
-              ? (raw) => {
-                  proposal = raw;
-                }
-              : undefined,
-            emit: (chunk) => {
-              content += chunk;
-              setActive(render());
-            },
-          });
-        }
-        if (complete && (tool || proposal)) {
-          tool = true;
-          content = await tools.run({
-            proposal,
-            model: model?.id ?? "",
-            task: body,
-            thinking: !!model?.thinking && thinking,
-            progress: (message) => {
-              content = message;
-              setActive(render());
-            },
-          });
-        }
+        const complete = await reply({
+          model: model.id,
+          thinking: model.thinking && thinking,
+          messages: prompt(prior, body, cinder, file),
+          emit: (chunk) => {
+            content += chunk;
+            setActive(render());
+          },
+        });
         if (!complete && !content) {
           setActive(active);
           setText(text);
@@ -134,7 +100,6 @@ export function useChat() {
   });
   function select(chat?: Chat) {
     if (lock.current) return;
-    tools.clear();
     setActive(chat);
     setText("");
     setFile(null);
@@ -143,7 +108,6 @@ export function useChat() {
   }
   return {
     active,
-    tools,
     text,
     setText,
     file,
@@ -157,7 +121,6 @@ export function useChat() {
     error,
     setError,
     stop: () => {
-      tools.cancel();
       return stop().catch((e) => setError(String(e)));
     },
   };

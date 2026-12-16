@@ -1,4 +1,3 @@
-import { parsePlan } from "../src/lib/utils/plan";
 import { insertSpeech, spokenText } from "../src/lib/utils/speech";
 import { expect, test } from "vitest";
 import { prompt } from "../src/lib/utils/prompt";
@@ -48,15 +47,4 @@ test("speech skips code fences and link destinations", () => {
   expect(
     spokenText("**Try** [this](https://local.test)\n```ts\nrun()\n```"),
   ).toBe("Try this\n Code block.");
-});
-
-test("file plans allow one known operation with no path", () => {
-  expect(parsePlan('{"kind":"create","value":"Trip"}').value).toBe("Trip");
-  for (const s of [
-    '{"kind":"delete","value":"x"}',
-    '{"kind":"find","value":"../trip"}',
-    '{"kind":"create","value":"x","extra":true}',
-    "not JSON",
-  ])
-    expect(() => parsePlan(s)).toThrow();
 });

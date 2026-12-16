@@ -1,6 +1,4 @@
 import LocalStatus from "./components/chat/LocalStatus";
-import ChatAccess from "./components/agent/ChatAccess";
-import Bonfires from "./components/workflows/Bonfires";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
@@ -33,17 +31,16 @@ export default function App() {
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
-  const blocked =
-    busy || voice.dictate.isPending || chat.tools.disconnect.isPending;
+  const blocked = busy || voice.dictate.isPending;
   function send() {
-    if (blocked) return;
+    if (blocked || !model || !ready.data) return;
     if (voice.speak.isPending) voice.cancel();
     chat.send.mutate(
       { model, thinking },
       {
         onSuccess: (result) => {
           const m = result?.messages.at(-1);
-          if (m && !m.tool && voice.auto && voice.status.data?.playback)
+          if (m && voice.auto && voice.status.data?.playback)
             voice.speak.mutate({
               index: result!.messages.length - 1,
               text: m.content,
@@ -155,7 +152,7 @@ export default function App() {
             manage={manage}
             busy={blocked}
           />
-          <LocalStatus tools={chat.tools} busy={blocked} />
+          <LocalStatus />
         </header>
         {chat.active && (
           <MessageList
@@ -183,12 +180,7 @@ export default function App() {
                 {chat.error}
               </p>
             )}
-            <ChatAccess
-              key={chat.tools.review ? "review" : "tools"}
-              tools={chat.tools}
-            />
             <Composer
-              tools={chat.tools}
               voice={voice}
               setup={() => setPanel("voice")}
               text={chat.text}
@@ -219,18 +211,6 @@ export default function App() {
           </div>
         </div>
       </main>
-      {panel === "workflows" && (
-        <Bonfires
-          draft={chat.text}
-          releaseChat={chat.tools.releaseFolder}
-          model={ready.data ? model : undefined}
-          close={close}
-          insert={(text) => {
-            chat.setText((old) => (old ? old + "\n\n" + text : text));
-            close();
-          }}
-        />
-      )}
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "models" && (
         <Library

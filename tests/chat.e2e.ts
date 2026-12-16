@@ -11,22 +11,20 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
-            file?: string;
-            hit?: { relative: string };
             request: {
-              tools?: { function: { name: string } }[];
-              thinking: boolean;
               messages: { role: string; content: string }[];
+              thinking: boolean;
             };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
             cancel: boolean;
-            name: string;
             items: unknown[];
             id: string;
             chat: Chat;
           },
         ) => {
+          const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
+          sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
             case "models":
               if (localStorage.getItem("emptyLibrary")) return [];
@@ -44,81 +42,6 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
-            case "document":
-              localStorage.setItem("document", JSON.stringify(args));
-              return { file: args.file };
-            case "list_files":
-              return { matches: ["A.md", "B.md"], limited: false, skipped: 0 };
-            case "move_copies":
-              localStorage.setItem("move", JSON.stringify(args));
-              return {
-                moved: [
-                  "Archive/Screenshot A copy.png",
-                  "Archive/Screenshot B copy.png",
-                ],
-              };
-            case "duplicate_files":
-              localStorage.setItem("copies", JSON.stringify(args));
-              return {
-                receipt: "test-batch",
-                created: ["Screenshot A copy.png", "Screenshot B copy.png"],
-              };
-            case "list_images":
-              if (localStorage.getItem("testCopies"))
-                return {
-                  matches: [
-                    "Screenshot A.png",
-                    "Screenshot B.png",
-                    "Screenshot A copy.png",
-                    "family.jpg",
-                  ],
-                  limited: false,
-                  skipped: 0,
-                };
-              return {
-                matches: ["Sunset.JPG", "Lake.heic"],
-                skipped: 0,
-                limited: false,
-              };
-            case "edit_match":
-              localStorage.setItem("edited", JSON.stringify(args));
-              return true;
-            case "find_folders":
-              localStorage.setItem("search", JSON.stringify(args));
-              return {
-                hits: [
-                  { location: "downloads", relative: "Travel/Archive" },
-                  { location: "documents", relative: "Books/Archive" },
-                ],
-                skipped: 0,
-                limited: false,
-              };
-            case "choose_workspace":
-              localStorage.setItem("choice", JSON.stringify(args));
-              return {
-                id: "test-folder",
-                path: args.hit?.relative ?? "Example folder",
-                desktop: true,
-              };
-            case "forget_workspace":
-              localStorage.removeItem("choice");
-              return;
-            case "file_action":
-              localStorage.setItem("lastAction", JSON.stringify(args));
-              if (localStorage.getItem("testCopies"))
-                return { matches: [], limited: false, skipped: 0 };
-              return {
-                edit_allowed: localStorage.getItem("packing") === "one",
-                created: false,
-                limited: false,
-                skipped: 0,
-                matches:
-                  localStorage.getItem("packing") === "one"
-                    ? ["Travel/packing.md"]
-                    : localStorage.getItem("packing")
-                      ? ["Travel/packing.md", "Other/packing.txt"]
-                      : ["example.txt"],
-              };
             case "voice_status":
               return { whisper: true, model: true, playback: true };
             case "dictate":
@@ -135,56 +58,17 @@ test.beforeEach(async ({ page }) => {
               return;
             case "ready":
               return true;
-            case "load_collection":
-              return JSON.parse(localStorage.getItem(args.name) ?? "[]");
-            case "save_collection":
-              localStorage.setItem(args.name, JSON.stringify(args.items));
+            case "load_cinders":
+              return JSON.parse(localStorage.getItem("cinders") ?? "[]");
+            case "save_cinders":
+              localStorage.setItem("cinders", JSON.stringify(args.items));
               return;
             case "history":
-              return chats;
+              return chats.length
+                ? chats
+                : JSON.parse(localStorage.getItem("priorChats") ?? "[]");
             case "reply":
-              if (localStorage.getItem("autoSearch")) {
-                localStorage.setItem(
-                  "autoRequest",
-                  JSON.stringify(args.request),
-                );
-                return {
-                  calls: [
-                    {
-                      type: "function",
-                      function: { name: "list_files", arguments: "{}" },
-                    },
-                  ],
-                };
-              }
-              if (localStorage.getItem("testCopies")) {
-                const request = args.request;
-                localStorage.setItem("lastCall", JSON.stringify(request));
-                const count = request.messages.filter(
-                  (m) => m.role === "tool",
-                ).length;
-                const proposal =
-                  count === 0
-                    ? {
-                        name: "search_files",
-                        arguments: '{"query":"screenshots"}',
-                      }
-                    : count === 1
-                      ? { name: "list_images", arguments: "{}" }
-                      : { name: "duplicate_files", arguments: '{"ids":[1,2]}' };
-                return { calls: [{ type: "function", function: proposal }] };
-              }
-              if (localStorage.getItem("packing")) {
-                args.tokens.onmessage(
-                  JSON.stringify({
-                    kind: "edit",
-                    value: "packing",
-                    before: null,
-                    after: "Raincoat",
-                  }),
-                );
-                return true;
-              }
+              localStorage.setItem("lastRequest", JSON.stringify(args.request));
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
               return true;
@@ -300,326 +184,12 @@ test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
   await expect(page.getByTitle("Remove Cinder")).toHaveCount(0);
 });
 
-test("filenames stay out of chat until added to the draft", async ({
-  page,
-}) => {
-  await page.getByRole("button", { name: "Bonfires" }).click();
-  await page.getByText("New Bonfire").click();
-  await page.getByLabel("Name", { exact: true }).fill("Find examples");
-  await page.getByLabel("Step 1").selectOption("find");
-  await page.getByLabel("Filename contains").fill("example");
-  await page.getByText("Save Bonfire").click();
-  await page.getByText("Choose folder and run").click();
-  await expect(page.getByText("example.txt")).toBeVisible();
-  await expect(page.locator("textarea")).toHaveValue("");
-  await page.getByText("Add filenames to draft").click();
-  await expect(
-    page.getByRole("textbox", { name: "Message Ashkeeper" }),
-  ).toHaveValue("example.txt");
-});
-
-test("a saved Bonfire runs both steps and appends the answer without sending", async ({
-  page,
-}) => {
-  const show = () => page.getByRole("button", { name: "Bonfires" }).click();
-  await show();
-  await page.getByText("New Bonfire").click();
-  await page.getByLabel("Name", { exact: true }).fill("Code teacher");
-  await page.getByText("Add step", { exact: true }).click();
-  await page
-    .getByLabel("Step 2", { exact: true })
-    .selectOption({ label: "Explain a topic" });
-  await page.getByText("Add step", { exact: true }).click();
-  await page.getByRole("button", { name: "Remove step 3" }).click();
-  await page.getByText("Save Bonfire").click();
-  await expect(page.getByText("Run Bonfire")).toBeVisible();
-  await page.reload();
-  await show();
-  await page.getByText("Code teacher").click();
-  await page.getByLabel("Starting text").fill("let a = 0");
-  await page.getByText("Run Bonfire").click();
-  await expect(page.getByText("Done", { exact: true })).toHaveCount(2);
-  await page.getByText("Append result to draft").click();
-  await expect(
-    page.getByRole("textbox", { name: "Message Ashkeeper" }),
-  ).toHaveValue("Example reply");
-});
-
 test("a fresh library offers both verified model sizes", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("emptyLibrary", "yes"));
   await page.reload();
   await page.getByRole("button", { name: "Choose model" }).last().click();
   await expect(page.getByText("Download 1.28 GB")).toBeVisible();
   await expect(page.getByText("Download 2.74 GB")).toBeVisible();
-});
-
-test("reusable command has one input and forgets access on close", async ({
-  page,
-}, info) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
-  await expect(
-    page.getByRole("button", { name: "Commands", exact: true }),
-  ).toHaveCount(0);
-  await open();
-  await page.getByText("New Bonfire").click();
-  await page.getByLabel("Name", { exact: true }).fill("Plan trip");
-  await page.getByLabel("Step 1").selectOption("create");
-  await page.getByLabel("New folder name").fill("{input}");
-  await page.getByText("Add step", { exact: true }).click();
-  await page.getByLabel("Step 2", { exact: true }).selectOption("append");
-  await page.getByLabel("Existing note").fill("Trips.md");
-  await page.getByLabel("Text to add").fill("Planned {input}");
-  await page.getByText("Save Bonfire").click();
-  await expect(page.getByLabel("Input for this run")).toBeVisible();
-  await page.reload();
-  await open();
-  await page.getByRole("button", { name: /^Plan trip / }).click();
-  await page.getByLabel("Input for this run").fill("Prague");
-  await page.getByText("Ask before each step").click();
-  await page
-    .getByRole("combobox", { name: "Create folder", exact: true })
-    .selectOption("block");
-  const button = page.getByText("Choose folder and run");
-  await expect(button).toBeDisabled();
-  await page
-    .getByRole("combobox", { name: "Create folder", exact: true })
-    .selectOption("allow");
-  await button.click();
-  await expect(page.getByText("Added text to “Trips.md”.")).toBeVisible();
-  await expect(page.getByText("Created “Prague”.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("choice")))
-    .toBeNull();
-  await open();
-  await page.getByRole("button", { name: /^Plan trip / }).click();
-  await expect(page.getByText("Ask before each step")).toBeVisible();
-  await expect(page.getByText("Disconnect", { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("commands.png") });
-});
-
-test("split Desktop in ordinary chat resolves Desktop by name before listing images", async ({
-  page,
-}) => {
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Find all images on the d esktop");
-  await input.press("Enter");
-  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("choice")!)),
-  ).toMatchObject({ location: "desktop", permissions: { find: "ask" } });
-  await expect(page.getByText("Example reply")).toHaveCount(0);
-});
-
-test("the Desktop image request runs through ordinary chat and shows real tool results", async ({
-  page,
-}, info) => {
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Can you list all files on my desktop that are images?");
-  await input.press("Enter");
-  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
-  await expect(page.getByText("Lake.heic", { exact: true })).toBeVisible();
-  await expect(page.getByText("Example reply")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Local only" })).toBeVisible();
-  await expect(
-    page.getByText("Name a folder in chat", { exact: false }),
-  ).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("desktop.png") });
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await expect(page.getByRole("button", { name: "Local only" })).toHaveCount(0);
-});
-test("manual file edits search, disambiguate and save the reviewed text", async ({
-  page,
-}) => {
-  await page.evaluate(() => localStorage.setItem("packing", "true"));
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Find my packing list and add a raincoat");
-  await input.press("Enter");
-  const selector = page.getByRole("combobox", { name: "Choose the note" });
-  await expect(selector).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("edited"))).toBeNull();
-  await selector.selectOption("Travel/packing.md");
-  await page.getByLabel("Text to append").fill("Yellow raincoat");
-  await page.getByRole("button", { name: "Review change" }).click();
-  await expect(page.getByText(/Updated “Travel/)).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("edited")!).edit),
-  ).toEqual({
-    file: "Travel/packing.md",
-    before: null,
-    after: "Yellow raincoat",
-  });
-});
-
-test("always allow runs a single match but asks when several notes match", async ({
-  page,
-}) => {
-  await page.evaluate(() => localStorage.setItem("packing", "one"));
-  await expect(
-    page.getByRole("button", { name: "Computer commands" }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("File permissions")).toHaveCount(0);
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Find my packing list and add a raincoat");
-  await input.press("Enter");
-  await expect(page.getByText(/Updated “Travel/)).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => JSON.parse(localStorage.getItem("choice")!).permissions.edit,
-    ),
-  ).toEqual("ask");
-  await page.evaluate(() => {
-    localStorage.setItem("packing", "two");
-    localStorage.removeItem("edited");
-  });
-  await input.fill("Find my packing list and add a raincoat");
-  await input.press("Enter");
-  await expect(
-    page.getByRole("combobox", { name: "Choose the note" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText(/Edit canceled/)).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("edited"))).toBeNull();
-});
-test("image lists and named commands work before choosing a model", async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    localStorage.setItem("emptyLibrary", "yes");
-    localStorage.setItem(
-      "commands",
-      JSON.stringify([
-        {
-          id: "demo",
-          name: "Plan a trip",
-          steps: [{ kind: "create", value: "{input}" }],
-        },
-      ]),
-    );
-  });
-  await page.reload();
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("List all images on my desktop");
-  await input.press("Enter");
-  await expect(page.getByText("Sunset.JPG", { exact: true })).toBeVisible();
-  await input.fill("Plan a trip: Vienna");
-  await input.press("Enter");
-  await expect(page.getByText("Created folder “Vienna”.")).toBeVisible();
-});
-
-test("a model can retry a miss and copy both screenshots by result ID", async ({
-  page,
-}, info) => {
-  await page.evaluate(() => localStorage.setItem("testCopies", "true"));
-  await expect(
-    page.getByRole("button", { name: "Computer commands" }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("File permissions")).toHaveCount(0);
-  await page.getByRole("switch", { name: "Reasoning" }).click();
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill(
-    "can you duplicate the screenshots on desktop so there are copies of both",
-  );
-  await input.press("Enter");
-  await expect(
-    page.getByText("Screenshot B copy.png", { exact: true }),
-  ).toBeVisible();
-  const [chosen, request, copies] = await page.evaluate(() =>
-    ["choice", "lastCall", "copies"].map((k) =>
-      JSON.parse(localStorage.getItem(k)!),
-    ),
-  );
-  expect(chosen).toMatchObject({
-    location: "desktop",
-    permissions: { chat: true, duplicate: "ask" },
-  });
-  expect(request.thinking).toBe(true);
-  expect(
-    request.messages.filter((m: { role: string }) => m.role === "tool"),
-  ).toHaveLength(2);
-  expect(JSON.stringify(request.messages)).toContain("Screenshot B.png");
-  expect(JSON.stringify(request.messages)).not.toContain("family.jpg");
-  expect(copies).toEqual({
-    id: "test-folder",
-    names: ["Screenshot A.png", "Screenshot B.png"],
-    review: false,
-  });
-  await page.screenshot({ path: info.outputPath("copies.png") });
-  await input.fill("Now move those copies into a new folder called Archive");
-  await input.press("Enter");
-  await expect(
-    page.getByText("Archive/Screenshot B copy.png", { exact: true }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("move")!)),
-  ).toEqual({
-    id: "test-folder",
-    receipt: "test-batch",
-    folder: "Archive",
-    newFolder: true,
-    review: false,
-  });
-  await input.fill("Move those copies to Another");
-  await input.press("Enter");
-  await expect(page.getByText(/I don’t have those results/)).toBeVisible();
-});
-
-test("find a folder and connect by number without opening the picker", async ({
-  page,
-}) => {
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Find a folder called Archive");
-  await input.press("Enter");
-  await expect(
-    page.getByText("2. Documents/Books/Archive", { exact: true }),
-  ).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
-  await input.fill("Use folder 2");
-  await input.press("Enter");
-  await expect(page.getByText(/Connected to “Books/)).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("choice")!)),
-  ).toMatchObject({
-    hit: { location: "documents", relative: "Books/Archive" },
-  });
-  await page.getByRole("button", { name: "Local only" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect" }).click();
-  await input.fill("Use folder 2");
-  await input.press("Enter");
-  await expect(page.getByText(/Find a folder first/)).toBeVisible();
-});
-
-test("plain chat knows the commands and can choose a search with no mode switch", async ({
-  page,
-}, info) => {
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("can you reanem files?");
-  await input.press("Enter");
-  await expect(page.getByText(/I can rename one/)).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
-  await page.evaluate(() => localStorage.setItem("autoSearch", "1"));
-  await input.fill("Anything waiting for me in Downloads?");
-  await input.press("Enter");
-  await expect(page.getByText("B.md", { exact: true })).toBeVisible();
-  const request = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("autoRequest")!),
-  );
-  expect(request.messages[0].content).toContain("rename one");
-  expect(
-    request.tools.map((t: { function: { name: string } }) => t.function.name),
-  ).toEqual(["search_files", "list_images", "list_files", "find_folders"]);
-  await input.fill("Open the second one");
-  await input.press("Enter");
-  await expect(page.getByText(/to the default app/)).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("document")!)),
-  ).toMatchObject({ file: "B.md", request: { kind: "open" } });
-  await expect(
-    page.getByRole("button", { name: "Computer commands" }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("File permissions")).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("implicit.png") });
 });
 
 async function checkFormControls(scope: Locator) {
@@ -657,7 +227,7 @@ async function checkFormControls(scope: Locator) {
 }
 
 for (const width of [1440, 580]) {
-  test("shared form controls at " + width, async ({ page }, info) => {
+  test("shared form controls at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.reload();
@@ -669,163 +239,177 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
-    await open("Bonfires");
-    await dialog.getByText("New Bonfire").click();
-    await dialog.getByLabel("Name", { exact: true }).fill("Find receipts");
-    await dialog.getByLabel("Step 1").selectOption("find");
-    const action = dialog.getByLabel("Step 1");
-    const input = dialog.getByLabel("Filename contains");
-    await action.focus();
-    await page.screenshot({ path: info.outputPath("controls.png") });
+    await open("Voice");
+    const language = dialog.getByLabel("Dictation language");
+    await language.focus();
     await checkFormControls(dialog);
-    const box = await action.boundingBox();
-    expect(await input.boundingBox()).toMatchObject({
+    const box = await language.boundingBox();
+    const speed = dialog.getByLabel("Reading speed");
+    expect(await speed.boundingBox()).toMatchObject({
       x: box!.x,
       width: box!.width,
     });
-    await input.focus();
-    expect(await action.boundingBox()).toEqual(box);
-    const run = dialog.getByRole("button", { name: "Save Bonfire" });
-    await expect(run).toBeInViewport({ ratio: 0.99 });
-    expect((await run.boundingBox())?.height).toBe(40);
-    await action.selectOption("append");
-    await checkFormControls(dialog);
-    await dialog.getByLabel("Existing note").fill("Trips.md");
-    await dialog.getByLabel("Text to add").fill("{input}");
-    await run.click();
-    await dialog.getByText("Ask before each step").click();
-    await checkFormControls(dialog);
-    await page.keyboard.press("Escape");
-    await open("Voice");
-    await checkFormControls(dialog);
+    await speed.focus();
+    expect(await language.boundingBox()).toEqual(box);
     await page.keyboard.press("Escape");
     await open("Cinders");
     await page.getByText("New Cinder").click();
     await checkFormControls(dialog);
-    await page.keyboard.press("Escape");
-    await open("Bonfires");
-    await page.getByText("New Bonfire").click();
-    await checkFormControls(dialog);
+    const save = dialog.getByRole("button", { name: "Save and use" });
+    expect((await save.boundingBox())?.height).toBe(40);
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport({ ratio: 0.99 });
   });
 }
 
-test("file and text Bonfires share one library and edits reach chat without a model", async ({
+test("file requests are chat messages and only selected attachments supply content", async ({
   page,
-}, info) => {
-  await page.evaluate(() => {
-    localStorage.setItem("emptyLibrary", "yes");
+}) => {
+  await expect(
+    page.getByRole("button", {
+      name: /Bonfires|Commands|File agent|Manage folder access/,
+    }),
+  ).toHaveCount(0);
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await page.getByRole("switch").click();
+  await input.fill("Find all images on the desktop");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lastRequest")!),
+  );
+  expect(Object.keys(request).sort()).toEqual([
+    "messages",
+    "model",
+    "thinking",
+  ]);
+  expect(request.thinking).toBe(true);
+  expect(request.messages.at(-1)).toEqual({
+    role: "user",
+    content: "Find all images on the desktop",
+  });
+  expect(request.messages[0].content).toContain("paperclip");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "package.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"name":"paper-lantern"}'),
+  });
+  await expect(page.getByTitle("Remove attachment")).toBeVisible();
+  await input.fill("What's in my package.json?");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toHaveCount(2);
+  const next = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lastRequest")!),
+  );
+  expect(next.messages.at(-1).content).toContain("paper-lantern");
+  expect(next.messages.at(-1).content).toContain("package.json");
+  const calls: string[] = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("ipc")!),
+  );
+  expect(calls.filter((c) => c === "reply")).toHaveLength(2);
+  expect(
+    calls.filter(
+      (c) =>
+        ![
+          "reply",
+          "save_chat",
+          "history",
+          "models",
+          "ready",
+          "voice_status",
+        ].includes(c),
+    ),
+  ).toEqual([]);
+});
+
+test("old action results stay readable without entering new model prompts", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
     localStorage.setItem(
-      "commands",
+      "priorChats",
       JSON.stringify([
         {
-          id: "file",
-          name: "Plan trip",
-          steps: [{ kind: "create", value: "{input}" }],
-        },
-      ]),
-    );
-    localStorage.setItem(
-      "workflows",
-      JSON.stringify([
-        {
-          id: "text",
-          name: "Teach me",
-          steps: [
-            { name: "Review", instruction: "Review" },
-            { name: "Explain", instruction: "Explain" },
+          id: "legacy",
+          title: "Old conversation",
+          messages: [
+            { role: "user", content: "List my desktop files" },
+            { role: "assistant", tool: true, content: "private-example.txt" },
           ],
         },
       ]),
-    );
-  });
+    ),
+  );
   await page.reload();
-  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
-  await open();
-  await expect(page.getByRole("button", { name: /^Teach me / })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Plan trip / })).toBeVisible();
-  await expect(page.getByRole("dialog").locator("div").first()).toHaveCSS(
-    "opacity",
-    "1",
-  );
-  await page.screenshot({ path: info.outputPath("library.png") });
-  await page.getByLabel("Edit Plan trip").click();
-  await page.getByLabel("Name", { exact: true }).fill("Trip folder");
-  await page.getByText("Save Bonfire").click();
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(
-    page.getByRole("button", { name: /^Trip folder / }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Old conversation", exact: true })
+    .click();
+  await expect(page.getByText("private-example.txt")).toBeVisible();
   const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("Trip folder: Vienna");
+  await input.fill("Hello");
   await input.press("Enter");
-  await expect(page.getByText("Created folder “Vienna”.")).toBeVisible();
-  await open();
-  await page.getByLabel("Edit Trip folder").click();
-  await page.getByLabel("Step 1").selectOption({ label: "Review code" });
-  await page.getByText("Add step", { exact: true }).click();
-  const copy = page.getByRole("button", { name: "Save a copy" });
-  await expect(copy).toBeDisabled();
-  await page.getByLabel("Name", { exact: true }).fill("Review trip");
-  await copy.click();
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(
-    page.getByRole("button", { name: /^Review trip / }),
-  ).toBeVisible();
-  await page.getByLabel("Edit Trip folder").click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("button", { name: "Delete Bonfire" }).click();
-  await expect(page.getByRole("button", { name: /^Trip folder / })).toHaveCount(
-    0,
+  await expect(page.getByText("Example reply")).toBeVisible();
+  const request = await page.evaluate(() =>
+    localStorage.getItem("lastRequest"),
   );
-  await expect(page.getByRole("button", { name: /^Teach me / })).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("commands")))
-    .toBe("[]");
+  expect(request).not.toContain("private-example.txt");
+  expect(request).not.toContain("List my desktop files");
 });
 
-test("Cinder output waits for review before a file step", async ({
+test("the model picker handles file questions with no model installed", async ({
   page,
-}, info) => {
-  const open = () => page.getByRole("button", { name: "Bonfires" }).click();
-  await open();
-  await page.getByText("New Bonfire").click();
-  await page.getByLabel("Name", { exact: true }).fill("Save explanation");
-  await page.getByLabel("Step 1").selectOption({ label: "Explain a topic" });
-  await page.getByText("Add step").click();
-  await page.getByLabel("Step 2", { exact: true }).selectOption("append");
-  await page.getByLabel("Existing note").fill("Study.md");
-  await page.getByLabel("Text to add").fill("{input}");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.screenshot({ path: info.outputPath("mixed.png") });
-  await page.getByText("Save Bonfire").click();
-  await expect(page.getByText("Run Bonfire")).toBeVisible();
+}) => {
+  await page.evaluate(() => localStorage.setItem("emptyLibrary", "yes"));
   await page.reload();
-  await open();
-  await page.getByRole("button", { name: /^Save explanation / }).click();
-  await page.getByLabel("Starting text").fill("How do trees grow?");
-  await page.getByText("Run Bonfire").click();
-  await page.getByText("Review file steps").click();
-  const field = page.getByLabel("Input for this run");
-  await expect(field).toHaveValue("Example reply");
-  const run = page.getByText("Choose folder and run");
-  await field.fill("x".repeat(501));
-  await expect(run).toBeDisabled();
-  await field.fill("Reviewed reply");
-  expect(
-    await page.evaluate(() => [
-      localStorage.getItem("choice"),
-      localStorage.getItem("lastAction"),
-    ]),
-  ).toEqual([null, null]);
-  await run.click();
-  await expect(page.getByText("Added text to “Study.md”.")).toBeVisible();
-  expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("lastAction")!)),
-  ).toMatchObject({
-    action: { kind: "append", value: "Study.md", text: "Reviewed reply" },
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("List all files on my desktop");
+  await input.press("Enter");
+  await expect(page.getByText("Download 1.28 GB")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveValue("List all files on my desktop");
+});
+
+test("a searchable PDF adds its text to the current question", async ({
+  page,
+}) => {
+  // A single synthetic page keeps the test independent of local documents.
+  const stream = "BT /F1 14 Tf 50 700 Td (A lantern by the lake) Tj ET";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const start = pdf.length;
+    pdf += i + 1 + " 0 obj\n" + body + "\nendobj\n";
+    return String(start).padStart(10, "0") + " 00000 n \n";
   });
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByText("New Bonfire")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("choice"))).toBeNull();
+  const start = pdf.length;
+  pdf +=
+    "xref\n0 6\n0000000000 65535 f \n" +
+    offsets.join("") +
+    "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" +
+    start +
+    "\n%%EOF";
+  await page.locator("input[type=file]").setInputFiles({
+    name: "Story.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(pdf),
+  });
+  await expect(page.getByTitle("Remove attachment")).toBeVisible({
+    timeout: 10000,
+  });
+  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await input.fill("What is by the lake?");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lastRequest")!),
+  );
+  expect(request.messages.at(-1).content).toContain(
+    "[Page 1] A lantern by the lake",
+  );
 });

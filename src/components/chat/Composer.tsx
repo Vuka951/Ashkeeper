@@ -1,4 +1,3 @@
-import type { ChatTools } from "../../lib/queries/useChatTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
@@ -17,7 +16,6 @@ import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import { readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
-  tools: ChatTools;
   voice: Voice;
   setup: () => void;
   text: string;
@@ -37,7 +35,6 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
-  tools,
   voice,
   setup,
   text,
@@ -66,11 +63,10 @@ export default function Composer({
     },
   });
   const listening = voice.dictate.isPending;
-  const direct = !file && !cinder && tools.direct(text);
   const disabled = listening || !text.trim() || read.isPending || busy;
   function submit() {
     if (!disabled) {
-      if (!direct && (!model || !ready)) manage();
+      if (!model || !ready) manage();
       else send();
     }
   }
@@ -230,7 +226,7 @@ export default function Composer({
           >
             <Square size={16} fill="currentColor" />
           </button>
-        ) : direct || (model && ready) ? (
+        ) : model && ready ? (
           <button
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}

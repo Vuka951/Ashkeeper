@@ -63,34 +63,14 @@ pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Collection {
-    Cinders,
-    Workflows,
-    Commands,
-}
-impl Collection {
-    fn key(&self) -> &'static str {
-        match self {
-            Self::Cinders => "cinders",
-            Self::Workflows => "workflows",
-            Self::Commands => "commands",
-        }
-    }
-}
-
 #[tauri::command]
-pub fn load_collection(
-    store: State<Store>,
-    name: Collection,
-) -> Result<Vec<serde_json::Value>, String> {
+pub fn load_cinders(store: State<Store>) -> Result<Vec<serde_json::Value>, String> {
     use rusqlite::OptionalExtension;
     let raw: Option<String> = store
         .open()?
         .query_row(
             "SELECT data FROM collections WHERE name = ?1",
-            [name.key()],
+            ["cinders"],
             |row| row.get(0),
         )
         .optional()
@@ -99,20 +79,16 @@ pub fn load_collection(
 }
 
 #[tauri::command]
-pub fn save_collection(
-    store: State<Store>,
-    name: Collection,
-    items: Vec<serde_json::Value>,
-) -> Result<(), String> {
+pub fn save_cinders(store: State<Store>, items: Vec<serde_json::Value>) -> Result<(), String> {
     let raw = serde_json::to_string(&items).map_err(|e| e.to_string())?;
     if raw.len() > 2_000_000 {
-        return Err("This collection is too large to save.".into());
+        return Err("Your Cinders are too large to save.".into());
     }
     store
         .open()?
         .execute(
             "INSERT OR REPLACE INTO collections VALUES (?1,?2)",
-            params![name.key(), raw],
+            params!["cinders", raw],
         )
         .map_err(|e| e.to_string())?;
     Ok(())

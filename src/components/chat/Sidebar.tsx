@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Flame,
-  Workflow,
   AudioLines,
   Search,
   SquarePen,
@@ -130,14 +129,6 @@ export default function Sidebar({
           ))}
         </nav>
         <div className="mt-3 space-y-1 border-t border-line pt-3">
-          <button
-            className={ROW}
-            disabled={busy}
-            onClick={() => panel("workflows")}
-          >
-            <Workflow size={18} className="text-muted" />
-            Bonfires
-          </button>
           <button
             className={ROW}
             disabled={busy}

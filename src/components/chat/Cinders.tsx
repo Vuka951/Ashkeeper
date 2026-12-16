@@ -5,7 +5,7 @@ import CinderEditor from "./CinderEditor";
 import { cinders } from "../../lib/constants/cinders";
 import type { Cinder } from "../../lib/types/chat";
 import { ROW, ICON } from "../../lib/constants/styles";
-import { useCollection } from "../../lib/queries/useCollection";
+import { useCinders } from "../../lib/queries/useCinders";
 export default function Cinders({
   selected,
   select,
@@ -16,7 +16,7 @@ export default function Cinders({
   close: () => void;
 }) {
   const [edit, setEdit] = useState<Cinder | null>(null);
-  const { items, save, failed, loading, retry } = useCollection("cinders");
+  const { items, save, failed, loading, retry } = useCinders();
   const all: Cinder[] = [...items, ...cinders];
   return (
     <Sheet
@@ -24,7 +24,7 @@ export default function Cinders({
       description={
         edit
           ? "Give the model a specific job. Include an example if the wording matters."
-          : "Choose instructions for this chat. Cinders can’t run commands or open files."
+          : "Choose how the Keeper should answer in this chat."
       }
       close={close}
     >

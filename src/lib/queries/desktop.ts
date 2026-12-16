@@ -1,4 +1,3 @@
-import type { Tool, Turn } from "../utils/toolCatalog";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
 import type { Chat, Model } from "../types/chat";
@@ -39,24 +38,17 @@ export async function reply({
   model,
   thinking,
   messages,
-  tools,
-  onTool,
   emit,
 }: {
   model: string;
   thinking: boolean;
-  messages: ReturnType<typeof prompt> | Turn[];
-  tools?: Tool[];
-  onTool?: (raw: string) => void;
+  messages: ReturnType<typeof prompt>;
   emit: (text: string) => void;
 }) {
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
-  const result = await invoke<boolean | { calls: unknown }>("reply", {
-    request: { model, thinking, messages, tools, conversational: !!onTool },
+  return invoke<boolean>("reply", {
+    request: { model, thinking, messages },
     tokens,
   });
-  if (typeof result === "boolean") return result;
-  (onTool ?? emit)(JSON.stringify(result));
-  return true;
 }

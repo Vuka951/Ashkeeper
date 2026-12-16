@@ -21,9 +21,9 @@ Keep file access and process management in Rust. Treat attachments and model out
 
 The native recorder and speech adapters live in `src-tauri/src/voice/`. Run `cargo test --locked synthetic_dictation -- --ignored` from `src-tauri` with `ASHKEEPER_TEST_WHISPER` pointing to the multilingual base model and `ASHKEEPER_TEST_WAV` pointing to a 16 kHz mono WAV of "Please review my code and explain the changes." The macOS test `render_without_playback` synthesizes a sentence to a temporary file. Neither test opens the microphone.
 
-## Bonfires
+## Chat and attachments
 
-The Bonfires library reads two existing SQLite collections. Keep file-only Bonfires in `commands` so they work by name in chat without a model. Save Cinders in `workflows` with any trailing file steps in the optional `files` field. Count both kinds toward the five-step limit. Cinders generate text only. Keep the explicit review and folder choice before file actions, even when the answer supplies `{input}`. Opening the library must leave chat permissions intact. Leaving a file run must release its folder.
+Send the selected model only chat messages, the active Cinder instructions and excerpts from a file the user attached. Keep model output as text. Chat must never run local actions or search a folder. Old action results remain visible in saved conversations. Exclude those turns from new prompts and leave unused collections intact on upgrade.
 
 ## Run checks
 
@@ -54,7 +54,7 @@ Before submitting a UI change, check keyboard focus, reduced motion, narrow wind
 
 ## Desktop previews
 
-[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux runs the full Playwright suite in Chromium. macOS checks form dimensions in WebKit. The Rust suite uses temporary folders and skips tests that need real model weights or system voices.
+[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux runs the full Playwright suite in Chromium. macOS checks form dimensions in WebKit. The Rust suite skips tests that need real model weights or system voices by default.
 
 Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull requests build without publishing artifacts. The workflow has read-only repository access. Check the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles before cutting a new build.
 
