@@ -14,42 +14,12 @@ export const imageModels = [
 ] as const;
 export type ImageModel = (typeof imageModels)[number]["id"];
 
-export const mapLoras = [
-  {
-    id: "rousk",
-    seed: 194,
-    name: "Rousk · BattleMaps",
-    shortName: "Rousk",
-    bytes: 9_550_349,
-    preset: "D&D battle map",
-    example:
-      "turquoise river running from north to south, a wooden bridge crossing from left to right, dirt road on both banks, open clearings surrounded by pine trees and boulders",
-    prefix:
-      "Top down battle map for a fantasy tabletop RPG, overhead view looking straight down",
-    suffix: "hand painted map, gridless",
-  },
-  {
-    id: "pira",
-    seed: 663,
-    name: "Pira · Battle Maps",
-    shortName: "Pira",
-    bytes: 18_990_697,
-    preset: "Dungeons and interiors",
-    example:
-      "A sunlit temple courtyard, cracked marble tiles, statues and vines along the walls",
-    suffix: "",
-    prefix: "Top down dungeon map, overhead floor plan, roof removed, gridless",
-  },
-] as const;
-export type Lora = (typeof mapLoras)[number]["id"];
-export type CanvasAsset = ImageModel | Lora;
-export const canvasAssets = [...imageModels, ...mapLoras];
+export type CanvasAsset = ImageModel;
 export const plain = "No preset";
 
 type Setting = {
   name: string;
   model?: ImageModel;
-  lora?: Lora;
   prefix?: string;
   suffix?: string;
   example?: string;
@@ -63,14 +33,6 @@ export const presets: Setting[] = [
     suffix:
       "digital painting, soft atmospheric lighting, rich colors, detailed illustration",
   },
-  ...mapLoras.map(({ preset, id, example, prefix, suffix }) => ({
-    name: preset,
-    model: "dreamshaper" as const,
-    lora: id,
-    example,
-    prefix,
-    suffix,
-  })),
   {
     name: "Inventory items",
     model: "dreamshaper",
@@ -149,7 +111,9 @@ export const example = {
 };
 
 export function rewriteMessages(description: string, preset: Setting) {
-  const context = preset.lora
+  const context = /battle ?map|top.down map|overhead (map|floor plan)/i.test(
+    description,
+  )
     ? "For a map viewed from above, describe terrain, paths and relative positions."
     : ["Tabletop tokens", "Character portraits"].includes(preset.name)
       ? "For a portrait, focus on facial features, clothing and expression."

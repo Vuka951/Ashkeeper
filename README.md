@@ -58,7 +58,9 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 
 Open **Model library → Search Hugging Face** and enter a chat model name. Choose a repository, then a single GGUF file up to 8 GB. Start small on an 8 GB Mac. The engine needs room for your conversation too. Some community models require newer engines or a different chat template.
 
-For extra styles, open **Canvas → LoRAs**. Browse Civitai or search by name, then download an SD 1.5 SafeTensors add-on up to 256 MB. Click **Use** to pair it with DreamShaper. Changing the preset or image model clears that selection. Results depend on the adapter and its trigger words. Check the creator’s license before sharing your work.
+For image generation, open **Canvas → Models**. Start with SD-Turbo for speed or DreamShaper for illustration. Browse Civitai or search for a compact SD 1.5 checkpoint. Canvas filters for FP16 SafeTensors files around 2 GB that passed the catalog’s scans and have a SHA-256 digest. Some checkpoints need extra components or custom settings. Check the creator’s license before sharing your work.
+
+The M1 reference times are medians from five 512 × 512 maps on an 8 GB MacBook Air. Allow about 10 seconds for SD-Turbo, 17 seconds for DreamShaper and roughly 50 seconds for a typical 16-step checkpoint. The last estimate comes from one SD 1.5 map model. Stoked Illustration FP16 took 36 seconds for one lantern and 38 seconds for a shrine with a map LoRA. Your last render time appears next to the model after you draw with it.
 
 Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
 
@@ -77,16 +79,13 @@ In **Model library**, all four models appear under **Quick downloads**. A speech
 
 Each model comes from a community conversion on Hugging Face. Ashkeeper checks the SHA-256 digest before installing the file. See the [DreamShaper model card](https://huggingface.co/Lykon/dreamshaper-8-lcm) and [SD-Turbo license](https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md) for usage terms.
 
-### Draw a map for tonight's game
+### When to use a LoRA
 
-Open **Canvas → LoRAs**. A LoRA is a small add-on that teaches DreamShaper a particular look. Download either one from Civitai, then click **Use preset**. You can also pick a preset in Canvas and download any missing files there. Once the files are installed, you can draw offline.
+A LoRA (low-rank adaptation) is a small, optional download that nudges an image model toward a style or subject. If your prompt for a tavern floor plan keeps giving you a street view, a top-down map LoRA may help.
 
-| Canvas preset | DreamShaper add-on | Try it for |
-| --- | --- | --- |
-| D&D battle map | [BattleMaps by Rousk](https://civitai.com/models/103395?modelVersionId=110726) · 9.6 MB | A ruined shrine in a pine forest |
-| Dungeons and interiors | [Battle Maps by piralocoplastictwo970](https://civitai.com/models/180976?modelVersionId=203104) · 19.0 MB | The cellars beneath a tavern |
+Open **Canvas → LoRAs** to search Civitai for an SD 1.5 add-on up to 256 MB. Choose **Use** beside an installed LoRA, then describe your scene. Try any trigger words suggested by its creator. Canvas applies one LoRA at a time at strength 1.0. Click **×** beside its name to turn it off without deleting it.
 
-Select **D&D battle map**, click **Use this prompt** under the river and generate your first map. Canvas loads the matching LoRA at strength 1.0 and uses six steps. Both map presets took about 22 seconds per image on an 8 GB M1 MacBook Air in our five-prompt trial. Check the doors and crossings before the party arrives. Our bridge ended on a tiny island.
+DreamShaper and the SD 1.5 checkpoints in Canvas share the same LoRA family. With SD-Turbo selected, choosing an SD 1.5 LoRA switches to DreamShaper. Previously downloaded map LoRAs stay under **Installed**. Presets work without any LoRAs.
 
 ### Pick a look and refine the prompt
 
@@ -96,7 +95,7 @@ After you type a description, **Improve prompt** asks the chat model selected in
 
 Presets add drawing instructions when you generate. Your typed text stays editable.
 
-DreamShaper uses six steps by default outside map presets too. Turn on **Quick draft** to try an idea in four steps with lower guidance. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports a 512 × 512 image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
+DreamShaper uses six steps by default. With LoRAs off, **Quick draft** uses four steps and lowers guidance from 1.5 to 1.0. The output stays at 512 × 512. Details can change even with the same seed. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports a 512 × 512 image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
 
 Canvas unloads the chat model before it draws. Your next message loads it again. On an M1 MacBook Air with 8 GB of memory, the first DreamShaper image took 28 seconds. Two more took about 18 seconds each, and a quick draft took 11 seconds. The Mac build uses Metal. The Windows and Linux builds use the CPU.
 
@@ -136,7 +135,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Canvas keeps its base models in `images/` and map add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Canvas keeps its base models in `images/` and community checkpoints in `images/checkpoints/` and add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
 The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Chats, attachments and Canvas prompts stay local.
 

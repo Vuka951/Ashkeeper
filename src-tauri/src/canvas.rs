@@ -103,7 +103,6 @@ fn installed(path: &Path, size: u64) -> bool {
 pub struct Status {
     ready: bool,
     installed: Vec<Variant>,
-    loras: Vec<Lora>,
     checkpoints: Vec<crate::hub::Item>,
     community: Vec<crate::hub::Item>,
 }
@@ -118,17 +117,9 @@ pub fn canvas_status(store: State<Store>) -> Status {
             installed(&dir.join(m.file), m.size)
         })
         .collect();
-    let loras = [Lora::Rousk, Lora::Pira]
-        .into_iter()
-        .filter(|v| {
-            let a = v.adapter();
-            installed(&dir.join("loras").join(a.file), a.size)
-        })
-        .collect();
     Status {
         ready: executable("sd-cli").is_some(),
         installed: models,
-        loras,
         checkpoints: crate::hub::inventory(&dir, true),
         community: crate::hub::installed(&dir),
     }
@@ -395,10 +386,17 @@ pub async fn export_png(canvas: State<'_, Canvas>) -> Result<bool, String> {
     Ok(true)
 }
 
-pub fn builtin(hash: &str) -> bool {
-    [Lora::Pira, Lora::Rousk]
-        .iter()
-        .any(|a| a.adapter().sha == hash)
+// Keep original 0.11 downloads available without promoting them as presets.
+pub fn legacy_adapters() -> impl Iterator<Item = (&'static str, &'static str, &'static str, u64)> {
+    [
+        (Lora::Rousk, "BattleMaps by Rousk"),
+        (Lora::Pira, "Battle Maps by Pira"),
+    ]
+    .into_iter()
+    .map(|(id, title)| {
+        let a = id.adapter();
+        (a.file, title, a.sha, a.size)
+    })
 }
 pub fn remove(store: &Store, id: &str) -> Result<(), String> {
     let dir = store.0.join("images");
@@ -453,6 +451,28 @@ mod tests {
         )
         .is_err());
         assert!(serde_json::from_str::<Download>(r#""../file""#).is_err());
+    }
+
+    #[test]
+    fn legacy_loras_only_appear_when_installed() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store(root.path().to_owned());
+        let dir = root.path().join("images");
+        let files = dir.join("loras");
+        std::fs::create_dir_all(&files).unwrap();
+        assert!(crate::hub::installed(&dir).is_empty());
+        for (file, _, sha, bytes) in legacy_adapters() {
+            let path = files.join(file);
+            std::fs::File::create(&path)
+                .unwrap()
+                .set_len(bytes)
+                .unwrap();
+            let id = format!("addon-{sha}");
+            assert_eq!(crate::hub::find(&dir, &id).unwrap().0, path);
+            assert!(crate::hub::inventory(&dir, true).is_empty());
+            remove(&store, &id).unwrap();
+            assert!(crate::hub::installed(&dir).is_empty());
+        }
     }
 
     #[tokio::test]
@@ -545,8 +565,8 @@ mod tests {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
             variant: Variant::Dreamshaper,
-            checkpoint: None,
-            community: None,
+            checkpoint: std::env::var("ASHKEEPER_TEST_CHECKPOINT").ok(),
+            community: std::env::var("ASHKEEPER_TEST_LORA").ok(),
             lora: None,
             prompt: "a glowing amber lantern in a pine forest at twilight, digital painting".into(),
             seed: 42,

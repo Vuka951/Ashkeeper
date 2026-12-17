@@ -1,3 +1,4 @@
+import { referenceTime } from "../../lib/constants/imageBenchmarks";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -130,10 +131,10 @@ export default function Catalog({
               {image && (
                 <span className="block text-caption text-muted">
                   SD 1.5 LoRAs ·{" "}
-                  {item.bytes > 2200000000
-                    ? "Higher memory use"
-                    : "Likely to fit in 8 GB"}{" "}
-                  · Estimated
+                  {referenceTime("sd15-" + item.id) ??
+                    (item.bytes > 2200000000
+                      ? "Higher memory use · Estimated"
+                      : "Likely to fit in 8 GB · Estimated")}
                 </span>
               )}
             </span>

@@ -66,7 +66,7 @@ test.beforeEach(async ({ page }) => {
                   ? [{ title: "Oak", id: "sd15-oak", bytes: 2132000000 }]
                   : [],
                 community: localStorage.getItem("ink")
-                  ? [{ title: "Ink", id: "addon-ink" }]
+                  ? [{ title: "Ink", id: "addon-ink", bytes: 4500000 }]
                   : [],
                 ready: !localStorage.getItem("noEngine"),
                 installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
@@ -465,7 +465,7 @@ for (const width of [1440, 580]) {
     await checkFormControls(dialog);
     await dialog.getByLabel("Preset").focus();
     await checkFormControls(dialog);
-    await dialog.getByLabel("Preset").selectOption("D&D battle map");
+    await dialog.getByLabel("Preset").selectOption("Fantasy illustration");
     await dialog.getByLabel("Image model").focus();
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
@@ -831,107 +831,43 @@ for (const width of [1440, 580]) {
 
 for (const width of [1440, 580]) {
   test(
-    "Map presets install their own LoRA and switch cleanly at " + width,
+    "LoRAs are optional and installed independently at " + width,
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.evaluate(() => localStorage.setItem("art", '["turbo"]'));
+      await page.evaluate(() =>
+        localStorage.setItem("art", '["dreamshaper","turbo"]'),
+      );
       await page.reload();
-      if (width === 580)
-        await page.getByRole("button", { name: "Show sidebar" }).click();
-      await page.getByRole("button", { name: "Canvas", exact: true }).click();
-      await page.getByRole("button", { name: "LoRAs", exact: true }).click();
-      const list = page.getByRole("list", { name: "Map LoRAs" });
-      await expect(list.getByRole("listitem")).toHaveCount(2);
-      await expect(list.getByRole("img", { name: "LoRA" })).toHaveCount(2);
-      const getRousk = list.getByRole("button", {
-        name: /Download Rousk.*9.6 MB/,
-      });
-      await getRousk.scrollIntoViewIfNeeded();
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Canvas");
+      await expect(
+        page.getByRole("option", { name: /battle map|Dungeons/i }),
+      ).toHaveCount(0);
+      await click("LoRAs");
+      await expect(page.getByText(/optional add-on/)).toBeVisible();
+      await expect(page.getByText(/Rousk|Pira|Map LoRAs/)).toHaveCount(0);
       await page.screenshot({
         path: info.outputPath("loras-" + width + ".png"),
       });
-      await page.evaluate(() => localStorage.setItem("downloadFail", "yes"));
-      await getRousk.click();
-      await expect(page.getByRole("alert")).toContainText(
-        "Download interrupted",
-      );
-      await page.evaluate(() => localStorage.removeItem("downloadFail"));
-      await getRousk.click();
-      await list.getByRole("button", { name: /Open Rousk/ }).click();
-      const dialog = page.getByRole("dialog");
-      const model = dialog.getByLabel("Image model");
-      const preset = dialog.getByRole("combobox", {
-        name: "Preset",
-        exact: true,
-      });
-      const prompt = dialog.getByRole("textbox", {
-        name: "Prompt",
-        exact: true,
-      });
-      await expect(preset).toHaveValue("D&D battle map");
-      await expect(model).toHaveValue("dreamshaper");
-      await dialog.getByRole("button", { name: "Use this prompt" }).click();
-      await expect(prompt).toHaveValue(/turquoise river/);
-      await expect(dialog.getByLabel("Seed", { exact: true })).toHaveValue(
-        "194",
-      );
-      await dialog
-        .getByRole("button", { name: /Download DreamShaper/ })
-        .click();
+      await page.getByText("How do I use one?").click();
+      await expect(page.getByText(/low-rank adaptation/)).toBeVisible();
+      await click("Browse");
+      await page.getByRole("button", { name: /Ink.*MB/ }).click();
+      await page.getByRole("button", { name: /Ink.*Use/ }).click();
+      await expect(page.getByLabel("Preset")).toHaveValue("No preset");
+      await click("Turn off Ink");
       await expect(
-        dialog.getByRole("checkbox", { name: /Quick draft/ }),
+        page.getByRole("checkbox", { name: /Quick draft/ }),
+      ).toBeVisible();
+      await click("LoRAs");
+      await page.getByRole("button", { name: /Ink.*Use/ }).click();
+      await page.getByLabel("Image model").selectOption("turbo");
+      await expect(
+        page.getByRole("button", { name: "Turn off Ink" }),
       ).toHaveCount(0);
-      const generate = dialog.getByRole("button", {
-        name: /Generate (image|again)/,
-      });
-      await expect(generate).toBeEnabled();
-      await checkFormControls(dialog);
-      await page.screenshot({ path: info.outputPath("map-" + width + ".png") });
-      const rendered = () =>
-        page.evaluate(() => JSON.parse(localStorage.getItem("render")!));
-      await prompt.fill("Ancient library");
-      await generate.click();
-      await expect.poll(rendered).toMatchObject({
-        variant: "dreamshaper",
-        lora: "rousk",
-        quick: false,
-        prompt: expect.stringMatching(
-          /^Top down battle map .*Ancient library, hand painted map, gridless$/,
-        ),
-      });
-      await preset.selectOption("Dungeons and interiors");
-      const download = dialog.getByRole("button", {
-        name: /Download Pira.*19.0 MB/,
-      });
-      await expect(generate).toHaveCount(0);
-      await download.click();
-      await generate.click();
-      await expect.poll(rendered).toMatchObject({
-        variant: "dreamshaper",
-        lora: "pira",
-        quick: false,
-        prompt: expect.stringMatching(
-          /^Top down dungeon map,.*Ancient library$/,
-        ),
-      });
-      await preset.selectOption("Pixel art");
-      await expect(model).toHaveValue("turbo");
-      await generate.click();
-      await expect.poll(rendered).toMatchObject({
-        variant: "turbo",
-        prompt: expect.stringContaining("pixel art sprite"),
-      });
-      expect(await rendered()).not.toHaveProperty("lora");
-      await preset.selectOption("D&D battle map");
-      await model.selectOption("turbo");
-      await expect(preset).toHaveValue("No preset");
-      await expect(prompt).toHaveValue("Ancient library");
-      await generate.click();
-      await expect
-        .poll(rendered)
-        .toMatchObject({ variant: "turbo", prompt: "Ancient library" });
-      expect(await rendered()).not.toHaveProperty("lora");
     },
   );
 }
@@ -944,7 +880,7 @@ for (const width of [1440, 580]) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.evaluate(() => {
         localStorage.setItem("art", '["dreamshaper","turbo"]');
-        localStorage.setItem("loras", '["rousk"]');
+        localStorage.setItem("ink", "yes");
       });
       await page.reload();
       if (width === 580)
@@ -952,12 +888,12 @@ for (const width of [1440, 580]) {
       await page.getByRole("button", { name: "Canvas", exact: true }).click();
       const d = page.getByRole("dialog");
       const preset = d.getByRole("combobox", { name: "Preset" });
-      await preset.selectOption("D&D battle map");
+      await preset.selectOption("Fantasy illustration");
       const prompt = d.getByRole("textbox", { name: "Prompt", exact: true });
       const improve = d.getByRole("button", { name: "Improve prompt" });
       const generate = d.getByRole("button", { name: "Generate image" });
       await expect(improve).toBeDisabled();
-      const original = "Two islands, one bridge, no people";
+      const original = "Top-down map of two islands, one bridge, no people";
       await prompt.fill(original);
       await improve.click();
       await expect(d.getByText("Suggestion from Qwen 3.5 2B")).toBeVisible();
@@ -1006,8 +942,7 @@ for (const width of [1440, 580]) {
         JSON.parse(localStorage.getItem("render")!),
       );
       expect(render).toMatchObject({
-        lora: "rousk",
-        prompt: expect.stringMatching(/single oak bridge.*gridless$/),
+        prompt: expect.stringMatching(/single oak bridge.*illustration$/),
       });
       expect(
         await page.evaluate(() => JSON.parse(sessionStorage.getItem("ipc")!)),
@@ -1098,10 +1033,11 @@ test("use an installed community LoRA for a six step render", async ({
 test("Canvas checks LoRA support and records actual checkpoint timings", async ({
   page,
 }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 580, height: 520 });
   await page.evaluate(() => {
     localStorage.setItem("art", '["turbo"]');
-    localStorage.setItem("loras", '["rousk"]');
+    localStorage.setItem("ink", "yes");
   });
   await page.reload();
   const click = (name: string) =>
@@ -1113,14 +1049,17 @@ test("Canvas checks LoRA support and records actual checkpoint timings", async (
   await page.keyboard.press("Escape");
   await click("Models");
   await expect(page.getByText("No supported LoRAs")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("image-search.png") });
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath("image-search.png"),
+  });
   await page.getByRole("textbox").fill("oak");
   await click("Search");
   await page.getByRole("button", { name: /Oak.*Estimated/ }).click();
   await page.getByRole("button", { name: /Oak.*Use/ }).click();
   await click("LoRAs");
   await expect(page.getByText(/match Oak/)).toBeVisible();
-  await page.getByRole("button", { name: /Open Rousk/ }).click();
+  await page.getByRole("button", { name: /Ink.*Use/ }).click();
   await expect(page.getByLabel("Image model")).toHaveValue("sd15-oak");
   await page
     .getByRole("textbox", { name: "Prompt", exact: true })
@@ -1130,7 +1069,11 @@ test("Canvas checks LoRA support and records actual checkpoint timings", async (
     .poll(() =>
       page.evaluate(() => JSON.parse(localStorage.getItem("render") ?? "null")),
     )
-    .toMatchObject({ checkpoint: "sd15-oak", lora: "rousk", quick: false });
+    .toMatchObject({
+      checkpoint: "sd15-oak",
+      community: "addon-ink",
+      quick: false,
+    });
   await click("Models");
   await expect(page.getByText(/Last render here · 9.1 s at 16/)).toBeVisible();
 });

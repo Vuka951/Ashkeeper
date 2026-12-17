@@ -1,17 +1,11 @@
 import Remove from "./Remove";
-import {
-  Check,
-  Download,
-  Layers,
-  MessageSquare,
-  Paintbrush,
-} from "lucide-react";
+import { Check, Download, MessageSquare, Paintbrush } from "lucide-react";
 import { ROW } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 
 type Props = {
   removeId?: string;
-  kind: "Chat" | "Canvas" | "LoRA";
+  kind: "Chat" | "Canvas";
   name: string;
   description: string;
   bytes: number;
@@ -37,15 +31,9 @@ export default function QuickDownload({
   onDownload,
 }: Props) {
   const chat = kind === "Chat";
-  const Icon = chat ? MessageSquare : kind === "LoRA" ? Layers : Paintbrush;
+  const Icon = chat ? MessageSquare : Paintbrush;
   const active = progress !== undefined;
-  const action = selected
-    ? "Selected"
-    : chat
-      ? "Use model"
-      : kind === "LoRA"
-        ? "Use preset"
-        : "Open Canvas";
+  const action = selected ? "Selected" : chat ? "Use model" : "Open Canvas";
   const label = selected
     ? "Selected " + name
     : chat
@@ -73,11 +61,7 @@ export default function QuickDownload({
             {name}
           </h4>
           <p className="mt-1 text-caption text-muted tabular-nums">
-            {installed
-              ? (kind === "LoRA" ? description : "Installed") +
-                " · " +
-                size(bytes)
-              : description}
+            {installed ? "Installed" + " · " + size(bytes) : description}
           </p>
         </div>
         {installed ? (

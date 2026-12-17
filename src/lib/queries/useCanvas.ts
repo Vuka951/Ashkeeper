@@ -6,12 +6,10 @@ import {
   cleanRewrite,
   rewriteMessages,
   imageModels,
-  mapLoras,
   plain,
   presets,
   type CanvasAsset,
   type ImageModel,
-  type Lora,
 } from "../constants/canvas";
 import type { Model } from "../types/chat";
 import { reply, stop } from "./desktop";
@@ -19,14 +17,14 @@ import { reply, stop } from "./desktop";
 type Status = {
   ready: boolean;
   installed: ImageModel[];
-  loras: Lora[];
+
   checkpoints?: { id: string; title: string; bytes: number }[];
-  community?: { id: string; title: string }[];
+  community?: { id: string; title: string; bytes: number }[];
 };
 type Preview = { png: string; seconds: number };
 type Scene = {
   variant: ImageModel;
-  lora?: Lora;
+
   checkpoint?: string;
   community?: string;
   prompt: string;
@@ -50,7 +48,7 @@ export function useCanvas(enabled: boolean) {
   const [result, setResult] = useState<Preview & Scene>();
   const [stopping, setStopping] = useState(false);
   const preset = presets.find((p) => p.name === presetName)!;
-  const adapter = mapLoras.find((a) => a.id === preset.lora);
+
   const [extra, setExtra] = useState<string>();
   const community = status.data?.community?.find((a) => a.id === extra);
   const [checkpointId, setCheckpointId] = useState<string>();
@@ -71,8 +69,9 @@ export function useCanvas(enabled: boolean) {
     setQuick(false);
   }
   function chooseCommunity(id: string) {
-    if (checkpoint) selectPreset(plain);
-    else selectAsset("dreamshaper");
+    if (variant === "turbo") selectAsset("dreamshaper");
+    else if (!checkpoint) setSelected("dreamshaper");
+    setQuick(false);
     setExtra(id);
   }
   const variant =
@@ -144,27 +143,27 @@ export function useCanvas(enabled: boolean) {
   const missing =
     !checkpoint && !status.data?.installed.includes(variant)
       ? model
-      : adapter && !status.data?.loras.includes(adapter.id)
-        ? adapter
-        : undefined;
+      : undefined;
   function selectPreset(name: string) {
     improve.reset();
-    setExtra(undefined);
-    if (presets.find((p) => p.name === name)?.model === "turbo")
+    const target =
+      presets.find((p) => p.name === name)?.model ??
+      selected ??
+      status.data?.installed[0];
+    if (target === "turbo") {
+      setExtra(undefined);
       setCheckpointId(undefined);
+    }
     setPresetName(name);
     setQuick(false);
     if (!download.isPending) download.reset();
     if (!generate.isPending) generate.reset();
   }
   function selectAsset(id: CanvasAsset) {
-    if (id === "dreamshaper" || id === "turbo") {
-      setCheckpointId(undefined);
-      setSelected(id);
-      selectPreset(plain);
-    } else {
-      selectPreset(mapLoras.find((a) => a.id === id)!.preset);
-    }
+    setCheckpointId(undefined);
+    setSelected(id);
+    if (id === "turbo") setExtra(undefined);
+    selectPreset(plain);
   }
   const canRender = !!(
     description.trim() &&
@@ -185,16 +184,10 @@ export function useCanvas(enabled: boolean) {
     generate.mutate({
       prompt,
       variant,
-      lora: preset.lora,
       checkpoint: checkpoint?.id,
       community: community?.id,
       seed: value,
-      quick:
-        !checkpoint &&
-        !community &&
-        !adapter &&
-        variant === "dreamshaper" &&
-        quick,
+      quick: !checkpoint && !community && variant === "dreamshaper" && quick,
     });
   }
   async function cancel() {
@@ -216,7 +209,8 @@ export function useCanvas(enabled: boolean) {
     selectAsset,
     community,
     chooseCommunity,
-    adapter,
+    clearCommunity: () => setExtra(undefined),
+
     description,
     improve,
     setDescription,

@@ -1,10 +1,6 @@
 import QuickDownload from "../models/QuickDownload";
 import { Download } from "lucide-react";
-import {
-  canvasAssets,
-  imageModels,
-  type ImageModel,
-} from "../../lib/constants/canvas";
+import { imageModels, type ImageModel } from "../../lib/constants/canvas";
 import { ACTION, ROW } from "../../lib/constants/styles";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import { size } from "../../lib/utils/models";
@@ -91,7 +87,7 @@ export default function ImageDownloads({
   );
 }
 export function ImageProgress({ canvas }: { canvas: CanvasState }) {
-  const item = canvasAssets.find((m) => m.id === canvas.download.variables);
+  const item = imageModels.find((m) => m.id === canvas.download.variables);
   if (!item || !canvas.download.isPending) return null;
   return (
     <div role="status" className="mt-3 text-caption text-muted">
@@ -125,12 +121,7 @@ export function DownloadSelected({
         <Download size={16} />
         {download.isPending
           ? "Downloading…"
-          : "Download " +
-            (canvas.adapter
-              ? ("shortName" in missing ? missing.shortName : "DreamShaper") +
-                " · "
-              : "") +
-            size(missing.bytes)}
+          : "Download " + size(missing.bytes)}
       </button>
       {busy && (
         <p className="mt-2 text-caption text-muted">

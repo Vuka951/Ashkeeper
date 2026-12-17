@@ -5,13 +5,8 @@ import {
   cleanRewrite,
   rewriteMessages,
 } from "../src/lib/constants/canvas";
-test("only map presets attach LoRAs, each to DreamShaper", () => {
-  expect(
-    presets.filter((p) => p.lora).map(({ model, lora }) => [model, lora]),
-  ).toEqual([
-    ["dreamshaper", "rousk"],
-    ["dreamshaper", "pira"],
-  ]);
+test("presets work without any LoRA downloads", () => {
+  expect(presets.some((p) => "lora" in p)).toBe(false);
   for (const p of presets) {
     expect(canvasPrompt("  Red fox  ", p)).toContain("Red fox");
     expect(rewriteMessages(" Red fox ", p)[1]).toEqual({

@@ -1,3 +1,4 @@
+import { referenceTime } from "../../lib/constants/imageBenchmarks";
 import Sheet from "../shared/Sheet";
 import Catalog from "../models/Catalog";
 import Remove from "../models/Remove";
@@ -22,11 +23,7 @@ function timing(id: string) {
   } catch {
     /* Fall back to the reference measurements. */
   }
-  return id === "turbo"
-    ? "M1 test · 10 s at 4 steps"
-    : id === "dreamshaper"
-      ? "M1 test · 17 s at 6 steps"
-      : "Estimate · about 50 s at 16 steps";
+  return referenceTime(id) ?? "Estimate · about 50 s at 16 steps";
 }
 
 export default function ImageLibrary({
@@ -43,7 +40,7 @@ export default function ImageLibrary({
   return (
     <Sheet
       title="Image models"
-      description="Reference times come from five 512 × 512 maps on an M1 MacBook Air with 8 GB. Your last render appears after you try a model."
+      description="Tested at 512 × 512 on an M1 MacBook Air with 8 GB. After you draw, your last render time replaces the reference time."
       close={close}
     >
       {entries.map((m) => {
@@ -71,7 +68,7 @@ export default function ImageLibrary({
                 <span className="block text-caption text-muted">
                   {m.id === "turbo"
                     ? "No supported LoRAs"
-                    : "SD 1.5 · Rousk, Pira and community LoRAs"}
+                    : "Supports SD 1.5 LoRAs"}
                 </span>
               </span>
               <span className="text-ember">

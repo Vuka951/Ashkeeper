@@ -12,12 +12,7 @@ import {
   Square,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  example,
-  imageModels,
-  presets,
-  mapLoras,
-} from "../../lib/constants/canvas";
+import { example, imageModels, presets } from "../../lib/constants/canvas";
 import {
   ACTION,
   CHECKBOX,
@@ -67,16 +62,15 @@ export default function Canvas({
     (canvas.checkpoints.length > 0 ||
       status.data.installed.length > 0 ||
       !!canvas.preset.model);
-  const used = mapLoras.find((a) => a.id === result?.lora);
-  const sample = canvas.adapter;
+  const used = status.data?.community?.find((a) => a.id === result?.community);
   function back() {
     if (working) void canvas.cancel();
     close();
   }
   function tryExample() {
-    canvas.selectPreset(sample?.preset ?? "Fantasy illustration");
-    canvas.setDescription(sample?.example ?? example.prompt);
-    canvas.setSeed(String(sample?.seed ?? example.seed));
+    canvas.selectPreset("Fantasy illustration");
+    canvas.setDescription(example.prompt);
+    canvas.setSeed(String(example.seed));
   }
   return (
     <Dialog.Root
@@ -134,14 +128,11 @@ export default function Canvas({
                   src={
                     result
                       ? "data:image/png;base64," + result.png
-                      : sample
-                        ? "/" + sample.id + ".png"
-                        : "/lantern.png"
+                      : "/lantern.png"
                   }
                   alt={
                     result?.prompt ??
-                    "Example from DreamShaper. " +
-                      (sample?.example ?? example.prompt)
+                    "Example from DreamShaper. " + example.prompt
                   }
                   className="size-full rounded-xl object-contain"
                 />
@@ -164,7 +155,7 @@ export default function Canvas({
                           )?.title ?? "SD 1.5")
                         : imageModels.find((m) => m.id === result.variant)
                             ?.name}{" "}
-                      · {used && used.preset + " · "}
+                      · {used && used.title + " · "}
                       {result.quick ? "Draft · " : ""}
                       {result.seconds.toFixed(1)}s
                     </span>
@@ -192,9 +183,7 @@ export default function Canvas({
                   </>
                 ) : (
                   <>
-                    <span>
-                      {sample?.preset ?? "DreamShaper 8 LCM"} · Example
-                    </span>
+                    <span>{"DreamShaper 8 LCM"} · Example</span>
                     <button
                       className={BUTTON + " min-h-control text-ember"}
                       onClick={tryExample}
@@ -248,26 +237,15 @@ export default function Canvas({
                       <button
                         className={ROW + " mt-1 text-lilac!"}
                         disabled={working}
-                        onClick={() => canvas.selectPreset(canvas.preset.name)}
+                        type="button"
+                        aria-label={"Turn off " + canvas.community.title}
+                        onClick={() => canvas.clearCommunity()}
                       >
                         <span className="truncate">
                           {canvas.community.title}
                         </span>{" "}
                         ×
                       </button>
-                    )}
-                    {canvas.adapter && (
-                      <p
-                        role="status"
-                        className="mt-2 flex items-center gap-2 text-caption text-muted"
-                      >
-                        <Layers
-                          aria-hidden="true"
-                          size={16}
-                          className="shrink-0 text-lilac"
-                        />
-                        {canvas.adapter.name} LoRA
-                      </p>
                     )}
                   </div>
                   <PromptEditor
@@ -318,7 +296,6 @@ export default function Canvas({
                     !canvas.missing &&
                     !canvas.checkpoint &&
                     !canvas.community &&
-                    !canvas.adapter &&
                     model.id === "dreamshaper" && (
                       <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input
@@ -333,8 +310,8 @@ export default function Canvas({
                             · 4 steps instead of 6
                           </span>
                           <span className="block text-caption text-muted">
-                            Faster at the same size. Lower guidance can change
-                            details.
+                            Same image size, less time. Weaker prompt guidance
+                            can change details.
                           </span>
                         </span>
                       </label>
@@ -372,13 +349,6 @@ export default function Canvas({
                       </button>
                     ) : (
                       <DownloadSelected canvas={canvas} busy={busy} />
-                    )}
-                    {canvas.adapter && canvas.missing && (
-                      <p className="mt-2 text-caption text-muted">
-                        {canvas.missing.id === "dreamshaper"
-                          ? "This preset needs DreamShaper first."
-                          : "This LoRA downloads from Civitai."}
-                      </p>
                     )}
                     <ImageProgress canvas={canvas} />
                     {generate.error && (

@@ -80,10 +80,7 @@ fn civitai(m: &Value, checkpoint: bool) -> Option<Item> {
     })?;
     let id = f["hashes"]["SHA256"].as_str()?.to_lowercase();
     let bytes = (f["sizeKB"].as_f64()? * 1024.).ceil() as u64;
-    if !hex(&id, 64)
-        || (!checkpoint && !(1..=256_000_000).contains(&bytes))
-        || crate::canvas::builtin(&id)
-    {
+    if !hex(&id, 64) || (!checkpoint && !(1..=256_000_000).contains(&bytes)) {
         return None;
     }
     let title = format!(
@@ -251,7 +248,7 @@ pub fn inventory(dir: &Path, checkpoint: bool) -> Vec<Item> {
     } else {
         ("loras", "addon", 256_000_000)
     };
-    std::fs::read_dir(dir.join(folder))
+    let mut list: Vec<Item> = std::fs::read_dir(dir.join(folder))
         .into_iter()
         .flatten()
         .flatten()
@@ -278,7 +275,28 @@ pub fn inventory(dir: &Path, checkpoint: bool) -> Vec<Item> {
                 },
             })
         })
-        .collect()
+        .collect();
+    if !checkpoint {
+        for (file, title, sha, bytes) in crate::canvas::legacy_adapters() {
+            if dir
+                .join(folder)
+                .join(file)
+                .symlink_metadata()
+                .is_ok_and(|f| f.is_file() && f.len() == bytes)
+            {
+                list.push(Item {
+                    id: format!("addon-{sha}"),
+                    file: file.into(),
+                    title: title.into(),
+                    url: String::new(),
+                    folder: "images/loras",
+                    bytes,
+                });
+            }
+        }
+    }
+    list.sort_by(|a, b| a.title.cmp(&b.title));
+    list
 }
 pub fn find(dir: &Path, id: &str) -> Result<(std::path::PathBuf, String), String> {
     let checkpoint = id.starts_with("sd15-");
