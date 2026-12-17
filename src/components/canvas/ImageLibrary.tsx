@@ -14,7 +14,7 @@ function timing(id: string) {
     );
     if (Number.isFinite(value?.seconds))
       return (
-        "Last render here · " +
+        "Last render on this device · " +
         value.seconds.toFixed(1) +
         " s at " +
         value.steps +
@@ -23,7 +23,7 @@ function timing(id: string) {
   } catch {
     /* Fall back to the reference measurements. */
   }
-  return referenceTime(id) ?? "Estimate · about 50 s at 16 steps";
+  return referenceTime(id);
 }
 
 export default function ImageLibrary({
@@ -40,13 +40,13 @@ export default function ImageLibrary({
   return (
     <Sheet
       title="Image models"
-      description="Tested at 512 × 512 on an M1 MacBook Air with 8 GB. After you draw, your last render time replaces the reference time."
+      description="For quick results, try DreamShaper or SD-Turbo. Both ran on our test laptop with 8 GB of RAM."
       close={close}
     >
       {entries.map((m) => {
         const local =
           canvas.status.data?.installed.some((id) => id === m.id) ||
-          m.id.startsWith("sd15-");
+          "title" in m;
         const active = (canvas.checkpoint?.id ?? canvas.model.id) === m.id;
         return (
           <div
@@ -63,12 +63,14 @@ export default function ImageLibrary({
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {m.name}
                 <span className="block text-caption text-muted">
-                  {timing(m.id)}
+                  {timing(m.id) ?? size(m.bytes)}
                 </span>
                 <span className="block text-caption text-muted">
                   {m.id === "turbo"
                     ? "No supported LoRAs"
-                    : "Supports SD 1.5 LoRAs"}
+                    : m.id.startsWith("sdxl-")
+                      ? "Supports SDXL LoRAs"
+                      : "Supports SD 1.5 LoRAs"}
                 </span>
               </span>
               <span className="text-ember">

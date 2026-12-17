@@ -5,7 +5,7 @@ export const quickDownloads = [
     variant: "2B",
     name: "Qwen 3.5 2B",
     bytes: 1_280_835_840,
-    description: "Fast replies on 8 GB laptops.",
+    description: "Fast replies and short drafts.",
   },
   {
     variant: "4B",

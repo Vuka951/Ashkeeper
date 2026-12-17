@@ -56,11 +56,11 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 
 ### Explore the shelves
 
-Open **Model library → Search Hugging Face** and enter a chat model name. Choose a repository, then a single GGUF file up to 8 GB. Start small on an 8 GB Mac. The engine needs room for your conversation too. Some community models require newer engines or a different chat template.
+Open **Model library → Search Hugging Face** and enter a chat model name. Choose a repository, then a single GGUF file that fits your hardware. The engine needs room for your conversation too. Some community models require newer engines or a different chat template.
 
-For image generation, open **Canvas → Models**. Start with SD-Turbo for speed or DreamShaper for illustration. Browse Civitai or search for a compact SD 1.5 checkpoint. Canvas filters for FP16 SafeTensors files around 2 GB that passed the catalog’s scans and have a SHA-256 digest. Some checkpoints need extra components or custom settings. Check the creator’s license before sharing your work.
+For image generation, open **Canvas → Models**. Start with SD-Turbo for speed or DreamShaper for illustration. Both quick downloads ran on our 8 GB test laptop. For more options, choose SD 1.5 (512 × 512) or SDXL (1024 × 1024) and search Civitai. SDXL generally requires more memory. Canvas lists single-file SafeTensors checkpoints that passed the catalog’s scans and have a SHA-256 digest. Download size alone cannot predict runtime memory. Some checkpoints need extra components or custom settings. Check the creator’s license before sharing your work.
 
-The M1 reference times are medians from five 512 × 512 maps on an 8 GB MacBook Air. Allow about 10 seconds for SD-Turbo, 17 seconds for DreamShaper and roughly 50 seconds for a typical 16-step checkpoint. The last estimate comes from one SD 1.5 map model. Stoked Illustration FP16 took 36 seconds for one lantern and 38 seconds for a shrine with a map LoRA. Your last render time appears next to the model after you draw with it.
+Our M1 MacBook Air with 8 GB of RAM rendered five 512 × 512 maps per starter model. Median times were 10 seconds for SD-Turbo and 17 seconds for DreamShaper. Stoked Illustration FP16 took 36 seconds for one lantern and 38 seconds for a shrine with a map LoRA. Your last render time appears next to the model after you draw with it.
 
 Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
 
@@ -83,9 +83,9 @@ Each model comes from a community conversion on Hugging Face. Ashkeeper checks t
 
 A LoRA (low-rank adaptation) is a small, optional download that nudges an image model toward a style or subject. If your prompt for a tavern floor plan keeps giving you a street view, a top-down map LoRA may help.
 
-Open **Canvas → LoRAs** to search Civitai for an SD 1.5 add-on up to 256 MB. Choose **Use** beside an installed LoRA, then describe your scene. Try any trigger words suggested by its creator. Canvas applies one LoRA at a time at strength 1.0. Click **×** beside its name to turn it off without deleting it.
+Open **Canvas → LoRAs** to search Civitai for an add-on matching your image model. Choose **Use** beside an installed LoRA, then describe your scene. Try any trigger words suggested by its creator. Canvas applies one LoRA at a time at strength 1.0. Click **×** beside its name to turn it off without deleting it.
 
-DreamShaper and the SD 1.5 checkpoints in Canvas share the same LoRA family. With SD-Turbo selected, choosing an SD 1.5 LoRA switches to DreamShaper. Previously downloaded map LoRAs stay under **Installed**. Presets work without any LoRAs.
+DreamShaper and the SD 1.5 checkpoints in Canvas share the same LoRA family. SDXL models use SDXL LoRAs. Switching families clears the active add-on. With SD-Turbo selected, choosing an SD 1.5 LoRA switches to DreamShaper. Previously downloaded map LoRAs stay under **Installed**. Presets work without any LoRAs.
 
 ### Pick a look and refine the prompt
 
@@ -95,7 +95,7 @@ After you type a description, **Improve prompt** asks the chat model selected in
 
 Presets add drawing instructions when you generate. Your typed text stays editable.
 
-DreamShaper uses six steps by default. With LoRAs off, **Quick draft** uses four steps and lowers guidance from 1.5 to 1.0. The output stays at 512 × 512. Details can change even with the same seed. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports a 512 × 512 image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
+DreamShaper uses six steps by default. With LoRAs off, **Quick draft** uses four steps and lowers guidance from 1.5 to 1.0. The output stays at 512 × 512. Details can change even with the same seed. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports the full-size image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
 
 Canvas unloads the chat model before it draws. Your next message loads it again. On an M1 MacBook Air with 8 GB of memory, the first DreamShaper image took 28 seconds. Two more took about 18 seconds each, and a quick draft took 11 seconds. The Mac build uses Metal. The Windows and Linux builds use the CPU.
 

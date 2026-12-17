@@ -52,7 +52,7 @@ export default function Library({
   return (
     <Sheet
       title="Model library"
-      description="Download once, then work offline."
+      description="Quick downloads are lightweight models tested with 8 GB of RAM. Search for larger models below."
       close={dismiss}
     >
       {!ready && (

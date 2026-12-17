@@ -31,6 +31,10 @@ test.beforeEach(async ({ page }) => {
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
             case "hub_search":
+              if (args.source === "image-xl")
+                return [{ title: "Sky", id: "sky", bytes: 12000000000 }];
+              if (args.source === "lora-xl")
+                return [{ title: "Stone", id: "stone", bytes: 400000000 }];
               if (args.source === "image")
                 return [{ title: "Oak", id: "oak", bytes: 2132000000 }];
               return args.source === "hf"
@@ -39,6 +43,10 @@ test.beforeEach(async ({ page }) => {
                   ? [{ title: "New.gguf", id: "chat", bytes: 700000000 }]
                   : [{ title: "Ink", id: "ink", bytes: 4500000 }];
             case "hub_download":
+              if (["stone", "sky"].includes(args.id)) {
+                localStorage.setItem(args.id, "yes");
+                return;
+              }
               if (args.id === "oak") {
                 localStorage.setItem("oak", "yes");
                 return;
@@ -62,12 +70,16 @@ test.beforeEach(async ({ page }) => {
               return;
             case "canvas_status":
               return {
-                checkpoints: localStorage.getItem("oak")
-                  ? [{ title: "Oak", id: "sd15-oak", bytes: 2132000000 }]
-                  : [],
-                community: localStorage.getItem("ink")
-                  ? [{ title: "Ink", id: "addon-ink", bytes: 4500000 }]
-                  : [],
+                checkpoints: localStorage.getItem("sky")
+                  ? [{ title: "Sky", id: "sdxl-sky", bytes: 12000000000 }]
+                  : localStorage.getItem("oak")
+                    ? [{ title: "Oak", id: "sd15-oak", bytes: 2132000000 }]
+                    : [],
+                community: localStorage.getItem("stone")
+                  ? [{ title: "Stone", id: "xladdon-stone", bytes: 400000000 }]
+                  : localStorage.getItem("ink")
+                    ? [{ title: "Ink", id: "addon-ink", bytes: 4500000 }]
+                    : [],
                 ready: !localStorage.getItem("noEngine"),
                 installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
                 loras: JSON.parse(localStorage.getItem("loras") ?? "[]"),
@@ -452,6 +464,8 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await open("Canvas");
     await dialog.getByRole("button", { name: "Models", exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Model family").focus();
     await checkFormControls(dialog);
     await dialog.getByRole("textbox").focus();
     await checkFormControls(dialog);
@@ -1070,13 +1084,19 @@ test("Canvas checks LoRA support and records actual checkpoint timings", async (
   await page.keyboard.press("Escape");
   await click("Models");
   await expect(page.getByText("No supported LoRAs")).toBeVisible();
+  await expect(
+    page.getByText("M1 MacBook Air test · 17 s at 6 steps"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("M1 MacBook Air test · 10 s at 4 steps"),
+  ).toBeVisible();
   await page.screenshot({
     animations: "disabled",
     path: info.outputPath("image-search.png"),
   });
   await page.getByRole("textbox").fill("oak");
   await click("Search");
-  await page.getByRole("button", { name: /Oak.*Estimated/ }).click();
+  await page.getByRole("button", { name: /Oak.*SD 1.5/ }).click();
   await page.getByRole("button", { name: /Oak.*Use/ }).click();
   await click("LoRAs");
   await expect(page.getByText(/match Oak/)).toBeVisible();
@@ -1096,5 +1116,39 @@ test("Canvas checks LoRA support and records actual checkpoint timings", async (
       quick: false,
     });
   await click("Models");
-  await expect(page.getByText(/Last render here · 9.1 s at 16/)).toBeVisible();
+  await expect(
+    page.getByText(/Last render on this device · 9.1 s at 16/),
+  ).toBeVisible();
+});
+test("larger checkpoints use SDXL LoRAs and clear them when changing family", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+  await page.reload();
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Canvas");
+  await click("Models");
+  await page.getByLabel("Model family").selectOption("SDXL");
+  await click("Browse");
+  await page.getByRole("button", { name: /Sky.*12.00 GB/ }).click();
+  await page.getByRole("button", { name: /Sky.*Use/ }).click();
+  await expect(page.getByText(/1024 × 1024 PNG/)).toBeVisible();
+  await click("LoRAs");
+  await click("Browse");
+  await page.getByRole("button", { name: /Stone.*0.40 GB/ }).click();
+  await page.getByRole("button", { name: /Stone.*Use/ }).click();
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Town");
+  await click("Generate image");
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("render") ?? "null")),
+    )
+    .toMatchObject({ checkpoint: "sdxl-sky", community: "xladdon-stone" });
+  await page.getByLabel("Image model").selectOption("dreamshaper");
+  await expect(
+    page.getByRole("button", { name: "Turn off Stone" }),
+  ).toHaveCount(0);
+  await click("LoRAs");
+  await expect(page.getByText(/Stone · Requires SDXL/)).toBeVisible();
 });
