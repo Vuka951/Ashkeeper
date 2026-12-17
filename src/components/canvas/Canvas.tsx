@@ -1,3 +1,4 @@
+import Loras from "./Loras";
 import PromptEditor from "./PromptEditor";
 import type { Model } from "../../lib/types/chat";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -57,6 +58,7 @@ export default function Canvas({
   busy: boolean;
 }) {
   const { model, status, result, save, generate } = canvas;
+  const [loras, setLoras] = useState(false);
   const generating = generate.isPending;
   const working = generating || canvas.improve.isPending;
   const ready =
@@ -91,6 +93,17 @@ export default function Canvas({
               <ArrowLeft size={17} />
               {working ? "Stop and return" : "Back to chat"}
             </button>
+            {status.data?.ready && (
+              <button
+                className={ROW + " w-auto! text-lilac!"}
+                disabled={working || busy}
+                onClick={() => setLoras(true)}
+              >
+                <Layers size={16} />
+                LoRAs
+              </button>
+            )}
+            {loras && <Loras canvas={canvas} close={() => setLoras(false)} />}
             <Dialog.Title className="ml-auto font-display text-2xl font-semibold">
               Canvas
             </Dialog.Title>
@@ -210,6 +223,18 @@ export default function Canvas({
                         ))}
                       </select>
                     </label>
+                    {canvas.community && (
+                      <button
+                        className={ROW + " mt-1 text-lilac!"}
+                        disabled={working}
+                        onClick={() => canvas.selectAsset("dreamshaper")}
+                      >
+                        <span className="truncate">
+                          {canvas.community.title}
+                        </span>{" "}
+                        ×
+                      </button>
+                    )}
                     {canvas.adapter && (
                       <p
                         role="status"
@@ -267,6 +292,7 @@ export default function Canvas({
                   </div>
                   {ready &&
                     !canvas.missing &&
+                    !canvas.community &&
                     !canvas.adapter &&
                     model.id === "dreamshaper" && (
                       <label className="flex items-center gap-2 text-sm cursor-pointer">

@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
               thinking: boolean;
               canvas_prompt?: boolean;
             };
+            source: string;
             variant: "2B" | "4B" | "dreamshaper" | "turbo" | "rousk" | "pira";
             progress: { onmessage: (n: number) => void };
             tokens: { onmessage: (s: string) => void };
@@ -29,8 +30,35 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "hub_search":
+              return args.source === "hf"
+                ? [{ title: "example/Model", id: "project", bytes: 0 }]
+                : args.source === "files"
+                  ? [{ title: "New.gguf", id: "chat", bytes: 700000000 }]
+                  : [{ title: "Ink", id: "ink", bytes: 4500000 }];
+            case "hub_download":
+              if (args.id === "ink") localStorage.setItem("ink", "yes");
+              else
+                localStorage.setItem(
+                  "testLibrary",
+                  JSON.stringify([
+                    {
+                      id: "chat",
+                      name: "New",
+                      size: 700000000,
+                      thinking: true,
+                    },
+                  ]),
+                );
+              return;
+            case "remove_model":
+              localStorage.setItem("testLibrary", "[]");
+              return;
             case "canvas_status":
               return {
+                community: localStorage.getItem("ink")
+                  ? [{ title: "Ink", id: "addon-ink" }]
+                  : [],
                 ready: !localStorage.getItem("noEngine"),
                 installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
                 loras: JSON.parse(localStorage.getItem("loras") ?? "[]"),
@@ -406,7 +434,20 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
+    await open("Model library");
+    await dialog.getByRole("button", { name: "Search Hugging Face" }).click();
+    await checkFormControls(dialog);
+    await dialog.getByRole("textbox").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await open("Canvas");
+    await dialog.getByRole("button", { name: "LoRAs", exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByRole("textbox").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+
     await checkFormControls(dialog);
     await dialog.getByLabel("Preset").focus();
     await checkFormControls(dialog);
@@ -784,9 +825,8 @@ for (const width of [1440, 580]) {
       await page.reload();
       if (width === 580)
         await page.getByRole("button", { name: "Show sidebar" }).click();
-      await page
-        .getByRole("button", { name: "Model library", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Canvas", exact: true }).click();
+      await page.getByRole("button", { name: "LoRAs", exact: true }).click();
       const list = page.getByRole("list", { name: "Map LoRAs" });
       await expect(list.getByRole("listitem")).toHaveCount(2);
       await expect(list.getByRole("img", { name: "LoRA" })).toHaveCount(2);
@@ -981,4 +1021,62 @@ test("Canvas can render without installing a chat model", async ({ page }) => {
   await expect(
     page.getByRole("dialog", { name: "Model library" }),
   ).toBeVisible();
+});
+
+test("catalog downloads, reasoning for other models and confirmed removal", async ({
+  page,
+}) => {
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Model library");
+  await click("Search Hugging Face");
+  await page.getByRole("textbox").fill("example");
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("ipc")),
+  ).not.toContain("hub_search");
+  await click("Search");
+  await click("example/Model");
+  await page.getByRole("button", { name: /New.gguf/ }).click();
+  await expect(
+    page.getByRole("button", { name: "New.gguf Installed" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("switch")).toBeVisible();
+  await click("Model library");
+  await click("Remove New");
+  await click("Cancel");
+  await click("Remove New");
+  await click("Remove");
+  await expect(page.getByRole("button", { name: "Remove New" })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("testLibrary"))).toBe(
+    "[]",
+  );
+});
+test("use an installed community LoRA for a six step render", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    localStorage.setItem("art", '["turbo","dreamshaper"]'),
+  );
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Canvas");
+  await click("LoRAs");
+  await click("Browse");
+  await page.getByRole("button", { name: /Ink.*MB/ }).click();
+  await page.getByRole("button", { name: /Ink.*Use/ }).click();
+  await page
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill("Lantern");
+  await click("Generate image");
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("render") ?? "null")),
+    )
+    .toMatchObject({
+      community: "addon-ink",
+      variant: "dreamshaper",
+      quick: false,
+    });
 });

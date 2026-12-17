@@ -16,11 +16,17 @@ import {
 import type { Model } from "../types/chat";
 import { reply, stop } from "./desktop";
 
-type Status = { ready: boolean; installed: ImageModel[]; loras: Lora[] };
+type Status = {
+  ready: boolean;
+  installed: ImageModel[];
+  loras: Lora[];
+  community?: { id: string; title: string }[];
+};
 type Preview = { png: string; seconds: number };
 type Scene = {
   variant: ImageModel;
   lora?: Lora;
+  community?: string;
   prompt: string;
   seed: number;
   quick: boolean;
@@ -43,6 +49,12 @@ export function useCanvas(enabled: boolean) {
   const [stopping, setStopping] = useState(false);
   const preset = presets.find((p) => p.name === presetName)!;
   const adapter = mapLoras.find((a) => a.id === preset.lora);
+  const [extra, setExtra] = useState<string>();
+  const community = status.data?.community?.find((a) => a.id === extra);
+  function chooseCommunity(id: string) {
+    selectAsset("dreamshaper");
+    setExtra(id);
+  }
   const variant =
     preset.model ?? selected ?? status.data?.installed[0] ?? "dreamshaper";
   const model = imageModels.find((m) => m.id === variant)!;
@@ -101,6 +113,7 @@ export function useCanvas(enabled: boolean) {
       : undefined;
   function selectPreset(name: string) {
     improve.reset();
+    setExtra(undefined);
     setPresetName(name);
     setQuick(false);
     if (!download.isPending) download.reset();
@@ -134,8 +147,9 @@ export function useCanvas(enabled: boolean) {
       prompt,
       variant,
       lora: preset.lora,
+      community: community?.id,
       seed: value,
-      quick: !adapter && variant === "dreamshaper" && quick,
+      quick: !community && !adapter && variant === "dreamshaper" && quick,
     });
   }
   async function cancel() {
@@ -152,6 +166,8 @@ export function useCanvas(enabled: boolean) {
     download,
     model,
     selectAsset,
+    community,
+    chooseCommunity,
     adapter,
     description,
     improve,

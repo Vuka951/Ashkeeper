@@ -72,3 +72,7 @@ Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull re
 `scripts/engines.mjs` pins the source archives and SHA-256 checksums for llama.cpp, whisper.cpp, stable-diffusion.cpp and its GGML submodule. Verify new digests against upstream before changing them. Build on each target OS. Run `npm run engines` to compile the tools and stage their license notices. The package script applies `src-tauri/standalone.json` so Tauri installs all three executables beside Ashkeeper. Keep the platform suffix on staged files. Tauri removes it when bundling.
 
 Check the installed app on a machine without developer tools. Download a model, disconnect, send a message and test dictation with the optional speech model. Run Canvas with an image model and save a PNG. Check the release files against SHA256SUMS. Never include a model, conversation, recording or personal configuration in the installer.
+
+### Catalog checks
+
+Run `cargo test --locked live_catalog -- --ignored` from `src-tauri` to check public search responses from Hugging Face and Civitai. This sends example search terms and retrieves metadata only. Keep search opt-in. The webview sends an ID for downloads. Rust owns the catalog URLs, filenames, size limits and hash checks. Use disposable files for removal tests.

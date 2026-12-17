@@ -104,6 +104,7 @@ pub struct Status {
     ready: bool,
     installed: Vec<Variant>,
     loras: Vec<Lora>,
+    community: Vec<crate::hub::Item>,
 }
 
 #[tauri::command]
@@ -127,6 +128,7 @@ pub fn canvas_status(store: State<Store>) -> Status {
         ready: executable("sd-cli").is_some(),
         installed: models,
         loras,
+        community: crate::hub::installed(&dir),
     }
 }
 
@@ -165,6 +167,7 @@ pub async fn download_image_model(
 pub struct Request {
     variant: Variant,
     lora: Option<Lora>,
+    community: Option<String>,
     prompt: String,
     seed: u32,
     #[serde(default)]
@@ -215,7 +218,12 @@ fn validate(req: &Request) -> Result<&str, String> {
             "Remove angle brackets from your prompt. Choose a preset to use a LoRA.".into(),
         );
     }
-    if req.lora.is_some() && (!matches!(req.variant, Variant::Dreamshaper) || req.quick) {
+    if req.lora.is_some() && req.community.is_some() {
+        return Err("Use one LoRA at a time.".into());
+    }
+    if (req.lora.is_some() || req.community.is_some())
+        && (!matches!(req.variant, Variant::Dreamshaper) || req.quick)
+    {
         return Err("Map presets need DreamShaper at its standard six steps.".into());
     }
     Ok(prompt)
@@ -250,6 +258,17 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
         return Err("Download this model first.".into());
     }
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    if let Some(id) = &req.community {
+        let (path, sha) = crate::hub::find(dir, id)?;
+        let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
+        if format!("{:x}", Sha256::digest(&bytes)) != sha {
+            return Err("LoRA verification failed.".into());
+        }
+        tokio::fs::write(work.path().join("custom.safetensors"), bytes)
+            .await
+            .map_err(|e| e.to_string())?;
+        prompt.push_str("<lora:custom:1.0>");
+    }
     if let Some(id) = req.lora {
         prompt.push_str(&stage_lora(dir, work.path(), id).await?);
     }
@@ -260,7 +279,7 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     let mut cmd = Command::new(binary);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
-    if req.lora.is_some() {
+    if req.lora.is_some() || req.community.is_some() {
         cmd.arg("--lora-model-dir").arg(work.path());
     }
     cmd.current_dir(work.path())
@@ -357,8 +376,16 @@ pub async fn export_png(canvas: State<'_, Canvas>) -> Result<bool, String> {
     Ok(true)
 }
 
+pub fn builtin(hash: &str) -> bool {
+    [Lora::Pira, Lora::Rousk]
+        .iter()
+        .any(|a| a.adapter().sha == hash)
+}
 pub fn remove(store: &Store, id: &str) -> Result<(), String> {
     let dir = store.0.join("images");
+    if id.starts_with("addon-") {
+        return std::fs::remove_file(crate::hub::find(&dir, id)?.0).map_err(|e| e.to_string());
+    }
     let path = match serde_json::from_value::<Download>(id.into()).map_err(|_| "Unknown model.")? {
         Download::Model(v) => dir.join(v.model().file),
         Download::Adapter(v) => dir.join("loras").join(v.adapter().file),
@@ -452,7 +479,7 @@ mod tests {
                 .unwrap();
             let req = Request {
                 variant: Variant::Dreamshaper,
-                lora: Some(serde_json::from_value(value).unwrap()),
+                community:None,lora: Some(serde_json::from_value(value).unwrap()),
                 prompt: description.into(),
                 seed: 2718,
                 quick: false,
@@ -493,6 +520,7 @@ mod tests {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
             variant: Variant::Dreamshaper,
+            community: None,
             lora: None,
             prompt: "a glowing amber lantern in a pine forest at twilight, digital painting".into(),
             seed: 42,

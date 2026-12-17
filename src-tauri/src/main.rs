@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod canvas;
 mod engine;
+mod hub;
 mod models;
 mod store;
 mod template;
@@ -13,6 +14,7 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
+            app.manage(hub::Hub::default());
             app.manage(canvas::Canvas::default());
             app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
@@ -28,6 +30,8 @@ fn main() {
             voice::dictate,
             voice::voice_control,
             voice::speak,
+            hub::hub_search,
+            hub::hub_download,
             models::models,
             models::remove_model,
             models::add_model,

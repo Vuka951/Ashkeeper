@@ -54,6 +54,14 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
 
+### Explore the shelves
+
+Open **Model library → Search Hugging Face** and enter a chat model name. Choose a repository, then a single GGUF file up to 8 GB. Start small on an 8 GB Mac. The engine needs room for your conversation too. Some community models require newer engines or a different chat template.
+
+For extra styles, open **Canvas → LoRAs**. Browse Civitai or search by name, then download an SD 1.5 SafeTensors add-on up to 256 MB. Click **Use** to pair it with DreamShaper. Changing the preset or image model clears that selection. Results depend on the adapter and its trigger words. Check the creator’s license before sharing your work.
+
+Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
+
 ## Paint by the fire
 
 Open **Canvas** in the sidebar. For your first picture, try **Use this prompt** under the lantern, then **Generate image**. You can draw without installing a chat model.
@@ -71,7 +79,7 @@ Each model comes from a community conversion on Hugging Face. Ashkeeper checks t
 
 ### Draw a map for tonight's game
 
-In Ashkeeper 0.11.0, open **Model library → Map LoRAs**. A LoRA is a small add-on that teaches DreamShaper a particular look. Download either one from Civitai, then click **Use preset**. You can also pick a preset in Canvas and download any missing files there. Once the files are installed, you can draw offline.
+Open **Canvas → LoRAs**. A LoRA is a small add-on that teaches DreamShaper a particular look. Download either one from Civitai, then click **Use preset**. You can also pick a preset in Canvas and download any missing files there. Once the files are installed, you can draw offline.
 
 | Canvas preset | DreamShaper add-on | Try it for |
 | --- | --- | --- |
@@ -130,7 +138,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 
 The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Canvas keeps its base models in `images/` and map add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
-The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for optional model downloads after installation.
+The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Chats, attachments and Canvas prompts stay local.
 
 ## Development
 
