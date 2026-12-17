@@ -1,3 +1,4 @@
+import Remove from "./Remove";
 import {
   Check,
   Download,
@@ -9,6 +10,7 @@ import { ROW } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 
 type Props = {
+  removeId?: string;
   kind: "Chat" | "Canvas" | "LoRA";
   name: string;
   description: string;
@@ -22,6 +24,7 @@ type Props = {
 };
 
 export default function QuickDownload({
+  removeId,
   kind,
   name,
   description,
@@ -97,6 +100,9 @@ export default function QuickDownload({
             <Download size={16} />
             {active ? "Downloading…" : "Download " + size(bytes)}
           </button>
+        )}
+        {installed && removeId && (
+          <Remove id={removeId} name={name} disabled={disabled} />
         )}
       </div>
       {active && (

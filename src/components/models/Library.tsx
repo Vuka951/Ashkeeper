@@ -1,3 +1,4 @@
+import Remove from "./Remove";
 import QuickDownload from "./QuickDownload";
 import ImageDownloads from "../canvas/ImageDownloads";
 import type { CanvasState } from "../../lib/queries/useCanvas";
@@ -64,6 +65,7 @@ export default function Library({
           <QuickDownload
             key={variant}
             kind="Chat"
+            removeId={local?.id}
             name={name}
             description={description}
             bytes={local?.size ?? bytes}
@@ -94,6 +96,7 @@ export default function Library({
               <QuickDownload
                 key={id}
                 kind="LoRA"
+                removeId={id}
                 name={name}
                 bytes={bytes}
                 description={preset}
@@ -123,18 +126,22 @@ export default function Library({
         </h3>
       )}
       {others.map((m) => (
-        <button
-          key={m.id}
-          title={m.name}
-          onClick={() => choose(m.id)}
-          className={ROW + " mb-1 py-2"}
-        >
-          <span className="truncate">{label(m.name)}</span>
-          <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
-            {size(m.size)}
-          </span>
-          {selected?.id === m.id && <Check size={16} className="text-ember" />}
-        </button>
+        <div key={m.id} className="flex items-center">
+          <button
+            title={m.name}
+            onClick={() => choose(m.id)}
+            className={ROW + " min-w-0 mb-1 py-2"}
+          >
+            <span className="truncate">{label(m.name)}</span>
+            <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
+              {size(m.size)}
+            </span>
+            {selected?.id === m.id && (
+              <Check size={16} className="text-ember" />
+            )}
+          </button>
+          <Remove id={m.id} name={m.name} />
+        </div>
       ))}
       <button
         disabled={!!install.active}

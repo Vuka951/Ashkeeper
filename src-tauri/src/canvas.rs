@@ -357,6 +357,15 @@ pub async fn export_png(canvas: State<'_, Canvas>) -> Result<bool, String> {
     Ok(true)
 }
 
+pub fn remove(store: &Store, id: &str) -> Result<(), String> {
+    let dir = store.0.join("images");
+    let path = match serde_json::from_value::<Download>(id.into()).map_err(|_| "Unknown model.")? {
+        Download::Model(v) => dir.join(v.model().file),
+        Download::Adapter(v) => dir.join("loras").join(v.adapter().file),
+    };
+    std::fs::remove_file(path).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

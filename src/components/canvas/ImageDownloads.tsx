@@ -49,6 +49,7 @@ export default function ImageDownloads({
             <QuickDownload
               key={id}
               kind="Canvas"
+              removeId={id}
               name={name}
               bytes={bytes}
               installed={installed}

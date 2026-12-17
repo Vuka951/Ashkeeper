@@ -206,3 +206,65 @@ async fn fetch(
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+fn forget(store: &Store, id: &str) -> Result<(), String> {
+    let model = inventory(store)?
+        .into_iter()
+        .find(|m| m.id == id)
+        .ok_or("Model no longer available.")?;
+    if model.path.parent() == Some(store.0.join("models").as_path()) {
+        std::fs::remove_file(&model.path).map_err(|e| e.to_string())?;
+    }
+    store
+        .open()?
+        .execute(
+            "DELETE FROM models WHERE path=?1",
+            [model.path.to_string_lossy()],
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_model(
+    store: State<'_, Store>,
+    engine: State<'_, crate::engine::Engine>,
+    id: String,
+) -> Result<(), String> {
+    engine
+        .with_canvas(async {
+            if id.len() == 64 {
+                forget(&store, &id)
+            } else {
+                crate::canvas::remove(&store, &id)
+            }
+        })
+        .await?
+        .ok_or("Removal cancelled.".into())
+}
+#[test]
+fn remove_managed_only() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store(root.path().to_owned());
+    store.init().unwrap();
+    let external = root.path().join("outside.gguf");
+    let managed = root.path().join("models/inside.gguf");
+    for file in [&external, &managed] {
+        std::fs::write(file, b"GGUF").unwrap();
+    }
+    store
+        .open()
+        .unwrap()
+        .execute(
+            "INSERT INTO models VALUES (?1)",
+            [external.to_string_lossy()],
+        )
+        .unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&external, root.path().join("models/link.gguf")).unwrap();
+    assert!(forget(&store, "../outside.gguf").is_err());
+    for m in inventory(&store).unwrap() {
+        forget(&store, &m.id).unwrap();
+    }
+    assert!(external.exists() && !managed.exists() && inventory(&store).unwrap().is_empty());
+}

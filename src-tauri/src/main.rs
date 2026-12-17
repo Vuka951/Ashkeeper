@@ -29,6 +29,7 @@ fn main() {
             voice::voice_control,
             voice::speak,
             models::models,
+            models::remove_model,
             models::add_model,
             models::download,
             engine::ready,
