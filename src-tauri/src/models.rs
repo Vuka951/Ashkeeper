@@ -35,7 +35,7 @@ fn inspect(path: &Path) -> Option<Model> {
         return None;
     }
     let name = path.file_stem()?.to_str()?.to_owned();
-    let thinking = name.to_lowercase().starts_with("qwen3.5-");
+    let thinking = crate::template::switchable(&mut file);
     let id = format!("{:x}", Sha256::digest(path.to_str()?.as_bytes()));
     Some(Model {
         id,

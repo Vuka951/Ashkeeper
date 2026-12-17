@@ -67,6 +67,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "cpal",
+ "memchr",
  "objc2",
  "objc2-av-foundation",
  "png",

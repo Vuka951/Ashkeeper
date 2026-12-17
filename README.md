@@ -102,7 +102,7 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 ## Chat tips
 
-**Reasoning** appears for files starting with `Qwen3.5-`. It requests thinking through the model's chat template. Support depends on the template and llama.cpp version.
+**Reasoning** appears when a GGUF chat template exposes `enable_thinking`, regardless of the model name. Models with fixed reasoning or a different switch may have no toggle.
 
 **Attachments** accept one searchable PDF or UTF-8 text file per message, including Markdown and code. Choose a file up to 20 MB. For PDFs the reader examines the first 100 pages. It picks up to four excerpts using words from your question. Ask about a specific topic for better results. Scans require OCR beforehand. Reattach a file to ask about another passage.
 

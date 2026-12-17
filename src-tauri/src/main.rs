@@ -3,6 +3,7 @@ mod canvas;
 mod engine;
 mod models;
 mod store;
+mod template;
 mod voice;
 use tauri::Manager;
 
