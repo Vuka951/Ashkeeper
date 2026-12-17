@@ -1,4 +1,5 @@
-import { Download, Paintbrush } from "lucide-react";
+import QuickDownload from "../models/QuickDownload";
+import { Download } from "lucide-react";
 import { imageModels, type ImageModel } from "../../lib/constants/canvas";
 import { ACTION, ROW } from "../../lib/constants/styles";
 import type { CanvasState } from "../../lib/queries/useCanvas";
@@ -33,41 +34,43 @@ export default function ImageDownloads({
     );
   return (
     <>
-      <h3 className="text-caption font-medium text-muted">
-        {open ? "Canvas · Image models" : "Quick downloads"}
-      </h3>
+      {!open && (
+        <h3 className="text-caption font-medium text-muted">Quick downloads</h3>
+      )}
       {imageModels.map(({ id, name, bytes, description }) => {
         const active = download.isPending && download.variables === id;
         const installed = status.data.installed.includes(id);
+        if (open)
+          return (
+            <QuickDownload
+              key={id}
+              kind="Canvas"
+              name={name}
+              bytes={bytes}
+              installed={installed}
+              description={description}
+              disabled={busy || download.isPending}
+              progress={active ? canvas.progress : undefined}
+              onSelect={() => open(id)}
+              onDownload={() => download.mutate(id)}
+            />
+          );
         return (
           <div key={id} className="border-b border-line py-3 last:border-0">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-medium">{name}</h4>
-                <p className="mt-1 text-caption text-muted">
-                  {installed ? "Installed · " + size(bytes) : description}
-                </p>
+                <p className="mt-1 text-caption text-muted">{description}</p>
               </div>
-              {installed ? (
-                <button
-                  className={ROW + " w-auto! shrink-0 text-ember!"}
-                  aria-label={"Open " + name + " in Canvas"}
-                  onClick={() => open?.(id)}
-                >
-                  <Paintbrush size={16} />
-                  Open
-                </button>
-              ) : (
-                <button
-                  className={ROW + " w-auto! shrink-0 text-ember!"}
-                  aria-label={"Download " + name + " · " + size(bytes)}
-                  disabled={busy || download.isPending}
-                  onClick={() => download.mutate(id)}
-                >
-                  <Download size={16} />
-                  {active ? "Downloading…" : size(bytes)}
-                </button>
-              )}
+              <button
+                className={ROW + " w-auto! shrink-0 text-ember!"}
+                aria-label={"Download " + name + " · " + size(bytes)}
+                disabled={busy || download.isPending}
+                onClick={() => download.mutate(id)}
+              >
+                <Download size={16} />
+                {active ? "Downloading…" : size(bytes)}
+              </button>
             </div>
             {active && <ImageProgress canvas={canvas} />}
           </div>

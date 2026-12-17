@@ -60,7 +60,7 @@ Open **Canvas** in the sidebar. For your first picture, try **Use this prompt** 
 
 ![Canvas with a lantern generated locally using DreamShaper](docs/canvas.png)
 
-Choose a quick download in Canvas or **Model library**.
+In **Model library**, all four models appear under **Quick downloads**. A speech bubble marks chat models and a paintbrush marks Canvas models. You can also download an image model directly in Canvas.
 
 | Image model | Download | Try it for |
 | --- | --- | --- |

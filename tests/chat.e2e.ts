@@ -685,3 +685,76 @@ test("Canvas with missing runtime explains setup", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("sd-cli");
   await expect(page.getByRole("button", { name: /Download/ })).toHaveCount(0);
 });
+
+for (const width of [1440, 580]) {
+  test(
+    "one quick download list shows chat and Canvas at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const installed of [false, true]) {
+        await page.evaluate((installed) => {
+          localStorage.setItem(
+            "art",
+            JSON.stringify(installed ? ["dreamshaper", "turbo"] : []),
+          );
+          localStorage.setItem(
+            "testLibrary",
+            JSON.stringify(
+              installed
+                ? ["2B", "4B"].map((id, i) => ({
+                    id,
+                    name: "Qwen3.5-" + id + "-Q4_K_M",
+                    size: i ? 2740937888 : 1280835840,
+                    thinking: true,
+                  }))
+                : [],
+            ),
+          );
+        }, installed);
+        await page.reload();
+        if (width === 580)
+          await page.getByRole("button", { name: "Show sidebar" }).click();
+        await page
+          .getByRole("button", { name: "Model library", exact: true })
+          .click();
+        const list = page.getByRole("list", { name: "Quick downloads" });
+        const rows = list.getByRole("listitem");
+        await expect(rows).toHaveCount(4);
+        await expect(rows.getByRole("heading")).toHaveText([
+          "Qwen 3.5 2B",
+          "Qwen 3.5 4B",
+          "DreamShaper 8 LCM",
+          "SD-Turbo",
+        ]);
+        for (let i = 0; i < 4; i++)
+          await expect(
+            rows.nth(i).getByRole("img", { name: i < 2 ? "Chat" : "Canvas" }),
+          ).toBeVisible();
+        await expect(
+          list.getByRole("button", { name: /^Download / }),
+        ).toHaveCount(installed ? 0 : 4);
+        await expect(
+          page.getByRole("heading", { name: "Canvas · Image models" }),
+        ).toHaveCount(0);
+        await page.evaluate(() => document.fonts.ready);
+        const add = page.getByRole("button", { name: "Add a GGUF file" });
+        expect((await add.boundingBox())!.y).toBeGreaterThan(
+          (await rows.last().boundingBox())!.y,
+        );
+        await expect(rows.last()).toBeInViewport({ ratio: 0.99 });
+        await page.screenshot({
+          path: info.outputPath("library-" + width + "-" + installed + ".png"),
+        });
+        if (installed) {
+          await list
+            .getByRole("button", { name: "Open DreamShaper 8 LCM in Canvas" })
+            .click();
+          await expect(page.getByLabel("Image model")).toHaveValue(
+            "dreamshaper",
+          );
+        }
+      }
+    },
+  );
+}

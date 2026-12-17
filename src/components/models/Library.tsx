@@ -1,9 +1,10 @@
+import QuickDownload from "./QuickDownload";
 import ImageDownloads from "../canvas/ImageDownloads";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import type { ImageModel } from "../../lib/constants/canvas";
-import { Check, Download, FolderOpen } from "lucide-react";
+import { Check, FolderOpen } from "lucide-react";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
-import { ACTION, ROW } from "../../lib/constants/styles";
+import { ROW } from "../../lib/constants/styles";
 import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import { label, size } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
@@ -58,60 +59,30 @@ export default function Library({
       <h3 className="mb-1 text-caption font-medium text-muted">
         Quick downloads
       </h3>
-      {catalog.map(({ name, variant, description, bytes, local }) => {
-        const active = install.active === variant;
-        const chosen = local && local.id === selected?.id;
-        return (
-          <div key={variant} className="border-b border-line py-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h4 className="font-medium">{name}</h4>
-                <p className="mt-1 text-caption text-muted">{description}</p>
-              </div>
-              {local ? (
-                <button
-                  className={ROW + " w-auto! shrink-0 text-ember!"}
-                  aria-label={(chosen ? "Selected " : "Use ") + name}
-                  aria-pressed={!!chosen}
-                  onClick={() => choose(local.id)}
-                >
-                  {chosen && <Check size={16} />}
-                  {chosen ? "Selected" : "Use model"}
-                </button>
-              ) : (
-                <button
-                  className={ACTION + " shrink-0"}
-                  disabled={!!install.active || canvas.download.isPending}
-                  aria-label={"Download " + name + " · " + size(bytes)}
-                  onClick={() => install.start(variant)}
-                >
-                  <Download size={16} />
-                  {active ? "Downloading…" : "Download " + size(bytes)}
-                </button>
-              )}
-            </div>
-            {local && (
-              <p className="mt-1 text-caption text-muted tabular-nums">
-                Installed · {size(local.size)}
-              </p>
-            )}
-            {active && (
-              <div role="status" className="mt-3 text-caption text-muted">
-                <progress
-                  className="block h-1.5 w-full accent-ember"
-                  aria-label={name + " download"}
-                  max={bytes}
-                  value={install.progress}
-                />
-                <p className="mt-2 tabular-nums">
-                  {size(install.progress)} of {size(bytes)} · You can close the
-                  library.
-                </p>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      <div role="list" aria-label="Quick downloads">
+        {catalog.map(({ name, variant, description, bytes, local }) => (
+          <QuickDownload
+            key={variant}
+            kind="Chat"
+            name={name}
+            description={description}
+            bytes={local?.size ?? bytes}
+            installed={!!local}
+            selected={!!local && local.id === selected?.id}
+            disabled={!!install.active || canvas.download.isPending}
+            progress={install.active === variant ? install.progress : undefined}
+            onSelect={() => {
+              if (local) choose(local.id);
+            }}
+            onDownload={() => install.start(variant)}
+          />
+        ))}
+        <ImageDownloads
+          canvas={canvas}
+          open={openCanvas}
+          busy={!!install.active}
+        />
+      </div>
       {!!others.length && (
         <h3 className="mt-4 mb-1 text-caption font-medium text-muted">
           Other models
@@ -143,13 +114,6 @@ export default function Library({
           {String(install.error)}
         </p>
       )}
-      <section className="mt-4">
-        <ImageDownloads
-          canvas={canvas}
-          open={openCanvas}
-          busy={!!install.active}
-        />
-      </section>
     </Sheet>
   );
 }
