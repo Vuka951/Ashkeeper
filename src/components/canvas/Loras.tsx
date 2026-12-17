@@ -12,7 +12,7 @@ export default function Loras({
   canvas: CanvasState;
   close: () => void;
 }) {
-  const addons = canvas.status.data?.community ?? [];
+  const addons = canvas.compatible;
   return (
     <Sheet
       title="LoRAs"
@@ -36,7 +36,9 @@ export default function Loras({
       <p className="text-sm text-muted">
         {canvas.model.id === "turbo"
           ? "SD-Turbo cannot use these SD 1.5 LoRAs. Choosing one switches to DreamShaper."
-          : "These SD 1.5 LoRAs match " +
+          : "These " +
+            (canvas.xl ? "SDXL" : "SD 1.5") +
+            " LoRAs match " +
             (canvas.checkpoint?.title ?? canvas.model.name) +
             ". Results vary by model."}
       </p>
@@ -74,7 +76,25 @@ export default function Loras({
           })}
         </section>
       )}
-      <Catalog lora installed={addons.map((a) => a.id)} />
+      {canvas.status.data?.community
+        ?.filter((a) => !addons.includes(a))
+        .map((a) => (
+          <div
+            key={a.id}
+            className="flex items-center justify-between gap-2 text-caption text-muted mt-2"
+          >
+            <span className="min-w-0 wrap-anywhere">
+              {a.title} · Requires {canvas.xl ? "SD 1.5" : "SDXL"}
+            </span>
+            <Remove id={a.id} name={a.title} />
+          </div>
+        ))}
+      <Catalog
+        key={String(canvas.xl)}
+        xl={canvas.xl}
+        lora
+        installed={addons.map((a) => a.id)}
+      />
     </Sheet>
   );
 }

@@ -7,15 +7,26 @@ import { ACTION, ROW, FIELD } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 type Item = { id: string; title: string; bytes: number };
 export default function Catalog({
+  xl = false,
   image = false,
   lora = false,
   installed,
 }: {
+  xl?: boolean;
   image?: boolean;
   lora?: boolean;
   installed: string[];
 }) {
   const art = image || lora;
+  const [family, setFamily] = useState(xl ? "SDXL" : "SD 1.5");
+  const large = family === "SDXL";
+  const prefix = image
+    ? large
+      ? "sdxl-"
+      : "sd15-"
+    : large
+      ? "xladdon-"
+      : "addon-";
   const client = useQueryClient();
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState(0);
@@ -23,7 +34,7 @@ export default function Catalog({
     mutationFn: (query: string) =>
       invoke<Item[]>("hub_search", {
         query,
-        source: image ? "image" : lora ? "lora" : "hf",
+        source: art ? (image ? "image" : "lora") + (large ? "-xl" : "") : "hf",
       }),
   });
   const files = useMutation({
@@ -45,6 +56,22 @@ export default function Catalog({
   const error = download.error || results.error;
   return (
     <section className="mt-4">
+      {image && (
+        <select
+          aria-label="Model family"
+          className={FIELD + " mb-2"}
+          value={family}
+          disabled={results.isPending || download.isPending}
+          onChange={(e) => {
+            setFamily(e.target.value);
+            projects.reset();
+            download.reset();
+          }}
+        >
+          <option value="SD 1.5">SD 1.5 · 512 × 512</option>
+          <option value="SDXL">SDXL · 1024 × 1024</option>
+        </select>
+      )}
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -80,10 +107,12 @@ export default function Catalog({
       <p className="mt-2 text-caption text-muted">
         Search sends your query to {provider}.{" "}
         {image
-          ? "SD 1.5 models for 8 GB Macs. Allow about a minute per image as a rough guide."
+          ? large
+            ? "SDXL needs more memory and takes longer to render."
+            : "Larger models may need more memory."
           : lora
-            ? "SD 1.5 add-ons up to 256 MB."
-            : "Single GGUF files up to 8 GB. Choose a size that fits your memory."}
+            ? "Showing " + family + " add-ons."
+            : "Allow memory for the model and your conversation."}
       </p>
       {!files.isIdle && (
         <button
@@ -110,11 +139,7 @@ export default function Catalog({
       )}
       {results.data?.map((item) => {
         const local = installed.includes(
-          image
-            ? "sd15-" + item.id
-            : lora
-              ? "addon-" + item.id
-              : item.title.replace(/\.gguf$/i, ""),
+          art ? prefix + item.id : item.title.replace(/\.gguf$/i, ""),
         );
         const active = download.isPending && download.variables === item.id;
         return (
@@ -130,11 +155,9 @@ export default function Catalog({
               {item.title}
               {image && (
                 <span className="block text-caption text-muted">
-                  SD 1.5 LoRAs ·{" "}
-                  {referenceTime("sd15-" + item.id) ??
-                    (item.bytes > 2200000000
-                      ? "Higher memory use · Estimated"
-                      : "Likely to fit in 8 GB · Estimated")}
+                  {family} LoRAs
+                  {referenceTime(prefix + item.id) &&
+                    " · " + referenceTime(prefix + item.id)}
                 </span>
               )}
             </span>

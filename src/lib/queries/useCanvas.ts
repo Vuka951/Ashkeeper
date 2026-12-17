@@ -50,7 +50,7 @@ export function useCanvas(enabled: boolean) {
   const preset = presets.find((p) => p.name === presetName)!;
 
   const [extra, setExtra] = useState<string>();
-  const community = status.data?.community?.find((a) => a.id === extra);
+
   const [checkpointId, setCheckpointId] = useState<string>();
   const checkpoints = status.data?.checkpoints ?? [];
   const checkpoint =
@@ -58,7 +58,13 @@ export function useCanvas(enabled: boolean) {
     (!selected && preset.model !== "turbo" && !status.data?.installed.length
       ? checkpoints[0]
       : undefined);
+  const xl = !!checkpoint?.id.startsWith("sdxl-");
+  const compatible = (status.data?.community ?? []).filter((a) =>
+    a.id.startsWith(xl ? "xladdon-" : "addon-"),
+  );
+  const community = compatible.find((a) => a.id === extra);
   function chooseImage(id: string) {
+    if (xl !== id.startsWith("sdxl-")) setExtra(undefined);
     if (id === "turbo" || id === "dreamshaper") {
       selectAsset(id);
       return;
@@ -162,7 +168,7 @@ export function useCanvas(enabled: boolean) {
   function selectAsset(id: CanvasAsset) {
     setCheckpointId(undefined);
     setSelected(id);
-    if (id === "turbo") setExtra(undefined);
+    if (id === "turbo" || xl) setExtra(undefined);
     selectPreset(plain);
   }
   const canRender = !!(
@@ -204,6 +210,8 @@ export function useCanvas(enabled: boolean) {
     download,
     model,
     checkpoint,
+    xl,
+    compatible,
     checkpoints,
     chooseImage,
     selectAsset,

@@ -44,7 +44,7 @@ fn gguf(data: &Value, project: &str, f: &Value) -> Option<Item> {
         || ["mmproj", "-of-", "imatrix"]
             .iter()
             .any(|s| name.contains(s))
-        || !(1..=8_000_000_000).contains(&bytes)
+        || bytes == 0
     {
         return None;
     }
@@ -57,30 +57,38 @@ fn gguf(data: &Value, project: &str, f: &Value) -> Option<Item> {
         url: format!("https://huggingface.co/{project}/resolve/{sha}/{file}"),
     })
 }
-fn civitai(m: &Value, checkpoint: bool) -> Option<Item> {
+fn civitai(m: &Value, checkpoint: bool, xl: bool) -> Vec<Item> {
     if m["nsfw"] != false || m["type"] != if checkpoint { "Checkpoint" } else { "LORA" } {
+        return vec![];
+    }
+    let family = if xl { "SDXL 1.0" } else { "SD 1.5" };
+    let Some(v) = m["modelVersions"]
+        .as_array()
+        .and_then(|versions| versions.iter().find(|v| v["baseModel"] == family))
+    else {
+        return vec![];
+    };
+    v["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| asset(m, v, f, checkpoint, xl))
+        .collect()
+}
+fn asset(m: &Value, v: &Value, f: &Value, checkpoint: bool, xl: bool) -> Option<Item> {
+    if f["type"] != "Model"
+        || f["virusScanResult"] != "Success"
+        || f["pickleScanResult"] != "Success"
+        || !f["name"]
+            .as_str()?
+            .to_ascii_lowercase()
+            .ends_with(".safetensors")
+    {
         return None;
     }
-    let v = m["modelVersions"]
-        .as_array()?
-        .iter()
-        .find(|v| v["baseModel"] == "SD 1.5")?;
-    let f = v["files"].as_array()?.iter().find(|f| {
-        f["type"] == "Model"
-            && (!checkpoint
-                || (f["metadata"]["fp"] == "fp16"
-                    && f["sizeKB"]
-                        .as_f64()
-                        .is_some_and(|kb| (1_950_000.0..=2_400_000.0).contains(&kb))))
-            && f["virusScanResult"] == "Success"
-            && f["pickleScanResult"] == "Success"
-            && f["name"]
-                .as_str()
-                .is_some_and(|s| s.to_ascii_lowercase().ends_with(".safetensors"))
-    })?;
     let id = f["hashes"]["SHA256"].as_str()?.to_lowercase();
     let bytes = (f["sizeKB"].as_f64()? * 1024.).ceil() as u64;
-    if !hex(&id, 64) || (!checkpoint && !(1..=256_000_000).contains(&bytes)) {
+    if !hex(&id, 64) || bytes == 0 {
         return None;
     }
     let title = format!(
@@ -88,13 +96,25 @@ fn civitai(m: &Value, checkpoint: bool) -> Option<Item> {
         m["name"].as_str()?,
         m["creator"]["username"].as_str()?
     );
+    let title = if checkpoint {
+        format!(
+            "{} · {}",
+            title,
+            f["metadata"]["fp"].as_str().unwrap_or("SafeTensors")
+        )
+    } else {
+        title
+    };
     let slug: String = title
         .chars()
         .take(70)
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
     Some(Item {
-        file: format!("custom-{slug}-{id}.safetensors"),
+        file: format!(
+            "{}-{slug}-{id}.safetensors",
+            if xl { "xl" } else { "custom" }
+        ),
         id,
         title,
         bytes,
@@ -111,6 +131,12 @@ fn civitai(m: &Value, checkpoint: bool) -> Option<Item> {
     })
 }
 async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
+    let xl = matches!(source, "image-xl" | "lora-xl");
+    let source = if xl {
+        source.trim_end_matches("-xl")
+    } else {
+        source
+    };
     if q.len() > 180 || (source != "image" && source != "lora" && q.is_empty()) {
         return Err("Enter a short model name.".into());
     }
@@ -141,7 +167,7 @@ async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
                     "LORA"
                 },
             ),
-            ("baseModels", "SD 1.5"),
+            ("baseModels", if xl { "SDXL 1.0" } else { "SD 1.5" }),
             ("nsfw", "false"),
             ("limit", "15"),
         ]),
@@ -196,7 +222,7 @@ async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
             .as_array()
             .ok_or("Missing catalog results.")?
             .iter()
-            .filter_map(|m| civitai(m, source == "image"))
+            .flat_map(|m| civitai(m, source == "image", xl))
             .collect(),
     };
     if source == "files" {
@@ -243,23 +269,24 @@ pub fn installed(dir: &Path) -> Vec<Item> {
     inventory(dir, false)
 }
 pub fn inventory(dir: &Path, checkpoint: bool) -> Vec<Item> {
-    let (folder, prefix, limit) = if checkpoint {
-        ("checkpoints", "sd15", 2_457_600_000)
-    } else {
-        ("loras", "addon", 256_000_000)
-    };
+    let folder = if checkpoint { "checkpoints" } else { "loras" };
     let mut list: Vec<Item> = std::fs::read_dir(dir.join(folder))
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let (slug, id) = name
-                .strip_prefix("custom-")?
-                .strip_suffix(".safetensors")?
-                .rsplit_once('-')?;
+            let (family, rest) = name.split_once('-')?;
+            let prefix = match (family, checkpoint) {
+                ("custom", true) => "sd15",
+                ("custom", false) => "addon",
+                ("xl", true) => "sdxl",
+                ("xl", false) => "xladdon",
+                _ => return None,
+            };
+            let (slug, id) = rest.strip_suffix(".safetensors")?.rsplit_once('-')?;
             let bytes = e.metadata().ok()?.len();
-            if !e.file_type().ok()?.is_file() || !hex(id, 64) || !safe(slug) || bytes > limit {
+            if !e.file_type().ok()?.is_file() || !hex(id, 64) || !safe(slug) || bytes == 0 {
                 return None;
             }
             Some(Item {
@@ -299,7 +326,7 @@ pub fn inventory(dir: &Path, checkpoint: bool) -> Vec<Item> {
     list
 }
 pub fn find(dir: &Path, id: &str) -> Result<(std::path::PathBuf, String), String> {
-    let checkpoint = id.starts_with("sd15-");
+    let checkpoint = id.starts_with("sd15-") || id.starts_with("sdxl-");
     let item = inventory(dir, checkpoint)
         .into_iter()
         .find(|a| a.id == id)
@@ -324,8 +351,7 @@ mod tests {
             "a-00001-of-00002.gguf",
             "model.gguf",
         ] {
-            let f =
-                serde_json::json!({"rfilename":file,"size":128,"lfs":{"sha256":"b".repeat(64)}});
+            let f = serde_json::json!({"rfilename":file,"size":12000000000u64,"lfs":{"sha256":"b".repeat(64)}});
             assert_eq!(gguf(&data, "a/b", &f).is_some(), file == "model.gguf");
         }
     }
@@ -333,25 +359,32 @@ mod tests {
     fn restrict_image_catalog_and_isolate_downloads() {
         let hash = "b".repeat(64);
         let mut data = serde_json::json!({"type":"Checkpoint","nsfw":false,"name":"Example","creator":{"username":"Oak"},"modelVersions":[{"id":42,"baseModel":"SD 1.5","files":[{"type":"Model","id":9,"name":"Oak.safetensors","sizeKB":2082667.125,"metadata":{"fp":"fp16"},"hashes":{"SHA256":hash},"pickleScanResult":"Success","virusScanResult":"Success"}]}]});
-        let item = civitai(&data, true).unwrap();
+        let item = civitai(&data, true, false).pop().unwrap();
         assert_eq!(item.folder, "images/checkpoints");
-        assert!(civitai(&data, false).is_none());
+        assert!(civitai(&data, false, false).is_empty());
         for (field, val) in [
             ("name", serde_json::json!("Oak.ckpt")),
-            ("sizeKB", serde_json::json!(5000000)),
+            ("sizeKB", serde_json::json!(0)),
             ("virusScanResult", serde_json::json!("Failed")),
         ] {
             let mut other = data.clone();
             other["modelVersions"][0]["files"][0][field] = val;
-            assert!(civitai(&other, true).is_none());
+            assert!(civitai(&other, true, false).is_empty());
         }
-        data["modelVersions"][0]["baseModel"] = "SDXL".into();
-        assert!(civitai(&data, true).is_none());
+        data["modelVersions"][0]["baseModel"] = "SDXL 1.0".into();
+        data["modelVersions"][0]["files"][0]["sizeKB"] = 12000000.into();
+        assert!(civitai(&data, true, false).is_empty());
+        let xl = civitai(&data, true, true).pop().unwrap();
+        assert_eq!(xl.bytes, 12_288_000_000);
         let root = tempfile::tempdir().unwrap();
         let store = Store(root.path().to_owned());
         let dir = root.path().join("images");
         let files = root.path().join(item.folder);
         std::fs::create_dir_all(&files).unwrap();
+        let xlpath = files.join(xl.file);
+        std::fs::write(&xlpath, b"example").unwrap();
+        assert_eq!(find(&dir, &format!("sdxl-{hash}")).unwrap().0, xlpath);
+        crate::canvas::remove(&store, &format!("sdxl-{hash}")).unwrap();
         let path = files.join(item.file);
         std::fs::write(&path, b"example").unwrap();
         let id = format!("sd15-{hash}");
@@ -385,6 +418,8 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        assert!(!search("image-xl", "").await.unwrap().is_empty());
+        assert!(!search("lora-xl", "").await.unwrap().is_empty());
         assert!(!search("image", "illustration").await.unwrap().is_empty());
         assert!(!search("image", "").await.unwrap().is_empty());
         assert!(!search("lora", "pixel").await.unwrap().is_empty());

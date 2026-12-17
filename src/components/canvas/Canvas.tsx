@@ -114,7 +114,7 @@ export default function Canvas({
             </Dialog.Title>
           </header>
           <Dialog.Description className="sr-only">
-            Generate a 512 by 512 image on this device and save it as a PNG.
+            Generate an image on this device and save it as a PNG.
           </Dialog.Description>
           <div className="mx-auto my-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_minmax(18rem,37%)] items-center gap-5 p-5 md:gap-10 md:p-8 lg:gap-16 lg:p-12">
             <figure className="mx-auto w-full max-w-[min(32rem,calc(100dvh-12rem))]">
@@ -147,7 +147,10 @@ export default function Canvas({
                       {result.checkpoint
                         ? (canvas.checkpoints.find(
                             (m) => m.id === result.checkpoint,
-                          )?.title ?? "SD 1.5")
+                          )?.title ??
+                          (result.checkpoint.startsWith("sdxl-")
+                            ? "SDXL"
+                            : "SD 1.5"))
                         : imageModels.find((m) => m.id === result.variant)
                             ?.name}{" "}
                       · {used && used.title + " · "}
@@ -345,7 +348,8 @@ export default function Canvas({
                     <p className="mt-3 text-caption text-muted">
                       {result
                         ? "Save the PNG before replacing it or quitting."
-                        : "512 × 512 PNG · Runs on this device"}
+                        : (canvas.xl ? "1024 × 1024" : "512 × 512") +
+                          " PNG · Runs on this device"}
                     </p>
                   </div>
                 )}

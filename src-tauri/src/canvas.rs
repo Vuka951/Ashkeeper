@@ -180,10 +180,11 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     let mut reader = png::Decoder::new(Cursor::new(bytes))
         .read_info()
         .map_err(|_| bad)?;
-    if reader.info().size() != (512, 512) {
+    let side = reader.info().width;
+    if !matches!(side, 512 | 1024) || reader.info().height != side {
         return Err(bad.into());
     }
-    let mut data = vec![0; 512 * 512 * 4];
+    let mut data = vec![0; (side * side * 4) as usize];
     let frame = reader.next_frame(&mut data).map_err(|_| bad)?;
     if !matches!(frame.color_type, png::ColorType::Rgb | png::ColorType::Rgba)
         || frame.bit_depth != png::BitDepth::Eight
@@ -191,7 +192,7 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         return Err(bad.into());
     }
     let mut png = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png, 512, 512);
+    let mut encoder = png::Encoder::new(&mut png, side, side);
     encoder.set_color(frame.color_type);
     encoder
         .write_header()
@@ -209,17 +210,24 @@ fn validate(req: &Request) -> Result<&str, String> {
     // Only the app can insert engine directives into the prompt.
     if prompt.contains('<') {
         return Err(
-            "Remove angle brackets from your prompt. Choose a preset to use a LoRA.".into(),
+            "Remove angle brackets from your prompt. Choose an add-on from the LoRAs menu.".into(),
         );
     }
+    let xl = req
+        .checkpoint
+        .as_deref()
+        .is_some_and(|id| id.starts_with("sdxl-"));
     if req.checkpoint.as_ref().is_some_and(|id| {
-        !id.starts_with("sd15-") || req.quick || !matches!(req.variant, Variant::Dreamshaper)
+        (!id.starts_with("sd15-") && !xl)
+            || req.quick
+            || !matches!(req.variant, Variant::Dreamshaper)
     }) || req
         .community
         .as_ref()
-        .is_some_and(|id| !id.starts_with("addon-"))
+        .is_some_and(|id| !id.starts_with(if xl { "xladdon-" } else { "addon-" }))
+        || (xl && req.lora.is_some())
     {
-        return Err("Choose a compatible SD 1.5 model and LoRA.".into());
+        return Err("Choose a LoRA trained for this model family.".into());
     }
     if req.lora.is_some() && req.community.is_some() {
         return Err("Use one LoRA at a time.".into());
@@ -227,7 +235,7 @@ fn validate(req: &Request) -> Result<&str, String> {
     if (req.lora.is_some() || req.community.is_some())
         && (!matches!(req.variant, Variant::Dreamshaper) || req.quick)
     {
-        return Err("Use an SD 1.5 model with Quick draft off for LoRAs.".into());
+        return Err("Use a compatible checkpoint with Quick draft off for LoRAs.".into());
     }
     Ok(prompt)
 }
@@ -256,6 +264,15 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     let mut prompt = validate(req)?.to_owned();
     let mut model = req.variant.model();
     let quick = req.quick && matches!(req.variant, Variant::Dreamshaper);
+    let side = if req
+        .checkpoint
+        .as_deref()
+        .is_some_and(|id| id.starts_with("sdxl-"))
+    {
+        "1024"
+    } else {
+        "512"
+    };
     let path = if let Some(id) = &req.checkpoint {
         model.sampler = "euler_a";
         model.cfg = "7.5";
@@ -270,13 +287,29 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
     if let Some(id) = &req.community {
         let (path, sha) = crate::hub::find(dir, id)?;
-        let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
-        if format!("{:x}", Sha256::digest(&bytes)) != sha {
-            return Err("LoRA verification failed.".into());
-        }
-        tokio::fs::write(work.path().join("custom.safetensors"), bytes)
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut input = tokio::fs::File::open(path)
             .await
             .map_err(|e| e.to_string())?;
+        let mut out = tokio::fs::File::create_new(work.path().join("custom.safetensors"))
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut hash = Sha256::new();
+        let mut chunk = vec![0; 1024 * 1024];
+        loop {
+            let n = input.read(&mut chunk).await.map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&chunk[..n]);
+            out.write_all(&chunk[..n])
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        out.flush().await.map_err(|e| e.to_string())?;
+        if format!("{:x}", hash.finalize()) != sha {
+            return Err("LoRA verification failed.".into());
+        }
         prompt.push_str("<lora:custom:1.0>");
     }
     if let Some(id) = req.lora {
@@ -308,9 +341,9 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
             "-t",
             "4",
             "-W",
-            "512",
+            side,
             "-H",
-            "512",
+            side,
             "--seed",
             &req.seed.to_string(),
             "-o",
@@ -400,7 +433,10 @@ pub fn legacy_adapters() -> impl Iterator<Item = (&'static str, &'static str, &'
 }
 pub fn remove(store: &Store, id: &str) -> Result<(), String> {
     let dir = store.0.join("images");
-    if id.starts_with("addon-") || id.starts_with("sd15-") {
+    if ["addon-", "sd15-", "sdxl-", "xladdon-"]
+        .iter()
+        .any(|prefix| id.starts_with(prefix))
+    {
         return std::fs::remove_file(crate::hub::find(&dir, id)?.0).map_err(|e| e.to_string());
     }
     let path = match serde_json::from_value::<Download>(id.into()).map_err(|_| "Unknown model.")? {
@@ -422,6 +458,16 @@ mod tests {
             assert!(serde_json::from_str::<Request>(value).is_err());
         }
         assert!(pixels(vec![0; 8]).is_err());
+    }
+    #[test]
+    fn matching_xl_adapters() {
+        let mut r:Request=serde_json::from_value(serde_json::json!({"variant":"dreamshaper","checkpoint":"sdxl-example","community":"xladdon-example","prompt":"cat","seed":1})).unwrap();
+        assert!(validate(&r).is_ok());
+        r.community = Some("addon-example".into());
+        assert!(validate(&r).is_err());
+        r.checkpoint = None;
+        r.community = Some("xladdon-example".into());
+        assert!(validate(&r).is_err());
     }
     #[test]
     fn only_approved_map_settings() {
@@ -539,24 +585,27 @@ mod tests {
 
     #[test]
     fn preview_keeps_rgb_and_drops_generation_notes() {
-        let mut bytes = Vec::new();
-        let mut encoder = png::Encoder::new(&mut bytes, 512, 512);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder
-            .add_text_chunk("prompt".into(), "hidden prompt".into())
-            .unwrap();
-        let expected = vec![175; 512 * 512 * 3];
-        encoder
-            .write_header()
-            .unwrap()
-            .write_image_data(&expected)
-            .unwrap();
-        let clean = pixels(bytes).unwrap();
-        let mut reader = png::Decoder::new(Cursor::new(&clean)).read_info().unwrap();
-        assert!(reader.info().uncompressed_latin1_text.is_empty());
-        let mut decoded = vec![0; expected.len()];
-        reader.next_frame(&mut decoded).unwrap();
-        assert_eq!(expected, decoded);
+        for side in [512, 1024] {
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, side, side);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder
+                .add_text_chunk("prompt".into(), "hidden prompt".into())
+                .unwrap();
+            let expected = vec![175; (side * side * 3) as usize];
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&expected)
+                .unwrap();
+            let clean = pixels(bytes).unwrap();
+            let mut reader = png::Decoder::new(Cursor::new(&clean)).read_info().unwrap();
+            assert!(reader.info().uncompressed_latin1_text.is_empty());
+            let mut decoded = vec![0; expected.len()];
+            reader.next_frame(&mut decoded).unwrap();
+            assert_eq!(expected, decoded);
+            assert_eq!(reader.info().size(), (side, side));
+        }
     }
 
     #[tokio::test]
