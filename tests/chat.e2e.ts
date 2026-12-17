@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
             request: {
               messages: { role: string; content: string }[];
               thinking: boolean;
+              canvas_prompt?: boolean;
             };
             variant: "2B" | "4B" | "dreamshaper" | "turbo" | "rousk" | "pira";
             progress: { onmessage: (n: number) => void };
@@ -129,6 +130,17 @@ test.beforeEach(async ({ page }) => {
                 : JSON.parse(localStorage.getItem("priorChats") ?? "[]");
             case "reply":
               localStorage.setItem("lastRequest", JSON.stringify(args.request));
+              if (args.request.canvas_prompt) {
+                if (localStorage.getItem("waitRewrite"))
+                  return new Promise((resolve) => {
+                    done = () => resolve(false);
+                  });
+                args.tokens.onmessage(
+                  localStorage.getItem("rewrite") ??
+                    "Two islands with rocky shores, a single oak bridge across the channel, no people.",
+                );
+                return true;
+              }
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
               return true;
@@ -869,3 +881,104 @@ for (const width of [1440, 580]) {
     },
   );
 }
+
+for (const width of [1440, 580]) {
+  test(
+    "Canvas local rewrite is optional and separate from chat at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        localStorage.setItem("art", '["dreamshaper","turbo"]');
+        localStorage.setItem("loras", '["rousk"]');
+      });
+      await page.reload();
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByRole("button", { name: "Canvas", exact: true }).click();
+      const d = page.getByRole("dialog");
+      const preset = d.getByRole("combobox", { name: "Preset" });
+      await preset.selectOption("D&D battle map");
+      const prompt = d.getByRole("textbox", { name: "Prompt", exact: true });
+      const improve = d.getByRole("button", { name: "Improve prompt" });
+      const generate = d.getByRole("button", { name: "Generate image" });
+      await expect(improve).toBeDisabled();
+      const original = "Two islands, one bridge, no people";
+      await prompt.fill(original);
+      await improve.click();
+      await expect(d.getByText("Suggestion from Qwen 3.5 2B")).toBeVisible();
+      await expect(prompt).toHaveValue(original);
+      await expect(generate).toBeDisabled();
+      await checkFormControls(d);
+      await page.screenshot({
+        path: info.outputPath("rewrite-" + width + ".png"),
+      });
+      const request = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      );
+      expect(request).toMatchObject({
+        model: "small",
+        thinking: false,
+        canvas_prompt: true,
+        messages: [
+          {
+            role: "system",
+            content: expect.stringMatching(/map viewed from above/),
+          },
+          { role: "user", content: original },
+        ],
+      });
+      await d.getByRole("button", { name: "Keep original" }).click();
+      await expect(prompt).toHaveValue(original);
+      await page.evaluate(() => localStorage.setItem("waitRewrite", "yes"));
+      await improve.click();
+      await expect(generate).toBeDisabled();
+      await d.getByRole("button", { name: "Stop improving" }).click();
+      await expect(improve).toBeEnabled();
+      await page.evaluate(() => {
+        localStorage.removeItem("waitRewrite");
+        localStorage.setItem("rewrite", "<lora:other:1>");
+      });
+      await improve.click();
+      await expect(d.getByRole("alert")).toContainText("usable prompt");
+      await expect(prompt).toHaveValue(original);
+      await page.evaluate(() => localStorage.removeItem("rewrite"));
+      await improve.click();
+      await d.getByRole("button", { name: "Use suggestion" }).click();
+      await expect(prompt).toHaveValue(/single oak bridge/);
+      await generate.click();
+      await expect(d.getByText(/9.1s/)).toBeVisible();
+      const render = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("render")!),
+      );
+      expect(render).toMatchObject({
+        lora: "rousk",
+        prompt: expect.stringMatching(/single oak bridge.*gridless$/),
+      });
+      expect(
+        await page.evaluate(() => JSON.parse(sessionStorage.getItem("ipc")!)),
+      ).not.toContain("save_chat");
+    },
+  );
+}
+test("Canvas can render without installing a chat model", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("emptyLibrary", "yes");
+    localStorage.setItem("art", '["turbo"]');
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Preset" })
+    .selectOption("Photo study");
+  await page
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill("Sunrise");
+  await expect(
+    page.getByRole("button", { name: "Generate image" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Get a chat model" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Model library" }),
+  ).toBeVisible();
+});

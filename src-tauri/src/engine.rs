@@ -172,6 +172,8 @@ async fn start(model: &Model) -> Result<Server, String> {
 #[serde(deny_unknown_fields)]
 pub struct Request {
     model: String,
+    #[serde(default)]
+    canvas_prompt: bool,
     thinking: bool,
     messages: Vec<Message>,
 }
@@ -217,6 +219,10 @@ async fn generate(
     mut emit: impl FnMut(String),
 ) -> Result<bool, String> {
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"max_tokens":1536,"temperature":0.65});
+    if req.canvas_prompt {
+        body["max_tokens"] = json!(160);
+        body["temperature"] = json!(0.35);
+    }
     if thinking {
         body["chat_template_kwargs"] = json!({"enable_thinking":req.thinking});
         if req.thinking {
@@ -357,6 +363,7 @@ mod tests {
             &server,
             Request {
                 model: "test".into(),
+                canvas_prompt: false,
                 thinking: false,
                 messages: vec![Message {
                     role: Role::User,

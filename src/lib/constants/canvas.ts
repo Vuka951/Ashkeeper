@@ -93,6 +93,41 @@ export const presets: Setting[] = [
     example: "A weathered elven cartographer with silver braids",
   },
   {
+    name: "Tabletop tokens",
+    model: "dreamshaper",
+    suffix:
+      "round tabletop token, centered head and shoulders, bold silhouette, simple circular frame, flat background",
+    example: "A dwarf ranger in a green hood with a copper clasp",
+  },
+  {
+    name: "Creature concepts",
+    model: "dreamshaper",
+    suffix:
+      "single creature, full body in view, clear silhouette, detailed fantasy bestiary illustration, plain background",
+    example: "A fox with moth wings and a tail tipped with embers",
+  },
+  {
+    name: "Isometric rooms",
+    model: "dreamshaper",
+    suffix:
+      "isometric cutaway diorama, open front, two walls, miniature furniture, soft shadows, plain background",
+    example: "An alchemist’s attic with a copper still and shelves of herbs",
+  },
+  {
+    name: "Material textures",
+    model: "turbo",
+    suffix:
+      "close-up surface texture, straight-on view, flat even lighting, edge to edge, no horizon",
+    example: "Old cobblestones with moss in the cracks",
+  },
+  {
+    name: "Photo study",
+    model: "turbo",
+    suffix:
+      "natural light photography, realistic proportions, detailed textures, balanced exposure, 35mm lens",
+    example: "A red fishing boat at a quiet harbor before dawn",
+  },
+  {
     name: "Landscape",
     model: "dreamshaper",
     suffix:
@@ -112,3 +147,42 @@ export const example = {
     "A brass lantern glowing on a mossy stone in a dark pine forest, fireflies, blue twilight",
   seed: 42,
 };
+
+export function rewriteMessages(description: string, preset: Setting) {
+  const context = preset.lora
+    ? "For a map viewed from above, describe terrain, paths and relative positions."
+    : ["Tabletop tokens", "Character portraits"].includes(preset.name)
+      ? "For a portrait, focus on facial features, clothing and expression."
+      : "For " +
+        (preset.model ? preset.name.toLowerCase() : "an image") +
+        ", choose materials, colors and light.";
+  return [
+    {
+      role: "system",
+      content: [
+        "You edit short image prompts. Keep the original subject, numbers, layout, mood and explicit exclusions. Add two or three concrete visual details.",
+        context,
+        "Only return the revised description in under 40 words. Use the same language as the user. Do not add instructions, commentary or a list of negatives.",
+      ].join(" "),
+    },
+    { role: "user", content: description.trim() },
+  ];
+}
+
+export function cleanRewrite(raw: string) {
+  const text = raw
+    .trim()
+    .replace(/^(?:improved (?:image )?prompt|prompt):\s*/i, "")
+    .replace(/^["“](.*)["”]$/s, "$1")
+    .trim();
+  if (
+    !text ||
+    text.length > 900 ||
+    /[<\x00]/.test(text) ||
+    text.includes("```")
+  )
+    throw new Error(
+      "The model didn’t return a usable prompt. Try again or keep your original.",
+    );
+  return text;
+}

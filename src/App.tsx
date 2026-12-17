@@ -35,7 +35,11 @@ export default function App() {
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
-  const blocked = busy || voice.dictate.isPending || canvas.generate.isPending;
+  const blocked =
+    busy ||
+    voice.dictate.isPending ||
+    canvas.generate.isPending ||
+    canvas.improve.isPending;
   function send() {
     if (blocked || !model || !ready.data) return;
     if (voice.speak.isPending) voice.cancel();
@@ -224,7 +228,13 @@ export default function App() {
       </main>
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "canvas" && (
-        <Canvas canvas={canvas} close={close} busy={!!install.active} />
+        <Canvas
+          writer={ready.data ? model : undefined}
+          openLibrary={manage}
+          canvas={canvas}
+          close={close}
+          busy={!!install.active}
+        />
       )}
       {panel === "models" && (
         <Library

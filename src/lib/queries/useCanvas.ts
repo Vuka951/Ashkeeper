@@ -3,6 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   canvasPrompt,
+  cleanRewrite,
+  rewriteMessages,
   imageModels,
   mapLoras,
   plain,
@@ -11,7 +13,8 @@ import {
   type ImageModel,
   type Lora,
 } from "../constants/canvas";
-import { stop } from "./desktop";
+import type { Model } from "../types/chat";
+import { reply, stop } from "./desktop";
 
 type Status = { ready: boolean; installed: ImageModel[]; loras: Lora[] };
 type Preview = { png: string; seconds: number };
@@ -32,7 +35,7 @@ export function useCanvas(enabled: boolean) {
   });
   const [progress, setProgress] = useState(0);
   const [selected, setSelected] = useState<ImageModel>();
-  const [description, setDescription] = useState("");
+  const [description, updateDescription] = useState("");
   const [presetName, setPresetName] = useState(plain);
   const [quick, setQuick] = useState(false);
   const [seed, setSeed] = useState("");
@@ -43,6 +46,26 @@ export function useCanvas(enabled: boolean) {
   const variant =
     preset.model ?? selected ?? status.data?.installed[0] ?? "dreamshaper";
   const model = imageModels.find((m) => m.id === variant)!;
+  const improve = useMutation({
+    mutationFn: async (writer: Model) => {
+      let text = "";
+      const complete = await reply({
+        model: writer.id,
+        thinking: false,
+        canvasPrompt: true,
+        messages: rewriteMessages(description, preset),
+        emit: (part) => {
+          text += part;
+        },
+      });
+      return complete ? cleanRewrite(text) : null;
+    },
+    onSettled: () => setStopping(false),
+  });
+  function setDescription(value: string) {
+    if (!improve.isPending) improve.reset();
+    updateDescription(value);
+  }
   const download = useMutation({
     mutationFn: async (variant: CanvasAsset) => {
       setProgress(0);
@@ -77,6 +100,7 @@ export function useCanvas(enabled: boolean) {
       ? adapter
       : undefined;
   function selectPreset(name: string) {
+    improve.reset();
     setPresetName(name);
     setQuick(false);
     if (!download.isPending) download.reset();
@@ -95,6 +119,8 @@ export function useCanvas(enabled: boolean) {
     validSeed &&
     status.data?.ready &&
     !missing &&
+    !improve.isPending &&
+    !improve.data &&
     !generate.isPending &&
     !save.isPending
   );
@@ -128,6 +154,7 @@ export function useCanvas(enabled: boolean) {
     selectAsset,
     adapter,
     description,
+    improve,
     setDescription,
     preset,
     selectPreset,

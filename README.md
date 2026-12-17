@@ -80,7 +80,13 @@ In Ashkeeper 0.11.0, open **Model library → Map LoRAs**. A LoRA is a small add
 
 Select **D&D battle map**, click **Use this prompt** under the river and generate your first map. Canvas loads the matching LoRA at strength 1.0 and uses six steps. Both map presets took about 22 seconds per image on an 8 GB M1 MacBook Air in our five-prompt trial. Check the doors and crossings before the party arrives. Our bridge ended on a tiny island.
 
-**Fantasy illustration**, **Inventory items**, **Character portraits** and **Landscape** use DreamShaper. **Pixel art** uses SD-Turbo. Selecting a different image model returns to **No preset** and keeps your prompt. Presets add drawing instructions when you generate. Your typed text stays editable.
+### Pick a look and refine the prompt
+
+Try **Tabletop tokens** for a red-bearded healer, **Creature concepts** for the beast under the bridge or **Isometric rooms** for a wizard's attic. These use DreamShaper, along with **Fantasy illustration**, **Inventory items**, **Character portraits** and **Landscape**. **Pixel art**, **Material textures** and **Photo study** use SD-Turbo. Selecting a different image model returns to **No preset** and keeps your prompt.
+
+After you type a description, **Improve prompt** asks the chat model selected in the main window for a short rewrite. Only the prompt and drawing instructions go to the local model. It has no chat history or file attachments, and the suggestion stays out of your chats. Compare the descriptions, check any counts or directions and choose **Use suggestion** or **Keep original**. You can edit the text again before generating. Drawing still works without a chat model.
+
+Presets add drawing instructions when you generate. Your typed text stays editable.
 
 DreamShaper uses six steps by default outside map presets too. Turn on **Quick draft** to try an idea in four steps with lower guidance. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports a 512 × 512 image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
 

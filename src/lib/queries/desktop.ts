@@ -36,11 +36,13 @@ export function stop() {
   return invoke<void>("stop");
 }
 export async function reply({
+  canvasPrompt,
   model,
   thinking,
   messages,
   emit,
 }: {
+  canvasPrompt?: boolean;
   model: string;
   thinking: boolean;
   messages: ReturnType<typeof prompt>;
@@ -49,7 +51,7 @@ export async function reply({
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
   return invoke<boolean>("reply", {
-    request: { model, thinking, messages },
+    request: { model, thinking, messages, canvas_prompt: canvasPrompt },
     tokens,
   });
 }

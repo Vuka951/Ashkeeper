@@ -1,3 +1,5 @@
+import PromptEditor from "./PromptEditor";
+import type { Model } from "../../lib/types/chat";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
@@ -42,23 +44,28 @@ function Timer() {
 }
 
 export default function Canvas({
+  writer,
+  openLibrary,
   canvas,
   close,
   busy,
 }: {
+  writer?: Model;
+  openLibrary: () => void;
   canvas: CanvasState;
   close: () => void;
   busy: boolean;
 }) {
   const { model, status, result, save, generate } = canvas;
   const generating = generate.isPending;
+  const working = generating || canvas.improve.isPending;
   const ready =
     status.data?.ready &&
     (status.data.installed.length > 0 || !!canvas.preset.model);
   const used = mapLoras.find((a) => a.id === result?.lora);
   const sample = canvas.adapter;
   function back() {
-    if (generating) void canvas.cancel();
+    if (working) void canvas.cancel();
     close();
   }
   function tryExample() {
@@ -82,7 +89,7 @@ export default function Canvas({
               onClick={back}
             >
               <ArrowLeft size={17} />
-              {generating ? "Stop and return" : "Back to chat"}
+              {working ? "Stop and return" : "Back to chat"}
             </button>
             <Dialog.Title className="ml-auto font-display text-2xl font-semibold">
               Canvas
@@ -129,7 +136,7 @@ export default function Canvas({
                     </span>
                     <button
                       className={BUTTON + " min-h-control text-ember"}
-                      disabled={generating}
+                      disabled={working}
                       title="Reuse this seed"
                       onClick={() => canvas.setSeed(String(result.seed))}
                     >
@@ -157,7 +164,7 @@ export default function Canvas({
                     <button
                       className={BUTTON + " min-h-control text-ember"}
                       onClick={tryExample}
-                      disabled={generating}
+                      disabled={working}
                     >
                       Use this prompt
                     </button>
@@ -187,13 +194,14 @@ export default function Canvas({
               >
                 <fieldset
                   disabled={generating}
-                  className="min-w-0 space-y-4 md:space-y-5"
+                  className="min-w-0 space-y-3 md:space-y-4"
                 >
                   <div>
                     <label className="block">
                       Preset
                       <select
                         className={LABELED_FIELD}
+                        disabled={canvas.improve.isPending}
                         value={canvas.preset.name}
                         onChange={(e) => canvas.selectPreset(e.target.value)}
                       >
@@ -216,25 +224,18 @@ export default function Canvas({
                       </p>
                     )}
                   </div>
-                  <label className="block">
-                    Prompt
-                    <textarea
-                      className={LABELED_FIELD}
-                      maxLength={900}
-                      placeholder={
-                        canvas.preset.example ??
-                        "A lantern in the pines at dusk…"
-                      }
-                      value={canvas.description}
-                      onChange={(e) => canvas.setDescription(e.target.value)}
-                    />
-                  </label>
+                  <PromptEditor
+                    canvas={canvas}
+                    writer={writer}
+                    openLibrary={openLibrary}
+                  />
                   <div className="grid grid-cols-[minmax(0,1fr)_5.25rem] gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                     {ready && (
                       <label className="block">
                         Image model
                         <select
                           className={LABELED_FIELD}
+                          disabled={canvas.improve.isPending}
                           value={model.id}
                           title={model.name}
                           onChange={(e) =>
