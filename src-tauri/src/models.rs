@@ -147,15 +147,33 @@ async fn fetch(
     }
     let client = reqwest::Client::builder()
         .https_only(true)
+        .user_agent(concat!("Ashkeeper/", env!("CARGO_PKG_VERSION")))
         .read_timeout(std::time::Duration::from_secs(90))
         .build()
         .map_err(|e| e.to_string())?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|_| "Couldn't reach Hugging Face. Check your connection or add a GGUF file.")?;
+    let provider = if url.starts_with("https://civitai.com/") {
+        "Civitai"
+    } else {
+        "Hugging Face"
+    };
+    let request = || async {
+        client
+            .get(url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+    };
+    let response = match request().await {
+        Err(err) if err.status().is_none_or(|status| status.is_server_error()) => {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            request().await
+        }
+        other => other,
+    };
+    let mut response = response.map_err(|err| match err.status() {
+        Some(status) => format!("{provider} returned {status}. Try again later."),
+        None => format!("Couldn't reach {provider}. Check your connection and try again."),
+    })?;
     let mut output = tokio::fs::File::create_new(part)
         .await
         .map_err(|e| e.to_string())?;

@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
               messages: { role: string; content: string }[];
               thinking: boolean;
             };
-            variant: "2B" | "4B" | "dreamshaper" | "turbo";
+            variant: "2B" | "4B" | "dreamshaper" | "turbo" | "rousk" | "pira";
             progress: { onmessage: (n: number) => void };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
@@ -32,16 +32,16 @@ test.beforeEach(async ({ page }) => {
               return {
                 ready: !localStorage.getItem("noEngine"),
                 installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
+                loras: JSON.parse(localStorage.getItem("loras") ?? "[]"),
               };
             case "download_image_model": {
               if (localStorage.getItem("downloadFail"))
                 throw Error("Download interrupted. Try again.");
-              args.progress.onmessage(500000000);
-              const art = JSON.parse(localStorage.getItem("art") ?? "[]");
-              localStorage.setItem(
-                "art",
-                JSON.stringify([...art, args.variant]),
-              );
+              const lora = args.variant === "rousk" || args.variant === "pira";
+              args.progress.onmessage(lora ? 4000000 : 500000000);
+              const key = lora ? "loras" : "art";
+              const art = JSON.parse(localStorage.getItem(key) ?? "[]");
+              localStorage.setItem(key, JSON.stringify([...art, args.variant]));
               return;
             }
             case "render_image":
@@ -396,7 +396,10 @@ for (const width of [1440, 580]) {
     }
     await open("Canvas");
     await checkFormControls(dialog);
-    await dialog.getByLabel("Style").focus();
+    await dialog.getByLabel("Preset").focus();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Preset").selectOption("D&D battle map");
+    await dialog.getByLabel("Image model").focus();
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
     await open("Voice");
@@ -626,7 +629,7 @@ for (const width of [580, 1440]) {
       await dialog
         .getByRole("textbox", { name: "Prompt", exact: true })
         .fill("Tiny lantern");
-      await dialog.getByLabel("Style").selectOption("Game item");
+      await dialog.getByLabel("Preset").selectOption("Inventory items");
       await dialog.getByRole("checkbox", { name: /Quick draft/ }).check();
       await generate.click();
       await expect(dialog.getByText(/9.1s/)).toBeVisible();
@@ -755,6 +758,114 @@ for (const width of [1440, 580]) {
           );
         }
       }
+    },
+  );
+}
+
+for (const width of [1440, 580]) {
+  test(
+    "Map presets install their own LoRA and switch cleanly at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => localStorage.setItem("art", '["turbo"]'));
+      await page.reload();
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page
+        .getByRole("button", { name: "Model library", exact: true })
+        .click();
+      const list = page.getByRole("list", { name: "Map LoRAs" });
+      await expect(list.getByRole("listitem")).toHaveCount(2);
+      await expect(list.getByRole("img", { name: "LoRA" })).toHaveCount(2);
+      const getRousk = list.getByRole("button", {
+        name: /Download Rousk.*9.6 MB/,
+      });
+      await getRousk.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: info.outputPath("loras-" + width + ".png"),
+      });
+      await page.evaluate(() => localStorage.setItem("downloadFail", "yes"));
+      await getRousk.click();
+      await expect(page.getByRole("alert")).toContainText(
+        "Download interrupted",
+      );
+      await page.evaluate(() => localStorage.removeItem("downloadFail"));
+      await getRousk.click();
+      await list.getByRole("button", { name: /Open Rousk/ }).click();
+      const dialog = page.getByRole("dialog");
+      const model = dialog.getByLabel("Image model");
+      const preset = dialog.getByRole("combobox", {
+        name: "Preset",
+        exact: true,
+      });
+      const prompt = dialog.getByRole("textbox", {
+        name: "Prompt",
+        exact: true,
+      });
+      await expect(preset).toHaveValue("D&D battle map");
+      await expect(model).toHaveValue("dreamshaper");
+      await dialog.getByRole("button", { name: "Use this prompt" }).click();
+      await expect(prompt).toHaveValue(/turquoise river/);
+      await expect(dialog.getByLabel("Seed", { exact: true })).toHaveValue(
+        "194",
+      );
+      await dialog
+        .getByRole("button", { name: /Download DreamShaper/ })
+        .click();
+      await expect(
+        dialog.getByRole("checkbox", { name: /Quick draft/ }),
+      ).toHaveCount(0);
+      const generate = dialog.getByRole("button", {
+        name: /Generate (image|again)/,
+      });
+      await expect(generate).toBeEnabled();
+      await checkFormControls(dialog);
+      await page.screenshot({ path: info.outputPath("map-" + width + ".png") });
+      const rendered = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem("render")!));
+      await prompt.fill("Ancient library");
+      await generate.click();
+      await expect.poll(rendered).toMatchObject({
+        variant: "dreamshaper",
+        lora: "rousk",
+        quick: false,
+        prompt: expect.stringMatching(
+          /^Top down battle map .*Ancient library, hand painted map, gridless$/,
+        ),
+      });
+      await preset.selectOption("Dungeons and interiors");
+      const download = dialog.getByRole("button", {
+        name: /Download Pira.*19.0 MB/,
+      });
+      await expect(generate).toHaveCount(0);
+      await download.click();
+      await generate.click();
+      await expect.poll(rendered).toMatchObject({
+        variant: "dreamshaper",
+        lora: "pira",
+        quick: false,
+        prompt: expect.stringMatching(
+          /^Top down dungeon map,.*Ancient library$/,
+        ),
+      });
+      await preset.selectOption("Pixel art");
+      await expect(model).toHaveValue("turbo");
+      await generate.click();
+      await expect.poll(rendered).toMatchObject({
+        variant: "turbo",
+        prompt: expect.stringContaining("pixel art sprite"),
+      });
+      expect(await rendered()).not.toHaveProperty("lora");
+      await preset.selectOption("D&D battle map");
+      await model.selectOption("turbo");
+      await expect(preset).toHaveValue("No preset");
+      await expect(prompt).toHaveValue("Ancient library");
+      await generate.click();
+      await expect
+        .poll(rendered)
+        .toMatchObject({ variant: "turbo", prompt: "Ancient library" });
+      expect(await rendered()).not.toHaveProperty("lora");
     },
   );
 }

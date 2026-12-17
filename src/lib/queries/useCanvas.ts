@@ -1,13 +1,23 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { imageModels, styles, type ImageModel } from "../constants/canvas";
+import {
+  canvasPrompt,
+  imageModels,
+  mapLoras,
+  plain,
+  presets,
+  type CanvasAsset,
+  type ImageModel,
+  type Lora,
+} from "../constants/canvas";
 import { stop } from "./desktop";
 
-type Status = { ready: boolean; installed: ImageModel[] };
+type Status = { ready: boolean; installed: ImageModel[]; loras: Lora[] };
 type Preview = { png: string; seconds: number };
 type Scene = {
   variant: ImageModel;
+  lora?: Lora;
   prompt: string;
   seed: number;
   quick: boolean;
@@ -23,22 +33,26 @@ export function useCanvas(enabled: boolean) {
   const [progress, setProgress] = useState(0);
   const [selected, setSelected] = useState<ImageModel>();
   const [description, setDescription] = useState("");
-  const [style, setStyle] = useState<keyof typeof styles>("No preset");
+  const [presetName, setPresetName] = useState(plain);
   const [quick, setQuick] = useState(false);
   const [seed, setSeed] = useState("");
   const [result, setResult] = useState<Preview & Scene>();
   const [stopping, setStopping] = useState(false);
-  const variant = selected ?? status.data?.installed[0] ?? "dreamshaper";
+  const preset = presets.find((p) => p.name === presetName)!;
+  const adapter = mapLoras.find((a) => a.id === preset.lora);
+  const variant =
+    preset.model ?? selected ?? status.data?.installed[0] ?? "dreamshaper";
   const model = imageModels.find((m) => m.id === variant)!;
   const download = useMutation({
-    mutationFn: async (variant: ImageModel) => {
+    mutationFn: async (variant: CanvasAsset) => {
       setProgress(0);
       const channel = new Channel<number>();
       channel.onmessage = setProgress;
       await invoke("download_image_model", { variant, progress: channel });
     },
     onSuccess: async (_, id) => {
-      setSelected((current) => current ?? id);
+      if (id === "dreamshaper" || id === "turbo")
+        setSelected((current) => current ?? id);
       await status.refetch();
     },
   });
@@ -57,12 +71,30 @@ export function useCanvas(enabled: boolean) {
     },
   });
   const validSeed = !seed || (/^\d+$/.test(seed) && Number(seed) <= 4294967295);
-  const installed = status.data?.installed.includes(variant);
+  const missing = !status.data?.installed.includes(variant)
+    ? model
+    : adapter && !status.data.loras.includes(adapter.id)
+      ? adapter
+      : undefined;
+  function selectPreset(name: string) {
+    setPresetName(name);
+    setQuick(false);
+    if (!download.isPending) download.reset();
+    if (!generate.isPending) generate.reset();
+  }
+  function selectAsset(id: CanvasAsset) {
+    if (id === "dreamshaper" || id === "turbo") {
+      setSelected(id);
+      selectPreset(plain);
+    } else {
+      selectPreset(mapLoras.find((a) => a.id === id)!.preset);
+    }
+  }
   const canRender = !!(
     description.trim() &&
     validSeed &&
     status.data?.ready &&
-    installed &&
+    !missing &&
     !generate.isPending &&
     !save.isPending
   );
@@ -71,14 +103,13 @@ export function useCanvas(enabled: boolean) {
     const value = seed
       ? Number(seed)
       : crypto.getRandomValues(new Uint32Array(1))[0];
-    const prompt = [description.trim(), styles[style]]
-      .filter(Boolean)
-      .join(", ");
+    const prompt = canvasPrompt(description, preset);
     generate.mutate({
       prompt,
       variant,
+      lora: preset.lora,
       seed: value,
-      quick: variant === "dreamshaper" && quick,
+      quick: !adapter && variant === "dreamshaper" && quick,
     });
   }
   async function cancel() {
@@ -94,11 +125,12 @@ export function useCanvas(enabled: boolean) {
     progress,
     download,
     model,
-    setSelected,
+    selectAsset,
+    adapter,
     description,
     setDescription,
-    style,
-    setStyle,
+    preset,
+    selectPreset,
     seed,
     setSeed,
     quick,
@@ -111,7 +143,7 @@ export function useCanvas(enabled: boolean) {
     render,
     cancel,
     stopping,
-    installed,
+    missing,
   };
 }
 export type CanvasState = ReturnType<typeof useCanvas>;

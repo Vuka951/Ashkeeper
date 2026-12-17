@@ -5,6 +5,7 @@ use crate::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     io::Cursor,
     path::Path,
@@ -60,54 +61,110 @@ impl Variant {
     }
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lora {
+    Rousk,
+    Pira,
+}
+
+struct Adapter {
+    file: &'static str,
+    url: &'static str,
+    sha: &'static str,
+    size: u64,
+}
+
+impl Lora {
+    fn adapter(self) -> Adapter {
+        match self {
+            Self::Rousk => Adapter {
+                file: "BattleMapV1.safetensors",
+                url: "https://civitai.com/api/download/models/110726?fileId=78299",
+                sha: "0764b9db9e02ef62f363b85e1fdbd1c8082f6ee67d934e456814eeeb459bd4b5",
+                size: 9_550_349,
+            },
+            Self::Pira => Adapter {
+                file: "battle-maps-10.safetensors",
+                url: "https://civitai.com/api/download/models/203104?fileId=155617",
+                sha: "59ed8e741bbe233f0cea26729544a159f9fbe454ed99a26b8caf30e154655968",
+                size: 18_990_697,
+            },
+        }
+    }
+}
+
+fn installed(path: &Path, size: u64) -> bool {
+    path.metadata()
+        .is_ok_and(|f| f.is_file() && f.len() == size)
+}
+
 #[derive(Serialize)]
 pub struct Status {
     ready: bool,
     installed: Vec<Variant>,
+    loras: Vec<Lora>,
 }
+
 #[tauri::command]
 pub fn canvas_status(store: State<Store>) -> Status {
-    let installed = [Variant::Dreamshaper, Variant::Turbo]
+    let dir = store.0.join("images");
+    let models = [Variant::Dreamshaper, Variant::Turbo]
         .into_iter()
         .filter(|v| {
-            let model = v.model();
-            store
-                .0
-                .join("images")
-                .join(model.file)
-                .metadata()
-                .is_ok_and(|f| f.is_file() && f.len() == model.size)
+            let m = v.model();
+            installed(&dir.join(m.file), m.size)
+        })
+        .collect();
+    let loras = [Lora::Rousk, Lora::Pira]
+        .into_iter()
+        .filter(|v| {
+            let a = v.adapter();
+            installed(&dir.join("loras").join(a.file), a.size)
         })
         .collect();
     Status {
         ready: executable("sd-cli").is_some(),
-        installed,
+        installed: models,
+        loras,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Download {
+    Model(Variant),
+    Adapter(Lora),
+}
+
+async fn install(dir: &Path, variant: Download, progress: Channel<u64>) -> Result<(), String> {
+    match variant {
+        Download::Model(v) => {
+            let m = v.model();
+            download_file(dir.to_owned(), m.file, m.url, m.sha, m.size, progress).await?;
+        }
+        Download::Adapter(v) => {
+            let a = v.adapter();
+            download_file(dir.join("loras"), a.file, a.url, a.sha, a.size, progress).await?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn download_image_model(
     store: State<'_, Store>,
-    variant: Variant,
+    variant: Download,
     progress: Channel<u64>,
 ) -> Result<(), String> {
-    let m = variant.model();
-    download_file(
-        store.0.join("images"),
-        m.file,
-        m.url,
-        m.sha,
-        m.size,
-        progress,
-    )
-    .await
-    .map(|_| ())
+    install(&store.0.join("images"), variant, progress).await
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     variant: Variant,
+    lora: Option<Lora>,
     prompt: String,
     seed: u32,
     #[serde(default)]
@@ -147,21 +204,55 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
-async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, String> {
+fn validate(req: &Request) -> Result<&str, String> {
     let prompt = req.prompt.trim();
     if prompt.is_empty() || prompt.len() > 4000 || prompt.contains('\0') {
         return Err("Use a short description of the image.".into());
     }
+    // Only the app can insert engine directives into the prompt.
+    if prompt.contains('<') {
+        return Err(
+            "Remove angle brackets from your prompt. Choose a preset to use a LoRA.".into(),
+        );
+    }
+    if req.lora.is_some() && (!matches!(req.variant, Variant::Dreamshaper) || req.quick) {
+        return Err("Map presets need DreamShaper at its standard six steps.".into());
+    }
+    Ok(prompt)
+}
+
+// Expose only the verified adapter for this render to the engine.
+async fn stage_lora(dir: &Path, work: &Path, id: Lora) -> Result<String, String> {
+    let a = id.adapter();
+    let path = dir.join("loras").join(a.file);
+    if !installed(&path, a.size) {
+        return Err("Download this map LoRA first.".into());
+    }
+    let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
+    if format!("{:x}", Sha256::digest(&bytes)) != a.sha {
+        return Err("The map LoRA failed verification. Remove the damaged file from images/loras and download it again.".into());
+    }
+    tokio::fs::write(work.join(a.file), bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "<lora:{}:1.0>",
+        a.file.trim_end_matches(".safetensors")
+    ))
+}
+
+async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, String> {
+    let mut prompt = validate(req)?.to_owned();
     let model = req.variant.model();
     let quick = req.quick && matches!(req.variant, Variant::Dreamshaper);
     let path = dir.join(model.file);
-    if !path
-        .metadata()
-        .is_ok_and(|m| m.is_file() && m.len() == model.size)
-    {
+    if !installed(&path, model.size) {
         return Err("Download this model first.".into());
     }
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    if let Some(id) = req.lora {
+        prompt.push_str(&stage_lora(dir, work.path(), id).await?);
+    }
     // Keep prompt text out of process listings and command-line parsing.
     tokio::fs::write(work.path().join("prompt.txt"), prompt)
         .await
@@ -169,6 +260,9 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     let mut cmd = Command::new(binary);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
+    if req.lora.is_some() {
+        cmd.arg("--lora-model-dir").arg(work.path());
+    }
     cmd.current_dir(work.path())
         .arg("-m")
         .arg(path)
@@ -277,6 +371,92 @@ mod tests {
         assert!(pixels(vec![0; 8]).is_err());
     }
     #[test]
+    fn only_approved_map_settings() {
+        for id in ["rousk", "pira"] {
+            let mut r: Request = serde_json::from_value(serde_json::json!({
+                "variant":"dreamshaper","lora":id,"prompt":"ruins","seed":1
+            }))
+            .unwrap();
+            assert_eq!(validate(&r).unwrap(), "ruins");
+            r.quick = true;
+            assert!(validate(&r).is_err());
+            r.quick = false;
+            r.variant = Variant::Turbo;
+            assert!(validate(&r).is_err());
+            r.lora = None;
+            r.prompt = "<lora:other:1>".into();
+            assert!(validate(&r).is_err());
+        }
+        assert!(serde_json::from_str::<Request>(
+            r#"{"variant":"dreamshaper","lora":"../file","prompt":"cat","seed":1}"#
+        )
+        .is_err());
+        assert!(serde_json::from_str::<Download>(r#""../file""#).is_err());
+    }
+
+    #[tokio::test]
+    async fn missing_or_corrupt_map_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        assert!(stage_lora(dir.path(), work.path(), Lora::Pira)
+            .await
+            .is_err());
+        let a = Lora::Rousk.adapter();
+        let path = dir.path().join("loras");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::File::create(path.join(a.file))
+            .unwrap()
+            .set_len(a.size)
+            .unwrap();
+        assert!(stage_lora(dir.path(), work.path(), Lora::Rousk)
+            .await
+            .is_err());
+        assert!(!work.path().join(a.file).exists());
+    }
+
+    #[tokio::test]
+    #[ignore = "downloads both adapters into a temporary directory and renders with local DreamShaper"]
+    async fn local_map_presets() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = Variant::Dreamshaper.model();
+        let images = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
+        std::fs::hard_link(
+            Path::new(&images).join(model.file),
+            dir.path().join(model.file),
+        )
+        .unwrap();
+        let binary = executable("sd-cli").unwrap();
+        for (name, description) in [
+            (
+                "rousk",
+                "Top down battlemap, directly overhead, hand painted fantasy map, gridless, A ruined stone shrine in a sunlit forest with mossy stones and four paths",
+            ),
+            (
+                "pira",
+                "Top down dungeon map, overhead floor plan, roof removed, gridless, A tavern with oak tables, a long bar and a hearth",
+            ),
+        ] {
+            let value = serde_json::json!(name);
+            let download: Download = serde_json::from_value(value.clone()).unwrap();
+            install(dir.path(), download, Channel::new(|_| Ok(())))
+                .await
+                .unwrap();
+            let req = Request {
+                variant: Variant::Dreamshaper,
+                lora: Some(serde_json::from_value(value).unwrap()),
+                prompt: description.into(),
+                seed: 2718,
+                quick: false,
+            };
+            let png = render(&binary, dir.path(), &req).await.unwrap();
+            assert!(png.len() > 10000);
+            if let Ok(out) = std::env::var("ASHKEEPER_TEST_OUTPUT") {
+                std::fs::write(Path::new(&out).join(format!("{name}.png")), png).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn preview_keeps_rgb_and_drops_generation_notes() {
         let mut bytes = Vec::new();
         let mut encoder = png::Encoder::new(&mut bytes, 512, 512);
@@ -304,6 +484,7 @@ mod tests {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
             variant: Variant::Dreamshaper,
+            lora: None,
             prompt: "a glowing amber lantern in a pine forest at twilight, digital painting".into(),
             seed: 42,
             quick: false,

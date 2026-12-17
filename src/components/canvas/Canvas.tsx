@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
   Download,
+  Layers,
   Paintbrush,
   RotateCcw,
   Square,
@@ -10,7 +11,8 @@ import { useEffect, useState } from "react";
 import {
   example,
   imageModels,
-  styles,
+  presets,
+  mapLoras,
   type ImageModel,
 } from "../../lib/constants/canvas";
 import {
@@ -50,18 +52,19 @@ export default function Canvas({
 }) {
   const { model, status, result, save, generate } = canvas;
   const generating = generate.isPending;
-  const ready = status.data?.ready && status.data.installed.length > 0;
+  const ready =
+    status.data?.ready &&
+    (status.data.installed.length > 0 || !!canvas.preset.model);
+  const used = mapLoras.find((a) => a.id === result?.lora);
+  const sample = canvas.adapter;
   function back() {
     if (generating) void canvas.cancel();
     close();
   }
   function tryExample() {
-    canvas.setQuick(false);
-    canvas.setStyle("Illustration");
-    canvas.setDescription(example.prompt);
-    canvas.setSeed(String(example.seed));
-    if (status.data?.installed.includes("dreamshaper"))
-      canvas.setSelected("dreamshaper");
+    canvas.selectPreset(sample?.preset ?? "Fantasy illustration");
+    canvas.setDescription(sample?.example ?? example.prompt);
+    canvas.setSeed(String(sample?.seed ?? example.seed));
   }
   return (
     <Dialog.Root
@@ -88,18 +91,21 @@ export default function Canvas({
           <Dialog.Description className="sr-only">
             Generate a 512 by 512 image on this device and save it as a PNG.
           </Dialog.Description>
-          <div className="mx-auto my-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_minmax(16rem,37%)] items-center gap-5 p-5 md:gap-10 md:p-8 lg:gap-16 lg:p-12">
+          <div className="mx-auto my-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_minmax(18rem,37%)] items-center gap-5 p-5 md:gap-10 md:p-8 lg:gap-16 lg:p-12">
             <figure className="mx-auto w-full max-w-[min(32rem,calc(100dvh-12rem))]">
               <div className="relative aspect-square">
                 <img
                   src={
                     result
                       ? "data:image/png;base64," + result.png
-                      : "/lantern.png"
+                      : sample
+                        ? "/" + sample.id + ".png"
+                        : "/lantern.png"
                   }
                   alt={
                     result?.prompt ??
-                    "Example from DreamShaper. " + example.prompt
+                    "Example from DreamShaper. " +
+                      (sample?.example ?? example.prompt)
                   }
                   className="size-full rounded-xl object-contain"
                 />
@@ -117,6 +123,7 @@ export default function Canvas({
                   <>
                     <span>
                       {imageModels.find((m) => m.id === result.variant)?.name} ·{" "}
+                      {used && used.preset + " · "}
                       {result.quick ? "Draft · " : ""}
                       {result.seconds.toFixed(1)}s
                     </span>
@@ -144,7 +151,9 @@ export default function Canvas({
                   </>
                 ) : (
                   <>
-                    <span>DreamShaper 8 LCM · Example</span>
+                    <span>
+                      {sample?.preset ?? "DreamShaper 8 LCM"} · Example
+                    </span>
                     <button
                       className={BUTTON + " min-h-control text-ember"}
                       onClick={tryExample}
@@ -180,52 +189,69 @@ export default function Canvas({
                   disabled={generating}
                   className="min-w-0 space-y-4 md:space-y-5"
                 >
-                  {ready && (
+                  <div>
                     <label className="block">
-                      Image model
+                      Preset
                       <select
                         className={LABELED_FIELD}
-                        value={model.id}
-                        onChange={(e) =>
-                          canvas.setSelected(e.target.value as ImageModel)
-                        }
+                        value={canvas.preset.name}
+                        onChange={(e) => canvas.selectPreset(e.target.value)}
                       >
-                        {imageModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                            {status.data?.installed.includes(m.id)
-                              ? ""
-                              : " · Download"}
-                          </option>
+                        {presets.map((p) => (
+                          <option key={p.name}>{p.name}</option>
                         ))}
                       </select>
                     </label>
-                  )}
+                    {canvas.adapter && (
+                      <p
+                        role="status"
+                        className="mt-2 flex items-center gap-2 text-caption text-muted"
+                      >
+                        <Layers
+                          aria-hidden="true"
+                          size={16}
+                          className="shrink-0 text-lilac"
+                        />
+                        {canvas.adapter.name} LoRA
+                      </p>
+                    )}
+                  </div>
                   <label className="block">
                     Prompt
                     <textarea
                       className={LABELED_FIELD}
                       maxLength={900}
-                      placeholder="A lantern in the pines at dusk…"
+                      placeholder={
+                        canvas.preset.example ??
+                        "A lantern in the pines at dusk…"
+                      }
                       value={canvas.description}
                       onChange={(e) => canvas.setDescription(e.target.value)}
                     />
                   </label>
-                  <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3">
-                    <label>
-                      Style
-                      <select
-                        className={LABELED_FIELD}
-                        value={canvas.style}
-                        onChange={(e) =>
-                          canvas.setStyle(e.target.value as keyof typeof styles)
-                        }
-                      >
-                        {Object.keys(styles).map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
+                  <div className="grid grid-cols-[minmax(0,1fr)_5.25rem] gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+                    {ready && (
+                      <label className="block">
+                        Image model
+                        <select
+                          className={LABELED_FIELD}
+                          value={model.id}
+                          title={model.name}
+                          onChange={(e) =>
+                            canvas.selectAsset(e.target.value as ImageModel)
+                          }
+                        >
+                          {imageModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                              {status.data?.installed.includes(m.id)
+                                ? ""
+                                : " · Download"}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <label>
                       Seed
                       <input
@@ -238,18 +264,21 @@ export default function Canvas({
                       />
                     </label>
                   </div>
-                  {canvas.installed && model.id === "dreamshaper" && (
-                    <label className="flex items-center gap-2 text-sm cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className={CHECKBOX}
-                        checked={canvas.quick}
-                        onChange={(e) => canvas.setQuick(e.target.checked)}
-                      />
-                      Quick draft
-                      <span className="text-caption text-muted">4 steps</span>
-                    </label>
-                  )}
+                  {ready &&
+                    !canvas.missing &&
+                    !canvas.adapter &&
+                    model.id === "dreamshaper" && (
+                      <label className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className={CHECKBOX}
+                          checked={canvas.quick}
+                          onChange={(e) => canvas.setQuick(e.target.checked)}
+                        />
+                        Quick draft
+                        <span className="text-caption text-muted">4 steps</span>
+                      </label>
+                    )}
                 </fieldset>
                 {!canvas.validSeed && (
                   <p role="alert" className="mt-2 text-danger">
@@ -268,7 +297,7 @@ export default function Canvas({
                         <Square size={15} />
                         Stop generating
                       </button>
-                    ) : canvas.installed ? (
+                    ) : !canvas.missing ? (
                       <button
                         type="submit"
                         className={ACTION + " w-full"}
@@ -283,6 +312,13 @@ export default function Canvas({
                       </button>
                     ) : (
                       <DownloadSelected canvas={canvas} busy={busy} />
+                    )}
+                    {canvas.adapter && canvas.missing && (
+                      <p className="mt-2 text-caption text-muted">
+                        {canvas.missing.id === "dreamshaper"
+                          ? "This preset needs DreamShaper first."
+                          : "This LoRA downloads from Civitai."}
+                      </p>
                     )}
                     <ImageProgress canvas={canvas} />
                     {generate.error && (

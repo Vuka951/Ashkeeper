@@ -1,6 +1,10 @@
 import QuickDownload from "../models/QuickDownload";
 import { Download } from "lucide-react";
-import { imageModels, type ImageModel } from "../../lib/constants/canvas";
+import {
+  canvasAssets,
+  imageModels,
+  type ImageModel,
+} from "../../lib/constants/canvas";
 import { ACTION, ROW } from "../../lib/constants/styles";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import { size } from "../../lib/utils/models";
@@ -76,16 +80,17 @@ export default function ImageDownloads({
           </div>
         );
       })}
-      {download.error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {String(download.error)}
-        </p>
-      )}
+      {download.error &&
+        imageModels.some((m) => m.id === download.variables) && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {String(download.error)}
+          </p>
+        )}
     </>
   );
 }
 export function ImageProgress({ canvas }: { canvas: CanvasState }) {
-  const item = imageModels.find((m) => m.id === canvas.download.variables);
+  const item = canvasAssets.find((m) => m.id === canvas.download.variables);
   if (!item || !canvas.download.isPending) return null;
   return (
     <div role="status" className="mt-3 text-caption text-muted">
@@ -106,17 +111,25 @@ export function DownloadSelected({
   canvas: CanvasState;
   busy: boolean;
 }) {
-  const { download, model } = canvas;
+  const { download, missing } = canvas;
+  if (!missing) return null;
   return (
     <>
       <button
         type="button"
         className={ACTION + " w-full"}
         disabled={busy || download.isPending}
-        onClick={() => download.mutate(model.id)}
+        onClick={() => download.mutate(missing.id)}
       >
         <Download size={16} />
-        {download.isPending ? "Downloading…" : "Download " + size(model.bytes)}
+        {download.isPending
+          ? "Downloading…"
+          : "Download " +
+            (canvas.adapter
+              ? ("shortName" in missing ? missing.shortName : "DreamShaper") +
+                " · "
+              : "") +
+            size(missing.bytes)}
       </button>
       {busy && (
         <p className="mt-2 text-caption text-muted">

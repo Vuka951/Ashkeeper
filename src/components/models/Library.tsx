@@ -1,7 +1,7 @@
 import QuickDownload from "./QuickDownload";
 import ImageDownloads from "../canvas/ImageDownloads";
 import type { CanvasState } from "../../lib/queries/useCanvas";
-import type { ImageModel } from "../../lib/constants/canvas";
+import { mapLoras, type CanvasAsset } from "../../lib/constants/canvas";
 import { Check, FolderOpen } from "lucide-react";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
 import { ROW } from "../../lib/constants/styles";
@@ -27,7 +27,7 @@ export default function Library({
   ready: boolean;
   install: ModelInstall;
   canvas: CanvasState;
-  openCanvas: (id: ImageModel) => void;
+  openCanvas: (id: CanvasAsset) => void;
 }) {
   const catalog = quickDownloads.map((item) => ({
     ...item,
@@ -47,7 +47,7 @@ export default function Library({
   return (
     <Sheet
       title="Model library"
-      description="Download from Hugging Face once, then work offline."
+      description="Download once, then work offline."
       close={dismiss}
     >
       {!ready && (
@@ -83,6 +83,40 @@ export default function Library({
           busy={!!install.active}
         />
       </div>
+      {canvas.status.data?.ready && (
+        <section className="mt-5">
+          <h3 className="text-sm font-medium">Map LoRAs</h3>
+          <p className="mt-1 text-caption text-muted">
+            These add-ons from Civitai need DreamShaper.
+          </p>
+          <div role="list" aria-label="Map LoRAs">
+            {mapLoras.map(({ id, name, bytes, preset }) => (
+              <QuickDownload
+                key={id}
+                kind="LoRA"
+                name={name}
+                bytes={bytes}
+                description={preset}
+                installed={!!canvas.status.data?.loras.includes(id)}
+                disabled={!!install.active || canvas.download.isPending}
+                progress={
+                  canvas.download.isPending && canvas.download.variables === id
+                    ? canvas.progress
+                    : undefined
+                }
+                onSelect={() => openCanvas(id)}
+                onDownload={() => canvas.download.mutate(id)}
+              />
+            ))}
+          </div>
+          {canvas.download.error &&
+            mapLoras.some((a) => a.id === canvas.download.variables) && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {String(canvas.download.error)}
+              </p>
+            )}
+        </section>
+      )}
       {!!others.length && (
         <h3 className="mt-4 mb-1 text-caption font-medium text-muted">
           Other models

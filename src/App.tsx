@@ -231,7 +231,7 @@ export default function App() {
           canvas={canvas}
           openCanvas={(id) => {
             install.dismiss();
-            canvas.setSelected(id);
+            canvas.selectAsset(id);
             if (voice.speak.isPending) voice.cancel();
             setPanel("canvas");
           }}
