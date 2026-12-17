@@ -2,7 +2,8 @@
   "bundle": {
     "externalBin": [
       "runtime/ashkeeper-llama-server",
-      "runtime/ashkeeper-whisper-cli"
+      "runtime/ashkeeper-whisper-cli",
+      "runtime/ashkeeper-sd-cli"
     ],
     "resources": ["runtime/Engines.txt"],
     "windows": {

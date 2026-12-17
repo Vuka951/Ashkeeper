@@ -38,6 +38,19 @@ const engines = [
     "-DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF",
     [],
   ],
+  [
+    "stable-diffusion.cpp",
+    "master-1254-25168e5",
+    "97c15c843509883b5b7097850fd0f0ec02df1bacb8c2963907193e36f57ef0f5",
+    "sd-cli",
+    "-DSD_SERVER_BUILD_FRONTEND=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF -DSD_BUILD_SHARED_LIBS=OFF -DSD_BUILD_SHARED_GGML_LIB=OFF",
+    [
+      "ggml/LICENSE",
+      "thirdparty/LICENSE.darts_clone.txt",
+      "thirdparty/oniguruma/COPYING",
+      "thirdparty/utf8proc/LICENSE.md",
+    ],
+  ],
 ];
 function run(cmd, args) {
   execFileSync(cmd, args, { stdio: "inherit" });
@@ -45,10 +58,7 @@ function run(cmd, args) {
 const runtime = resolve("src-tauri/runtime");
 mkdirSync(runtime, { recursive: true });
 const notices = [];
-for (const [repo, tag, sha, tool, flags, licenses] of engines) {
-  const root = resolve("src-tauri/target/engines", repo + "-" + tag);
-  mkdirSync(root, { recursive: true });
-  const archive = join(root, "source.tar.gz");
+function extract(archive, url, sha, src) {
   if (!existsSync(archive))
     run(windows ? "curl.exe" : "curl", [
       "-fsSL",
@@ -58,21 +68,39 @@ for (const [repo, tag, sha, tool, flags, licenses] of engines) {
       "=https",
       "-o",
       archive,
-      "https://codeload.github.com/ggml-org/" +
-        repo +
-        "/tar.gz/refs/tags/" +
-        tag,
+      url,
     ]);
   if (createHash("sha256").update(readFileSync(archive)).digest("hex") !== sha)
-    throw Error(
-      "Source verification failed for " +
-        repo +
-        ". Check the archive in " +
-        root,
-    );
-  const src = join(root, "src");
+    throw Error("Source verification failed for " + archive);
   mkdirSync(src, { recursive: true });
   run("tar", ["-xzf", archive, "--strip-components=1", "-C", src]);
+}
+for (const [repo, tag, sha, tool, flags, licenses] of engines) {
+  const root = resolve("src-tauri/target/engines", repo + "-" + tag);
+  mkdirSync(root, { recursive: true });
+  const src = join(root, "src");
+  const diffusion = tool === "sd-cli";
+  const owner = diffusion ? "leejet" : "ggml-org";
+  extract(
+    join(root, "source.tar.gz"),
+    "https://codeload.github.com/" +
+      owner +
+      "/" +
+      repo +
+      "/tar.gz/refs/tags/" +
+      tag,
+    sha,
+    src,
+  );
+  if (diffusion) {
+    // GitHub source archives omit submodules. Match the GGML commit from this release.
+    extract(
+      join(root, "ggml.tar.gz"),
+      "https://codeload.github.com/leejet/ggml/tar.gz/5db9ef67837ac4595b7d1470ef8070bf6c69b0f3",
+      "9b750f9b93c1ff1e56f5d0d02a96d6800f8508601e53404b30d16f99e1b0f9f2",
+      join(src, "ggml"),
+    );
+  }
   const build = join(root, "build");
   const extra = windows
     ? [
@@ -81,6 +109,7 @@ for (const [repo, tag, sha, tool, flags, licenses] of engines) {
       ]
     : [];
   if (process.platform === "darwin") {
+    if (diffusion) extra.push("-DSD_METAL=ON");
     const sdk = execFileSync("xcrun", ["--show-sdk-path"], {
       encoding: "utf8",
     }).trim();
@@ -88,6 +117,13 @@ for (const [repo, tag, sha, tool, flags, licenses] of engines) {
     if (existsSync(join(sdk, "usr/include/c++/v1/array")))
       extra.push(
         "-DCMAKE_CXX_FLAGS=-nostdinc++ -isystem " + sdk + "/usr/include/c++/v1",
+        ...(diffusion
+          ? [
+              "-DCMAKE_OBJCXX_FLAGS=-nostdinc++ -isystem " +
+                sdk +
+                "/usr/include/c++/v1",
+            ]
+          : []),
       );
   }
   run("cmake", [
@@ -109,7 +145,7 @@ for (const [repo, tag, sha, tool, flags, licenses] of engines) {
     "--target",
     tool,
     "--parallel",
-    String(Math.min(4, availableParallelism())),
+    String(Math.min(diffusion ? 3 : 4, availableParallelism())),
   ]);
   const ext = windows ? ".exe" : "";
   const dest = join(runtime, "ashkeeper-" + tool + "-" + target + ext);

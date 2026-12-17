@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod canvas;
 mod engine;
 mod models;
 mod store;
@@ -11,11 +12,16 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
+            app.manage(canvas::Canvas::default());
             app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            canvas::canvas_status,
+            canvas::download_image_model,
+            canvas::render_image,
+            canvas::export_png,
             voice::voice_status,
             voice::download_whisper,
             voice::dictate,

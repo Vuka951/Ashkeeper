@@ -1,3 +1,5 @@
+import Canvas from "./components/canvas/Canvas";
+import { useCanvas } from "./lib/queries/useCanvas";
 import { useModelInstall } from "./lib/queries/useModelInstall";
 import LocalStatus from "./components/chat/LocalStatus";
 import VoiceSettings from "./components/voice/VoiceSettings";
@@ -24,6 +26,7 @@ export default function App() {
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
+  const canvas = useCanvas(panel === "canvas" || panel === "models");
   const [deleting, setDeleting] = useState<Chat>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
   const [modelId, setModelId] = useState(() => localStorage.getItem("model"));
@@ -32,7 +35,7 @@ export default function App() {
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
-  const blocked = busy || voice.dictate.isPending;
+  const blocked = busy || voice.dictate.isPending || canvas.generate.isPending;
   function send() {
     if (blocked || !model || !ready.data) return;
     if (voice.speak.isPending) voice.cancel();
@@ -118,6 +121,7 @@ export default function App() {
         busy={blocked}
         panel={(next) => {
           if (window.innerWidth < 768) setOpen(false);
+          if (next === "canvas" && voice.speak.isPending) voice.cancel();
           setPanel(next);
         }}
         select={choose}
@@ -151,6 +155,7 @@ export default function App() {
             </>
           )}
           <ModelMenu
+            imageDownloading={canvas.download.isPending}
             install={install}
             models={models.data}
             selected={model}
@@ -218,8 +223,18 @@ export default function App() {
         </div>
       </main>
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
+      {panel === "canvas" && (
+        <Canvas canvas={canvas} close={close} busy={!!install.active} />
+      )}
       {panel === "models" && (
         <Library
+          canvas={canvas}
+          openCanvas={(id) => {
+            install.dismiss();
+            canvas.setSelected(id);
+            if (voice.speak.isPending) voice.cancel();
+            setPanel("canvas");
+          }}
           install={install}
           models={models.data}
           selected={model}

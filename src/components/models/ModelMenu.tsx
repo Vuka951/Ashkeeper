@@ -12,6 +12,7 @@ export default function ModelMenu({
   manage,
   busy,
   install,
+  imageDownloading,
 }: {
   models: Model[];
   selected?: Model;
@@ -19,6 +20,7 @@ export default function ModelMenu({
   manage: () => void;
   busy: boolean;
   install: ModelInstall;
+  imageDownloading: boolean;
 }) {
   const missing = quickDownloads.filter(
     (item) => !installedModel(models, item.variant),
@@ -76,7 +78,7 @@ export default function ModelMenu({
                   " · " +
                   size(bytes)
                 }
-                disabled={!!install.active && !active}
+                disabled={imageDownloading || (!!install.active && !active)}
                 onSelect={() => {
                   manage();
                   if (!install.active) install.start(variant);

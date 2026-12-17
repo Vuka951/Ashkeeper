@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  Paintbrush,
   AudioLines,
   Search,
   SquarePen,
@@ -73,6 +74,14 @@ export default function Sidebar({
           <kbd className="ml-auto font-sans text-caption text-muted">
             {navigator.platform.includes("Mac") ? "⌘ N" : "Ctrl N"}
           </kbd>
+        </button>
+        <button
+          className={ROW + " mt-1"}
+          disabled={busy}
+          onClick={() => panel("canvas")}
+        >
+          <Paintbrush size={17} className="text-ember" />
+          Canvas
         </button>
         <label className="mt-2 flex h-control items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
           <Search size={17} />

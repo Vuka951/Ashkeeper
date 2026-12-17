@@ -107,21 +107,24 @@ pub async fn download(
         ),
         _ => return Err("Choose a model from the library.".into()),
     };
-    let path = download_file(&store, file, url, sha, limit, progress).await?;
+    let path = download_file(store.0.join("models"), file, url, sha, limit, progress).await?;
     Ok(inspect(&path).ok_or("Could not open the saved model.")?.id)
 }
 pub async fn download_file(
-    store: &Store,
+    dir: PathBuf,
     filename: &str,
     url: &str,
     sha: &str,
     max: u64,
     progress: Channel<u64>,
 ) -> Result<PathBuf, String> {
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err("A download is already running.".into());
     }
-    let dir = store.0.join("models");
+
     let part = dir.join(format!("{}.part", uuid::Uuid::new_v4()));
     let target = dir.join(filename);
     let result = fetch(&part, &target, url, sha, max, progress).await;

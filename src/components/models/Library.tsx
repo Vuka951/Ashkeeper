@@ -1,3 +1,6 @@
+import ImageDownloads from "../canvas/ImageDownloads";
+import type { CanvasState } from "../../lib/queries/useCanvas";
+import type { ImageModel } from "../../lib/constants/canvas";
 import { Check, Download, FolderOpen } from "lucide-react";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
 import { ACTION, ROW } from "../../lib/constants/styles";
@@ -13,6 +16,8 @@ export default function Library({
   close,
   ready,
   install,
+  canvas,
+  openCanvas,
 }: {
   models: Model[];
   selected?: Model;
@@ -20,6 +25,8 @@ export default function Library({
   close: () => void;
   ready: boolean;
   install: ModelInstall;
+  canvas: CanvasState;
+  openCanvas: (id: ImageModel) => void;
 }) {
   const catalog = quickDownloads.map((item) => ({
     ...item,
@@ -39,7 +46,7 @@ export default function Library({
   return (
     <Sheet
       title="Model library"
-      description="Download once from Hugging Face, then chat offline."
+      description="Download from Hugging Face once, then work offline."
       close={dismiss}
     >
       {!ready && (
@@ -74,7 +81,7 @@ export default function Library({
               ) : (
                 <button
                   className={ACTION + " shrink-0"}
-                  disabled={!!install.active}
+                  disabled={!!install.active || canvas.download.isPending}
                   aria-label={"Download " + name + " · " + size(bytes)}
                   onClick={() => install.start(variant)}
                 >
@@ -136,6 +143,13 @@ export default function Library({
           {String(install.error)}
         </p>
       )}
+      <section className="mt-4">
+        <ImageDownloads
+          canvas={canvas}
+          open={openCanvas}
+          busy={!!install.active}
+        />
+      </section>
     </Sheet>
   );
 }

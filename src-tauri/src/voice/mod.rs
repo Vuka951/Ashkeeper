@@ -80,9 +80,16 @@ pub async fn download_whisper(
     store: State<'_, Store>,
     progress: Channel<u64>,
 ) -> Result<(), String> {
-    download_file(&store, FILE, URL, SHA, 155_000_000, progress)
-        .await
-        .map(|_| ())
+    download_file(
+        store.0.join("models"),
+        FILE,
+        URL,
+        SHA,
+        155_000_000,
+        progress,
+    )
+    .await
+    .map(|_| ())
 }
 async fn transcribe(model: &Path, audio: Vec<u8>, lang: &str) -> Result<String, String> {
     let mut command = Command::new(executable("whisper-cli").ok_or(MISSING)?);

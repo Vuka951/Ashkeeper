@@ -10,11 +10,11 @@ Ashkeeper runs a language model on your computer. Download it before the storm, 
 
 ![Ashkeeper's new chat screen with the Keeper and the model picker](docs/home.png)
 
-This is an early desktop build. The macOS version has run on Apple silicon with Qwen 3.5 2B. Windows and Linux share the codebase and still need native testing.
+This is an early desktop build. The macOS version has run on Apple silicon with Qwen 3.5 2B and DreamShaper 8 LCM. Windows and Linux share the codebase and still need native testing.
 
 ## Download a preview
 
-Grab the installer for your computer from [GitHub Releases](https://github.com/Vuka951/Ashkeeper/releases). Look for **v0.3.0** or newer. The chat and dictation engines travel with the Keeper. You choose the model after you open the app.
+Grab the installer for your computer from [GitHub Releases](https://github.com/Vuka951/Ashkeeper/releases). Look for **v0.3.0** or newer. The chat and dictation engines travel with the Keeper. Builds from 0.10.0 also include the Canvas image engine. You choose the model after you open the app.
 
 | Computer | What to open |
 | --- | --- |
@@ -45,7 +45,7 @@ npm run tauri dev
 
 The desktop command starts Vite and the Rust application. The first compilation takes a few minutes. Opening the Vite URL alone won't connect to the native commands.
 
-For a standalone installer, install CMake, curl and tar, then run `npm run package -- --bundles dmg` on macOS, `npm run package -- --bundles nsis` on Windows or `npm run package -- --bundles deb` on Ubuntu. The first build downloads and verifies the engine sources and compiles them for your host. Look in `src-tauri/target/release/bundle/`. The plain Tauri development build uses tools on PATH or in Homebrew instead.
+For a standalone installer, install CMake, curl and tar, then run `npm run package -- --bundles dmg` on macOS, `npm run package -- --bundles nsis` on Windows or `npm run package -- --bundles deb` on Ubuntu. The first build downloads and verifies the engine sources and compiles them for your host. Look in `src-tauri/target/release/bundle/`. The plain Tauri development build uses tools on PATH or in Homebrew instead. Canvas needs the `sd-cli` executable from [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). For a development setup with all three bundled engines, run `npm run engines` once and then `npm run tauri dev -- --config src-tauri/standalone.json`.
 
 ## First conversation
 
@@ -53,6 +53,25 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 2. Already have a trusted chat model with a chat template? Open **Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
+
+## Paint by the fire
+
+Open **Canvas** in the sidebar. For your first picture, try **Use this prompt** under the lantern, then **Generate image**. You can draw without installing a chat model.
+
+![Canvas with a lantern generated locally using DreamShaper](docs/canvas.png)
+
+Choose a quick download in Canvas or **Model library**.
+
+| Image model | Download | Try it for |
+| --- | --- | --- |
+| [DreamShaper 8 LCM Q5_1](https://huggingface.co/acojaco/dreamshaper-lcm-gguf) | 1.69 GB | Illustrated scenes, props and game items |
+| [SD-Turbo Q4_0](https://huggingface.co/samoudi/sd-turbo-gguf) | 1.85 GB | Fast studies of a composition |
+
+Each model comes from a community conversion on Hugging Face. Ashkeeper checks the SHA-256 digest before installing the file. See the [DreamShaper model card](https://huggingface.co/Lykon/dreamshaper-8-lcm) and [SD-Turbo license](https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md) for usage terms.
+
+A style adds a few words to your prompt. DreamShaper uses six steps by default. Turn on **Quick draft** to try an idea in four steps with lower guidance. Leave the seed blank for a different take each time, or click the seed under a result to reuse it. **Save PNG** exports a 512 × 512 image without the prompt metadata. Save a picture you like before generating another or quitting. The last preview stays available when you step back into chat. Stop interrupts a render and keeps the previous picture.
+
+Canvas unloads the chat model before it draws. Your next message loads it again. On an M1 MacBook Air with 8 GB of memory, the first DreamShaper image took 28 seconds. Two more took about 18 seconds each, and a quick draft took 11 seconds. The Mac build uses Metal. The Windows and Linux builds use the CPU.
 
 ## Teach the Keeper a trick
 
@@ -90,9 +109,9 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Downloaded weights go in `models/`. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Canvas keeps its weights in `images/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
-The engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for optional model downloads after installation.
+The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. The app only needs external network access for optional model downloads after installation.
 
 ## Development
 

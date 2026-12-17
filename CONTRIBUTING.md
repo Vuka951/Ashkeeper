@@ -1,6 +1,6 @@
 # Contributing to Ashkeeper
 
-Follow the [setup guide](README.md#build-and-run) first. Use a throwaway conversation for tests and screenshots.
+Follow the [setup guide](README.md#build-and-run-from-source) first. Use a throwaway conversation for tests and screenshots.
 
 ## Where changes belong
 
@@ -14,6 +14,7 @@ Follow the [setup guide](README.md#build-and-run) first. Use a throwaway convers
 | `src/lib/types/` and `src/lib/utils/` | Shared types, excerpt selection and prompt assembly |
 | `src-tauri/src/engine.rs` | Loopback inference process, cancellation, model switching and streaming |
 | `src-tauri/src/models.rs` | File selection, inventory and download verification |
+| `src-tauri/src/canvas.rs` | Image model registry, offline rendering and PNG export |
 | `src-tauri/src/store.rs` | SQLite history and model registry |
 | `tests/` | Prompt unit tests and desktop UI tests |
 
@@ -24,6 +25,12 @@ The native recorder and speech adapters live in `src-tauri/src/voice/`. Run `car
 ## Chat and attachments
 
 Send the selected model only chat messages, the active Cinder instructions and excerpts from a file the user attached. Keep model output as text. Chat must never run local actions or search a folder. Old action results remain visible in saved conversations. Exclude those turns from new prompts and leave unused collections intact on upgrade.
+
+## Canvas
+
+Keep image weights and chat weights in separate directories. Canvas takes a model ID, a prompt, a seed and an optional quick draft flag. Rust chooses the engine, file, dimensions and sampler. Keep prompts out of process arguments and remove metadata before exposing the image. Never let a model specify an output path.
+
+For the native smoke test, put `sd-cli` on PATH and point `ASHKEEPER_TEST_IMAGES` at the directory containing the downloaded DreamShaper GGUF. From `src-tauri/`, run `cargo test --locked local_canvas -- --ignored`. It generates one picture with a fixed seed and checks the exported pixels. This test never downloads weights. For interactive checks, try both image downloads on a clean profile, interrupt a render, save the previous PNG, and switch back to a chat.
 
 ## Run checks
 
@@ -60,6 +67,6 @@ Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull re
 
 ### Packaging the engines
 
-`scripts/engines.mjs` pins the source archives and SHA-256 checksums for llama.cpp and whisper.cpp. Verify new digests against upstream before changing them. Build on each target OS. Run `npm run engines` to compile the tools and stage their license notices. The package script applies `src-tauri/standalone.json` so Tauri installs both executables beside Ashkeeper. Keep the platform suffix on staged files. Tauri removes it when bundling.
+`scripts/engines.mjs` pins the source archives and SHA-256 checksums for llama.cpp, whisper.cpp, stable-diffusion.cpp and its GGML submodule. Verify new digests against upstream before changing them. Build on each target OS. Run `npm run engines` to compile the tools and stage their license notices. The package script applies `src-tauri/standalone.json` so Tauri installs all three executables beside Ashkeeper. Keep the platform suffix on staged files. Tauri removes it when bundling.
 
-Check the installed app on a machine without developer tools. Download a model, disconnect, send a message and test dictation with the optional speech model. Check the release files against SHA256SUMS. Never include a model, conversation, recording or personal configuration in the installer.
+Check the installed app on a machine without developer tools. Download a model, disconnect, send a message and test dictation with the optional speech model. Run Canvas with an image model and save a PNG. Check the release files against SHA256SUMS. Never include a model, conversation, recording or personal configuration in the installer.

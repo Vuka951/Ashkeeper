@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
               messages: { role: string; content: string }[];
               thinking: boolean;
             };
-            variant: "2B" | "4B";
+            variant: "2B" | "4B" | "dreamshaper" | "turbo";
             progress: { onmessage: (n: number) => void };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
@@ -28,6 +28,38 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "canvas_status":
+              return {
+                ready: !localStorage.getItem("noEngine"),
+                installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
+              };
+            case "download_image_model": {
+              if (localStorage.getItem("downloadFail"))
+                throw Error("Download interrupted. Try again.");
+              args.progress.onmessage(500000000);
+              const art = JSON.parse(localStorage.getItem("art") ?? "[]");
+              localStorage.setItem(
+                "art",
+                JSON.stringify([...art, args.variant]),
+              );
+              return;
+            }
+            case "render_image":
+              localStorage.setItem("render", JSON.stringify(args.request));
+              if (localStorage.getItem("waitRender")) {
+                return new Promise((resolve) => {
+                  done = () => resolve(null);
+                });
+              }
+              return {
+                png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sL1kAAAAASUVORK5CYII=",
+                seconds: 9.12,
+              };
+            case "stop":
+              done?.(true);
+              return;
+            case "export_png":
+              return true;
             case "download": {
               if (localStorage.getItem("downloadFail"))
                 throw Error("Download interrupted. Try again.");
@@ -362,6 +394,11 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
+    await open("Canvas");
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Style").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
     await open("Voice");
     const language = dialog.getByLabel("Dictation language");
     await language.focus();
@@ -553,4 +590,98 @@ test("going offline keeps installed models usable and reports download errors", 
   await input.press("Enter");
   await expect(page.getByText("Example reply")).toBeVisible();
   await expect(input).toBeEditable();
+});
+
+for (const width of [580, 1440]) {
+  test(
+    "Canvas quick downloads, seed, export and stop at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByRole("button", { name: "Canvas", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("button", { name: /^Download SD-Turbo/ }),
+      ).toBeVisible();
+      await dialog
+        .getByRole("button", { name: /^Download DreamShaper/ })
+        .click();
+      const generate = dialog.getByRole("button", { name: "Generate image" });
+      await expect(generate).toBeDisabled();
+      await dialog.getByRole("button", { name: "Use this prompt" }).click();
+      await expect(dialog.getByLabel("Seed", { exact: true })).toHaveValue(
+        "42",
+      );
+      await dialog.getByLabel("Image model").focus();
+      await checkFormControls(dialog);
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({
+        path: info.outputPath("canvas-" + width + ".png"),
+      });
+      await dialog.getByLabel("Seed", { exact: true }).fill("-2");
+      await expect(generate).toBeDisabled();
+      await dialog.getByLabel("Seed", { exact: true }).fill("0");
+      await dialog
+        .getByRole("textbox", { name: "Prompt", exact: true })
+        .fill("Tiny lantern");
+      await dialog.getByLabel("Style").selectOption("Game item");
+      await dialog.getByRole("checkbox", { name: /Quick draft/ }).check();
+      await generate.click();
+      await expect(dialog.getByText(/9.1s/)).toBeVisible();
+      expect(
+        await page.evaluate(() => JSON.parse(localStorage.getItem("render")!)),
+      ).toMatchObject({
+        prompt: expect.stringMatching(/^Tiny lantern, single centered/),
+        seed: 0,
+        quick: true,
+        variant: "dreamshaper",
+      });
+      await dialog.getByRole("button", { name: "Save PNG" }).click();
+      await expect(dialog.getByRole("button", { name: /Saved/ })).toBeVisible();
+      await dialog.getByLabel("Image model").selectOption("turbo");
+      await expect(
+        dialog.getByRole("checkbox", { name: /Quick draft/ }),
+      ).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Download 1.85 GB" }).click();
+      await page.evaluate(() => localStorage.setItem("waitRender", "yes"));
+      await dialog.getByRole("button", { name: "Generate again" }).click();
+      await dialog.getByRole("button", { name: "Stop generating" }).click();
+      await expect(dialog.getByText("Generation stopped.")).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => JSON.parse(localStorage.getItem("render")!).variant,
+        ),
+      ).toBe("turbo");
+      await dialog.getByRole("button", { name: "Back to chat" }).click();
+      await expect(
+        page.getByRole("button", { name: "Qwen 3.5 2B", exact: true }),
+      ).toBeVisible();
+    },
+  );
+}
+test("Canvas models download separately from chat models and handle errors", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("downloadFail", "yes"));
+  await page
+    .getByRole("button", { name: "Model library", exact: true })
+    .click();
+  const download = page.getByRole("button", { name: /Download SD-Turbo/ });
+  await download.click();
+  await expect(page.getByRole("alert")).toContainText("Download interrupted");
+  await page.evaluate(() => localStorage.removeItem("downloadFail"));
+  await download.click();
+  await page.getByRole("button", { name: "Open SD-Turbo in Canvas" }).click();
+  await expect(page.getByLabel("Image model")).toHaveValue("turbo");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Qwen 3.5 2B", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /Turbo/ })).toHaveCount(0);
+});
+test("Canvas with missing runtime explains setup", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("noEngine", "yes"));
+  await page.getByRole("button", { name: "Canvas", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("sd-cli");
+  await expect(page.getByRole("button", { name: /Download/ })).toHaveCount(0);
 });

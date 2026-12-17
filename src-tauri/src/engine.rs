@@ -26,6 +26,27 @@ pub struct Engine {
     stop: watch::Sender<u64>,
 }
 impl Engine {
+    // Hold the same lock as chat through rendering. Wait for llama-server to
+    // release unified memory before starting the diffusion process.
+    pub async fn with_canvas<T>(
+        &self,
+        render: impl std::future::Future<Output = Result<T, String>>,
+    ) -> Result<Option<T>, String> {
+        let mut stop = self.stop.subscribe();
+        let mut guard = self
+            .server
+            .try_lock()
+            .map_err(|_| "Wait for the current reply or image to finish.")?;
+        if let Some(mut old) = guard.take() {
+            let _ = old.child.kill().await;
+        }
+        tokio::select! {
+            biased;
+            _=stop.changed()=>Ok(None),
+            result=render=>result.map(Some)
+        }
+    }
+
     pub fn shutdown(&self) {
         self.stop.send_modify(|v| *v += 1);
         if let Ok(mut guard) = self.server.try_lock() {
@@ -44,7 +65,7 @@ pub(crate) fn executable(name: &str) -> Option<PathBuf> {
         .ok()
         .and_then(|p| p.parent().map(PathBuf::from))
     {
-        if matches!(name, "llama-server" | "whisper-cli") {
+        if matches!(name, "llama-server" | "whisper-cli" | "sd-cli") {
             let bundled = home.join(format!("ashkeeper-{exe}"));
             if bundled.is_file() {
                 return Some(bundled);
@@ -281,6 +302,19 @@ pub fn stop(engine: State<Engine>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn canvas_excludes_another_job_and_cancels_cleanly() {
+        let engine = Engine::default();
+        let render = engine.with_canvas::<()>(std::future::pending());
+        let cancel = async {
+            assert!(engine.server.try_lock().is_err());
+            assert!(engine.with_canvas(async { Ok(()) }).await.is_err());
+            engine.shutdown();
+        };
+        let (result, ()) = tokio::join!(biased;render,cancel);
+        assert!(result.unwrap().is_none());
+        assert_eq!(engine.with_canvas(async { Ok(7) }).await.unwrap(), Some(7));
+    }
     #[test]
     fn only_visible_answer_reaches_chat() {
         assert_eq!(
