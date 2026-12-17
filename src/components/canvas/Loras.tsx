@@ -16,7 +16,13 @@ export default function Loras({
   return (
     <Sheet
       title="Canvas LoRAs"
-      description="Choose a map preset or search Civitai for another style. Each add-on works with DreamShaper."
+      description={
+        canvas.model.id === "turbo"
+          ? "SD-Turbo cannot use these SD 1.5 LoRAs. Choosing one switches to DreamShaper."
+          : "These SD 1.5 LoRAs match " +
+            (canvas.checkpoint?.title ?? canvas.model.name) +
+            ". Results vary by model."
+      }
       close={close}
     >
       {canvas.status.data?.ready && (

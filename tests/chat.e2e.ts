@@ -31,12 +31,18 @@ test.beforeEach(async ({ page }) => {
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
             case "hub_search":
+              if (args.source === "image")
+                return [{ title: "Oak", id: "oak", bytes: 2132000000 }];
               return args.source === "hf"
                 ? [{ title: "example/Model", id: "project", bytes: 0 }]
                 : args.source === "files"
                   ? [{ title: "New.gguf", id: "chat", bytes: 700000000 }]
                   : [{ title: "Ink", id: "ink", bytes: 4500000 }];
             case "hub_download":
+              if (args.id === "oak") {
+                localStorage.setItem("oak", "yes");
+                return;
+              }
               if (args.id === "ink") localStorage.setItem("ink", "yes");
               else
                 localStorage.setItem(
@@ -56,6 +62,9 @@ test.beforeEach(async ({ page }) => {
               return;
             case "canvas_status":
               return {
+                checkpoints: localStorage.getItem("oak")
+                  ? [{ title: "Oak", id: "sd15-oak", bytes: 2132000000 }]
+                  : [],
                 community: localStorage.getItem("ink")
                   ? [{ title: "Ink", id: "addon-ink" }]
                   : [],
@@ -442,6 +451,11 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await open("Canvas");
+    await dialog.getByRole("button", { name: "Models", exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByRole("textbox").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
     await dialog.getByRole("button", { name: "LoRAs", exact: true }).click();
     await checkFormControls(dialog);
     await dialog.getByRole("textbox").focus();
@@ -1079,4 +1093,44 @@ test("use an installed community LoRA for a six step render", async ({
       variant: "dreamshaper",
       quick: false,
     });
+});
+
+test("Canvas checks LoRA support and records actual checkpoint timings", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 580, height: 520 });
+  await page.evaluate(() => {
+    localStorage.setItem("art", '["turbo"]');
+    localStorage.setItem("loras", '["rousk"]');
+  });
+  await page.reload();
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Show sidebar");
+  await click("Canvas");
+  await click("LoRAs");
+  await expect(page.getByText(/SD-Turbo cannot/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await click("Models");
+  await expect(page.getByText("No supported LoRAs")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("image-search.png") });
+  await page.getByRole("textbox").fill("oak");
+  await click("Search");
+  await page.getByRole("button", { name: /Oak.*Estimated/ }).click();
+  await page.getByRole("button", { name: /Oak.*Use/ }).click();
+  await click("LoRAs");
+  await expect(page.getByText(/match Oak/)).toBeVisible();
+  await page.getByRole("button", { name: /Open Rousk/ }).click();
+  await expect(page.getByLabel("Image model")).toHaveValue("sd15-oak");
+  await page
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill("Lantern");
+  await click("Generate image");
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("render") ?? "null")),
+    )
+    .toMatchObject({ checkpoint: "sd15-oak", lora: "rousk", quick: false });
+  await click("Models");
+  await expect(page.getByText(/Last render here · 9.1 s at 16/)).toBeVisible();
 });

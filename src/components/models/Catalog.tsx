@@ -6,18 +6,24 @@ import { ACTION, ROW, FIELD } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 type Item = { id: string; title: string; bytes: number };
 export default function Catalog({
+  image = false,
   lora = false,
   installed,
 }: {
+  image?: boolean;
   lora?: boolean;
   installed: string[];
 }) {
+  const art = image || lora;
   const client = useQueryClient();
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState(0);
   const projects = useMutation({
     mutationFn: (query: string) =>
-      invoke<Item[]>("hub_search", { query, source: lora ? "lora" : "hf" }),
+      invoke<Item[]>("hub_search", {
+        query,
+        source: image ? "image" : lora ? "lora" : "hf",
+      }),
   });
   const files = useMutation({
     mutationFn: (query: string) =>
@@ -31,10 +37,10 @@ export default function Catalog({
       await invoke("hub_download", { id, progress: channel });
     },
     onSuccess: () =>
-      client.invalidateQueries({ queryKey: [lora ? "canvas" : "models"] }),
+      client.invalidateQueries({ queryKey: [art ? "canvas" : "models"] }),
   });
   const results = files.isIdle ? projects : files;
-  const provider = lora ? "Civitai" : "Hugging Face";
+  const provider = art ? "Civitai" : "Hugging Face";
   const error = download.error || results.error;
   return (
     <section className="mt-4">
@@ -51,24 +57,32 @@ export default function Catalog({
           className={FIELD}
           aria-label={"Search " + provider}
           maxLength={180}
-          placeholder={lora ? "Pixel art, watercolor…" : "SmolLM, Gemma…"}
+          placeholder={
+            image
+              ? "Illustration, realistic…"
+              : lora
+                ? "Pixel art, watercolor…"
+                : "SmolLM, Gemma…"
+          }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <button
           className={ACTION}
           disabled={
-            results.isPending || download.isPending || (!lora && !query.trim())
+            results.isPending || download.isPending || (!art && !query.trim())
           }
         >
-          {lora && !query.trim() ? "Browse" : "Search"}
+          {art && !query.trim() ? "Browse" : "Search"}
         </button>
       </form>
       <p className="mt-2 text-caption text-muted">
         Search sends your query to {provider}.{" "}
-        {lora
-          ? "SD 1.5 add-ons up to 256 MB."
-          : "Single GGUF files up to 8 GB. Choose a size that fits your memory."}
+        {image
+          ? "SD 1.5 models for 8 GB Macs. Allow about a minute per image as a rough guide."
+          : lora
+            ? "SD 1.5 add-ons up to 256 MB."
+            : "Single GGUF files up to 8 GB. Choose a size that fits your memory."}
       </p>
       {!files.isIdle && (
         <button
@@ -95,7 +109,11 @@ export default function Catalog({
       )}
       {results.data?.map((item) => {
         const local = installed.includes(
-          lora ? "addon-" + item.id : item.title.replace(/\.gguf$/i, ""),
+          image
+            ? "sd15-" + item.id
+            : lora
+              ? "addon-" + item.id
+              : item.title.replace(/\.gguf$/i, ""),
         );
         const active = download.isPending && download.variables === item.id;
         return (
@@ -107,7 +125,18 @@ export default function Catalog({
               item.bytes ? download.mutate(item.id) : files.mutate(item.title)
             }
           >
-            <span className="min-w-0 flex-1 wrap-anywhere">{item.title}</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {item.title}
+              {image && (
+                <span className="block text-caption text-muted">
+                  SD 1.5 LoRAs ·{" "}
+                  {item.bytes > 2200000000
+                    ? "Higher memory use"
+                    : "Likely to fit in 8 GB"}{" "}
+                  · Estimated
+                </span>
+              )}
+            </span>
             {!item.bytes ? (
               <ChevronRight size={16} />
             ) : local ? (

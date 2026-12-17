@@ -104,6 +104,7 @@ pub struct Status {
     ready: bool,
     installed: Vec<Variant>,
     loras: Vec<Lora>,
+    checkpoints: Vec<crate::hub::Item>,
     community: Vec<crate::hub::Item>,
 }
 
@@ -128,6 +129,7 @@ pub fn canvas_status(store: State<Store>) -> Status {
         ready: executable("sd-cli").is_some(),
         installed: models,
         loras,
+        checkpoints: crate::hub::inventory(&dir, true),
         community: crate::hub::installed(&dir),
     }
 }
@@ -167,6 +169,7 @@ pub async fn download_image_model(
 pub struct Request {
     variant: Variant,
     lora: Option<Lora>,
+    checkpoint: Option<String>,
     community: Option<String>,
     prompt: String,
     seed: u32,
@@ -218,13 +221,22 @@ fn validate(req: &Request) -> Result<&str, String> {
             "Remove angle brackets from your prompt. Choose a preset to use a LoRA.".into(),
         );
     }
+    if req.checkpoint.as_ref().is_some_and(|id| {
+        !id.starts_with("sd15-") || req.quick || !matches!(req.variant, Variant::Dreamshaper)
+    }) || req
+        .community
+        .as_ref()
+        .is_some_and(|id| !id.starts_with("addon-"))
+    {
+        return Err("Choose a compatible SD 1.5 model and LoRA.".into());
+    }
     if req.lora.is_some() && req.community.is_some() {
         return Err("Use one LoRA at a time.".into());
     }
     if (req.lora.is_some() || req.community.is_some())
         && (!matches!(req.variant, Variant::Dreamshaper) || req.quick)
     {
-        return Err("Map presets need DreamShaper at its standard six steps.".into());
+        return Err("Use an SD 1.5 model with Quick draft off for LoRAs.".into());
     }
     Ok(prompt)
 }
@@ -251,10 +263,17 @@ async fn stage_lora(dir: &Path, work: &Path, id: Lora) -> Result<String, String>
 
 async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, String> {
     let mut prompt = validate(req)?.to_owned();
-    let model = req.variant.model();
+    let mut model = req.variant.model();
     let quick = req.quick && matches!(req.variant, Variant::Dreamshaper);
-    let path = dir.join(model.file);
-    if !installed(&path, model.size) {
+    let path = if let Some(id) = &req.checkpoint {
+        model.sampler = "euler_a";
+        model.cfg = "7.5";
+        model.steps = "16";
+        crate::hub::find(dir, id)?.0
+    } else {
+        dir.join(model.file)
+    };
+    if req.checkpoint.is_none() && !installed(&path, model.size) {
         return Err("Download this model first.".into());
     }
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -383,7 +402,7 @@ pub fn builtin(hash: &str) -> bool {
 }
 pub fn remove(store: &Store, id: &str) -> Result<(), String> {
     let dir = store.0.join("images");
-    if id.starts_with("addon-") {
+    if id.starts_with("addon-") || id.starts_with("sd15-") {
         return std::fs::remove_file(crate::hub::find(&dir, id)?.0).map_err(|e| e.to_string());
     }
     let path = match serde_json::from_value::<Download>(id.into()).map_err(|_| "Unknown model.")? {
@@ -414,10 +433,16 @@ mod tests {
             }))
             .unwrap();
             assert_eq!(validate(&r).unwrap(), "ruins");
+            r.checkpoint = Some("addon-incorrect".into());
+            assert!(validate(&r).is_err());
+            r.checkpoint = Some("sd15-test".into());
+            assert!(validate(&r).is_ok());
             r.quick = true;
             assert!(validate(&r).is_err());
             r.quick = false;
             r.variant = Variant::Turbo;
+            assert!(validate(&r).is_err());
+            r.checkpoint = None;
             assert!(validate(&r).is_err());
             r.lora = None;
             r.prompt = "<lora:other:1>".into();
@@ -479,7 +504,7 @@ mod tests {
                 .unwrap();
             let req = Request {
                 variant: Variant::Dreamshaper,
-                community:None,lora: Some(serde_json::from_value(value).unwrap()),
+                checkpoint:None, community:None,lora: Some(serde_json::from_value(value).unwrap()),
                 prompt: description.into(),
                 seed: 2718,
                 quick: false,
@@ -520,6 +545,7 @@ mod tests {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
             variant: Variant::Dreamshaper,
+            checkpoint: None,
             community: None,
             lora: None,
             prompt: "a glowing amber lantern in a pine forest at twilight, digital painting".into(),

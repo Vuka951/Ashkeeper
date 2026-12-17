@@ -20,12 +20,14 @@ type Status = {
   ready: boolean;
   installed: ImageModel[];
   loras: Lora[];
+  checkpoints?: { id: string; title: string; bytes: number }[];
   community?: { id: string; title: string }[];
 };
 type Preview = { png: string; seconds: number };
 type Scene = {
   variant: ImageModel;
   lora?: Lora;
+  checkpoint?: string;
   community?: string;
   prompt: string;
   seed: number;
@@ -51,8 +53,26 @@ export function useCanvas(enabled: boolean) {
   const adapter = mapLoras.find((a) => a.id === preset.lora);
   const [extra, setExtra] = useState<string>();
   const community = status.data?.community?.find((a) => a.id === extra);
+  const [checkpointId, setCheckpointId] = useState<string>();
+  const checkpoints = status.data?.checkpoints ?? [];
+  const checkpoint =
+    checkpoints.find((m) => m.id === checkpointId) ??
+    (!selected && preset.model !== "turbo" && !status.data?.installed.length
+      ? checkpoints[0]
+      : undefined);
+  function chooseImage(id: string) {
+    if (id === "turbo" || id === "dreamshaper") {
+      selectAsset(id);
+      return;
+    }
+    setSelected("dreamshaper");
+    setCheckpointId(id);
+    if (preset.model === "turbo") selectPreset(plain);
+    setQuick(false);
+  }
   function chooseCommunity(id: string) {
-    selectAsset("dreamshaper");
+    if (checkpoint) selectPreset(plain);
+    else selectAsset("dreamshaper");
     setExtra(id);
   }
   const variant =
@@ -98,6 +118,21 @@ export function useCanvas(enabled: boolean) {
       if (preview) {
         setResult({ ...request, ...preview });
         save.reset();
+        try {
+          localStorage.setItem(
+            "canvas.time." + (request.checkpoint ?? request.variant),
+            JSON.stringify({
+              seconds: preview.seconds,
+              steps: request.checkpoint
+                ? 16
+                : request.quick || request.variant === "turbo"
+                  ? 4
+                  : 6,
+            }),
+          );
+        } catch {
+          /* Timing history is optional. */
+        }
       }
       return !!preview;
     },
@@ -106,14 +141,17 @@ export function useCanvas(enabled: boolean) {
     },
   });
   const validSeed = !seed || (/^\d+$/.test(seed) && Number(seed) <= 4294967295);
-  const missing = !status.data?.installed.includes(variant)
-    ? model
-    : adapter && !status.data.loras.includes(adapter.id)
-      ? adapter
-      : undefined;
+  const missing =
+    !checkpoint && !status.data?.installed.includes(variant)
+      ? model
+      : adapter && !status.data?.loras.includes(adapter.id)
+        ? adapter
+        : undefined;
   function selectPreset(name: string) {
     improve.reset();
     setExtra(undefined);
+    if (presets.find((p) => p.name === name)?.model === "turbo")
+      setCheckpointId(undefined);
     setPresetName(name);
     setQuick(false);
     if (!download.isPending) download.reset();
@@ -121,6 +159,7 @@ export function useCanvas(enabled: boolean) {
   }
   function selectAsset(id: CanvasAsset) {
     if (id === "dreamshaper" || id === "turbo") {
+      setCheckpointId(undefined);
       setSelected(id);
       selectPreset(plain);
     } else {
@@ -147,9 +186,15 @@ export function useCanvas(enabled: boolean) {
       prompt,
       variant,
       lora: preset.lora,
+      checkpoint: checkpoint?.id,
       community: community?.id,
       seed: value,
-      quick: !community && !adapter && variant === "dreamshaper" && quick,
+      quick:
+        !checkpoint &&
+        !community &&
+        !adapter &&
+        variant === "dreamshaper" &&
+        quick,
     });
   }
   async function cancel() {
@@ -165,6 +210,9 @@ export function useCanvas(enabled: boolean) {
     progress,
     download,
     model,
+    checkpoint,
+    checkpoints,
+    chooseImage,
     selectAsset,
     community,
     chooseCommunity,

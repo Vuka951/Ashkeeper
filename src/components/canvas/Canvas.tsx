@@ -1,3 +1,4 @@
+import ImageLibrary from "./ImageLibrary";
 import Loras from "./Loras";
 import PromptEditor from "./PromptEditor";
 import type { Model } from "../../lib/types/chat";
@@ -16,7 +17,6 @@ import {
   imageModels,
   presets,
   mapLoras,
-  type ImageModel,
 } from "../../lib/constants/canvas";
 import {
   ACTION,
@@ -58,12 +58,15 @@ export default function Canvas({
   busy: boolean;
 }) {
   const { model, status, result, save, generate } = canvas;
+  const [library, setLibrary] = useState(false);
   const [loras, setLoras] = useState(false);
   const generating = generate.isPending;
   const working = generating || canvas.improve.isPending;
   const ready =
     status.data?.ready &&
-    (status.data.installed.length > 0 || !!canvas.preset.model);
+    (canvas.checkpoints.length > 0 ||
+      status.data.installed.length > 0 ||
+      !!canvas.preset.model);
   const used = mapLoras.find((a) => a.id === result?.lora);
   const sample = canvas.adapter;
   function back() {
@@ -93,6 +96,19 @@ export default function Canvas({
               <ArrowLeft size={17} />
               {working ? "Stop and return" : "Back to chat"}
             </button>
+            {status.data?.ready && (
+              <button
+                className={ROW + " w-auto! text-ember!"}
+                disabled={working || busy}
+                onClick={() => setLibrary(true)}
+              >
+                <Paintbrush size={16} />
+                Models
+              </button>
+            )}
+            {library && (
+              <ImageLibrary canvas={canvas} close={() => setLibrary(false)} />
+            )}
             {status.data?.ready && (
               <button
                 className={ROW + " w-auto! text-lilac!"}
@@ -142,8 +158,13 @@ export default function Canvas({
                 {result ? (
                   <>
                     <span>
-                      {imageModels.find((m) => m.id === result.variant)?.name} ·{" "}
-                      {used && used.preset + " · "}
+                      {result.checkpoint
+                        ? (canvas.checkpoints.find(
+                            (m) => m.id === result.checkpoint,
+                          )?.title ?? "SD 1.5")
+                        : imageModels.find((m) => m.id === result.variant)
+                            ?.name}{" "}
+                      · {used && used.preset + " · "}
                       {result.quick ? "Draft · " : ""}
                       {result.seconds.toFixed(1)}s
                     </span>
@@ -192,8 +213,8 @@ export default function Canvas({
                     Choose an image model
                   </h2>
                   <p className="mb-5 text-sm text-muted">
-                    Download once from Hugging Face. Your images and prompts
-                    stay on this device.
+                    Download a model here or browse Models above. Your images
+                    and prompts stay on this device.
                   </p>
                   <ImageDownloads canvas={canvas} busy={busy} />
                 </div>
@@ -227,7 +248,7 @@ export default function Canvas({
                       <button
                         className={ROW + " mt-1 text-lilac!"}
                         disabled={working}
-                        onClick={() => canvas.selectAsset("dreamshaper")}
+                        onClick={() => canvas.selectPreset(canvas.preset.name)}
                       >
                         <span className="truncate">
                           {canvas.community.title}
@@ -261,12 +282,15 @@ export default function Canvas({
                         <select
                           className={LABELED_FIELD}
                           disabled={canvas.improve.isPending}
-                          value={model.id}
-                          title={model.name}
-                          onChange={(e) =>
-                            canvas.selectAsset(e.target.value as ImageModel)
-                          }
+                          value={canvas.checkpoint?.id ?? model.id}
+                          title={canvas.checkpoint?.title ?? model.name}
+                          onChange={(e) => canvas.chooseImage(e.target.value)}
                         >
+                          {canvas.checkpoints.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.title}
+                            </option>
+                          ))}
                           {imageModels.map((m) => (
                             <option key={m.id} value={m.id}>
                               {m.name}
@@ -292,6 +316,7 @@ export default function Canvas({
                   </div>
                   {ready &&
                     !canvas.missing &&
+                    !canvas.checkpoint &&
                     !canvas.community &&
                     !canvas.adapter &&
                     model.id === "dreamshaper" && (
@@ -302,8 +327,16 @@ export default function Canvas({
                           checked={canvas.quick}
                           onChange={(e) => canvas.setQuick(e.target.checked)}
                         />
-                        Quick draft
-                        <span className="text-caption text-muted">4 steps</span>
+                        <span>
+                          Quick draft{" "}
+                          <span className="text-caption text-muted">
+                            · 4 steps instead of 6
+                          </span>
+                          <span className="block text-caption text-muted">
+                            Faster at the same size. Lower guidance can change
+                            details.
+                          </span>
+                        </span>
                       </label>
                     )}
                 </fieldset>

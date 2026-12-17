@@ -16,7 +16,7 @@ pub struct Item {
     #[serde(skip)]
     file: String,
     #[serde(skip)]
-    adapter: bool,
+    folder: &'static str,
 }
 fn safe(s: &str) -> bool {
     !s.is_empty()
@@ -53,12 +53,12 @@ fn gguf(data: &Value, project: &str, f: &Value) -> Option<Item> {
         title: file.into(),
         file: file.into(),
         bytes,
-        adapter: false,
+        folder: "models",
         url: format!("https://huggingface.co/{project}/resolve/{sha}/{file}"),
     })
 }
-fn lora(m: &Value) -> Option<Item> {
-    if m["nsfw"] != false {
+fn civitai(m: &Value, checkpoint: bool) -> Option<Item> {
+    if m["nsfw"] != false || m["type"] != if checkpoint { "Checkpoint" } else { "LORA" } {
         return None;
     }
     let v = m["modelVersions"]
@@ -67,6 +67,11 @@ fn lora(m: &Value) -> Option<Item> {
         .find(|v| v["baseModel"] == "SD 1.5")?;
     let f = v["files"].as_array()?.iter().find(|f| {
         f["type"] == "Model"
+            && (!checkpoint
+                || (f["metadata"]["fp"] == "fp16"
+                    && f["sizeKB"]
+                        .as_f64()
+                        .is_some_and(|kb| (1_950_000.0..=2_400_000.0).contains(&kb))))
             && f["virusScanResult"] == "Success"
             && f["pickleScanResult"] == "Success"
             && f["name"]
@@ -75,7 +80,10 @@ fn lora(m: &Value) -> Option<Item> {
     })?;
     let id = f["hashes"]["SHA256"].as_str()?.to_lowercase();
     let bytes = (f["sizeKB"].as_f64()? * 1024.).ceil() as u64;
-    if !hex(&id, 64) || !(1..=256_000_000).contains(&bytes) || crate::canvas::builtin(&id) {
+    if !hex(&id, 64)
+        || (!checkpoint && !(1..=256_000_000).contains(&bytes))
+        || crate::canvas::builtin(&id)
+    {
         return None;
     }
     let title = format!(
@@ -93,7 +101,11 @@ fn lora(m: &Value) -> Option<Item> {
         id,
         title,
         bytes,
-        adapter: true,
+        folder: if checkpoint {
+            "images/checkpoints"
+        } else {
+            "images/loras"
+        },
         url: format!(
             "https://civitai.com/api/download/models/{}?fileId={}",
             v["id"].as_u64()?,
@@ -102,7 +114,7 @@ fn lora(m: &Value) -> Option<Item> {
     })
 }
 async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
-    if q.len() > 180 || (source != "lora" && q.is_empty()) {
+    if q.len() > 180 || (source != "image" && source != "lora" && q.is_empty()) {
         return Err("Enter a short model name.".into());
     }
     let client = reqwest::Client::builder()
@@ -122,9 +134,16 @@ async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
         "files" if repo(q) => {
             client.get(format!("https://huggingface.co/api/models/{q}?blobs=true"))
         }
-        "lora" => client.get("https://civitai.com/api/v1/models").query(&[
+        "lora" | "image" => client.get("https://civitai.com/api/v1/models").query(&[
             ("query", q),
-            ("types", "LORA"),
+            (
+                "types",
+                if source == "image" {
+                    "Checkpoint"
+                } else {
+                    "LORA"
+                },
+            ),
             ("baseModels", "SD 1.5"),
             ("nsfw", "false"),
             ("limit", "15"),
@@ -166,7 +185,7 @@ async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
                     bytes: 0,
                     url: String::new(),
                     file: String::new(),
-                    adapter: false,
+                    folder: "models",
                 })
             })
             .collect(),
@@ -178,9 +197,9 @@ async fn search(source: &str, q: &str) -> Result<Vec<Item>, String> {
             .collect(),
         _ => d["items"]
             .as_array()
-            .ok_or("Missing LoRAs.")?
+            .ok_or("Missing catalog results.")?
             .iter()
-            .filter_map(lora)
+            .filter_map(|m| civitai(m, source == "image"))
             .collect(),
     };
     if source == "files" {
@@ -218,17 +237,21 @@ pub async fn hub_download(
         .find(|i| i.id == id)
         .cloned()
         .ok_or("Search again before downloading.")?;
-    let dir = store.0.join(if item.adapter {
-        "images/loras"
-    } else {
-        "models"
-    });
+    let dir = store.0.join(item.folder);
     download_file(dir, &item.file, &item.url, &id, item.bytes, progress).await?;
     Ok(())
 }
 
 pub fn installed(dir: &Path) -> Vec<Item> {
-    std::fs::read_dir(dir.join("loras"))
+    inventory(dir, false)
+}
+pub fn inventory(dir: &Path, checkpoint: bool) -> Vec<Item> {
+    let (folder, prefix, limit) = if checkpoint {
+        ("checkpoints", "sd15", 2_457_600_000)
+    } else {
+        ("loras", "addon", 256_000_000)
+    };
+    std::fs::read_dir(dir.join(folder))
         .into_iter()
         .flatten()
         .flatten()
@@ -239,27 +262,35 @@ pub fn installed(dir: &Path) -> Vec<Item> {
                 .strip_suffix(".safetensors")?
                 .rsplit_once('-')?;
             let bytes = e.metadata().ok()?.len();
-            if !e.file_type().ok()?.is_file() || !hex(id, 64) || !safe(slug) || bytes > 256_000_000
-            {
+            if !e.file_type().ok()?.is_file() || !hex(id, 64) || !safe(slug) || bytes > limit {
                 return None;
             }
             Some(Item {
-                id: format!("addon-{id}"),
+                id: format!("{prefix}-{id}"),
                 title: slug.replace('_', " "),
                 file: name,
                 bytes,
                 url: String::new(),
-                adapter: true,
+                folder: if checkpoint {
+                    "images/checkpoints"
+                } else {
+                    "images/loras"
+                },
             })
         })
         .collect()
 }
 pub fn find(dir: &Path, id: &str) -> Result<(std::path::PathBuf, String), String> {
-    let item = installed(dir)
+    let checkpoint = id.starts_with("sd15-");
+    let item = inventory(dir, checkpoint)
         .into_iter()
         .find(|a| a.id == id)
-        .ok_or("Choose an installed LoRA.")?;
-    Ok((dir.join("loras").join(item.file), item.id[6..].into()))
+        .ok_or("Choose an installed image model or LoRA.")?;
+    Ok((
+        dir.join(if checkpoint { "checkpoints" } else { "loras" })
+            .join(item.file),
+        item.id.split_once('-').unwrap().1.into(),
+    ))
 }
 #[cfg(test)]
 mod tests {
@@ -279,6 +310,37 @@ mod tests {
                 serde_json::json!({"rfilename":file,"size":128,"lfs":{"sha256":"b".repeat(64)}});
             assert_eq!(gguf(&data, "a/b", &f).is_some(), file == "model.gguf");
         }
+    }
+    #[test]
+    fn restrict_image_catalog_and_isolate_downloads() {
+        let hash = "b".repeat(64);
+        let mut data = serde_json::json!({"type":"Checkpoint","nsfw":false,"name":"Example","creator":{"username":"Oak"},"modelVersions":[{"id":42,"baseModel":"SD 1.5","files":[{"type":"Model","id":9,"name":"Oak.safetensors","sizeKB":2082667.125,"metadata":{"fp":"fp16"},"hashes":{"SHA256":hash},"pickleScanResult":"Success","virusScanResult":"Success"}]}]});
+        let item = civitai(&data, true).unwrap();
+        assert_eq!(item.folder, "images/checkpoints");
+        assert!(civitai(&data, false).is_none());
+        for (field, val) in [
+            ("name", serde_json::json!("Oak.ckpt")),
+            ("sizeKB", serde_json::json!(5000000)),
+            ("virusScanResult", serde_json::json!("Failed")),
+        ] {
+            let mut other = data.clone();
+            other["modelVersions"][0]["files"][0][field] = val;
+            assert!(civitai(&other, true).is_none());
+        }
+        data["modelVersions"][0]["baseModel"] = "SDXL".into();
+        assert!(civitai(&data, true).is_none());
+        let root = tempfile::tempdir().unwrap();
+        let store = Store(root.path().to_owned());
+        let dir = root.path().join("images");
+        let files = root.path().join(item.folder);
+        std::fs::create_dir_all(&files).unwrap();
+        let path = files.join(item.file);
+        std::fs::write(&path, b"example").unwrap();
+        let id = format!("sd15-{hash}");
+        assert_eq!(find(&dir, &id).unwrap().0, path);
+        assert!(find(&dir, &format!("addon-{hash}")).is_err());
+        crate::canvas::remove(&store, &id).unwrap();
+        assert!(!path.exists());
     }
     #[test]
     fn community_inventory_and_removal() {
@@ -305,6 +367,8 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        assert!(!search("image", "illustration").await.unwrap().is_empty());
+        assert!(!search("image", "").await.unwrap().is_empty());
         assert!(!search("lora", "pixel").await.unwrap().is_empty());
         assert!(!search("lora", "").await.unwrap().is_empty());
     }
