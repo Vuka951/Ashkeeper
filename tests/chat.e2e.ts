@@ -690,6 +690,27 @@ for (const width of [580, 1440]) {
       await page.screenshot({
         path: info.outputPath("canvas-" + width + ".png"),
       });
+      const help = dialog.getByRole("button", {
+        name: "What does 4 steps mean?",
+      });
+      const tip = dialog.getByRole("tooltip");
+      await help.hover();
+      await expect(tip).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: info.outputPath("draft-" + width + ".png"),
+      });
+      await help.click();
+      await page.mouse.move(1, 1);
+      await expect(tip).toBeVisible();
+      await expect(
+        dialog.getByRole("checkbox", { name: /Quick draft/ }),
+      ).not.toBeChecked();
+      await page.keyboard.press("Escape");
+      await expect(tip).toHaveCount(0);
+      await expect(dialog).toBeVisible();
+      await dialog.getByLabel("Seed", { exact: true }).focus();
+      await help.focus();
+      await expect(tip).toBeVisible();
       await dialog.getByLabel("Seed", { exact: true }).fill("-2");
       await expect(generate).toBeDisabled();
       await dialog.getByLabel("Seed", { exact: true }).fill("0");

@@ -1,3 +1,4 @@
+import QuickDraft from "./QuickDraft";
 import ImageLibrary from "./ImageLibrary";
 import Loras from "./Loras";
 import PromptEditor from "./PromptEditor";
@@ -13,13 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { example, imageModels, presets } from "../../lib/constants/canvas";
-import {
-  ACTION,
-  CHECKBOX,
-  BUTTON,
-  LABELED_FIELD,
-  ROW,
-} from "../../lib/constants/styles";
+import { ACTION, BUTTON, LABELED_FIELD, ROW } from "../../lib/constants/styles";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import ImageDownloads, {
   DownloadSelected,
@@ -297,24 +292,10 @@ export default function Canvas({
                     !canvas.checkpoint &&
                     !canvas.community &&
                     model.id === "dreamshaper" && (
-                      <label className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className={CHECKBOX}
-                          checked={canvas.quick}
-                          onChange={(e) => canvas.setQuick(e.target.checked)}
-                        />
-                        <span>
-                          Quick draft{" "}
-                          <span className="text-caption text-muted">
-                            · 4 steps instead of 6
-                          </span>
-                          <span className="block text-caption text-muted">
-                            Same image size, less time. Weaker prompt guidance
-                            can change details.
-                          </span>
-                        </span>
-                      </label>
+                      <QuickDraft
+                        checked={canvas.quick}
+                        change={canvas.setQuick}
+                      />
                     )}
                 </fieldset>
                 {!canvas.validSeed && (
