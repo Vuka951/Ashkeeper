@@ -64,6 +64,20 @@ Our M1 MacBook Air with 8 GB of RAM rendered five 512 × 512 maps per starter mo
 
 Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
 
+## Keep a Library
+
+Give the Keeper a rulebook, a handful of notes or the source files for a project. Ask “How do we get into the tomb?” and a passage about opening a crypt can turn up even if the word *tomb* never appears.
+
+1. Open **Library** in the sidebar. Download [Qwen3 Embedding 0.6B Q8](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) once (639 MB). You also need a chat model for answers.
+2. Name a collection and choose one or more files. Ashkeeper splits the text into short passages and saves an embedding for each one. An embedding is a list of numbers that lets the app compare the meaning of your question with the meaning of a passage.
+3. Filter by collection or tick individual documents. With no boxes checked, search covers every document in view. **Search** returns up to eight passages and gives an extra boost to exact phrases.
+4. Choose **Use in chat** to attach the selection. Each question retrieves up to four excerpts from those documents. Click a numbered source under the answer to read the saved passage and see the PDF page or text passage number. Check the quotes yourself. A model can miss an answer or cite the wrong number.
+5. The chat remembers its selection when you reopen it. Click the **×** beside Library to disconnect it before attaching other files. Start a new chat for a clean slate.
+
+Library accepts PDFs and UTF-8 files including Markdown and code. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
+
+Imports are snapshots. To update a file, remove it from Library and import it again. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. The database is unencrypted. After setup, searches and answers work offline.
+
 ## Paint by the fire
 
 Open **Canvas** in the sidebar. For your first picture, try **Use this prompt** under the lantern, then **Generate image**. You can draw without installing a chat model.
@@ -182,7 +196,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 | Windows | `%APPDATA%\io.github.vuka951.ashkeeper\` |
 | Linux | `$XDG_DATA_HOME/io.github.vuka951.ashkeeper/` or `~/.local/share/io.github.vuka951.ashkeeper/` |
 
-The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names, registered model paths and Canvas images and Studio recordings, including prompts and settings. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Vision adapters go in `vision/`. Chat history saves local PNG copies of images sent to vision and small previews. Deleting the chat removes its image records. Sending only extracted text leaves the image out of storage. Images from before 0.21 need to be attached again once. Canvas keeps its base models in `images/` and community checkpoints in `images/checkpoints/` and add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
+The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names, registered model paths and Canvas images and Studio recordings, including prompts and settings. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. The Library search model lives in `library/`. Chat and speech weights go in `models/`. Vision adapters go in `vision/`. Chat history saves local PNG copies of images sent to vision and small previews. Deleting the chat removes its image records. Sending only extracted text leaves the image out of storage. Images from before 0.21 need to be attached again once. Canvas keeps its base models in `images/` and community checkpoints in `images/checkpoints/` and add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
 The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Studio keeps its Python environment, engine and weights in `studio/`. Reinstall the environment on a new computer. Chats, attachments, Canvas prompts and Studio prompts stay local.
 

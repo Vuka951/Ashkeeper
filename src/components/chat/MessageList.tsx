@@ -1,3 +1,4 @@
+import { location } from "../../lib/queries/library";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -162,6 +163,26 @@ export default function MessageList({
                 >
                   {m.content}
                 </Markdown>
+                {!!m.passages?.length && (
+                  <section
+                    aria-label="Library passages"
+                    className="mt-4 border-t border-line pt-2 text-sm"
+                  >
+                    <p className="text-caption text-muted">
+                      Passages sent to the model
+                    </p>
+                    {m.passages.map((h, j) => (
+                      <details key={j} className="py-1">
+                        <summary className="cursor-pointer wrap-anywhere text-lilac">
+                          [{j + 1}] {location(h)}
+                        </summary>
+                        <p className="my-2 whitespace-pre-wrap wrap-anywhere">
+                          {h.text}
+                        </p>
+                      </details>
+                    ))}
+                  </section>
+                )}
               </div>
               {busy && i === messages.length - 1 ? (
                 !m.content && (

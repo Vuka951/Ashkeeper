@@ -2,6 +2,7 @@
 mod canvas;
 mod engine;
 mod hub;
+mod library;
 mod models;
 mod retention;
 mod sound;
@@ -26,6 +27,11 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            library::shelves,
+            library::install_encoder,
+            library::import_document,
+            library::remove_document,
+            library::search_library,
             retention::history_preferences,
             retention::update_history,
             vision::vision_status,

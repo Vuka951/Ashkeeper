@@ -26,6 +26,8 @@ export type AudioTake = {
   analysis: string;
 };
 export type Message = {
+  books?: number[];
+  passages?: import("../queries/library").Passage[];
   audio?: AudioTake[];
   role: "user" | "assistant";
   content: string;
@@ -47,6 +49,7 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "library"
   | "audio-revision"
   | "revision"
   | "studio"

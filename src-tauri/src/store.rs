@@ -13,6 +13,8 @@ impl Store {
         let mut db = self.open()?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, shelf TEXT NOT NULL, UNIQUE(shelf,name));
+            CREATE TABLE IF NOT EXISTS passages(book INTEGER NOT NULL, part INTEGER NOT NULL, page INTEGER, content TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(book,part));
             CREATE TABLE IF NOT EXISTS chat_audio(chat TEXT NOT NULL, id INTEGER NOT NULL, wav BLOB NOT NULL, PRIMARY KEY(chat,id));
             CREATE TABLE IF NOT EXISTS chat_images(chat TEXT NOT NULL, id TEXT NOT NULL, png BLOB NOT NULL, PRIMARY KEY(chat,id));
             CREATE TABLE IF NOT EXISTS collections (name TEXT PRIMARY KEY, data TEXT NOT NULL);

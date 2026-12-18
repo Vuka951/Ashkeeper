@@ -1,0 +1,337 @@
+use crate::{
+    engine::{Encoder, Engine},
+    store::Store,
+};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use tauri::{ipc::Channel, State};
+
+#[derive(Deserialize)]
+pub struct Page {
+    page: Option<usize>,
+    text: String,
+}
+#[derive(Serialize)]
+pub struct Book {
+    id: i64,
+    name: String,
+    shelf: String,
+    parts: usize,
+}
+#[derive(Serialize)]
+pub struct Shelves {
+    installed: bool,
+    books: Vec<Book>,
+}
+#[derive(Serialize)]
+pub struct Hit {
+    name: String,
+    shelf: String,
+    part: usize,
+    page: Option<usize>,
+    text: String,
+}
+
+fn split(pages: Vec<Page>) -> Result<Vec<Page>, String> {
+    let mut chunks = Vec::new();
+    for Page { page, text } in pages {
+        let mut rest = text.trim();
+        while !rest.is_empty() {
+            // A byte ceiling also bounds byte-fallback tokens for code and non-Latin text.
+            let mut n = rest.len().min(440);
+            while !rest.is_char_boundary(n) {
+                n -= 1
+            }
+            if n < rest.len() {
+                if let Some(i) = rest[..n].rfind(char::is_whitespace).filter(|i| *i > 300) {
+                    n = i
+                }
+            }
+            chunks.push(Page {
+                page,
+                text: rest[..n].trim().to_owned(),
+            });
+            if chunks.len() > 4000 {
+                return Err(
+                    "Split this document into smaller files. Each can hold 4,000 passages.".into(),
+                );
+            }
+            if n == rest.len() {
+                break;
+            }
+            let overlap = rest[..n]
+                .char_indices()
+                .find(|(i, c)| *i >= n - 55 && c.is_whitespace())
+                .map_or(n, |(i, _)| i);
+            rest = rest[overlap..].trim_start();
+        }
+    }
+    if chunks.is_empty() {
+        return Err("No readable passages.".into());
+    }
+    Ok(chunks)
+}
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+fn path(s: &Store) -> std::path::PathBuf {
+    s.0.join("library").join(FILE)
+}
+#[tauri::command]
+pub fn shelves(store: State<Store>) -> Result<Shelves, String> {
+    let db = store.open()?;
+    let mut q=db.prepare("SELECT b.id,b.name,b.shelf,count(*) FROM books b JOIN passages p ON p.book=b.id GROUP BY b.id ORDER BY b.shelf,b.name").map_err(err)?;
+    let books = q
+        .query_map([], |r| {
+            Ok(Book {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                shelf: r.get(2)?,
+                parts: r.get(3)?,
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    Ok(Shelves {
+        books,
+        installed: path(&store).is_file(),
+    })
+}
+#[tauri::command]
+pub async fn install_encoder(
+    store: State<'_, Store>,
+    progress: Channel<u64>,
+) -> Result<(), String> {
+    crate::models::download_file(store.0.join("library"), FILE, URL, SHA, SIZE, progress)
+        .await
+        .map(|_| ())
+}
+fn remove(s: &Store, id: i64) -> Result<(), String> {
+    let mut db = s.open()?;
+    let tx = db.transaction().map_err(err)?;
+    tx.execute("DELETE FROM passages WHERE book=?1", [id])
+        .map_err(err)?;
+    tx.execute("DELETE FROM books WHERE id=?1", [id])
+        .map_err(err)?;
+    tx.commit().map_err(err)
+}
+#[tauri::command]
+pub fn remove_document(store: State<Store>, id: i64) -> Result<(), String> {
+    remove(&store, id)
+}
+const FILE: &str = "Qwen3-Embedding-0.6B-Q8_0.gguf";
+const SHA: &str = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439";
+const SIZE: u64 = 639150592;
+const URL:&str="https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf";
+
+async fn encoder(s: &Store) -> Result<Encoder, String> {
+    let p = path(s);
+    if !p.is_file() {
+        return Err("Download the search model in Library first.".into());
+    }
+    Encoder::load(p, "last").await
+}
+async fn index(
+    s: &Store,
+    name: &str,
+    shelf: &str,
+    pages: Vec<Page>,
+    progress: impl Fn(usize, usize),
+) -> Result<i64, String> {
+    if name.trim().is_empty() || shelf.trim().is_empty() {
+        return Err("Choose a collection and file name.".into());
+    }
+    let duplicate="This collection already has a file with that name. Remove it first or choose another collection.";
+    if s.open()?
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM books WHERE name=?1 AND shelf=?2)",
+            params![name, shelf],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(err)?
+    {
+        return Err(duplicate.into());
+    }
+    let chunks = split(pages)?;
+    let enc = encoder(s).await?;
+    let mut vectors = Vec::new();
+    for (i, c) in chunks.iter().enumerate() {
+        vectors.push(
+            enc.encode(&c.text)
+                .await?
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect::<Vec<_>>(),
+        );
+        progress(i + 1, chunks.len());
+    }
+    let mut db = s.open()?;
+    let tx = db.transaction().map_err(err)?;
+    tx.execute(
+        "INSERT INTO books(name,shelf) VALUES(?1,?2)",
+        params![name, shelf],
+    )
+    .map_err(err)?;
+    let id = tx.last_insert_rowid();
+    for (i, (c, v)) in chunks.into_iter().zip(vectors).enumerate() {
+        tx.execute(
+            "INSERT INTO passages(book,part,page,content,vector) VALUES(?1,?2,?3,?4,?5)",
+            params![id, i + 1, c.page, c.text, v],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
+#[tauri::command]
+pub async fn import_document(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    name: String,
+    shelf: String,
+    pages: Vec<Page>,
+    progress: Channel<(usize, usize)>,
+) -> Result<i64, String> {
+    engine
+        .with_canvas(index(&store, &name, &shelf, pages, |n, total| {
+            let _ = progress.send((n, total));
+        }))
+        .await?
+        .ok_or("Import stopped.".into())
+}
+fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, String> {
+    let db = s.open()?;
+    let mut stmt=db.prepare("SELECT b.name,b.shelf,p.part,p.page,p.content,p.vector FROM passages p JOIN books b ON p.book=b.id WHERE b.id=?1").map_err(err)?;
+    let mut best: Vec<(f32, Hit)> = Vec::new();
+    let phrase = query.trim().to_lowercase();
+    for id in ids {
+        let mut rows = stmt.query([id]).map_err(err)?;
+        let mut found = false;
+        while let Some(row) = rows.next().map_err(err)? {
+            found = true;
+            let bytes = row
+                .get_ref(5)
+                .map_err(err)?
+                .as_blob()
+                .map_err(|e| e.to_string())?;
+            if bytes.len() != v.len() * 4 {
+                return Err("This document needs to be imported again.".into());
+            }
+            let text: String = row.get(4).map_err(err)?;
+            let mut score = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(v)
+                .map(|(x, y)| f32::from_le_bytes(*x) * y)
+                .sum::<f32>();
+            if phrase.len() >= 3 && text.to_lowercase().contains(&phrase) {
+                score += 1.0
+            }
+            if best.len() < 8 || score > best.last().unwrap().0 {
+                best.push((
+                    score,
+                    Hit {
+                        name: row.get(0).map_err(err)?,
+                        shelf: row.get(1).map_err(err)?,
+                        part: row.get(2).map_err(err)?,
+                        page: row.get(3).map_err(err)?,
+                        text,
+                    },
+                ));
+                best.sort_by(|a, b| b.0.total_cmp(&a.0));
+                best.truncate(8);
+            }
+        }
+        if !found {
+            return Err("A document was removed. Select your sources again in Library.".into());
+        }
+    }
+    Ok(best.into_iter().map(|(_, h)| h).collect())
+}
+async fn search(s: &Store, ids: &[i64], query: &str) -> Result<Vec<Hit>, String> {
+    if ids.is_empty() || query.trim().is_empty() {
+        return Err("Select documents and enter a question.".into());
+    }
+    let enc = encoder(s).await?;
+    let mut end = query.len().min(400);
+    while !query.is_char_boundary(end) {
+        end -= 1
+    }
+    let v=enc.encode(&format!("Instruct: Given a question, retrieve relevant passages that answer the question\nQuery: {}",&query[..end])).await?;
+    rank(s, ids, &v, query)
+}
+#[tauri::command]
+pub async fn search_library(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    ids: Vec<i64>,
+    query: String,
+) -> Result<Vec<Hit>, String> {
+    engine
+        .with_canvas(search(&store, &ids, &query))
+        .await?
+        .ok_or("Search stopped.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn page(n: usize, t: &str) -> Page {
+        Page {
+            page: Some(n),
+            text: t.into(),
+        }
+    }
+    #[test]
+    fn boundaries() {
+        let c = split(vec![page(1, &"🌲".repeat(300)), page(4, "last")]).unwrap();
+        assert!(c.iter().all(|p| p.text.len() <= 440));
+        assert_eq!(c.last().unwrap().page, Some(4));
+        assert_eq!(c.len(), 4);
+    }
+    #[tokio::test]
+    #[ignore = "uses the local Qwen3 embedding model"]
+    async fn local_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store(dir.path().into());
+        s.init().unwrap();
+        std::fs::create_dir(s.0.join("library")).unwrap();
+        std::fs::hard_link(std::env::var("LIBRARY_MODEL").unwrap(), path(&s)).unwrap();
+        let id = index(
+            &s,
+            "guide.pdf",
+            "Rules",
+            vec![
+                page(1, "The crypt opens when the bronze bell rings twice."),
+                page(6, "Resting at an inn restores six hit points at dawn."),
+                page(9, &"Potion brewing costs silver. ".repeat(30)),
+            ],
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        let other = index(
+            &s,
+            "guide.pdf",
+            "Other",
+            vec![page(2, "How do I heal overnight?")],
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        let hits = search(&s, &[id], "How do I heal overnight?").await.unwrap();
+        assert_eq!(hits[0].page, Some(6));
+        assert!(hits.iter().all(|h| h.shelf == "Rules"));
+        assert_eq!(
+            search(&s, &[id, other], "How do I heal overnight?")
+                .await
+                .unwrap()[0]
+                .page,
+            Some(2)
+        );
+        remove(&s, id).unwrap();
+        assert!(rank(&s, &[id], &[], "test").is_err());
+    }
+}

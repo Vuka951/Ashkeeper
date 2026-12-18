@@ -54,7 +54,10 @@ async function picture(file: File): Promise<Picture> {
     URL.revokeObjectURL(url);
   }
 }
-export async function readAttachment(file: File): Promise<Attachment> {
+export async function readAttachment(
+  file: File,
+  pages?: { page: number; text: string }[],
+): Promise<Attachment> {
   if (file.size > 20_000_000) throw Error("Choose a file smaller than 20 MB.");
   if (
     /\.(png|jpe?g|webp)$/i.test(file.name) ||
@@ -74,6 +77,8 @@ export async function readAttachment(file: File): Promise<Attachment> {
     });
     try {
       const doc = await task.promise;
+      if (pages && doc.numPages > 100)
+        throw Error("Split this PDF into files of 100 pages or fewer.");
       for (let i = 1; i <= Math.min(doc.numPages, 100); i++) {
         const sheet = await doc.getPage(i);
         const items = (await sheet.getTextContent()).items;
@@ -94,9 +99,14 @@ export async function readAttachment(file: File): Promise<Attachment> {
           page = await ocr(png(canvas));
           sheet.cleanup();
         } else if (!page && scans === 10) {
+          if (pages)
+            throw Error(
+              "Split scanned PDFs into groups of ten scanned pages or fewer.",
+            );
           scans++;
           text += "[Additional scanned pages skipped after 10 OCR pages]\n";
         }
+        if (page) pages?.push({ page: i, text: page });
         if (page) text += "[Page " + i + "] " + page + "\n";
       }
     } finally {

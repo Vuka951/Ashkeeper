@@ -38,6 +38,37 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "shelves":
+              return {
+                installed: true,
+                books: JSON.parse(localStorage.getItem("testBooks") ?? "[]"),
+              };
+            case "import_document": {
+              const { name, shelf, pages } = args as unknown as {
+                name: string;
+                shelf: string;
+                pages: { text: string }[];
+              };
+              localStorage.setItem(
+                "testBooks",
+                JSON.stringify([{ name, shelf, parts: 1, id: 12 }]),
+              );
+              localStorage.setItem("excerpt", pages[0].text);
+              return 12;
+            }
+            case "search_library":
+              return [
+                {
+                  name: "guide.md",
+                  shelf: "Campaign",
+                  part: 1,
+                  page: null,
+                  text: localStorage.getItem("excerpt"),
+                },
+              ];
+            case "remove_document":
+              localStorage.removeItem("testBooks");
+              return;
             case "vision_status":
               return {
                 installed: !!localStorage.getItem("adapter"),
@@ -566,7 +597,7 @@ test("a failed download can retry in the background without switching models", a
 });
 async function checkFormControls(scope: Locator) {
   const fields = scope.locator(
-    'select:visible, input:not([type]):visible, input[type="text"]:visible, textarea:visible',
+    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, textarea:visible',
   );
   await expect(fields.first()).toBeVisible();
   const sizes = await fields.evaluateAll((nodes) =>
@@ -2250,3 +2281,61 @@ for (const width of [1440, 580])
       });
     },
   );
+
+for (const width of [1440, 580]) {
+  test("Document Library citations at " + width, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    const click = async (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    if (width === 580) await click("Show sidebar");
+    await click("Library");
+    const d = page.getByRole("dialog");
+    await checkFormControls(d);
+    await d.getByLabel("Collection").fill("Campaign");
+    await checkFormControls(d);
+    await d
+      .locator("input[type=file]")
+      .setInputFiles({
+        name: "guide.md",
+        mimeType: "text/plain",
+        buffer: Buffer.from("The bell opens the crypt."),
+      });
+    await expect(d.getByText("guide.md")).toBeVisible();
+    await checkFormControls(d);
+    await d.getByLabel("Search passages").fill("How do I enter the tomb?");
+    await checkFormControls(d);
+    await page.screenshot({
+      path: info.outputPath("library-" + width + ".png"),
+    });
+    await click("Search");
+    await expect(d.getByText("The bell opens the crypt.")).toBeVisible();
+    await click("Use in chat");
+    const field = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await expect(field).toHaveValue("How do I enter the tomb?");
+    await field.press("Enter");
+    await expect(page.getByText("Example reply")).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("lastRequest")),
+    ).toContain("The bell opens the crypt.");
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "priorChats",
+        "[" + localStorage.getItem("savedVision") + "]",
+      ),
+    );
+    await page.reload();
+    if (width === 580) await click("Show sidebar");
+    await page
+      .getByRole("navigation")
+      .getByText("How do I enter the tomb?")
+      .click();
+    await page.getByText(/Campaign .*guide.md/).click();
+    await expect(page.getByText("The bell opens the crypt.")).toBeVisible();
+    await click("Library · 1 document");
+    await click("Remove guide.md");
+    await click("Remove document");
+    await expect(d.getByText("Choose files")).toBeVisible();
+  });
+}

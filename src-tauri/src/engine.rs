@@ -94,6 +94,14 @@ pub fn ready() -> bool {
 }
 
 async fn start(model: &Model, projector: Option<&std::path::Path>) -> Result<Server, String> {
+    launch(model, projector, None).await
+}
+
+async fn launch(
+    model: &Model,
+    projector: Option<&std::path::Path>,
+    pooling: Option<&str>,
+) -> Result<Server, String> {
     let binary = binary().ok_or("Install llama.cpp and restart Ashkeeper.")?;
     let port = TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
@@ -104,6 +112,9 @@ async fn start(model: &Model, projector: Option<&std::path::Path>) -> Result<Ser
     let mut cmd = Command::new(binary);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
+    if let Some(pool) = pooling {
+        cmd.args(["--embedding", "--pooling", pool]);
+    }
     if let Some(path) = projector {
         cmd.arg("--mmproj").arg(path);
     } else {
@@ -124,7 +135,7 @@ async fn start(model: &Model, projector: Option<&std::path::Path>) -> Result<Ser
             "--parallel",
             "1",
             "--ctx-size",
-            "4096",
+            if pooling.is_some() { "512" } else { "4096" },
             "--threads",
             "4",
             "--jinja",
@@ -174,12 +185,63 @@ async fn start(model: &Model, projector: Option<&std::path::Path>) -> Result<Ser
     Err("Model startup timed out. Try a smaller model.".into())
 }
 
+pub(crate) struct Encoder(Server);
+impl Encoder {
+    pub async fn load(path: PathBuf, pool: &str) -> Result<Self, String> {
+        let model = Model {
+            id: "library".into(),
+            path,
+            name: String::new(),
+            size: 0,
+            thinking: false,
+        };
+        launch(&model, None, Some(pool)).await.map(Self)
+    }
+    pub async fn encode(&self, input: &str) -> Result<Vec<f32>, String> {
+        #[derive(Deserialize)]
+        struct Vector {
+            embedding: Vec<f32>,
+        }
+        #[derive(Deserialize)]
+        struct Response {
+            data: Vec<Vector>,
+        }
+        let server = &self.0;
+        let response = server
+            .client
+            .post(format!("{}/v1/embeddings", server.endpoint))
+            .bearer_auth(&server.key)
+            .json(&json!({"model":"local","input":input}))
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|e| format!("Could not embed this passage. {e}"))?;
+        let mut v = response
+            .json::<Response>()
+            .await
+            .map_err(|e| e.to_string())?
+            .data
+            .pop()
+            .ok_or("Missing embedding")?
+            .embedding;
+        let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if norm <= 0.0 || !norm.is_finite() {
+            return Err("Invalid embedding".into());
+        }
+        for x in &mut v {
+            *x /= norm;
+        }
+        Ok(v)
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     model: String,
     #[serde(default)]
     canvas_prompt: bool,
+    #[serde(default)]
+    library: bool,
     #[serde(default)]
     images: Vec<String>,
     thinking: bool,
@@ -242,6 +304,9 @@ async fn generate(
         }
         parts.push(json!({"type":"text","text":text}));
         user["content"] = serde_json::Value::Array(parts);
+    }
+    if req.library {
+        body["temperature"] = json!(0.0);
     }
     if req.canvas_prompt {
         body["max_tokens"] = json!(160);
@@ -404,6 +469,7 @@ mod tests {
                 Request {
                     model: model.id,
                     canvas_prompt: false,
+                    library: false,
                     thinking: false,
                     images: vec![img.clone()],
                     messages: vec![
@@ -430,7 +496,7 @@ mod tests {
                     .encode(std::fs::read(second).unwrap());
                 let request = Request {
                     model: server.id.clone(),
-                    canvas_prompt: false,
+                    canvas_prompt: false,library:false,
                     thinking: false,
                     images: vec![img.clone(), other],
                     messages: vec![Message {
@@ -469,6 +535,7 @@ mod tests {
             Request {
                 model: "test".into(),
                 canvas_prompt: false,
+                library: false,
                 images: vec![],
                 thinking: false,
                 messages: vec![Message {

@@ -1,3 +1,4 @@
+import { searchLibrary, type Passage } from "./library";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
@@ -18,6 +19,7 @@ function attachment(chat?: Chat): Attachment | null {
   return images.length ? { name: "Images", text: "", images } : null;
 }
 export function useChat() {
+  const [books, setBooks] = useState<number[]>([]);
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
   const [text, setText] = useState("");
@@ -57,7 +59,9 @@ export function useChat() {
       const changed =
         previous.length !== photos.length ||
         photos.some((p, i) => p.id !== previous[i]?.id);
+      let passages: Passage[] | undefined;
       const question: Message = {
+        books: books.length ? books : undefined,
         role: "user",
         content: body,
         audio: file?.audio,
@@ -83,6 +87,7 @@ export function useChat() {
           ...chat.messages,
           {
             role: "assistant",
+            passages,
             content,
             model: label(model.name),
             cinder: cinder?.name,
@@ -93,6 +98,15 @@ export function useChat() {
       try {
         setText("");
         setActive(render());
+        if (books.length) {
+          if (file)
+            throw Error(
+              "Clear the attachment or disconnect Library before sending.",
+            );
+          passages = (await searchLibrary(books, body)).slice(0, 4);
+          if (!passages.length)
+            throw Error("No passages found. Check your Library selection.");
+        }
         const images = photos.length
           ? await imageInputs(
               photos.map((p) => ({
@@ -111,7 +125,8 @@ export function useChat() {
           model: model.id,
           thinking: model.thinking && thinking,
           images,
-          messages: prompt(prior, body, cinder, file),
+          library: passages ? true : undefined,
+          messages: prompt(prior, body, cinder, file, passages),
           emit: (chunk) => {
             content += chunk;
             setActive(render());
@@ -143,7 +158,7 @@ export function useChat() {
       } catch (e) {
         setText(text);
         setActive(active);
-        setError(String(e));
+        if (!cancelled.current) setError(String(e));
       } finally {
         lock.current = false;
       }
@@ -151,6 +166,7 @@ export function useChat() {
   });
   function select(chat?: Chat) {
     if (lock.current) return;
+    setBooks(chat?.messages.findLast((m) => m.role === "user")?.books ?? []);
     setActive(chat);
     setDraftId((n) => n + 1);
     setText("");
@@ -161,6 +177,8 @@ export function useChat() {
   }
   return {
     active,
+    books,
+    setBooks,
     text,
     setText,
     file,

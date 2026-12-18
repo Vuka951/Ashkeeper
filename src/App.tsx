@@ -1,3 +1,5 @@
+import Documents from "./components/library/Library";
+
 import AudioRevision, {
   type AudioReview,
 } from "./components/studio/AudioRevision";
@@ -12,7 +14,7 @@ import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { PanelLeft, SquarePen } from "lucide-react";
+import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
 import type { Chat, Panel } from "./lib/types/chat";
@@ -231,6 +233,27 @@ export default function App() {
                 {chat.error}
               </p>
             )}
+            {!!chat.books.length && (
+              <div className="mb-2 flex items-center gap-1">
+                <button
+                  disabled={busy}
+                  className={BUTTON + " text-ember"}
+                  onClick={() => setPanel("library")}
+                >
+                  <BookOpen size={16} />
+                  Library · {chat.books.length}{" "}
+                  {chat.books.length === 1 ? "document" : "documents"}
+                </button>
+                <button
+                  disabled={busy}
+                  className={ICON}
+                  aria-label="Disconnect Library"
+                  onClick={() => chat.setBooks([])}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            )}
             <Composer
               key={chat.draftId}
               voice={voice}
@@ -264,6 +287,18 @@ export default function App() {
           </div>
         </div>
       </main>
+      {panel === "library" && (
+        <Documents
+          initial={chat.books}
+          close={close}
+          removed={(id) => chat.setBooks((old) => old.filter((i) => i !== id))}
+          apply={(ids, q) => {
+            chat.setBooks(ids);
+            if (q && !chat.text.trim()) chat.setText(q);
+            close();
+          }}
+        />
+      )}
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
       {panel === "audio-revision" && review && (
         <AudioRevision input={review} studio={studio} close={close} />
