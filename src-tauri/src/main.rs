@@ -3,6 +3,7 @@ mod canvas;
 mod engine;
 mod hub;
 mod library;
+mod memory;
 mod models;
 mod retention;
 mod sound;
@@ -67,6 +68,9 @@ fn main() {
             engine::ready,
             engine::reply,
             engine::stop,
+            memory::memories,
+            memory::save_memory,
+            memory::delete_memory,
             store::load_projects,
             store::save_project,
             store::delete_project,

@@ -297,8 +297,8 @@ export default function Projects({
             {removing ? (
               <div>
                 <p>
-                  Move these chats to General chats? Documents, images and
-                  recordings stay in place.
+                  Move these chats to General chats and delete this project’s
+                  memories? Documents, images and recordings stay in place.
                 </p>
                 <div className="mt-3 flex gap-4">
                   <button

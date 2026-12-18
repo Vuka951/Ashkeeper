@@ -38,6 +38,28 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "memories":
+            case "save_memory":
+            case "delete_memory": {
+              const a = args as unknown as {
+                project: string | null;
+                id: number | null;
+                text: string;
+              };
+              type Note = { project: string | null; id: number; text: string };
+              const notes: Note[] = JSON.parse(
+                localStorage.getItem("memories") ?? "[]",
+              );
+              if (cmd === "memories")
+                return notes.filter(
+                  (m) => m.project === null || m.project === a.project,
+                );
+              const next = notes.filter((m) => m.id !== a.id);
+              if (cmd === "save_memory")
+                next.unshift({ ...a, id: a.id ?? Date.now() });
+              localStorage.setItem("memories", JSON.stringify(next));
+              return;
+            }
             case "load_projects":
               return JSON.parse(localStorage.getItem("projects") ?? "[]");
             case "save_project": {
@@ -805,6 +827,7 @@ test("file requests are chat messages and only selected attachments supply conte
           "reply",
           "save_chat",
           "load_projects",
+          "memories",
           "history",
           "models",
           "ready",
@@ -2471,6 +2494,104 @@ for (const width of [1440, 580]) {
       await expect(
         page.getByRole("navigation").getByText("Who guards the bell?"),
       ).toBeVisible();
+    },
+  );
+}
+
+for (const width of [1440, 580]) {
+  test(
+    "Personal memory scopes and deletion at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "projects",
+          JSON.stringify(
+            ["Coast", "Forest"].map((name) => ({
+              id: name,
+              name,
+              instructions: "",
+              shelves: [],
+              canvas: "",
+              studio: "",
+            })),
+          ),
+        ),
+      );
+      await page.reload();
+      const d = page.getByRole("dialog");
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      const sidebar = async (name: string) => {
+        if (width === 580) await click("Show sidebar");
+        await click(name);
+      };
+      const scope = d.getByRole("combobox", { name: "Use in" });
+      const field = d.getByRole("textbox", { name: "Memory" });
+      const ask = async (text: string) => {
+        await page.evaluate(() => localStorage.removeItem("lastRequest"));
+        const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+        await input.fill(text);
+        await input.press("Enter");
+        await page.waitForFunction(() => !!localStorage.getItem("lastRequest"));
+        return page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("lastRequest")!).messages[0]
+              .content,
+        );
+      };
+      await sidebar("Memories");
+      await click("New memory");
+      await checkFormControls(d);
+      await field.fill("I prefer metric units.");
+      await checkFormControls(d);
+      await click("Save memory");
+      await expect(d.getByText("I prefer metric units.")).toBeVisible();
+      await scope.selectOption("Coast");
+      await click("New memory");
+      await field.fill("Ships use wind power.");
+      await page.screenshot({
+        path: info.outputPath("memory-" + width + ".png"),
+      });
+      await click("Save memory");
+      await click("Edit memory 1");
+      await field.fill("Ships use solar power.");
+      await click("Save changes");
+      await expect(d.getByText("Ships use solar power.")).toBeVisible();
+      await click("Close");
+      await page.reload();
+      const general = await ask("Units?");
+      expect(general).toContain("metric units");
+      expect(general).not.toContain("solar power");
+      await click("Save as memory");
+      await expect(field).toHaveValue("Units?");
+      await click("Cancel");
+      await click("Close");
+      await sidebar("Projects");
+      await click("Coast");
+      const coast = await ask("Transport?");
+      expect(coast).toContain("metric units");
+      expect(coast).toContain("solar power");
+      expect(coast).not.toContain("wind power");
+      await sidebar("Projects");
+      await click("Forest");
+      expect(await ask("Vehicles?")).not.toContain("solar power");
+      await sidebar("Memories");
+      await scope.selectOption("Coast");
+      await click("Delete memory 1");
+      await click("Delete memory");
+      await expect(d.getByText(/No memories here/)).toBeVisible();
+      await scope.selectOption("");
+      await click("Delete memory 1");
+      await click("Delete memory");
+      await expect(d.getByText(/No memories here/)).toBeVisible();
+      await click("Close");
+      await sidebar("Projects");
+      await click("Coast");
+      const after = await ask("What is left?");
+      expect(after).not.toContain("metric units");
+      expect(after).not.toContain("solar power");
     },
   );
 }

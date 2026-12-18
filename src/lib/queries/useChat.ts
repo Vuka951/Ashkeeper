@@ -1,3 +1,4 @@
+import { memories, memoryContext } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
 import { useState, useRef } from "react";
@@ -103,7 +104,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setText("");
         setActive(render());
-        if (effective.length) {
+        const context = memoryContext(await memories(project?.id), project?.id);
+        if (effective.length && !cancelled.current) {
           if (file)
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
@@ -138,6 +140,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
             file,
             passages,
             project?.instructions,
+            context,
           ),
           emit: (chunk) => {
             content += chunk;

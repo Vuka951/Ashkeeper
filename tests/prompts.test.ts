@@ -181,3 +181,30 @@ test("project context only goes into its own system prompt", () => {
     instructions,
   );
 });
+
+import { memoryContext } from "../src/lib/queries/memory";
+test("memory scopes are filtered even when mixed notes are supplied", () => {
+  const items = [
+    { id: 1, project: null, text: "Global note" },
+    { id: 2, project: "A", text: "A note" },
+    { id: 3, project: "B", text: "B note" },
+  ];
+  expect(memoryContext(items)).not.toContain("A note");
+  expect(memoryContext(items)).toContain("No project notes");
+  expect(memoryContext(items, "A")).not.toContain("No project notes");
+  expect(memoryContext(items, "A")).not.toContain("B note");
+  const p = prompt(
+    [],
+    "Hello",
+    null,
+    null,
+    undefined,
+    "Be brief",
+    memoryContext(items, "A"),
+  );
+  expect(p[0].content).toContain("Global note");
+  expect(p[0].content).toContain("A note");
+  expect(p[0].content).toContain("Be brief");
+  expect(p.at(-1)?.content).toBe("Hello");
+  expect(memoryContext([])).toBe("");
+});

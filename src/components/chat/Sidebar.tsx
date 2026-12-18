@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  Bookmark,
   FolderKanban,
   BookOpen,
   Music2,
@@ -51,7 +52,7 @@ export default function Sidebar({
         className="absolute inset-0 z-10 bg-black/50 md:hidden"
         onClick={collapse}
       />
-      <aside className="absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col border-r border-line bg-sidebar p-3 md:static">
+      <aside className="absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar p-3 md:static">
         <div className="mb-6 flex h-10 [@media(max-height:620px)]:mb-2 items-center gap-2 pl-2">
           <img alt="" className="size-8" src="/keeper.png" />
           <span className="flex-1 font-display text-xl font-semibold tracking-tight">
@@ -119,7 +120,7 @@ export default function Sidebar({
         <h2 className="mt-7 mb-2 [@media(max-height:620px)]:mt-2 px-3 text-caption font-medium text-muted">
           {search ? "Results" : "Recent chats"}
         </h2>
-        <nav className="min-h-0 flex-1 overflow-y-auto">
+        <nav className="min-h-control flex-1 overflow-y-auto">
           {list.length === 0 && (
             <p className="px-3 py-1 text-sm text-muted">
               {search
@@ -159,7 +160,15 @@ export default function Sidebar({
             </div>
           ))}
         </nav>
-        <div className="mt-3 space-y-1 border-t border-line pt-3">
+        <div className="mt-3 space-y-1 border-t border-line pt-3 [@media(max-height:620px)]:mt-1 [@media(max-height:620px)]:space-y-0 [@media(max-height:620px)]:pt-1">
+          <button
+            className={ROW}
+            disabled={busy}
+            onClick={() => panel("memories")}
+          >
+            <Bookmark size={17} className="text-lilac" />
+            Memories
+          </button>
           <button
             className={ROW}
             disabled={busy}

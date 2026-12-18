@@ -8,6 +8,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   Check,
+  BookmarkPlus,
   Paintbrush,
   AudioLines,
   Copy,
@@ -49,6 +50,7 @@ function Recording({ id, chat }: { id: number; chat: string }) {
 }
 export default function MessageList({
   chatId,
+  remember,
   voice,
   reuse,
   revise,
@@ -57,6 +59,7 @@ export default function MessageList({
   busy,
 }: {
   chatId: string;
+  remember: (value: string) => void;
   voice: Voice;
   reuse: (images: Picture[]) => void;
   remix: (audio: AudioTake[], reply: string) => void;
@@ -90,58 +93,71 @@ export default function MessageList({
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
         {messages.map((m, i) =>
           m.role === "user" ? (
-            <div
-              className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap"
-              key={i}
-            >
-              {!!m.images?.length && (
-                <button
-                  type="button"
-                  className="mb-2 flex flex-wrap items-center gap-2 rounded-lg text-sm text-ember hover:underline"
-                  disabled={busy}
-                  onClick={() => reuse(m.images!)}
-                  title="Use these images again"
-                >
-                  {m.images.map((photo) => (
-                    <img
-                      key={photo.id}
-                      className="size-16 rounded-lg bg-canvas object-contain"
-                      src={photo.thumb}
-                      alt={photo.name}
-                    />
-                  ))}
-                  Use again
-                </button>
-              )}
-              {m.audio?.map((t, j) => (
-                <details
-                  key={t.id}
-                  open={playing === i + "-" + j}
-                  className="mb-2 text-sm"
-                  onToggle={(e) => {
-                    const key = i + "-" + j;
-                    if (e.currentTarget.open) setPlaying(key);
-                    else setPlaying((old) => (old === key ? undefined : old));
-                  }}
-                >
-                  <summary className="cursor-pointer text-ember">
-                    Take {j + 1} · Small-{t.kind === "music" ? "Music" : "SFX"}{" "}
-                    · {t.seconds}s · Seed {t.seed}
-                  </summary>
-                  {!busy && playing === i + "-" + j && (
-                    <Recording id={t.id} chat={chatId} />
-                  )}
-                  <p>{t.prompt}</p>
-                  <p className="text-muted">{t.analysis}</p>
-                </details>
-              ))}
-              {m.file && (
-                <span className="mb-2 flex items-center gap-2 text-sm text-ember">
-                  <FileText size={16} />
-                  {m.file}
-                </span>
-              )}
-              {m.content}
+            <div key={i} className="group flex items-center justify-end gap-1">
+              <button
+                type="button"
+                className={
+                  ICON +
+                  " opacity-60 hover:opacity-100 focus-visible:opacity-100"
+                }
+                title="Save as memory"
+                aria-label="Save as memory"
+                disabled={busy}
+                onClick={() => remember(m.content)}
+              >
+                <BookmarkPlus size={16} />
+              </button>
+              <div className="w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap">
+                {!!m.images?.length && (
+                  <button
+                    type="button"
+                    className="mb-2 flex flex-wrap items-center gap-2 rounded-lg text-sm text-ember hover:underline"
+                    disabled={busy}
+                    onClick={() => reuse(m.images!)}
+                    title="Use these images again"
+                  >
+                    {m.images.map((photo) => (
+                      <img
+                        key={photo.id}
+                        className="size-16 rounded-lg bg-canvas object-contain"
+                        src={photo.thumb}
+                        alt={photo.name}
+                      />
+                    ))}
+                    Use again
+                  </button>
+                )}
+                {m.audio?.map((t, j) => (
+                  <details
+                    key={t.id}
+                    open={playing === i + "-" + j}
+                    className="mb-2 text-sm"
+                    onToggle={(e) => {
+                      const key = i + "-" + j;
+                      if (e.currentTarget.open) setPlaying(key);
+                      else setPlaying((old) => (old === key ? undefined : old));
+                    }}
+                  >
+                    <summary className="cursor-pointer text-ember">
+                      Take {j + 1} · Small-
+                      {t.kind === "music" ? "Music" : "SFX"} · {t.seconds}s ·
+                      Seed {t.seed}
+                    </summary>
+                    {!busy && playing === i + "-" + j && (
+                      <Recording id={t.id} chat={chatId} />
+                    )}
+                    <p>{t.prompt}</p>
+                    <p className="text-muted">{t.analysis}</p>
+                  </details>
+                ))}
+                {m.file && (
+                  <span className="mb-2 flex items-center gap-2 text-sm text-ember">
+                    <FileText size={16} />
+                    {m.file}
+                  </span>
+                )}
+                {m.content}
+              </div>
             </div>
           ) : (
             <article key={i}>

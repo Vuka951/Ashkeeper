@@ -64,6 +64,14 @@ Our M1 MacBook Air with 8 GB of RAM rendered five 512 × 512 maps per starter mo
 
 Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
 
+## Choose what the Keeper remembers
+
+Open **Memories → New memory** or click the bookmark beside one of your messages. Review the note and choose **Global** for every chat or a project for just its conversations. Nothing is saved as a memory until you click **Save memory**.
+
+Try “Use metric units” globally and “The crew travels by sailing ship” in a campaign. The current request takes priority. Each set has room for 800 characters to keep prompts short. Memories live in the same unencrypted local database as chats. Keep passwords and other secrets out of them.
+
+In **Memories**, select a scope to review, edit or delete notes. Changes apply on the next chat request. Earlier messages can still mention a deleted note. Start a new chat to leave that history behind. Deleting a project removes its memories. Deleting a chat leaves saved memories intact.
+
 ## Gather a project
 
 Open **Projects → New project**. Give a campaign, a course or an app its own conversations and instructions. Link Library collections to search their documents in every new chat. New files in those collections join the search automatically. To use different sources for one conversation, click the Library label above the message box. Attaching media pauses the default search while the attachment is present.

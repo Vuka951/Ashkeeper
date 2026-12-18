@@ -25,6 +25,7 @@ import Welcome from "./components/chat/Welcome";
 import Starters from "./components/chat/Starters";
 import MessageList from "./components/chat/MessageList";
 import ModelMenu from "./components/models/ModelMenu";
+import Memories from "./components/chat/Memories";
 import Library from "./components/models/Library";
 import Projects from "./components/projects/Projects";
 import {
@@ -58,6 +59,7 @@ export default function App() {
   const visual = !!(chat.file?.images || chat.file?.asText || chat.file?.audio);
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
+  const [memoryDraft, setMemoryDraft] = useState<string>();
   const [panel, setPanel] = useState<Panel>(null);
   const studio = useStudio(panel === "studio" || panel === "audio-revision");
   const canvas = useCanvas(
@@ -120,6 +122,7 @@ export default function App() {
     input.current?.focus();
   }
   function close() {
+    setMemoryDraft(undefined);
     setRevision(undefined);
     setReview(undefined);
     setPanel(null);
@@ -242,6 +245,10 @@ export default function App() {
           </header>
           {chat.active && (
             <MessageList
+              remember={(value) => {
+                setMemoryDraft(value);
+                setPanel("memories");
+              }}
               chatId={chat.active.id}
               voice={voice}
               reuse={(images) => {
@@ -349,6 +356,14 @@ export default function App() {
             </div>
           </div>
         </main>
+        {panel === "memories" && (
+          <Memories
+            projects={projects.data}
+            current={project}
+            initial={memoryDraft}
+            close={close}
+          />
+        )}
         {panel === "projects" && (
           <Projects
             all={projects.data}

@@ -14,6 +14,7 @@ impl Store {
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,text TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, shelf TEXT NOT NULL, UNIQUE(shelf,name));
             CREATE TABLE IF NOT EXISTS passages(book INTEGER NOT NULL, part INTEGER NOT NULL, page INTEGER, content TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(book,part));
             CREATE TABLE IF NOT EXISTS chat_audio(chat TEXT NOT NULL, id INTEGER NOT NULL, wav BLOB NOT NULL, PRIMARY KEY(chat,id));
@@ -209,6 +210,8 @@ fn ungroup(s: &Store, id: &str) -> Result<(), String> {
     let mut db = s.open()?;
     let tx = db.transaction().map_err(|e| e.to_string())?;
     tx.execute("UPDATE chats SET data=json_remove(data,'$.project') WHERE json_extract(data,'$.project')=?1",[id]).map_err(|e|e.to_string())?;
+    tx.execute("DELETE FROM memories WHERE project=?1", [id])
+        .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM projects WHERE id=?1", [id])
         .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
@@ -244,7 +247,21 @@ mod tests {
             )
             .unwrap();
         }
+        s.open()
+            .unwrap()
+            .execute_batch("INSERT INTO memories(project,text) VALUES('p','remove'),(NULL,'keep')")
+            .unwrap();
         ungroup(&s, "p").unwrap();
+        assert_eq!(
+            s.open()
+                .unwrap()
+                .query_row("SELECT group_concat(text) FROM memories", [], |row| row
+                    .get::<_, String>(
+                    0
+                ))
+                .unwrap(),
+            "keep"
+        );
         assert!(projects(&s).unwrap().is_empty());
         let chats = list(&s).unwrap();
         assert_eq!(chats.len(), 2);
