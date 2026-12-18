@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  FolderKanban,
   BookOpen,
   Music2,
   Paintbrush,
@@ -16,6 +17,7 @@ import { ICON, ROW } from "../../lib/constants/styles";
 import type { Chat, Panel } from "../../lib/types/chat";
 export default function Sidebar({
   chats,
+  projectName,
   active,
   open,
   panel,
@@ -25,6 +27,7 @@ export default function Sidebar({
   remove,
 }: {
   chats: Chat[];
+  projectName?: string;
   active?: string;
   open: boolean;
   panel: (p: Panel) => void;
@@ -79,9 +82,14 @@ export default function Sidebar({
         </button>
         <button
           className={ROW + " mt-1"}
+          aria-label="Projects"
           disabled={busy}
-          onClick={() => panel("canvas")}
+          onClick={() => panel("projects")}
         >
+          <FolderKanban size={17} className="shrink-0 text-ember" />
+          <span className="truncate">{projectName || "Projects"}</span>
+        </button>
+        <button className={ROW} disabled={busy} onClick={() => panel("canvas")}>
           <Paintbrush size={17} className="text-ember" />
           Canvas
         </button>

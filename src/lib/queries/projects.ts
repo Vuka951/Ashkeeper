@@ -1,0 +1,33 @@
+import { createContext } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { queryOptions } from "@tanstack/react-query";
+export type Project = {
+  id: string;
+  name: string;
+  instructions: string;
+  shelves: string[];
+  canvas: string;
+  studio: string;
+};
+export const ProjectContext = createContext<Project | undefined>(undefined);
+export const projectOptions = queryOptions({
+  queryKey: ["projects"],
+  queryFn: () => invoke<Project[]>("load_projects"),
+});
+export const bookOptions = queryOptions({
+  queryKey: ["books"],
+  staleTime: 0,
+  queryFn: () =>
+    invoke<{
+      installed: boolean;
+      books: { id: number; name: string; shelf: string; parts: number }[];
+    }>("shelves"),
+});
+export function linkedBooks(
+  project: Project | undefined,
+  books: { id: number; shelf: string }[],
+) {
+  return books
+    .filter((b) => project?.shelves.includes(b.shelf))
+    .map((b) => b.id);
+}

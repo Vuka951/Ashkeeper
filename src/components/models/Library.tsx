@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Catalog from "./Catalog";
-import { Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { bookOptions } from "../../lib/queries/projects";
+import { Search, BookOpen } from "lucide-react";
 import Remove from "./Remove";
 import QuickDownload from "./QuickDownload";
 import ImageDownloads from "../canvas/ImageDownloads";
@@ -23,6 +25,7 @@ export default function Library({
   install,
   canvas,
   openCanvas,
+  openDocuments,
 }: {
   models: Model[];
   selected?: Model;
@@ -31,8 +34,10 @@ export default function Library({
   ready: boolean;
   install: ModelInstall;
   canvas: CanvasState;
+  openDocuments: () => void;
   openCanvas: (id: CanvasAsset) => void;
 }) {
+  const shelves = useQuery(bookOptions);
   const [browse, setBrowse] = useState(false);
   const catalog = quickDownloads.map((item) => ({
     ...item,
@@ -88,6 +93,23 @@ export default function Library({
           open={openCanvas}
           busy={!!install.active}
         />
+      </div>
+      <div className="border-y border-line py-3 text-sm">
+        <button
+          className={ROW}
+          disabled={!!install.active}
+          onClick={openDocuments}
+        >
+          <BookOpen size={18} className="shrink-0 text-lilac" />
+          <span className="text-left">Qwen3 Embedding 0.6B</span>
+          <span className="ml-auto text-ember">
+            {shelves.data?.installed ? "Open Library" : "Set up"}
+          </span>
+        </button>
+        <p className="px-3 text-caption text-muted">
+          {shelves.data?.installed ? "Installed · 639 MB" : "639 MB"} · Finds
+          passages in Library. Your chat model writes the answer.
+        </p>
       </div>
       <button
         className={ROW + " mt-2 text-ember!"}

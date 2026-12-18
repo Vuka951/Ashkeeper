@@ -27,6 +27,7 @@ export function useHistorySettings(
   });
   const favourites = new Set(query.data?.favourites);
   return {
+    library,
     groups: query.data?.groups ?? {},
     limit: query.data?.limit ?? 20,
     has: (id: number) => favourites.has(id),

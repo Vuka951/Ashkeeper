@@ -1,0 +1,373 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Plus,
+  Pencil,
+  FolderKanban,
+  Check,
+  MessagesSquare,
+} from "lucide-react";
+import Sheet from "../shared/Sheet";
+import {
+  BUTTON,
+  ROW,
+  ICON,
+  ACTION,
+  LABELED_FIELD,
+  CHECKBOX,
+} from "../../lib/constants/styles";
+import {
+  bookOptions,
+  projectOptions,
+  type Project,
+} from "../../lib/queries/projects";
+import type { Chat } from "../../lib/types/chat";
+import { useHistorySettings } from "../../lib/queries/useHistorySettings";
+import { historyOptions } from "../../lib/queries/desktop";
+export default function Projects({
+  all,
+  current,
+  chats,
+  chat,
+  open,
+  move,
+  close,
+  draft,
+}: {
+  all: Project[];
+  current?: Project;
+  chats: Chat[];
+  chat?: Chat;
+  open: (id?: string) => void;
+  move: (id?: string) => Promise<void>;
+  close: () => void;
+  draft: boolean;
+}) {
+  const client = useQueryClient();
+  const [form, set] = useState<Project>();
+  const [removing, confirm] = useState(false);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const [target, pick] = useState<string>();
+  const books = useQuery(bookOptions);
+  const canvas = useHistorySettings("canvas", true);
+  const studio = useHistorySettings("studio", true);
+  const existing = all.some((p) => p.id === form?.id);
+  const groups = Array.from(
+    new Set([
+      ...(books.data?.books.map((b) => b.shelf) ?? []),
+      ...(form?.shelves ?? []),
+    ]),
+  );
+  async function run(task: () => Promise<void>) {
+    wait(true);
+    fail("");
+    try {
+      await task();
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function save() {
+    if (!form) return;
+    const project = {
+      ...form,
+      name: form.name.trim(),
+      instructions: form.instructions.trim(),
+    };
+    if (project.name.toLowerCase() === "general chats")
+      throw Error("Choose a name other than General chats.");
+    if (
+      all.some(
+        (p) =>
+          p.id !== project.id &&
+          p.name.toLowerCase() === project.name.toLowerCase(),
+      )
+    )
+      throw Error("Choose a different project name.");
+    await invoke("save_project", { project });
+    await client.invalidateQueries({ queryKey: projectOptions.queryKey });
+    if (existing || draft || chat) set(undefined);
+    else open(project.id);
+  }
+  async function remove() {
+    if (!form) return;
+    await invoke("delete_project", { id: form.id });
+    await Promise.all(
+      [projectOptions, historyOptions].map((q) =>
+        client.invalidateQueries({ queryKey: q.queryKey }),
+      ),
+    );
+    if (current?.id === form.id) await move();
+    else {
+      set(undefined);
+      confirm(false);
+    }
+  }
+  function enter(id?: string) {
+    if (id === current?.id) return close();
+    if (draft) pick(id || "");
+    else open(id);
+  }
+  function media(
+    key: "canvas" | "studio",
+    label: string,
+    values: Record<number, string[]>,
+  ) {
+    if (!form) return;
+    const names = Array.from(
+      new Set([...Object.values(values).flat(), form[key]].filter(Boolean)),
+    );
+    return (
+      <label>
+        {label}
+        <select
+          className={LABELED_FIELD}
+          value={form[key]}
+          onChange={(e) => set({ ...form, [key]: e.target.value })}
+        >
+          <option value="">All history</option>
+          {names.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  function row(p?: Project) {
+    const count = chats.filter((c) => c.project === p?.id).length;
+    const name = p?.name ?? "General chats";
+    return (
+      <div
+        key={p?.id ?? "general"}
+        className="flex items-center gap-1 border-b border-line py-1"
+      >
+        <button
+          className={ROW + " min-w-0 flex-1 text-left py-2"}
+          aria-label={name}
+          aria-current={p?.id === current?.id}
+          onClick={() => enter(p?.id)}
+        >
+          {p ? (
+            <FolderKanban className="shrink-0 text-ember" size={18} />
+          ) : (
+            <MessagesSquare size={18} />
+          )}
+          <span className="min-w-0 flex-1 truncate">
+            {name}
+            <span className="block text-caption text-muted">
+              {count} {count === 1 ? "chat" : "chats"}
+              {p?.shelves.length ? " · " + p.shelves.join(", ") : ""}
+            </span>
+          </span>
+          {p?.id === current?.id && <Check size={16} aria-label="Current" />}
+        </button>
+        {chat && current?.id !== p?.id && (
+          <button
+            className={BUTTON + " text-ember px-2"}
+            aria-label={"Move chat to " + name}
+            onClick={() => run(() => move(p?.id))}
+          >
+            Move chat
+          </button>
+        )}
+        {p && (
+          <button
+            className={ICON}
+            aria-label={"Edit " + name}
+            onClick={() => {
+              set(p);
+              confirm(false);
+              fail("");
+            }}
+          >
+            <Pencil size={16} />
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <Sheet
+      title={form ? (existing ? "Edit project" : "New project") : "Projects"}
+      description={
+        form
+          ? "Every chat in this project shares its instructions and linked documents."
+          : "Open a project to see its chats, or start a new one."
+      }
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <fieldset disabled={busy} className="min-w-0 text-sm">
+        {target !== undefined ? (
+          <div>
+            <p>Switching will clear your draft and any unsent attachments.</p>
+            <div className="mt-4 flex gap-4">
+              <button
+                className={ACTION}
+                onClick={() => open(target || undefined)}
+              >
+                Switch project
+              </button>
+              <button className={BUTTON} onClick={() => pick(undefined)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : form ? (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!removing && form.name.trim()) void run(save);
+            }}
+          >
+            <label className="block">
+              Project name
+              <input
+                autoFocus
+                className={LABELED_FIELD}
+                maxLength={70}
+                value={form.name}
+                onChange={(e) => set({ ...form, name: e.target.value })}
+                placeholder="Ember Coast"
+              />
+            </label>
+            <label className="block">
+              Shared instructions
+              <textarea
+                maxLength={1200}
+                className={LABELED_FIELD}
+                value={form.instructions}
+                onChange={(e) => set({ ...form, instructions: e.target.value })}
+                placeholder="Keep the story consistent with my campaign notes."
+              />
+            </label>
+            <fieldset>
+              <legend>Library collections</legend>
+              {groups.length ? (
+                <div className="max-h-32 overflow-auto">
+                  {groups.map((n) => (
+                    <label
+                      key={n}
+                      className="flex items-center gap-2 min-h-control wrap-anywhere"
+                    >
+                      <input
+                        type="checkbox"
+                        className={CHECKBOX}
+                        checked={form.shelves.includes(n)}
+                        onChange={(e) =>
+                          set({
+                            ...form,
+                            shelves: e.target.checked
+                              ? [...form.shelves, n]
+                              : form.shelves.filter((s) => s !== n),
+                          })
+                        }
+                      />
+                      {n}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-caption text-muted">
+                  Add files in Library, then link a collection here.
+                </p>
+              )}
+            </fieldset>
+            <div className="grid grid-cols-2 gap-3">
+              {media("canvas", "Canvas collection", canvas.groups)}
+              {media("studio", "Studio collection", studio.groups)}
+            </div>
+            <p className="text-caption text-muted">
+              Choose a collection of favourites to show first in each history.
+            </p>
+            {(books.error || canvas.error || studio.error) && (
+              <p role="alert">Some collections could not load.</p>
+            )}
+            {removing ? (
+              <div>
+                <p>
+                  Move these chats to General chats? Documents, images and
+                  recordings stay in place.
+                </p>
+                <div className="mt-3 flex gap-4">
+                  <button
+                    type="button"
+                    className={BUTTON + " text-danger"}
+                    onClick={() => run(remove)}
+                  >
+                    Delete project
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => confirm(false)}
+                  >
+                    Keep project
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-4">
+                {existing && (
+                  <button
+                    type="button"
+                    className={BUTTON + " text-danger"}
+                    onClick={() => confirm(true)}
+                  >
+                    Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={BUTTON + " ml-auto"}
+                  onClick={() => {
+                    set(undefined);
+                    fail("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button className={ACTION} disabled={!form.name.trim()}>
+                  {existing ? "Save changes" : "Create project"}
+                </button>
+              </div>
+            )}
+          </form>
+        ) : (
+          <>
+            {row()}
+            {all.map(row)}
+            <button
+              className={BUTTON + " mt-4 text-ember min-h-control"}
+              onClick={() => {
+                set({
+                  id: crypto.randomUUID(),
+                  name: "",
+                  instructions: "",
+                  shelves: [],
+                  canvas: "",
+                  studio: "",
+                });
+                confirm(false);
+              }}
+            >
+              <Plus size={16} />
+              New project
+            </button>
+          </>
+        )}
+      </fieldset>
+    </Sheet>
+  );
+}

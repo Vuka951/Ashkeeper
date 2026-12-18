@@ -1,3 +1,4 @@
+import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -18,7 +19,8 @@ function attachment(chat?: Chat): Attachment | null {
   const images = recent(chat);
   return images.length ? { name: "Images", text: "", images } : null;
 }
-export function useChat() {
+export function useChat(project?: Project, defaults: number[] = []) {
+  const [inherit, setInherit] = useState(true);
   const [books, setBooks] = useState<number[]>([]);
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
@@ -26,6 +28,7 @@ export function useChat() {
   const [draftId, setDraftId] = useState(0);
   const [file, setFile] = useState<Attachment | null>(null);
   const [cinder, setCinder] = useState<Cinder | null>(null);
+  const effective = inherit && project && !file ? defaults : books;
   const pending = useRef(new Map<string, string>());
   const cancelled = useRef(false);
   const lock = useRef(false);
@@ -62,6 +65,7 @@ export function useChat() {
       let passages: Passage[] | undefined;
       const question: Message = {
         books: books.length ? books : undefined,
+        projectSources: project ? inherit : undefined,
         role: "user",
         content: body,
         audio: file?.audio,
@@ -76,6 +80,7 @@ export function useChat() {
           : undefined,
       };
       const chat = {
+        project: project?.id,
         id: active?.id ?? crypto.randomUUID(),
         title: active?.title ?? body.split("\n")[0].slice(0, 65),
         messages: [...prior, question],
@@ -98,12 +103,12 @@ export function useChat() {
       try {
         setText("");
         setActive(render());
-        if (books.length) {
+        if (effective.length) {
           if (file)
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
             );
-          passages = (await searchLibrary(books, body)).slice(0, 4);
+          passages = (await searchLibrary(effective, body)).slice(0, 4);
           if (!passages.length)
             throw Error("No passages found. Check your Library selection.");
         }
@@ -126,7 +131,14 @@ export function useChat() {
           thinking: model.thinking && thinking,
           images,
           library: passages ? true : undefined,
-          messages: prompt(prior, body, cinder, file, passages),
+          messages: prompt(
+            prior,
+            body,
+            cinder,
+            file,
+            passages,
+            project?.instructions,
+          ),
           emit: (chunk) => {
             content += chunk;
             setActive(render());
@@ -166,6 +178,10 @@ export function useChat() {
   });
   function select(chat?: Chat) {
     if (lock.current) return;
+    setInherit(
+      chat?.messages.findLast((m) => m.role === "user")?.projectSources ??
+        !chat?.messages.findLast((m) => m.role === "user")?.books?.length,
+    );
     setBooks(chat?.messages.findLast((m) => m.role === "user")?.books ?? []);
     setActive(chat);
     setDraftId((n) => n + 1);
@@ -177,8 +193,30 @@ export function useChat() {
   }
   return {
     active,
-    books,
-    setBooks,
+    books: effective,
+    inherit,
+    setBooks: (value: number[]) => {
+      setBooks(value);
+      setInherit(false);
+    },
+    useDefaults: () => {
+      setBooks([]);
+      setInherit(true);
+    },
+    move: async (id?: string) => {
+      if (!active) return;
+      const last = active.messages.findLastIndex((m) => m.role === "user");
+      const moved = {
+        ...active,
+        project: id,
+        messages: active.messages.map((m, i) =>
+          i === last ? { ...m, books: undefined, projectSources: !!id } : m,
+        ),
+      };
+      await save(moved, []);
+      setActive(moved);
+      await update();
+    },
     text,
     setText,
     file,

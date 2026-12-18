@@ -64,6 +64,14 @@ Our M1 MacBook Air with 8 GB of RAM rendered five 512 × 512 maps per starter mo
 
 Use the trash icon beside an installed item to remove it. Confirming deletes Ashkeeper’s download. Imported files and symlink targets stay in place. Removing DreamShaper leaves your add-ons available for later.
 
+## Gather a project
+
+Open **Projects → New project**. Give a campaign, a course or an app its own conversations and instructions. Link Library collections to search their documents in every new chat. New files in those collections join the search automatically. To use different sources for one conversation, click the Library label above the message box. Attaching media pauses the default search while the attachment is present.
+
+Choose a Canvas or Studio collection to filter that history when it opens. Clear the filters to see everything. To add a new image or recording to a linked collection, star it and use the folder button in History. Projects share instructions and selected documents across chats. Other conversations and media stay out of the model prompt unless you share them.
+
+Use **Move chat** in the project picker to bring an existing conversation over. Open **General chats** to leave a project. Deleting a project returns its chats to General chats and leaves its documents and media in place.
+
 ## Keep a Library
 
 Give the Keeper a rulebook, a handful of notes or the source files for a project. Ask “How do we get into the tomb?” and a passage about opening a crypt can turn up even if the word *tomb* never appears.

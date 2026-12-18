@@ -38,6 +38,35 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "load_projects":
+              return JSON.parse(localStorage.getItem("projects") ?? "[]");
+            case "save_project": {
+              const { project } = args as unknown as {
+                project: { id: string };
+              };
+              const rows = JSON.parse(localStorage.getItem("projects") ?? "[]");
+              localStorage.setItem(
+                "projects",
+                JSON.stringify([
+                  project,
+                  ...rows.filter((p: { id: string }) => p.id !== project.id),
+                ]),
+              );
+              return;
+            }
+            case "delete_project": {
+              const rows = JSON.parse(localStorage.getItem("projects") ?? "[]");
+              localStorage.setItem(
+                "projects",
+                JSON.stringify(
+                  rows.filter((p: { id: string }) => p.id !== args.id),
+                ),
+              );
+              chats = chats.map((c) =>
+                c.project === args.id ? { ...c, project: undefined } : c,
+              );
+              return;
+            }
             case "shelves":
               return {
                 installed: true,
@@ -544,7 +573,11 @@ for (const width of [580, 1440]) {
         page.getByRole("menuitem", { name: /Download/ }),
       ).toHaveCount(0);
       await page.getByRole("menuitem", { name: "Manage models" }).click();
-      await expect(dialog.getByText(/^Installed ·/)).toHaveCount(2);
+      await expect(
+        dialog
+          .getByRole("list", { name: "Quick downloads" })
+          .getByText(/^Installed ·/),
+      ).toHaveCount(2);
       await dialog.getByRole("button", { name: "Use Qwen 3.5 2B" }).click();
       await expect(small).toBeVisible();
       expect(
@@ -771,6 +804,7 @@ test("file requests are chat messages and only selected attachments supply conte
         ![
           "reply",
           "save_chat",
+          "load_projects",
           "history",
           "models",
           "ready",
@@ -2295,13 +2329,11 @@ for (const width of [1440, 580]) {
     await checkFormControls(d);
     await d.getByLabel("Collection").fill("Campaign");
     await checkFormControls(d);
-    await d
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "guide.md",
-        mimeType: "text/plain",
-        buffer: Buffer.from("The bell opens the crypt."),
-      });
+    await d.locator("input[type=file]").setInputFiles({
+      name: "guide.md",
+      mimeType: "text/plain",
+      buffer: Buffer.from("The bell opens the crypt."),
+    });
     await expect(d.getByText("guide.md")).toBeVisible();
     await checkFormControls(d);
     await d.getByLabel("Search passages").fill("How do I enter the tomb?");
@@ -2338,4 +2370,107 @@ for (const width of [1440, 580]) {
     await click("Remove document");
     await expect(d.getByText("Choose files")).toBeVisible();
   });
+}
+
+for (const width of [1440, 580]) {
+  test(
+    "Project context and embedding status at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        localStorage.setItem(
+          "testBooks",
+          JSON.stringify([
+            { id: 12, name: "guide.md", shelf: "Campaign", parts: 1 },
+          ]),
+        );
+        localStorage.setItem("excerpt", "The bell opens the crypt.");
+        localStorage.setItem(
+          "prefs.canvas",
+          JSON.stringify({
+            limit: 20,
+            favourites: [1],
+            groups: { 1: ["Maps"] },
+          }),
+        );
+        localStorage.setItem(
+          "prefs.studio",
+          JSON.stringify({
+            limit: 20,
+            favourites: [1],
+            groups: { 1: ["Music"] },
+          }),
+        );
+      });
+      await page.reload();
+      const d = page.getByRole("dialog");
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      const sidebar = async (name: string) => {
+        if (width === 580) await click("Show sidebar");
+        await click(name);
+      };
+      await sidebar("Model library");
+      await expect(d.getByText("Qwen3 Embedding 0.6B")).toBeVisible();
+      await expect(d.getByText(/Installed · 639 MB/)).toBeVisible();
+      await d.getByText("Open Library").click();
+      await expect(d.getByText("guide.md")).toBeVisible();
+      await click("Close");
+      await sidebar("Projects");
+      await click("New project");
+      await checkFormControls(d);
+      await d.getByLabel("Project name").fill("Ember Coast");
+      await d.getByLabel("Shared instructions").fill("Write in Old Norse.");
+      await d.getByLabel("Campaign").check();
+      await d.getByLabel("Canvas collection").selectOption("Maps");
+      await d.getByLabel("Studio collection").selectOption("Music");
+      await checkFormControls(d);
+      await page.screenshot({
+        path: info.outputPath("project-" + width + ".png"),
+      });
+      await click("Create project");
+      await expect(page.getByText("Library · 1 document")).toBeVisible();
+      const ask = async (text: string) => {
+        const field = page.getByRole("textbox", { name: "Message Ashkeeper" });
+        await field.fill(text);
+        await field.press("Enter");
+        await expect(page.getByText("Example reply").last()).toBeVisible();
+      };
+      await sidebar("Studio");
+      await d.getByRole("button", { name: /^history$/i }).click();
+      await expect(d.getByText(/Music · No matches/)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await sidebar("Canvas");
+      await click("History");
+      await expect(page.getByText(/Maps · No matches/)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await ask("Who guards the bell?");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toContain("Write in Old Norse.");
+      await expect(page.getByText(/Campaign .*guide.md/)).toBeVisible();
+      await sidebar("Projects");
+      await click("General chats");
+      await expect(page.getByText("Library · 1 document")).toHaveCount(0);
+      await ask("Plain question");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).not.toContain("Old Norse");
+      await sidebar("Projects");
+      await click("Move chat to Ember Coast");
+      await expect(page.getByText("Library · 1 document")).toBeVisible();
+      await sidebar("Projects");
+      await click("Edit Ember Coast");
+      await expect(d.getByLabel("Canvas collection")).toHaveValue("Maps");
+      await click("Delete");
+      await click("Delete project");
+      await expect(d).toHaveCount(0);
+      if (width === 580) await click("Show sidebar");
+      await expect(
+        page.getByRole("navigation").getByText("Who guards the bell?"),
+      ).toBeVisible();
+    },
+  );
 }

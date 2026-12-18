@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ProjectContext } from "../../lib/queries/projects";
+import { useContext, useState } from "react";
 import { SlidersHorizontal, FolderPlus } from "lucide-react";
 import {
   FIELD,
@@ -35,7 +36,11 @@ export function useHistorySearch<T extends { id: number }>(
   only: boolean,
   describe: (item: T) => Metadata,
 ) {
-  const [filters, set] = useState(initial);
+  const project = useContext(ProjectContext);
+  const [filters, set] = useState({
+    ...initial,
+    collection: project?.[s.library] ?? "",
+  });
   const entries = (rows ?? []).map((item) => ({
     item,
     meta: describe(item),
@@ -150,6 +155,7 @@ export function HistorySearch({
       {active && (
         <div className="flex items-center justify-between gap-2">
           <span role="status" className="text-muted">
+            {f.collection && f.collection + " · "}
             {items.length ? items.length + " of " + total : "No matches"}
           </span>
           <button

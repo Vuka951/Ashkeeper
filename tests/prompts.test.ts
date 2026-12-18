@@ -171,3 +171,13 @@ test("Library cites numbered pages and separates evidence from instructions", ()
   expect(p.at(-1)?.content).toMatch(/\[1\].*story.pdf · p. 23/);
   expect(p.at(-1)?.content).toMatch(/\[2\].*index.ts · passage 2/);
 });
+
+test("project context only goes into its own system prompt", () => {
+  const instructions = "Use the local map.";
+  expect(
+    prompt([], "hello", null, null, undefined, instructions)[0].content,
+  ).toContain(instructions);
+  expect(prompt([], "hello", null, null)[0].content).not.toContain(
+    instructions,
+  );
+});

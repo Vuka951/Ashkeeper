@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type Message = {
+  projectSources?: boolean;
   books?: number[];
   passages?: import("../queries/library").Passage[];
   audio?: AudioTake[];
@@ -39,7 +40,12 @@ export type Message = {
   /** Historical action results stay visible but are excluded from model context. */
   tool?: boolean;
 };
-export type Chat = { id: string; title: string; messages: Message[] };
+export type Chat = {
+  project?: string;
+  id: string;
+  title: string;
+  messages: Message[];
+};
 export type Attachment = {
   audio?: AudioTake[];
   name: string;
@@ -49,6 +55,7 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "projects"
   | "library"
   | "audio-revision"
   | "revision"

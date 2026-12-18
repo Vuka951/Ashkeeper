@@ -26,11 +26,33 @@ import Starters from "./components/chat/Starters";
 import MessageList from "./components/chat/MessageList";
 import ModelMenu from "./components/models/ModelMenu";
 import Library from "./components/models/Library";
+import Projects from "./components/projects/Projects";
+import {
+  ProjectContext,
+  projectOptions,
+  bookOptions,
+  linkedBooks,
+} from "./lib/queries/projects";
 import Sheet from "./components/shared/Sheet";
 import Cinders from "./components/chat/Cinders";
 
 export default function App() {
-  const chat = useChat();
+  const projects = useQuery(projectOptions);
+  const [projectId, setProjectId] = useState(
+    () => localStorage.getItem("project") ?? undefined,
+  );
+  const project = projects.data?.find((p) => p.id === projectId);
+  const sources = useQuery({
+    ...bookOptions,
+    enabled: !!project?.shelves.length,
+  });
+  const defaults = linkedBooks(project, sources.data?.books ?? []);
+  const chat = useChat(project, defaults);
+  function activate(id?: string) {
+    if (id) localStorage.setItem("project", id);
+    else localStorage.removeItem("project");
+    setProjectId(id);
+  }
   const [revision, setRevision] = useState<RevisionInput>();
   const [review, setReview] = useState<AudioReview>();
   const visual = !!(chat.file?.images || chat.file?.asText || chat.file?.audio);
@@ -58,6 +80,17 @@ export default function App() {
     canvas.improve.isPending;
   function send() {
     if (blocked || !model || !ready.data) return;
+    if (
+      project?.shelves.length &&
+      chat.inherit &&
+      !chat.file &&
+      (sources.isPending || sources.error || !defaults.length)
+    ) {
+      chat.setError(
+        "Project documents are unavailable. Check your Library collections or disconnect them for this chat.",
+      );
+      return;
+    }
     if (voice.speak.isPending) voice.cancel();
     chat.send.mutate(
       { model, thinking },
@@ -112,7 +145,7 @@ export default function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const failed = [models, ready, chat.history].find((q) => q.isError);
+  const failed = [models, ready, chat.history, projects].find((q) => q.isError);
   if (failed)
     return (
       <main className="grid min-h-dvh place-content-center gap-4 text-center">
@@ -123,7 +156,12 @@ export default function App() {
         </button>
       </main>
     );
-  if (!models.data || !chat.history.data || ready.data === undefined)
+  if (
+    !projects.data ||
+    !models.data ||
+    !chat.history.data ||
+    ready.data === undefined
+  )
     return (
       <main
         className="grid min-h-dvh place-content-center text-muted"
@@ -134,280 +172,333 @@ export default function App() {
     );
   const manage = () => setPanel("models");
   return (
-    <div className="flex h-dvh overflow-hidden">
-      <Sidebar
-        open={open}
-        collapse={() => setOpen(false)}
-        chats={chat.history.data}
-        active={chat.active?.id}
-        busy={blocked}
-        panel={(next) => {
-          if (window.innerWidth < 768) setOpen(false);
-          if ((next === "studio" || next === "canvas") && voice.speak.isPending)
-            voice.cancel();
-          setPanel(next);
-        }}
-        select={choose}
-        remove={(c) => {
-          if (voice.speak.isPending) voice.cancel();
-          setDeleting(c);
-          setPanel("delete");
-        }}
-      />
-      <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-1 px-4">
-          {!open && (
-            <>
+    <ProjectContext.Provider value={project}>
+      <div className="flex h-dvh overflow-hidden">
+        <Sidebar
+          open={open}
+          collapse={() => setOpen(false)}
+          chats={chat.history.data.filter((c) => c.project === project?.id)}
+          projectName={project?.name}
+          active={chat.active?.id}
+          busy={blocked}
+          panel={(next) => {
+            if (window.innerWidth < 768) setOpen(false);
+            if (
+              (next === "studio" || next === "canvas") &&
+              voice.speak.isPending
+            )
+              voice.cancel();
+            setPanel(next);
+          }}
+          select={choose}
+          remove={(c) => {
+            if (voice.speak.isPending) voice.cancel();
+            setDeleting(c);
+            setPanel("delete");
+          }}
+        />
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-16 shrink-0 items-center gap-1 px-4">
+            {!open && (
+              <>
+                <button
+                  className={ICON}
+                  title="Show sidebar"
+                  aria-label="Show sidebar"
+                  onClick={() => setOpen(true)}
+                >
+                  <PanelLeft size={18} />
+                </button>
+                <button
+                  className={ICON}
+                  title="New chat"
+                  aria-label="New chat"
+                  onClick={() => choose()}
+                  disabled={blocked}
+                >
+                  <SquarePen size={18} />
+                </button>
+              </>
+            )}
+            <ModelMenu
+              imageDownloading={canvas.download.isPending}
+              install={install}
+              models={models.data}
+              selected={model}
+              select={select}
+              manage={manage}
+              busy={blocked}
+            />
+            {project && (
               <button
-                className={ICON}
-                title="Show sidebar"
-                aria-label="Show sidebar"
-                onClick={() => setOpen(true)}
-              >
-                <PanelLeft size={18} />
-              </button>
-              <button
-                className={ICON}
-                title="New chat"
-                aria-label="New chat"
-                onClick={() => choose()}
                 disabled={blocked}
+                className={BUTTON + " min-w-0 text-ember"}
+                onClick={() => setPanel("projects")}
               >
-                <SquarePen size={18} />
+                <span className="truncate">{project.name}</span>
               </button>
-            </>
+            )}
+            <LocalStatus />
+          </header>
+          {chat.active && (
+            <MessageList
+              chatId={chat.active.id}
+              voice={voice}
+              reuse={(images) => {
+                chat.setFile({ name: "Images", text: "", images });
+                input.current?.focus();
+              }}
+              remix={(audio, reply) => {
+                if (voice.speak.isPending) voice.cancel();
+                setReview({ audio, reply, chat: chat.active!.id });
+                setPanel("audio-revision");
+              }}
+              revise={(images, reply) => {
+                if (voice.speak.isPending) voice.cancel();
+                setRevision({ images, reply, chat: chat.active!.id });
+                setPanel("revision");
+              }}
+              messages={chat.active.messages}
+              key={chat.active.id}
+              busy={blocked}
+            />
           )}
-          <ModelMenu
-            imageDownloading={canvas.download.isPending}
+          <div
+            className={
+              visual
+                ? chat.active
+                  ? "max-h-[85%] overflow-auto px-6 py-3"
+                  : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
+                : chat.active
+                  ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
+                  : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
+            }
+          >
+            <div
+              className={
+                "mx-auto w-full max-w-3xl " + (!chat.active ? "my-auto" : "")
+              }
+            >
+              {!chat.active && !visual && <Welcome />}
+              {chat.error && (
+                <p role="alert" className="mb-3 text-sm text-danger">
+                  {chat.error}
+                </p>
+              )}
+              {!!project?.shelves.length && !chat.inherit && !chat.file && (
+                <button
+                  className={BUTTON + " mb-2 text-muted"}
+                  disabled={busy}
+                  onClick={chat.useDefaults}
+                >
+                  Use project documents
+                </button>
+              )}
+              {(!!chat.books.length ||
+                (!!project?.shelves.length && chat.inherit && !chat.file)) && (
+                <div className="mb-2 flex items-center gap-1">
+                  <button
+                    disabled={busy}
+                    className={BUTTON + " text-ember"}
+                    onClick={() => setPanel("library")}
+                  >
+                    <BookOpen size={16} />
+                    Library · {chat.books.length}{" "}
+                    {chat.books.length === 1 ? "document" : "documents"}
+                  </button>
+                  <button
+                    disabled={busy}
+                    className={ICON}
+                    aria-label="Disconnect Library"
+                    onClick={() => chat.setBooks([])}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
+              <Composer
+                key={chat.draftId}
+                voice={voice}
+                setup={() => setPanel("voice")}
+                text={chat.text}
+                change={chat.setText}
+                input={input}
+                busy={busy}
+                chatId={chat.active?.id ?? ""}
+                file={chat.file}
+                attach={chat.setFile}
+                cinder={chat.cinder}
+                clear={() => chat.setCinder(null)}
+                model={model}
+                ready={ready.data}
+                manage={manage}
+                thinking={thinking}
+                think={setThinking}
+                stop={chat.stop}
+                send={send}
+              />
+              {!chat.active && !visual && !blocked && (
+                <Starters
+                  select={(c) => {
+                    chat.setCinder(c);
+                    if (!chat.text.trim()) chat.setText(c.starter);
+                    input.current?.focus();
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </main>
+        {panel === "projects" && (
+          <Projects
+            all={projects.data}
+            current={project}
+            chats={chat.history.data}
+            chat={chat.active}
+            draft={!!(chat.text.trim() || chat.file)}
+            close={close}
+            open={(id) => {
+              activate(id);
+              choose();
+              close();
+            }}
+            move={async (id) => {
+              await chat.move(id);
+              activate(id);
+              chat.useDefaults();
+              close();
+            }}
+          />
+        )}
+        {panel === "library" && (
+          <Documents
+            initial={chat.books}
+            close={close}
+            removed={(id) => {
+              if (!chat.inherit)
+                chat.setBooks(chat.books.filter((i) => i !== id));
+            }}
+            apply={(ids, q) => {
+              chat.setBooks(ids);
+              if (q && !chat.text.trim()) chat.setText(q);
+              close();
+            }}
+          />
+        )}
+        {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
+        {panel === "audio-revision" && review && (
+          <AudioRevision input={review} studio={studio} close={close} />
+        )}
+        {panel === "studio" && (
+          <Studio
+            file={chat.file}
+            attach={(audio) => {
+              chat.setFile({ name: "Studio", audio, text: "" });
+              const single =
+                "What could improve this take? Suggest a revised Studio prompt.";
+              if (!chat.text.trim() || chat.text === single)
+                chat.setText(
+                  audio.length > 1
+                    ? "Compare these takes and suggest a revised Studio prompt for each."
+                    : single,
+                );
+              close();
+              requestAnimationFrame(() => input.current?.focus());
+            }}
+            writers={ready.data ? (models.data ?? []) : []}
+            studio={studio}
+            close={close}
+          />
+        )}
+        {panel === "revision" && revision && (
+          <Revision input={revision} canvas={canvas} close={close} />
+        )}
+        {panel === "canvas" && (
+          <Canvas
+            transfer={{
+              file: chat.file,
+              attach: (images) => {
+                chat.setFile({ name: "Canvas", text: "", images });
+                if (!chat.text.trim())
+                  chat.setText(
+                    images.length > 1
+                      ? "Compare these images. For each, briefly say what worked and give one improved prompt."
+                      : "How could I improve this image? Suggest a revised prompt.",
+                  );
+                close();
+                requestAnimationFrame(() => input.current?.focus());
+              },
+            }}
+            writer={ready.data ? model : undefined}
+            openLibrary={manage}
+            canvas={canvas}
+            close={close}
+            busy={!!install.active}
+          />
+        )}
+        {panel === "models" && (
+          <Library
+            openDocuments={() => {
+              install.dismiss();
+              setPanel("library");
+            }}
+            canvas={canvas}
+            openCanvas={(id) => {
+              install.dismiss();
+              canvas.selectAsset(id);
+              if (voice.speak.isPending) voice.cancel();
+              setPanel("canvas");
+            }}
             install={install}
             models={models.data}
             selected={model}
             select={select}
-            manage={manage}
-            busy={blocked}
-          />
-          <LocalStatus />
-        </header>
-        {chat.active && (
-          <MessageList
-            chatId={chat.active.id}
-            voice={voice}
-            reuse={(images) => {
-              chat.setFile({ name: "Images", text: "", images });
-              input.current?.focus();
-            }}
-            remix={(audio, reply) => {
-              if (voice.speak.isPending) voice.cancel();
-              setReview({ audio, reply, chat: chat.active!.id });
-              setPanel("audio-revision");
-            }}
-            revise={(images, reply) => {
-              if (voice.speak.isPending) voice.cancel();
-              setRevision({ images, reply, chat: chat.active!.id });
-              setPanel("revision");
-            }}
-            messages={chat.active.messages}
-            key={chat.active.id}
-            busy={blocked}
+            ready={ready.data}
+            close={close}
           />
         )}
-        <div
-          className={
-            visual
-              ? chat.active
-                ? "max-h-[85%] overflow-auto px-6 py-3"
-                : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
-              : chat.active
-                ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
-                : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
-          }
-        >
-          <div
-            className={
-              "mx-auto w-full max-w-3xl " + (!chat.active ? "my-auto" : "")
+        {panel === "cinders" && (
+          <Cinders
+            selected={chat.cinder}
+            close={close}
+            select={(c) => {
+              chat.setCinder(c);
+              close();
+            }}
+          />
+        )}
+        {panel === "delete" && deleting && (
+          <Sheet
+            title="Delete chat?"
+            description={
+              "This removes “" +
+              deleting.title +
+              "”, its messages and its saved images from your history."
             }
+            close={close}
           >
-            {!chat.active && !visual && <Welcome />}
-            {chat.error && (
-              <p role="alert" className="mb-3 text-sm text-danger">
-                {chat.error}
+            <div className="flex justify-end gap-4">
+              <button className={BUTTON + " px-3"} onClick={close}>
+                Cancel
+              </button>
+              <button
+                disabled={chat.erase.isPending}
+                className={ACTION + " bg-danger!"}
+                onClick={() =>
+                  chat.erase.mutate(deleting.id, { onSuccess: close })
+                }
+              >
+                Delete chat
+              </button>
+            </div>
+            {chat.erase.isError && (
+              <p role="alert" className="text-sm text-danger">
+                {String(chat.erase.error)}
               </p>
             )}
-            {!!chat.books.length && (
-              <div className="mb-2 flex items-center gap-1">
-                <button
-                  disabled={busy}
-                  className={BUTTON + " text-ember"}
-                  onClick={() => setPanel("library")}
-                >
-                  <BookOpen size={16} />
-                  Library · {chat.books.length}{" "}
-                  {chat.books.length === 1 ? "document" : "documents"}
-                </button>
-                <button
-                  disabled={busy}
-                  className={ICON}
-                  aria-label="Disconnect Library"
-                  onClick={() => chat.setBooks([])}
-                >
-                  <X size={15} />
-                </button>
-              </div>
-            )}
-            <Composer
-              key={chat.draftId}
-              voice={voice}
-              setup={() => setPanel("voice")}
-              text={chat.text}
-              change={chat.setText}
-              input={input}
-              busy={busy}
-              chatId={chat.active?.id ?? ""}
-              file={chat.file}
-              attach={chat.setFile}
-              cinder={chat.cinder}
-              clear={() => chat.setCinder(null)}
-              model={model}
-              ready={ready.data}
-              manage={manage}
-              thinking={thinking}
-              think={setThinking}
-              stop={chat.stop}
-              send={send}
-            />
-            {!chat.active && !visual && !blocked && (
-              <Starters
-                select={(c) => {
-                  chat.setCinder(c);
-                  if (!chat.text.trim()) chat.setText(c.starter);
-                  input.current?.focus();
-                }}
-              />
-            )}
-          </div>
-        </div>
-      </main>
-      {panel === "library" && (
-        <Documents
-          initial={chat.books}
-          close={close}
-          removed={(id) => chat.setBooks((old) => old.filter((i) => i !== id))}
-          apply={(ids, q) => {
-            chat.setBooks(ids);
-            if (q && !chat.text.trim()) chat.setText(q);
-            close();
-          }}
-        />
-      )}
-      {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
-      {panel === "audio-revision" && review && (
-        <AudioRevision input={review} studio={studio} close={close} />
-      )}
-      {panel === "studio" && (
-        <Studio
-          file={chat.file}
-          attach={(audio) => {
-            chat.setFile({ name: "Studio", audio, text: "" });
-            const single =
-              "What could improve this take? Suggest a revised Studio prompt.";
-            if (!chat.text.trim() || chat.text === single)
-              chat.setText(
-                audio.length > 1
-                  ? "Compare these takes and suggest a revised Studio prompt for each."
-                  : single,
-              );
-            close();
-            requestAnimationFrame(() => input.current?.focus());
-          }}
-          writers={ready.data ? (models.data ?? []) : []}
-          studio={studio}
-          close={close}
-        />
-      )}
-      {panel === "revision" && revision && (
-        <Revision input={revision} canvas={canvas} close={close} />
-      )}
-      {panel === "canvas" && (
-        <Canvas
-          transfer={{
-            file: chat.file,
-            attach: (images) => {
-              chat.setFile({ name: "Canvas", text: "", images });
-              if (!chat.text.trim())
-                chat.setText(
-                  images.length > 1
-                    ? "Compare these images. For each, briefly say what worked and give one improved prompt."
-                    : "How could I improve this image? Suggest a revised prompt.",
-                );
-              close();
-              requestAnimationFrame(() => input.current?.focus());
-            },
-          }}
-          writer={ready.data ? model : undefined}
-          openLibrary={manage}
-          canvas={canvas}
-          close={close}
-          busy={!!install.active}
-        />
-      )}
-      {panel === "models" && (
-        <Library
-          canvas={canvas}
-          openCanvas={(id) => {
-            install.dismiss();
-            canvas.selectAsset(id);
-            if (voice.speak.isPending) voice.cancel();
-            setPanel("canvas");
-          }}
-          install={install}
-          models={models.data}
-          selected={model}
-          select={select}
-          ready={ready.data}
-          close={close}
-        />
-      )}
-      {panel === "cinders" && (
-        <Cinders
-          selected={chat.cinder}
-          close={close}
-          select={(c) => {
-            chat.setCinder(c);
-            close();
-          }}
-        />
-      )}
-      {panel === "delete" && deleting && (
-        <Sheet
-          title="Delete chat?"
-          description={
-            "This removes “" +
-            deleting.title +
-            "”, its messages and its saved images from your history."
-          }
-          close={close}
-        >
-          <div className="flex justify-end gap-4">
-            <button className={BUTTON + " px-3"} onClick={close}>
-              Cancel
-            </button>
-            <button
-              disabled={chat.erase.isPending}
-              className={ACTION + " bg-danger!"}
-              onClick={() =>
-                chat.erase.mutate(deleting.id, { onSuccess: close })
-              }
-            >
-              Delete chat
-            </button>
-          </div>
-          {chat.erase.isError && (
-            <p role="alert" className="text-sm text-danger">
-              {String(chat.erase.error)}
-            </p>
-          )}
-        </Sheet>
-      )}
-    </div>
+          </Sheet>
+        )}
+      </div>
+    </ProjectContext.Provider>
   );
 }

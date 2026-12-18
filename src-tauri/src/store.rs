@@ -13,6 +13,7 @@ impl Store {
         let mut db = self.open()?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, shelf TEXT NOT NULL, UNIQUE(shelf,name));
             CREATE TABLE IF NOT EXISTS passages(book INTEGER NOT NULL, part INTEGER NOT NULL, page INTEGER, content TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(book,part));
             CREATE TABLE IF NOT EXISTS chat_audio(chat TEXT NOT NULL, id INTEGER NOT NULL, wav BLOB NOT NULL, PRIMARY KEY(chat,id));
@@ -29,6 +30,8 @@ impl Store {
 pub struct Chat {
     id: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
     messages: Vec<serde_json::Value>,
 }
 #[tauri::command]
@@ -166,9 +169,92 @@ pub fn save_cinders(store: State<Store>, items: Vec<serde_json::Value>) -> Resul
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+#[derive(Serialize, Deserialize)]
+pub struct Project {
+    id: String,
+    name: String,
+    instructions: String,
+    shelves: Vec<String>,
+    canvas: String,
+    studio: String,
+}
+fn projects(s: &Store) -> Result<Vec<Project>, String> {
+    let db = s.open()?;
+    let mut q = db
+        .prepare("SELECT data FROM projects ORDER BY rowid DESC")
+        .map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    rows.map(|r| serde_json::from_str(&r.map_err(|e| e.to_string())?).map_err(|e| e.to_string()))
+        .collect()
+}
+#[tauri::command]
+pub fn load_projects(store: State<Store>) -> Result<Vec<Project>, String> {
+    projects(&store)
+}
+fn put(s: &Store, p: Project) -> Result<(), String> {
+    let data = serde_json::to_string(&p).map_err(|e| e.to_string())?;
+    if p.name.trim().is_empty() || p.id.is_empty() || data.len() > 100000 {
+        return Err("Check your project name and settings.".into());
+    }
+    s.open()?.execute("INSERT INTO projects(id,data) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![p.id,data]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+pub fn save_project(store: State<Store>, project: Project) -> Result<(), String> {
+    put(&store, project)
+}
+fn ungroup(s: &Store, id: &str) -> Result<(), String> {
+    let mut db = s.open()?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    tx.execute("UPDATE chats SET data=json_remove(data,'$.project') WHERE json_extract(data,'$.project')=?1",[id]).map_err(|e|e.to_string())?;
+    tx.execute("DELETE FROM projects WHERE id=?1", [id])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub fn delete_project(store: State<Store>, id: String) -> Result<(), String> {
+    ungroup(&store, &id)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn project_lifetime() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store(dir.path().into());
+        s.init().unwrap();
+        let data = serde_json::json!({"id":"p","name":"Rules","instructions":"Be brief","shelves":["Books"],"canvas":"Maps","studio":"Songs"});
+        put(&s, serde_json::from_value(data.clone()).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&projects(&s).unwrap()[0]).unwrap(),
+            data
+        );
+        for id in ["p", "other"] {
+            save(
+                &s,
+                Chat {
+                    id: id.into(),
+                    project: Some(id.into()),
+                    title: "chat".into(),
+                    messages: vec![],
+                },
+                vec![],
+            )
+            .unwrap();
+        }
+        ungroup(&s, "p").unwrap();
+        assert!(projects(&s).unwrap().is_empty());
+        let chats = list(&s).unwrap();
+        assert_eq!(chats.len(), 2);
+        for c in chats {
+            assert_eq!(
+                c.project.as_deref(),
+                if c.id == "p" { None } else { Some("other") }
+            );
+        }
+    }
     #[test]
     fn chat_audio_outlives_studio_history() {
         let dir = tempfile::tempdir().unwrap();
@@ -179,6 +265,7 @@ mod tests {
         let chat = || Chat {
             id: "a".into(),
             title: "test".into(),
+            project: None,
             messages: vec![serde_json::json!({"audio":[{"id":1},{"id":2}]})],
         };
         save(&db, chat(), vec![]).unwrap();
@@ -202,6 +289,7 @@ mod tests {
         let chat = |id: &str| Chat {
             id: id.into(),
             title: "test".into(),
+            project: None,
             messages: vec![],
         };
         let upload = || Upload {
@@ -250,6 +338,7 @@ mod tests {
                 Chat {
                     id: "a".into(),
                     title: title.into(),
+                    project: None,
                     messages: vec![],
                 },
                 vec![],

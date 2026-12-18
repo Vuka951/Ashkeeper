@@ -18,7 +18,7 @@ import {
   location,
 } from "../../lib/queries/library";
 import { stop } from "../../lib/queries/desktop";
-type Book = { id: number; name: string; shelf: string; parts: number };
+import { bookOptions } from "../../lib/queries/projects";
 export default function Library({
   initial,
   apply,
@@ -31,8 +31,7 @@ export default function Library({
   removed: (id: number) => void;
 }) {
   const { data, error, refetch } = useQuery({
-    queryKey: ["books"],
-    queryFn: () => invoke<{ installed: boolean; books: Book[] }>("shelves"),
+    ...bookOptions,
     retry: false,
     staleTime: 0,
   });
