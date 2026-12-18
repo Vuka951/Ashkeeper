@@ -1,0 +1,152 @@
+use super::Request;
+use crate::store::Store;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde::Serialize;
+use std::io::Cursor;
+use tauri::State;
+
+#[derive(Serialize)]
+pub struct Entry {
+    id: i64,
+    created: i64,
+    seconds: f64,
+    thumbnail: String,
+    request: Request,
+}
+
+// Only send small thumbnails when browsing. The original stays on disk until opened.
+fn thumbnail(png: &[u8]) -> Result<Vec<u8>, String> {
+    let mut reader = png::Decoder::new(Cursor::new(png))
+        .read_info()
+        .map_err(|e| e.to_string())?;
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("Invalid image size")?];
+    let frame = reader.next_frame(&mut pixels).map_err(|e| e.to_string())?;
+    let channels = frame.color_type.samples();
+    const SIDE: usize = 160;
+    let mut small = Vec::with_capacity(SIDE * SIDE * channels);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let offset = (y * frame.height as usize / SIDE) * frame.line_size
+                + (x * frame.width as usize / SIDE) * channels;
+            small.extend_from_slice(&pixels[offset..offset + channels]);
+        }
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, SIDE as u32, SIDE as u32);
+    encoder.set_color(frame.color_type);
+    encoder
+        .write_header()
+        .map_err(|e| e.to_string())?
+        .write_image_data(&small)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+pub(super) fn save(
+    store: &Store,
+    request: &Request,
+    seconds: f64,
+    png: &[u8],
+) -> Result<i64, String> {
+    let thumb = thumbnail(png)?;
+    let settings = serde_json::to_string(request).map_err(|e| e.to_string())?;
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    tx.execute("INSERT INTO canvas_images(created,seconds,settings,thumbnail,png) VALUES (unixepoch('subsec')*1000,?1,?2,?3,?4)",rusqlite::params![seconds,settings,thumb,png]).map_err(|e|e.to_string())?;
+    let id = tx.last_insert_rowid();
+    tx.execute("DELETE FROM canvas_images WHERE id NOT IN (SELECT id FROM canvas_images ORDER BY id DESC LIMIT 20)",[]).map_err(|e|e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(id)
+}
+fn list(store: &Store) -> Result<Vec<Entry>, String> {
+    let db = store.open()?;
+    let mut stmt = db
+        .prepare("SELECT id,created,seconds,settings,thumbnail FROM canvas_images ORDER BY id DESC")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Vec<u8>>(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    rows.map(|row| {
+        let (id, created, seconds, json, thumb) = row.map_err(|e| e.to_string())?;
+        Ok(Entry {
+            id,
+            created,
+            seconds,
+            thumbnail: STANDARD.encode(thumb),
+            request: serde_json::from_str(&json).map_err(|e| e.to_string())?,
+        })
+    })
+    .collect()
+}
+pub(super) fn read(store: &Store, id: i64) -> Result<Vec<u8>, String> {
+    store
+        .open()?
+        .query_row("SELECT png FROM canvas_images WHERE id=?1", [id], |r| {
+            r.get(0)
+        })
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn canvas_history(store: State<'_, Store>) -> Result<Vec<Entry>, String> {
+    list(&store)
+}
+#[tauri::command]
+pub async fn canvas_image(store: State<'_, Store>, id: i64) -> Result<String, String> {
+    Ok(STANDARD.encode(read(&store, id)?))
+}
+#[tauri::command]
+pub async fn canvas_delete(store: State<'_, Store>, id: i64) -> Result<(), String> {
+    store
+        .open()?
+        .execute("DELETE FROM canvas_images WHERE id=?1", [id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn round_trip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Store(tmp.path().to_owned());
+        db.init().unwrap();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 512, 512);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&vec![171; 512 * 512 * 3])
+            .unwrap();
+        let mut request:Request=serde_json::from_value(serde_json::json!({"variant":"dreamshaper","checkpoint":"sd15-oak","community":"addon-ink","prompt":"lamp, soft lighting","description":"lamp","preset":"Fantasy illustration","seed":42})).unwrap();
+        for seed in 1..=21 {
+            request.seed = seed;
+            save(&db, &request, 3.0, &png).unwrap();
+        }
+        let entries = list(&db).unwrap();
+        assert_eq!(entries.len(), 20);
+        assert_eq!(entries[0].request.seed, 21);
+        assert_eq!(entries[0].request.community.as_deref(), Some("addon-ink"));
+        assert_eq!(entries[0].request.description.as_deref(), Some("lamp"));
+        assert_eq!(entries[0].request.checkpoint.as_deref(), Some("sd15-oak"));
+        assert!(read(&db, 1).is_err());
+        assert_eq!(read(&db, 2).unwrap(), png);
+        let small = STANDARD.decode(&entries[0].thumbnail).unwrap();
+        assert_eq!(
+            png::Decoder::new(Cursor::new(small))
+                .read_info()
+                .unwrap()
+                .info()
+                .size(),
+            (160, 160)
+        );
+    }
+}

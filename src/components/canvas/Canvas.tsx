@@ -1,3 +1,4 @@
+import Gallery from "./Gallery";
 import QuickDraft from "./QuickDraft";
 import ImageLibrary from "./ImageLibrary";
 import Loras from "./Loras";
@@ -8,6 +9,7 @@ import {
   ArrowLeft,
   Download,
   Layers,
+  History,
   Paintbrush,
   RotateCcw,
   Square,
@@ -48,6 +50,7 @@ export default function Canvas({
   busy: boolean;
 }) {
   const { model, status, result, save, generate } = canvas;
+  const [gallery, setGallery] = useState(false);
   const [library, setLibrary] = useState(false);
   const [loras, setLoras] = useState(false);
   const generating = generate.isPending;
@@ -57,7 +60,7 @@ export default function Canvas({
     (canvas.checkpoints.length > 0 ||
       status.data.installed.length > 0 ||
       !!canvas.preset.model);
-  const used = status.data?.community?.find((a) => a.id === result?.community);
+
   function back() {
     if (working) void canvas.cancel();
     close();
@@ -77,7 +80,7 @@ export default function Canvas({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
         <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
-          <header className="flex shrink-0 items-center gap-4 border-b border-line px-5 py-2 md:px-8 md:py-3">
+          <header className="flex shrink-0 items-center gap-1 md:gap-4 border-b border-line px-4 py-2 md:px-8 md:py-3">
             <button
               className={BUTTON + " min-h-control text-muted hover:text-ink"}
               onClick={back}
@@ -109,6 +112,17 @@ export default function Canvas({
               </button>
             )}
             {loras && <Loras canvas={canvas} close={() => setLoras(false)} />}
+            <button
+              className={ROW + " w-auto! text-muted!"}
+              disabled={working || busy || save.isPending}
+              onClick={() => setGallery(true)}
+            >
+              <History size={16} />
+              History
+            </button>
+            {gallery && (
+              <Gallery canvas={canvas} close={() => setGallery(false)} />
+            )}
             <Dialog.Title className="ml-auto font-display text-2xl font-semibold">
               Canvas
             </Dialog.Title>
@@ -144,16 +158,8 @@ export default function Canvas({
                 {result ? (
                   <>
                     <span>
-                      {result.checkpoint
-                        ? (canvas.checkpoints.find(
-                            (m) => m.id === result.checkpoint,
-                          )?.title ??
-                          (result.checkpoint.startsWith("sdxl-")
-                            ? "SDXL"
-                            : "SD 1.5"))
-                        : imageModels.find((m) => m.id === result.variant)
-                            ?.name}{" "}
-                      · {used && used.title + " · "}
+                      {result.model_name} ·{" "}
+                      {result.lora_name && result.lora_name + " · "}
                       {result.quick ? "Draft · " : ""}
                       {result.seconds.toFixed(1)}s
                     </span>
@@ -347,7 +353,7 @@ export default function Canvas({
                     )}
                     <p className="mt-3 text-caption text-muted">
                       {result
-                        ? "Save the PNG before replacing it or quitting."
+                        ? "Saved in History. Export a PNG to keep a permanent copy."
                         : (canvas.xl ? "1024 × 1024" : "512 × 512") +
                           " PNG · Runs on this device"}
                     </p>

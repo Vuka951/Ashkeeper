@@ -13,6 +13,7 @@ impl Store {
         self.open()?.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS collections (name TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS canvas_images(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, seconds REAL NOT NULL, settings TEXT NOT NULL, thumbnail BLOB NOT NULL, png BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS takes(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, elapsed REAL NOT NULL, settings TEXT NOT NULL, wav BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS models (path TEXT PRIMARY KEY);"
         ).map_err(|e|e.to_string())

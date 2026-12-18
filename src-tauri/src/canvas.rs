@@ -10,14 +10,12 @@ use std::{
     io::Cursor,
     path::Path,
     process::Stdio,
-    sync::Mutex,
     time::{Duration, Instant},
 };
 use tauri::{ipc::Channel, State};
 use tokio::process::Command;
 
-#[derive(Default)]
-pub struct Canvas(Mutex<Option<Vec<u8>>>);
+pub mod gallery;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -155,9 +153,13 @@ pub async fn download_image_model(
     install(&store.0.join("images"), variant, progress).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
+    description: Option<String>,
+    preset: Option<String>,
+    model_name: Option<String>,
+    lora_name: Option<String>,
     variant: Variant,
     lora: Option<Lora>,
     checkpoint: Option<String>,
@@ -170,6 +172,7 @@ pub struct Request {
 
 #[derive(Serialize)]
 pub struct Preview {
+    id: i64,
     png: String,
     seconds: f64,
 }
@@ -370,7 +373,7 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
 pub async fn render_image(
     engine: State<'_, Engine>,
     store: State<'_, Store>,
-    canvas: State<'_, Canvas>,
+
     request: Request,
 ) -> Result<Option<Preview>, String> {
     let binary = executable("sd-cli").ok_or("Install the full Ashkeeper app to use Canvas.")?;
@@ -381,22 +384,18 @@ pub async fn render_image(
     else {
         return Ok(None);
     };
-    let png = STANDARD.encode(&bytes);
-    *canvas.0.lock().unwrap() = Some(bytes);
+    let seconds = start.elapsed().as_secs_f64();
+    let id = gallery::save(&store, &request, seconds, &bytes)?;
     Ok(Some(Preview {
-        png,
-        seconds: start.elapsed().as_secs_f64(),
+        id,
+        png: STANDARD.encode(&bytes),
+        seconds,
     }))
 }
 
 #[tauri::command]
-pub async fn export_png(canvas: State<'_, Canvas>) -> Result<bool, String> {
-    let data = canvas
-        .0
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("Generate an image before saving.")?;
+pub async fn export_png(store: State<'_, Store>, id: i64) -> Result<bool, String> {
+    let data = gallery::read(&store, id)?;
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Save PNG")
         .set_file_name("Ashkeeper.png")
@@ -568,7 +567,7 @@ mod tests {
             install(dir.path(), download, Channel::new(|_| Ok(())))
                 .await
                 .unwrap();
-            let req = Request {
+            let req = Request {description:None,preset:None,model_name:None,lora_name:None,
                 variant: Variant::Dreamshaper,
                 checkpoint:None, community:None,lora: Some(serde_json::from_value(value).unwrap()),
                 prompt: description.into(),
@@ -613,6 +612,10 @@ mod tests {
     async fn local_canvas() {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
+            description: None,
+            preset: None,
+            model_name: None,
+            lora_name: None,
             variant: Variant::Dreamshaper,
             checkpoint: std::env::var("ASHKEEPER_TEST_CHECKPOINT").ok(),
             community: std::env::var("ASHKEEPER_TEST_LORA").ok(),
@@ -632,6 +635,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(bytes.len() > 10000);
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Store(tmp.path().to_owned());
+        db.init().unwrap();
+        let id = gallery::save(&db, &req, 1.0, &bytes).unwrap();
+        assert_eq!(gallery::read(&db, id).unwrap(), bytes);
         assert!(bytes.starts_with(b"\x89PNG"));
         assert!(!bytes.windows(7).any(|s| s == b"lantern"));
     }

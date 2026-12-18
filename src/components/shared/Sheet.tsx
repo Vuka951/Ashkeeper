@@ -8,11 +8,13 @@ export default function Sheet({
   description,
   close,
   children,
+  wide = false,
 }: {
   title: string;
   description: string;
   close: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
@@ -24,7 +26,12 @@ export default function Sheet({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/55" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-40 w-[min(90%,30rem)] -translate-1/2 outline-none">
+        <Dialog.Content
+          className={
+            "fixed top-1/2 left-1/2 z-40 -translate-1/2 outline-none " +
+            (wide ? "w-[min(94%,56rem)]" : "w-[min(90%,30rem)]")
+          }
+        >
           <motion.div
             initial={reduced ? false : { scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}

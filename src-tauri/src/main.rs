@@ -17,7 +17,7 @@ fn main() {
             app.manage(db);
 
             app.manage(hub::Hub::default());
-            app.manage(canvas::Canvas::default());
+
             app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
             Ok(())
@@ -34,6 +34,9 @@ fn main() {
             canvas::download_image_model,
             canvas::render_image,
             canvas::export_png,
+            canvas::gallery::canvas_history,
+            canvas::gallery::canvas_image,
+            canvas::gallery::canvas_delete,
             voice::voice_status,
             voice::download_whisper,
             voice::dictate,

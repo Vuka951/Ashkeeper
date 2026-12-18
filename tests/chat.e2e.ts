@@ -166,21 +166,56 @@ test.beforeEach(async ({ page }) => {
               localStorage.setItem(key, JSON.stringify([...art, args.variant]));
               return;
             }
-            case "render_image":
+            case "canvas_history":
+              return JSON.parse(localStorage.getItem("gallery") ?? "[]");
+            case "canvas_image":
+              return JSON.parse(localStorage.getItem("gallery") ?? "[]").find(
+                (e: { id: string }) => e.id === args.id,
+              ).thumbnail;
+            case "canvas_delete":
+              localStorage.setItem(
+                "gallery",
+                JSON.stringify(
+                  JSON.parse(localStorage.getItem("gallery") ?? "[]").filter(
+                    (e: { id: string }) => e.id !== args.id,
+                  ),
+                ),
+              );
+              return;
+            case "render_image": {
               localStorage.setItem("render", JSON.stringify(args.request));
               if (localStorage.getItem("waitRender")) {
                 return new Promise((resolve) => {
                   done = () => resolve(null);
                 });
               }
-              return {
-                png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sL1kAAAAASUVORK5CYII=",
+              const preview = {
+                id: Date.now(),
+                png:
+                  sessionStorage.getItem("testPng") ??
+                  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sL1kAAAAASUVORK5CYII=",
                 seconds: 9.12,
               };
+              localStorage.setItem(
+                "gallery",
+                JSON.stringify([
+                  {
+                    id: preview.id,
+                    created: Date.now(),
+                    seconds: preview.seconds,
+                    thumbnail: preview.png,
+                    request: args.request,
+                  },
+                  ...JSON.parse(localStorage.getItem("gallery") ?? "[]"),
+                ]),
+              );
+              return preview;
+            }
             case "stop":
               done?.(true);
               return;
             case "export_png":
+              localStorage.setItem("exportId", String(args.id));
               return true;
             case "download": {
               if (localStorage.getItem("downloadFail"))
@@ -1387,3 +1422,115 @@ test("Studio switches between all preset groups without a chat model", async ({
   await page.setViewportSize({ width: 1440, height: 860 });
   await page.screenshot({ path: info.outputPath("presets.png") });
 });
+for (const width of [580, 1440]) {
+  test(
+    "Canvas gallery restores exact settings and handles removed LoRAs at " +
+      width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        localStorage.setItem("art", '["dreamshaper","turbo"]');
+        localStorage.setItem("oak", "yes");
+        localStorage.setItem("ink", "yes");
+      });
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      async function open() {
+        await page.reload();
+        if (width === 580) await click("Show sidebar");
+        await click("Canvas");
+      }
+      await page.evaluate(async () => {
+        const img = new Image();
+        img.src = "/lantern.png";
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 256;
+        canvas.getContext("2d")!.drawImage(img, 0, 0, 256, 256);
+        sessionStorage.setItem("testPng", canvas.toDataURL().split(",")[1]);
+      });
+      await open();
+      await page.getByLabel("Preset").selectOption("Fantasy illustration");
+      await page.getByLabel("Image model").selectOption("sd15-oak");
+      await click("LoRAs");
+      await page.getByRole("button", { name: /Ink.*Use/ }).click();
+      await page
+        .getByRole("textbox", { name: "Prompt", exact: true })
+        .fill("Lantern by a lake");
+      await page.getByLabel("Seed", { exact: true }).fill("0");
+      await click("Generate image");
+      await expect(page.getByText(/9.1s/)).toBeVisible();
+      const original = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("render")!),
+      );
+      expect(original).toMatchObject({
+        checkpoint: "sd15-oak",
+        community: "addon-ink",
+        seed: 0,
+        preset: "Fantasy illustration",
+      });
+      await open();
+      await click("History");
+      const gallery = page.getByRole("dialog", { name: "Canvas history" });
+      await expect
+        .poll(() =>
+          gallery
+            .locator("img")
+            .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+        )
+        .toBe(256);
+      await gallery.getByText("Lantern by a lake").click();
+      await expect(gallery.getByText("Oak · Ink")).toBeVisible();
+      await expect(
+        gallery.getByRole("button", { name: "Reuse settings" }),
+      ).toBeEnabled();
+      await page.screenshot({
+        path: info.outputPath("gallery-" + width + ".png"),
+      });
+      await click("Reuse settings");
+      await expect(page.getByLabel("Image model")).toHaveValue("sd15-oak");
+      await expect(page.getByLabel("Preset")).toHaveValue(
+        "Fantasy illustration",
+      );
+      await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("0");
+      await expect(
+        page.getByRole("textbox", { name: "Prompt", exact: true }),
+      ).toHaveValue("Lantern by a lake");
+      await expect(page.getByLabel("Turn off Ink")).toBeVisible();
+      await page.evaluate(() => localStorage.removeItem("render"));
+      await click("Generate again");
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            JSON.parse(localStorage.getItem("render") ?? "null"),
+          ),
+        )
+        .toEqual(original);
+      await page.evaluate(() => localStorage.removeItem("ink"));
+      await open();
+      await click("History");
+      await gallery.getByText("Lantern by a lake").last().click();
+      await expect(gallery.getByText(/Missing Ink/)).toBeVisible();
+      await click("Save PNG");
+      expect(
+        await page.evaluate(
+          () =>
+            localStorage.getItem("exportId") ===
+            String(JSON.parse(localStorage.getItem("gallery")!)[1].id),
+        ),
+      ).toBe(true);
+      await click("Reuse prompt and seed");
+      await expect(page.getByLabel("Image model")).toHaveValue("dreamshaper");
+      await click("History");
+      await gallery.getByText("Lantern by a lake").last().click();
+      await click("Delete image");
+      await click("Delete from history");
+      await expect(gallery.getByText("Lantern by a lake")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("button", { name: "Generate image", exact: true }),
+      ).toBeVisible();
+    },
+  );
+}

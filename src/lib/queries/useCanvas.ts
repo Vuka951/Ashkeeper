@@ -21,8 +21,19 @@ type Status = {
   checkpoints?: { id: string; title: string; bytes: number }[];
   community?: { id: string; title: string; bytes: number }[];
 };
-type Preview = { png: string; seconds: number };
+type Preview = { id: number; png: string; seconds: number };
+export type Artwork = {
+  id: number;
+  created: number;
+  seconds: number;
+  thumbnail: string;
+  request: Scene;
+};
 type Scene = {
+  description: string;
+  preset: string;
+  model_name: string;
+  lora_name?: string;
   variant: ImageModel;
 
   checkpoint?: string;
@@ -116,7 +127,34 @@ export function useCanvas(enabled: boolean) {
       await status.refetch();
     },
   });
-  const save = useMutation({ mutationFn: () => invoke<boolean>("export_png") });
+  const save = useMutation({
+    mutationFn: () => invoke<boolean>("export_png", { id: result?.id }),
+  });
+  function restore(entry: Artwork, png: string, all: boolean) {
+    const r = entry.request;
+    const original = presets.find((p) => p.name === r.preset);
+    const exact =
+      original && canvasPrompt(r.description, original) === r.prompt;
+    setDescription(exact ? r.description : r.prompt);
+    setSeed(String(r.seed));
+    setPresetName(all && exact ? original.name : plain);
+    setSelected(all ? r.variant : variant);
+    setCheckpointId(all ? (r.checkpoint ?? undefined) : checkpoint?.id);
+    setExtra(all ? (r.community ?? undefined) : community?.id);
+    setQuick(all ? r.quick : false);
+    setResult({ ...r, id: entry.id, seconds: entry.seconds, png });
+    save.reset();
+    generate.reset();
+    improve.reset();
+  }
+  function forget(id: number) {
+    if (result?.id === id) {
+      setResult(undefined);
+      save.reset();
+      generate.reset();
+    }
+  }
+
   const generate = useMutation({
     mutationFn: async (request: Scene) => {
       const preview = await invoke<Preview | null>("render_image", { request });
@@ -188,6 +226,10 @@ export function useCanvas(enabled: boolean) {
       : crypto.getRandomValues(new Uint32Array(1))[0];
     const prompt = canvasPrompt(description, preset);
     generate.mutate({
+      description,
+      preset: preset.name,
+      model_name: checkpoint?.title ?? model.name,
+      lora_name: community?.title,
       prompt,
       variant,
       checkpoint: checkpoint?.id,
@@ -206,6 +248,8 @@ export function useCanvas(enabled: boolean) {
   }
   return {
     status,
+    restore,
+    forget,
     progress,
     download,
     model,
