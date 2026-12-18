@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
   Music2,
+  Zap,
   AudioLines,
   Download,
   Square,
@@ -18,12 +19,9 @@ import {
   LABELED_FIELD,
   ROW,
 } from "../../lib/constants/styles";
-import {
-  scenes,
-  type Kind,
-  type StudioState,
-} from "../../lib/queries/useStudio";
+import { type Kind, type StudioState } from "../../lib/queries/useStudio";
 import { size } from "../../lib/utils/models";
+import { groups, scenes } from "../../lib/constants/studio";
 import History from "./History";
 import Player from "./Player";
 
@@ -113,27 +111,35 @@ export default function Studio({
                     </h2>
                   </div>
                   <p className="mb-4 text-sm text-muted">
-                    Try a scene or describe your own. Choose a starting point to
-                    load its prompt, duration and seed.
+                    Choose a scene to load its model, prompt, duration and seed.
                   </p>
-                  {scenes.map((scene) => (
-                    <button
-                      key={scene.name}
-                      className={ROW + " py-3 text-left border-t border-line"}
-                      disabled={s.busy}
-                      onClick={() => s.example(scene)}
-                    >
-                      {scene.kind === "music" ? (
-                        <Music2 size={19} className="text-ember" />
-                      ) : (
-                        <AudioLines size={19} className="text-lilac" />
-                      )}
-                      <span className="flex-1">{scene.name}</span>
-                      <span className="text-caption text-muted">
-                        {scene.seconds} s
-                      </span>
-                      <ArrowUpRight size={15} className="text-muted" />
-                    </button>
+                  {groups.map((group) => (
+                    <section key={group} className="mb-3">
+                      <h3 className="mb-1 text-caption text-muted">{group}</h3>
+                      {scenes
+                        .filter((scene) => scene.group === group)
+                        .map((scene) => (
+                          <button
+                            key={scene.name}
+                            className={ROW + " text-left border-t border-line"}
+                            disabled={s.busy}
+                            onClick={() => s.example(scene)}
+                          >
+                            {scene.kind === "music" ? (
+                              <Music2 size={19} className="text-ember" />
+                            ) : scene.group === "Game effects" ? (
+                              <Zap size={18} className="text-lilac" />
+                            ) : (
+                              <AudioLines size={19} className="text-lilac" />
+                            )}
+                            <span className="flex-1">{scene.name}</span>
+                            <span className="text-caption text-muted">
+                              {scene.seconds} s
+                            </span>
+                            <ArrowUpRight size={15} className="text-muted" />
+                          </button>
+                        ))}
+                    </section>
                   ))}
                 </>
               )}

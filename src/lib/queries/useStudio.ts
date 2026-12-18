@@ -5,29 +5,7 @@ import { cleanRewrite } from "../constants/canvas";
 import type { Model } from "../types/chat";
 import { reply, stop } from "./desktop";
 
-export const scenes = [
-  {
-    name: "Forest journey",
-    kind: "music",
-    seconds: 30,
-    prompt:
-      "Melancholic fantasy exploration music, Celtic flute, soft strings, distant thunder, slow tempo.",
-  },
-  {
-    name: "Tavern ambience",
-    kind: "sfx",
-    seconds: 15,
-    prompt:
-      "A warm medieval tavern, crackling fireplace, distant conversations, wooden mugs clinking, gentle lute music.",
-  },
-  {
-    name: "Inventory chime",
-    kind: "sfx",
-    seconds: 2,
-    prompt:
-      "A magical inventory opening sound, soft metallic chime with shimmering crystalline particles, two seconds.",
-  },
-] as const;
+import { scenes } from "../constants/studio";
 export type Kind = "music" | "sfx";
 type Status = {
   supported: boolean;
@@ -189,6 +167,7 @@ export function useStudio(enabled: boolean) {
     });
   }
   function example(scene: (typeof scenes)[number]) {
+    install.reset();
     setKind(scene.kind);
     setPrompt(scene.prompt);
     setDuration(String(scene.seconds));

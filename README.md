@@ -105,7 +105,9 @@ A mug lands on the bar. Someone tunes a lute. The rain gets louder every time th
 
 Open **Studio** on an Apple silicon Mac and choose **Tavern ambience**. Press **Install Small-SFX** if prompted, then **Generate audio**. Use **Small-Music** for a score, or try **Inventory chime** with Small-SFX for a short game sound. The examples set a seed. Keep it while you change one detail, or clear it for a fresh take.
 
-Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **Stop generating** keeps your last take. **Save WAV** writes a stereo 44.1 kHz file. Save it before generating a replacement or quitting.
+Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **Stop generating** keeps your last take. **Save WAV** writes a stereo 44.1 kHz file. Since 0.16.0, **History** keeps your last 20 completed takes in the local, unencrypted database. Open a take to replay it or restore its settings. The trash button asks for confirmation. Deleting a take leaves exported WAVs alone. Export favourites before they roll out of history.
+
+Choose from nine **Presets** across ambience, game effects and background music. Try **Rain at the window** with Small-SFX. If you have local chat models installed, pick a writer such as Qwen 3.5 2B or 4B and click **Improve prompt**. Compare the suggestion with your own words, then accept or keep the original. Choosing a writer here leaves your chat model unchanged.
 
 Studio first appears in 0.15.0. This experimental [Stable Audio 3 MLX](https://huggingface.co/stabilityai/stable-audio-3-optimized) backend requires Python 3.11 or newer (tested with 3.12 from python.org). The first install fetches the engine from GitHub, packages from PyPI and about 1.7 GB of weights from Hugging Face. The second model shares the encoder and decoder and adds about 919 MB. Review the model terms on the linked page. After setup you can generate offline without a chat model. Windows, Linux and Intel Macs can still use the rest of Ashkeeper.
 

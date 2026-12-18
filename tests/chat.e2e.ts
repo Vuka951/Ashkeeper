@@ -1365,3 +1365,25 @@ test("Studio restores audio after reload without regenerating and removes a take
   await d.getByText("Delete take").click();
   await expect(d.getByText("Your first take will appear here.")).toBeVisible();
 });
+
+test("Studio switches between all preset groups without a chat model", async ({
+  page,
+}, info) => {
+  await page.evaluate(() => localStorage.setItem("emptyLibrary", "1"));
+  await page.reload();
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  const d = page.getByRole("dialog");
+  await expect(d.getByLabel("Prompt writer")).toHaveCount(0);
+  for (const [scene, kind, seconds] of [
+    ["Quiet study", "music", "45"],
+    ["Frost spell", "sfx", "3"],
+    ["Harbour at dawn", "sfx", "25"],
+  ]) {
+    await d.getByText(scene).click();
+    await expect(d.getByLabel("Audio model")).toHaveValue(kind);
+    await expect(d.getByLabel("Seconds", { exact: true })).toHaveValue(seconds);
+    await expect(d.getByText("Generate audio")).toBeEnabled();
+  }
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.screenshot({ path: info.outputPath("presets.png") });
+});
