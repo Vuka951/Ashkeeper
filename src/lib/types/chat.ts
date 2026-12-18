@@ -4,7 +4,13 @@ export type Model = {
   size: number;
   thinking: boolean;
 };
-export type Picture = { id: string; name: string; thumb: string; png?: string };
+export type Picture = {
+  id: string;
+  name: string;
+  thumb: string;
+  png?: string;
+  canvas?: { description: string; prompt: string; settings: string };
+};
 export type Message = {
   role: "user" | "assistant";
   content: string;

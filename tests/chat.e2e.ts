@@ -1848,3 +1848,92 @@ for (const width of [1440, 580])
       await expect(page.getByLabel("Remove image 2")).toBeVisible();
     },
   );
+
+for (const width of [1440, 580])
+  test(
+    "Canvas sends ordered prompt references to chat at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(async () => {
+        localStorage.setItem("adapter", "yes");
+        localStorage.setItem("art", '["dreamshaper"]');
+        const gallery = [];
+        for (const [index, name] of ["Keeper", "Lantern", "Forest"].entries()) {
+          const img = new Image();
+          img.src = index === 1 ? "/lantern.png" : "/keeper.png";
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 96;
+          canvas.getContext("2d")!.drawImage(img, 0, 0, 96, 96);
+          gallery.push({
+            id: index + 1,
+            created: Date.now(),
+            seconds: 5,
+            thumbnail: canvas.toDataURL().split(",")[1],
+            request: {
+              variant: "dreamshaper",
+              description: index === 2 ? null : name,
+              prompt: name + " at twilight",
+              model_name: "DreamShaper",
+              preset: "Illustration",
+              lora_name: "Ink",
+              seed: index,
+              quick: false,
+            },
+          });
+        }
+        localStorage.setItem("gallery", JSON.stringify(gallery));
+      });
+      await page.reload();
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      async function open() {
+        if (width === 580) await click("Show sidebar");
+        await click("Canvas");
+        await click("History");
+      }
+      await open();
+      await click("Select for chat: Lantern");
+      await click("Select for chat: Keeper");
+      await expect(page.getByText("2 selected")).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("transfer-" + width + ".png"),
+      });
+      await click("Send to chat");
+      const field = page.getByLabel("Message Ashkeeper");
+      await expect(field).toHaveValue(/^Compare these images/);
+      await expect(page.getByLabel("Remove image 2")).toBeVisible();
+      await expect(page.getByTitle("Send message")).toBeInViewport();
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+      await field.fill("What should change?");
+      await field.press("Enter");
+      await expect(page.getByText("Example reply")).toBeVisible();
+      const last = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!));
+      const request = await last();
+      expect(request.images).toHaveLength(2);
+      expect(request.messages.at(-1).content).toMatch(
+        /Image 1 · DreamShaper · Illustration · Ink · Seed 1[\s\S]*Lantern at twilight[\s\S]*Image 2[\s\S]*Keeper at twilight[\s\S]*What should change/,
+      );
+      await field.fill("Preserve my draft");
+      await open();
+      await page.getByText("Forest at twilight", { exact: true }).click();
+      await click("Send to chat");
+      await expect(field).toHaveValue("Preserve my draft");
+      await expect(page.getByLabel("Remove image 3")).toBeVisible();
+      await field.press("Enter");
+      await expect(page.getByText("Example reply")).toHaveCount(2);
+      expect((await last()).messages.at(-1).content).toContain(
+        "Forest at twilight",
+      );
+      expect((await last()).messages.at(-1).content).toContain(
+        "Lantern at twilight",
+      );
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("ipc")),
+      ).not.toContain("export_png");
+    },
+  );

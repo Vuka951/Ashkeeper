@@ -6,27 +6,98 @@ import {
 import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Download, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  Trash2,
+  MessageSquarePlus,
+  Circle,
+} from "lucide-react";
 import { useState } from "react";
 import Sheet from "../shared/Sheet";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import type { Artwork, CanvasState } from "../../lib/queries/useCanvas";
 
+import type { Attachment, Picture } from "../../lib/types/chat";
+export type ChatTransfer = {
+  file: Attachment | null;
+  attach: (images: Picture[]) => void;
+};
+
+async function toPicture(entry: Artwork): Promise<Picture> {
+  const r = entry.request;
+  const png = await invoke<string>("canvas_image", { id: entry.id });
+  if (!png) throw Error("This image is no longer available.");
+  return {
+    id: crypto.randomUUID(),
+    name: "Canvas " + r.seed + ".png",
+    thumb: uri(entry.thumbnail),
+    png,
+    canvas: {
+      description: r.description,
+      prompt: r.prompt,
+      settings: [
+        r.model_name,
+        r.preset,
+        r.lora_name,
+        "Seed " + r.seed,
+        r.quick ? "Quick draft" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    },
+  };
+}
+
 const uri = (png: string) => "data:image/png;base64," + png;
 
 export default function Gallery({
+  transfer,
   canvas,
   close,
 }: {
+  transfer: ChatTransfer;
   canvas: CanvasState;
   close: () => void;
 }) {
+  const [ids, pick] = useState<number[]>([]);
+  const current = transfer.file?.images ?? [];
+  const available = 4 - current.length;
+  const send = useMutation({
+    mutationFn: async (entries: Artwork[]) => {
+      if (transfer.file && (!transfer.file.images || transfer.file.asText))
+        throw Error("Finish or remove your chat attachment first.");
+      if (entries.length > available)
+        throw Error("Chat holds four images. Remove one in chat first.");
+      return [...current, ...(await Promise.all(entries.map(toPicture)))];
+    },
+  });
+  const add = (entries: Artwork[]) =>
+    send.mutate(entries, { onSuccess: transfer.attach });
   const [selected, select] = useState<Artwork>();
   const history = useQuery({
     queryKey: ["canvas-history"],
-    queryFn: () => invoke<Artwork[]>("canvas_history"),
+    queryFn: async () => {
+      const entries = await invoke<Artwork[]>("canvas_history");
+      return entries.map((entry) => {
+        const r = entry.request;
+        return {
+          ...entry,
+          request: {
+            ...r,
+            description: r.description || r.prompt,
+            model_name: r.model_name || r.variant,
+            preset: r.preset ?? "",
+          },
+        };
+      });
+    },
     gcTime: 0,
   });
+  const picks = ids.flatMap(
+    (id) => history.data?.find((e) => e.id === id) ?? [],
+  );
+  const chosen = picks.map((e) => e.id);
   const [only, setOnly] = useState(false);
   const search = useHistorySearch(
     history.data,
@@ -45,6 +116,7 @@ export default function Gallery({
     mutationFn: (id: number) => invoke("canvas_delete", { id }),
     onSuccess: async (_, id) => {
       canvas.forget(id);
+      pick((list) => list.filter((e) => e !== id));
       select(undefined);
       await history.refetch();
     },
@@ -53,7 +125,11 @@ export default function Gallery({
     <Sheet
       wide
       title="Canvas history"
-      description="Choose an image to see its settings or save a PNG."
+      description={
+        selected
+          ? "Send the image and its prompt to chat, reuse its settings or save a PNG."
+          : "Select up to four images for chat, or open one to see its settings."
+      }
       close={close}
     >
       {!selected && (
@@ -66,6 +142,11 @@ export default function Gallery({
         />
       )}
       {!selected && <HistorySearch search={search} canvas />}
+      {!selected && !available && (
+        <p className="mb-3 text-sm text-muted">
+          Chat already has four images. Remove one there to add another.
+        </p>
+      )}
       {history.error && (
         <p role="alert" className="text-danger">
           {String(history.error)}
@@ -79,11 +160,16 @@ export default function Gallery({
       )}
       {selected ? (
         <Detail
+          send={() => add([selected])}
+          sending={send.isPending}
           names={search.collections}
           entry={selected}
           canvas={canvas}
           close={close}
-          back={() => select(undefined)}
+          back={() => {
+            send.reset();
+            select(undefined);
+          }}
           deleting={remove.isPending}
           remove={() => remove.mutate(selected.id)}
         />
@@ -92,8 +178,10 @@ export default function Gallery({
           {items?.map((entry) => (
             <div className="relative min-w-0" key={entry.id}>
               <button
+                disabled={send.isPending}
                 className="group w-full min-w-0 cursor-pointer rounded-lg text-left outline-offset-4 focus-visible:outline-ember"
                 onClick={() => {
+                  send.reset();
                   remove.reset();
                   select(entry);
                 }}
@@ -112,6 +200,36 @@ export default function Gallery({
                   {entry.request.model_name} · {entry.request.seed}
                 </span>
               </button>
+              <button
+                type="button"
+                className={
+                  ICON +
+                  " absolute left-1 top-1 bg-black/70 text-white hover:bg-black/90!"
+                }
+                aria-pressed={chosen.includes(entry.id)}
+                aria-label={"Select for chat: " + entry.request.description}
+                title="Select for chat"
+                disabled={
+                  send.isPending ||
+                  (!chosen.includes(entry.id) && picks.length >= available)
+                }
+                onClick={() => {
+                  send.reset();
+                  pick(
+                    chosen.includes(entry.id)
+                      ? chosen.filter((id) => id !== entry.id)
+                      : [...chosen, entry.id],
+                  );
+                }}
+              >
+                {chosen.includes(entry.id) ? (
+                  <span className="grid size-6 place-items-center rounded-full bg-ember text-coal">
+                    {current.length + chosen.indexOf(entry.id) + 1}
+                  </span>
+                ) : (
+                  <Circle size={19} />
+                )}
+              </button>
               <Favourite
                 overlay
                 settings={canvas.settings}
@@ -121,6 +239,42 @@ export default function Gallery({
             </div>
           ))}
         </div>
+      )}
+      {!selected && picks.length > 0 && (
+        <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-edge bg-raised py-2">
+          <span className="text-sm text-muted" role="status">
+            {picks.length} selected
+            {current.length > 0 ? " · " + current.length + " in chat" : ""}
+          </span>
+          <div className="flex items-center gap-4">
+            <button
+              className={BUTTON + " min-h-control text-muted"}
+              disabled={send.isPending}
+              onClick={() => {
+                pick([]);
+                send.reset();
+              }}
+            >
+              Clear selection
+            </button>
+            <button
+              className={ACTION}
+              disabled={send.isPending}
+              onClick={() => add(picks)}
+            >
+              <MessageSquarePlus size={16} />
+              {send.isPending ? "Adding…" : "Send to chat"}
+            </button>
+          </div>
+        </div>
+      )}
+      {send.error && (
+        <p
+          role="alert"
+          className="sticky bottom-0 bg-raised py-2 text-sm text-danger"
+        >
+          {String(send.error)}
+        </p>
       )}
       {remove.error && (
         <p role="alert" className="text-danger">
@@ -132,6 +286,8 @@ export default function Gallery({
 }
 
 function Detail({
+  send,
+  sending,
   names,
   entry,
   canvas,
@@ -140,6 +296,8 @@ function Detail({
   remove,
   deleting,
 }: {
+  send: () => void;
+  sending: boolean;
   names: string[];
   entry: Artwork;
   canvas: CanvasState;
@@ -167,7 +325,7 @@ function Detail({
       !status?.community?.some((a) => a.id === r.community) &&
       r.lora_name,
   ].filter(Boolean);
-  const busy = deleting || save.isPending;
+  const busy = deleting || save.isPending || sending;
   const error = image.error || save.error;
   return (
     <div className="grid gap-5 sm:grid-cols-2 min-[500px]:grid-cols-2">
@@ -210,7 +368,8 @@ function Detail({
           {r.lora_name && " · " + r.lora_name}
         </p>
         <p className="mt-1 text-muted">
-          Seed {r.seed} · {r.preset}
+          Seed {r.seed}
+          {r.preset && " · " + r.preset}
           {r.quick && " · Quick draft"}
         </p>
         {r.prompt !== r.description.trim() && (
@@ -256,6 +415,14 @@ function Detail({
               }}
             >
               {missing.length ? "Reuse prompt and seed" : "Reuse settings"}
+            </button>
+            <button
+              className={BUTTON + " min-h-control text-ember"}
+              disabled={busy}
+              onClick={send}
+            >
+              <MessageSquarePlus size={16} />
+              {sending ? "Adding…" : "Send to chat"}
             </button>
             <button
               className={BUTTON + " min-h-control text-ember"}

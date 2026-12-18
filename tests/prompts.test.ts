@@ -48,3 +48,31 @@ test("speech skips code fences and link destinations", () => {
     spokenText("**Try** [this](https://local.test)\n```ts\nrun()\n```"),
   ).toBe("Try this\n Code block.");
 });
+
+test("Canvas metadata stays with its image number and leaves room for the question", () => {
+  const images = [
+    { id: "file", name: "file", thumb: "" },
+    ...["A", "B", "C"].map((id) => ({
+      id,
+      name: id,
+      thumb: "",
+      canvas: {
+        description: id,
+        prompt: id.repeat(4000),
+        settings: "Seed " + id,
+      },
+    })),
+  ];
+  const request = prompt([], "Which one?", null, {
+    name: "Canvas",
+    text: "",
+    images,
+  });
+  const body = request.at(-1)!.content;
+  expect(body).not.toContain("Image 1");
+  expect(body).toContain("Image 2 · Seed A");
+  expect(body).toContain("Image 4 · Seed C");
+  expect(body.length).toBeLessThan(2300);
+  expect(body.endsWith("Which one?")).toBe(true);
+  expect(request[0].content).not.toContain("Seed A");
+});

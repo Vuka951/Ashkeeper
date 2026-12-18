@@ -1,5 +1,5 @@
 import { Favourite } from "../shared/HistoryControls";
-import Gallery from "./Gallery";
+import Gallery, { type ChatTransfer } from "./Gallery";
 import QuickDraft from "./QuickDraft";
 import ImageLibrary from "./ImageLibrary";
 import Loras from "./Loras";
@@ -38,12 +38,14 @@ function Timer() {
 }
 
 export default function Canvas({
+  transfer,
   writer,
   openLibrary,
   canvas,
   close,
   busy,
 }: {
+  transfer: ChatTransfer;
   writer?: Model;
   openLibrary: () => void;
   canvas: CanvasState;
@@ -122,7 +124,11 @@ export default function Canvas({
               History
             </button>
             {gallery && (
-              <Gallery canvas={canvas} close={() => setGallery(false)} />
+              <Gallery
+                transfer={transfer}
+                canvas={canvas}
+                close={() => setGallery(false)}
+              />
             )}
             <Dialog.Title className="ml-auto font-display text-2xl font-semibold">
               Canvas

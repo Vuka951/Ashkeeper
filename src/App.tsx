@@ -253,6 +253,20 @@ export default function App() {
       )}
       {panel === "canvas" && (
         <Canvas
+          transfer={{
+            file: chat.file,
+            attach: (images) => {
+              chat.setFile({ name: "Canvas", text: "", images });
+              if (!chat.text.trim())
+                chat.setText(
+                  images.length > 1
+                    ? "Compare these images. For each, briefly say what worked and give one improved prompt."
+                    : "How could I improve this image? Suggest a revised prompt.",
+                );
+              close();
+              requestAnimationFrame(() => input.current?.focus());
+            },
+          }}
           writer={ready.data ? model : undefined}
           openLibrary={manage}
           canvas={canvas}

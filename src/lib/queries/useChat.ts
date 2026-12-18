@@ -56,7 +56,12 @@ export function useChat() {
         content: body,
         file: photos.length ? undefined : file?.name,
         images: changed
-          ? photos.map(({ id, name, thumb }) => ({ id, name, thumb }))
+          ? photos.map(({ id, name, thumb, canvas }) => ({
+              id,
+              name,
+              thumb,
+              canvas,
+            }))
           : undefined,
       };
       const chat = {

@@ -109,6 +109,33 @@ export default function ImageTools({
               </button>
             )}
           </div>
+          {!file.asText && file.images.some((p) => p.canvas) && (
+            <details className="text-muted">
+              <summary className="cursor-pointer text-ember">
+                Canvas prompts and settings
+              </summary>
+              <div className="max-h-36 overflow-auto space-y-3 py-2">
+                {file.images.map(
+                  ({ canvas: c, id }, i) =>
+                    c && (
+                      <div key={id}>
+                        <p>
+                          Image {i + 1} · {c.settings}
+                        </p>
+                        <p className="text-ink whitespace-pre-wrap wrap-anywhere">
+                          {c.description}
+                        </p>
+                        {c.prompt !== c.description.trim() && (
+                          <p className="mt-1 whitespace-pre-wrap wrap-anywhere">
+                            {c.prompt}
+                          </p>
+                        )}
+                      </div>
+                    ),
+                )}
+              </div>
+            </details>
+          )}
           <div className="flex flex-wrap items-center gap-x-3">
             {file.asText ? (
               <button
