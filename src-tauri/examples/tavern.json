@@ -1,0 +1,8 @@
+{
+  "variant": "dreamshaper",
+  "description": "Example · Hearthside Tavern",
+  "prompt": "Top down battlemap of a medieval tavern interior for tabletop roleplaying, overhead floor plan, roof removed, wooden plank floor, stone walls, long bar against the north wall, round tables and benches, central walking space, door at the bottom, warm firelight, hand painted fantasy map, gridless",
+  "seed": 2718,
+  "model_name": "DreamShaper 8 LCM",
+  "preset": ""
+}

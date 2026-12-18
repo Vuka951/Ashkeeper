@@ -10,12 +10,30 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
     let mut db = store.open().map_err(|_| rusqlite::Error::InvalidQuery)?;
     let tx = db.transaction()?;
     tx.execute_batch("CREATE TABLE IF NOT EXISTS starter_data(version INTEGER PRIMARY KEY)")?;
+    let sample = "Hearthside Tavern (example)";
+    if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(2)", [])? == 1 {
+        let png = include_bytes!("../examples/tavern.png").as_slice();
+        let thumb =
+            crate::canvas::gallery::thumbnail(png).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let groups = json!([sample]).to_string();
+        tx.execute("INSERT INTO canvas_images(created,seconds,settings,thumbnail,png,favourite,groups_json)
+                    VALUES(unixepoch('subsec')*1000,16.87,?1,?2,?3,1,?4)",
+                    params![include_str!("../examples/tavern.json"),thumb,png,groups])?;
+        tx.execute(
+            "INSERT INTO takes(created,elapsed,settings,wav,favourite,groups_json)
+                    VALUES(unixepoch('subsec')*1000,4.51,?1,?2,1,?3)",
+            params![
+                include_str!("../examples/piano.json"),
+                include_bytes!("../examples/piano.wav").as_slice(),
+                groups
+            ],
+        )?;
+    }
     if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(1)", [])? == 0 {
-        return Ok(());
+        return tx.commit();
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let sample = "Hearthside Tavern (example)";
-    let project = json!({"name":sample,"id":id,"instructions":"Help me plan a cosy mystery at the tavern. Offer a single clue at a time.","shelves":[],"canvas":"","studio":""});
+    let project = json!({"name":sample,"id":id,"instructions":"Help me plan a cosy mystery at the tavern. Offer a single clue at a time.","shelves":[],"canvas":sample,"studio":sample});
     tx.execute(
         "INSERT INTO projects VALUES(?1,?2)",
         params![id, project.to_string()],
@@ -67,6 +85,34 @@ mod tests {
         s.init().unwrap();
         install(&s).unwrap();
         let db = s.open().unwrap();
+        assert_eq!(
+            crate::canvas::gallery::read(&s, 1).unwrap(),
+            include_bytes!("../examples/tavern.png").as_slice()
+        );
+        assert_eq!(
+            crate::studio::read_take(&s, 1).unwrap(),
+            include_bytes!("../examples/piano.wav").as_slice()
+        );
+        for table in ["takes", "canvas_images"] {
+            let settings:String=db.query_row(&format!("SELECT settings FROM {table} WHERE favourite=1 AND json_extract(groups_json,'$[0]')='Hearthside Tavern (example)'"),[],|r|r.get(0)).unwrap();
+            if table == "takes" {
+                serde_json::from_str::<crate::studio::Request>(&settings).unwrap();
+            } else {
+                serde_json::from_str::<crate::canvas::Request>(&settings).unwrap();
+            }
+        }
+        db.execute_batch("DELETE FROM takes;DELETE FROM canvas_images;")
+            .unwrap();
+        install(&s).unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT (SELECT count(*) FROM takes)+(SELECT count(*) FROM canvas_images)",
+                [],
+                |r| r.get::<_, usize>(0)
+            )
+            .unwrap(),
+            0
+        );
         let parts = GUIDE.replace("\r\n", "\n").trim().split("\n\n").count();
         assert_eq!(VECTORS.len(), parts * DIM);
         assert_eq!(

@@ -26,10 +26,10 @@ Voice conversation and dictation
 Download Whisper in Settings → Voice. The microphone fills a draft for review. For a hands-free exchange choose Voice chat and Start conversation. Speak, then pause to send. Ashkeeper reads the answer and listens again. Interrupt stops a reply. End or Escape ends the session. Try “Tell me a two-sentence story about a lost key.”
 
 Canvas and LoRAs
-Open Canvas and choose Fantasy illustration. Try “A brass key in the snow outside the lantern-lit Hearthside Tavern.” Download DreamShaper before drawing. The same seed makes versions easier to compare. A LoRA is an optional style add-on for a compatible model. Quick draft uses fewer drawing steps to test an idea faster.
+Open Canvas → History and choose the Hearthside Tavern map. Reuse its settings and try changing the lighting. Download DreamShaper before drawing. The same seed makes versions easier to compare. A LoRA is an optional style add-on for a compatible model. Quick draft uses fewer drawing steps to test an idea faster.
 
 Studio and audio
-On an Apple silicon Mac, open Studio → Presets and choose Tavern ambience. Choose a preset for ambience, music or effects. Install the Studio tools and audio model before generating your own. Try “Soft rain on the tavern roof, a fire crackling nearby.” Save WAV exports a copy.
+On an Apple silicon Mac, open Studio → History and play the eight-second piano example. Choose a preset for ambience, music or effects. Install the Studio tools and audio model before generating your own. Try “Soft rain on the tavern roof, a fire crackling nearby.” Save WAV exports a copy.
 
 Revising an image or recording
 Send an image from Canvas or a take from Studio to chat. Ask for a revised prompt, then send the reply back to compare versions with the same seed. For audio the chat model reads local measurements and possible sound labels. It can miss what you hear, so describe the change you want.

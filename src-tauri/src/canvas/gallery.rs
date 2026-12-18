@@ -15,7 +15,7 @@ pub struct Entry {
 }
 
 // Only send small thumbnails when browsing. The original stays on disk until opened.
-fn thumbnail(png: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn thumbnail(png: &[u8]) -> Result<Vec<u8>, String> {
     let mut reader = png::Decoder::new(Cursor::new(png))
         .read_info()
         .map_err(|e| e.to_string())?;
@@ -85,7 +85,7 @@ fn list(store: &Store) -> Result<Vec<Entry>, String> {
     })
     .collect()
 }
-pub(super) fn read(store: &Store, id: i64) -> Result<Vec<u8>, String> {
+pub(crate) fn read(store: &Store, id: i64) -> Result<Vec<u8>, String> {
     store
         .open()?
         .query_row("SELECT png FROM canvas_images WHERE id=?1", [id], |r| {

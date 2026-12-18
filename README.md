@@ -198,9 +198,11 @@ Open **Projects → Hearthside Tavern (example)**. A key has gone missing. Conti
 
 Open **Settings → Ashkeeper guide** to read the guide offline. In **Library**, try searching the **Getting started** shelf for “How do I talk to the Keeper?” once you’ve downloaded the search model. The same guide doubles as a source you can cite.
 
+Look in **Canvas → History** for the tavern map and **Studio → History** for an eight-second piano melody. Both are favourites in **Hearthside Tavern (example)**. Open either to reuse its original prompt and seed.
+
 Try **Canvas → Fantasy illustration** for a clue in the snow, or **Studio → Presets → Tavern ambience** for the sound of the inn.
 
-Ashkeeper adds the Library guide and project once, including on upgrade. Delete them like your own work. Removing the project leaves its chat in General chats. To update the guide during development, edit `docs/guide.txt` and rebuild its search vectors with `python3 scripts/embed-guide.py /path/to/llama-server /path/to/Qwen3-Embedding-0.6B-Q8_0.gguf`.
+Ashkeeper adds the Library guide, project and media once, including on upgrade. Delete them like your own work. Removing the project leaves its chat in General chats. To update the guide during development, edit `docs/guide.txt` and rebuild its search vectors with `python3 scripts/embed-guide.py /path/to/llama-server /path/to/Qwen3-Embedding-0.6B-Q8_0.gguf`.
 
 ## Talk to the Keeper
 
