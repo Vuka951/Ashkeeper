@@ -53,7 +53,7 @@ pub(super) fn save(
     let tx = db.transaction().map_err(|e| e.to_string())?;
     tx.execute("INSERT INTO canvas_images(created,seconds,settings,thumbnail,png) VALUES (unixepoch('subsec')*1000,?1,?2,?3,?4)",rusqlite::params![seconds,settings,thumb,png]).map_err(|e|e.to_string())?;
     let id = tx.last_insert_rowid();
-    tx.execute("DELETE FROM canvas_images WHERE id NOT IN (SELECT id FROM canvas_images ORDER BY id DESC LIMIT 20)",[]).map_err(|e|e.to_string())?;
+    crate::retention::Library::Canvas.prune(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(id)
 }

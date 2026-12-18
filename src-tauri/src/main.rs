@@ -3,6 +3,7 @@ mod canvas;
 mod engine;
 mod hub;
 mod models;
+mod retention;
 mod store;
 mod studio;
 mod template;
@@ -23,6 +24,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            retention::history_preferences,
+            retention::update_history,
             studio::studio_status,
             studio::studio_install,
             studio::studio_render,

@@ -1,3 +1,4 @@
+import { Favourite } from "../shared/HistoryControls";
 import { useRef, useState } from "react";
 import { Download, Pause, Play, Repeat2, RotateCcw } from "lucide-react";
 import { ACTION, ICON, ROW } from "../../lib/constants/styles";
@@ -109,6 +110,11 @@ export default function Player({
         >
           <Repeat2 size={19} />
         </button>
+        <Favourite
+          settings={studio.settings}
+          id={clip.id}
+          disabled={studio.busy}
+        />
         <span className="ml-auto text-caption tabular-nums text-muted">
           {clock(time)} / {clock(clip.seconds)}
         </span>
@@ -139,7 +145,9 @@ export default function Player({
       <p role="status" className="text-caption text-muted">
         {studio.save.data
           ? "WAV saved."
-          : "Saved in History. Export a WAV to keep a permanent copy."}
+          : studio.settings.has(clip.id)
+            ? "Saved in Favourites."
+            : "Saved in History. Star this take to keep it."}
       </p>
     </section>
   );

@@ -1,3 +1,4 @@
+import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ROW, ICON, BUTTON } from "../../lib/constants/styles";
@@ -12,21 +13,28 @@ export default function History({
 }) {
   const [pending, setPending] = useState<number>();
   const { history, restore, remove } = s;
+  const [only, setOnly] = useState(false);
+  const items = history.data?.filter((t) => !only || s.settings.has(t.id));
   const error = history.error || restore.error || remove.error;
   return (
     <>
-      <p className="mb-3 text-caption text-muted">
-        The last 20 takes stay on this device. Choose one to load its audio and
-        settings.
-      </p>
+      <HistoryControls
+        settings={s.settings}
+        only={only}
+        setOnly={setOnly}
+        empty={items?.length === 0}
+        disabled={s.busy}
+      />
       {error && (
         <p role="alert" className="text-danger">
           {String(error)}
         </p>
       )}
-      {history.data?.length === 0 && <p>Your first take will appear here.</p>}
+      {!only && history.data?.length === 0 && (
+        <p>Your first take will appear here.</p>
+      )}
       <div className="max-h-80 overflow-y-auto">
-        {history.data?.map((t) => (
+        {items?.map((t) => (
           <div
             key={t.id}
             className="flex items-center border-t border-line py-1"
@@ -44,6 +52,7 @@ export default function History({
                 </span>
               </span>
             </button>
+            <Favourite settings={s.settings} id={t.id} disabled={s.busy} />
             {pending === t.id ? (
               <div className="flex gap-2">
                 <button

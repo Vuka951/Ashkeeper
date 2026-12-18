@@ -1,3 +1,4 @@
+import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
@@ -38,6 +39,7 @@ export function waveform(wav: ArrayBuffer) {
 }
 
 export function useStudio(enabled: boolean) {
+  const settings = useHistorySettings("studio", enabled);
   const status = useQuery({
     queryKey: ["studio"],
     queryFn: () => invoke<Status>("studio_status"),
@@ -145,6 +147,7 @@ export function useStudio(enabled: boolean) {
     updatePrompt(value);
   }
   const busy =
+    settings.saving ||
     restore.isPending ||
     remove.isPending ||
     improve.isPending ||
@@ -176,6 +179,7 @@ export function useStudio(enabled: boolean) {
   }
   return {
     status,
+    settings,
     history,
     restore,
     remove,

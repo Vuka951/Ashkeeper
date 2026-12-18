@@ -171,11 +171,7 @@ fn remember(store: &Store, request: Request, elapsed: f64, wav: &[u8]) -> Result
     )
     .map_err(|e| e.to_string())?;
     let id = tx.last_insert_rowid();
-    tx.execute(
-        "DELETE FROM takes WHERE id NOT IN (SELECT id FROM takes ORDER BY id DESC LIMIT 20)",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
+    crate::retention::Library::Studio.prune(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(Take {
         id,

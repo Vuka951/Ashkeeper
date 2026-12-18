@@ -1,3 +1,4 @@
+import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, Trash2 } from "lucide-react";
@@ -21,6 +22,8 @@ export default function Gallery({
     queryFn: () => invoke<Artwork[]>("canvas_history"),
     gcTime: 0,
   });
+  const [only, setOnly] = useState(false);
+  const items = history.data?.filter((t) => !only || canvas.settings.has(t.id));
   const remove = useMutation({
     mutationFn: (id: number) => invoke("canvas_delete", { id }),
     onSuccess: async (_, id) => {
@@ -33,16 +36,25 @@ export default function Gallery({
     <Sheet
       wide
       title="Canvas history"
-      description="Your last 20 images stay on this device. Choose one to see its settings."
+      description="Choose an image to see its settings or save a PNG."
       close={close}
     >
+      {!selected && (
+        <HistoryControls
+          settings={canvas.settings}
+          only={only}
+          setOnly={setOnly}
+          empty={items?.length === 0}
+          disabled={remove.isPending}
+        />
+      )}
       {history.error && (
         <p role="alert" className="text-danger">
           {String(history.error)}
         </p>
       )}
       {history.isPending && <p role="status">Loading images…</p>}
-      {history.data?.length === 0 && (
+      {!only && history.data?.length === 0 && (
         <p className="py-8 text-center text-muted">
           Your next image will appear here.
         </p>
@@ -58,27 +70,36 @@ export default function Gallery({
         />
       ) : (
         <div className="grid grid-cols-3 gap-3 md:grid-cols-4 md:gap-4">
-          {history.data?.map((entry) => (
-            <button
-              key={entry.id}
-              className="group min-w-0 cursor-pointer rounded-lg text-left outline-offset-4 focus-visible:outline-ember"
-              onClick={() => {
-                remove.reset();
-                select(entry);
-              }}
-            >
-              <img
-                src={uri(entry.thumbnail)}
-                alt=""
-                className="aspect-square w-full rounded-lg object-cover group-hover:brightness-110"
+          {items?.map((entry) => (
+            <div className="relative min-w-0" key={entry.id}>
+              <button
+                className="group w-full min-w-0 cursor-pointer rounded-lg text-left outline-offset-4 focus-visible:outline-ember"
+                onClick={() => {
+                  remove.reset();
+                  select(entry);
+                }}
+              >
+                <img
+                  loading="lazy"
+                  decoding="async"
+                  src={uri(entry.thumbnail)}
+                  alt=""
+                  className="aspect-square w-full rounded-lg object-cover group-hover:brightness-110"
+                />
+                <span className="mt-2 block truncate text-sm group-hover:text-ember">
+                  {entry.request.description}
+                </span>
+                <span className="block truncate text-caption text-muted">
+                  {entry.request.model_name} · {entry.request.seed}
+                </span>
+              </button>
+              <Favourite
+                overlay
+                settings={canvas.settings}
+                id={entry.id}
+                disabled={remove.isPending}
               />
-              <span className="mt-2 block truncate text-sm group-hover:text-ember">
-                {entry.request.description}
-              </span>
-              <span className="block truncate text-caption text-muted">
-                {entry.request.model_name} · {entry.request.seed}
-              </span>
-            </button>
+            </div>
           ))}
         </div>
       )}
@@ -144,14 +165,17 @@ function Detail({
             <ArrowLeft size={16} />
             All images
           </button>
-          <button
-            className={ICON}
-            aria-label="Delete image"
-            disabled={busy}
-            onClick={() => setConfirm(true)}
-          >
-            <Trash2 size={16} />
-          </button>
+          <div className="flex">
+            <Favourite settings={canvas.settings} id={id} disabled={busy} />
+            <button
+              className={ICON}
+              aria-label="Delete image"
+              disabled={busy}
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-caption text-muted">
           {new Date(entry.created).toLocaleString()}

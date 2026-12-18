@@ -1,3 +1,4 @@
+import { Favourite } from "../shared/HistoryControls";
 import Gallery from "./Gallery";
 import QuickDraft from "./QuickDraft";
 import ImageLibrary from "./ImageLibrary";
@@ -157,6 +158,11 @@ export default function Canvas({
               <figcaption className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-caption text-muted">
                 {result ? (
                   <>
+                    <Favourite
+                      settings={canvas.settings}
+                      id={result.id}
+                      disabled={working}
+                    />
                     <span>
                       {result.model_name} ·{" "}
                       {result.lora_name && result.lora_name + " · "}
@@ -353,7 +359,9 @@ export default function Canvas({
                     )}
                     <p className="mt-3 text-caption text-muted">
                       {result
-                        ? "Saved in History. Export a PNG to keep a permanent copy."
+                        ? canvas.settings.has(result.id)
+                          ? "Saved in Favourites."
+                          : "Saved in History. Star this image to keep it."
                         : (canvas.xl ? "1024 × 1024" : "512 × 512") +
                           " PNG · Runs on this device"}
                     </p>

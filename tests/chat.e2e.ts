@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            library: string;
+            change: { type: string; value: number | boolean; id: number };
             request: {
               messages: { role: string; content: string }[];
               thinking: boolean;
@@ -68,6 +70,23 @@ test.beforeEach(async ({ page }) => {
             case "remove_model":
               localStorage.setItem("testLibrary", "[]");
               return;
+            case "history_preferences":
+            case "update_history": {
+              const key = "prefs." + args.library;
+              const prefs = JSON.parse(
+                localStorage.getItem(key) ?? '{"limit":20,"favourites":[]}',
+              );
+              if (cmd === "update_history") {
+                const c = args.change;
+                if (c.type === "limit") prefs.limit = c.value;
+                else
+                  prefs.favourites = c.value
+                    ? [...prefs.favourites, c.id]
+                    : prefs.favourites.filter((n: number) => n !== c.id);
+                localStorage.setItem(key, JSON.stringify(prefs));
+              }
+              return prefs;
+            }
             case "studio_status":
               return {
                 supported: true,
@@ -566,6 +585,10 @@ for (const width of [1440, 580]) {
     await checkFormControls(dialog);
     await dialog.getByLabel("Audio model").focus();
     await checkFormControls(dialog);
+    await dialog.getByRole("button", { name: /^history$/i }).click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("History limit").focus();
+    await checkFormControls(dialog);
     await page.keyboard.press("Escape");
     await open("Model library");
     await dialog.getByRole("button", { name: "Search Hugging Face" }).click();
@@ -575,6 +598,11 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await open("Canvas");
+    await dialog.getByRole("button", { name: "History", exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("History limit").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
     await dialog.getByRole("button", { name: "Models", exact: true }).click();
     await checkFormControls(dialog);
     await dialog.getByLabel("Model family").focus();
@@ -1534,3 +1562,53 @@ for (const width of [580, 1440]) {
     },
   );
 }
+test("Stars and limits persist independently across Canvas and Studio", async ({
+  page,
+}, info) => {
+  await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+  const click = (name: string | RegExp) =>
+    page.getByRole("button", { name, exact: typeof name === "string" }).click();
+  for (const area of ["Canvas", "Studio"]) {
+    await page.reload();
+    await click(area);
+    if (area === "Canvas") {
+      await click("Use this prompt");
+      await click("Generate image");
+    } else {
+      await page.getByText("Inventory chime").click();
+      await click("Generate audio");
+    }
+    await click("Add to favourites");
+    await expect(
+      page.getByRole("button", { name: "Remove from favourites" }),
+    ).toBeVisible();
+    await click(/^history$/i);
+    const limit = page.getByLabel("History limit");
+    await expect(limit).toHaveValue("20");
+    await limit.selectOption("5");
+    await click("Cancel");
+    await expect(limit).toHaveValue("20");
+    await limit.selectOption(area === "Canvas" ? "5" : "0");
+    if (area === "Canvas") await click("Apply limit");
+    await expect(limit).toBeEnabled();
+  }
+  for (const area of ["Canvas", "Studio"]) {
+    await page.reload();
+    await click(area);
+    await click(/^history$/i);
+    await expect(page.getByLabel("History limit")).toHaveValue(
+      area === "Canvas" ? "5" : "0",
+    );
+    await click("Favourites");
+    await expect(
+      page.getByRole("button", { name: "Remove from favourites" }),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath(area + "-favourites.png") });
+    await click("Remove from favourites");
+    await expect(page.getByText(/Star an item/)).toBeVisible();
+    await click("All");
+    await expect(
+      page.getByRole("button", { name: "Add to favourites" }),
+    ).toBeVisible();
+  }
+});

@@ -1,3 +1,4 @@
+import { useHistorySettings } from "./useHistorySettings";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -44,6 +45,7 @@ type Scene = {
 };
 
 export function useCanvas(enabled: boolean) {
+  const settings = useHistorySettings("canvas", enabled);
   const status = useQuery({
     queryKey: ["canvas"],
     queryFn: () => invoke<Status>("canvas_status"),
@@ -217,6 +219,7 @@ export function useCanvas(enabled: boolean) {
     !improve.isPending &&
     !improve.data &&
     !generate.isPending &&
+    !settings.saving &&
     !save.isPending
   );
   function render() {
@@ -248,6 +251,7 @@ export function useCanvas(enabled: boolean) {
   }
   return {
     status,
+    settings,
     restore,
     forget,
     progress,
