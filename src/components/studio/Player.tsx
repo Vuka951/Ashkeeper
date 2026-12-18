@@ -139,7 +139,7 @@ export default function Player({
       <p role="status" className="text-caption text-muted">
         {studio.save.data
           ? "WAV saved."
-          : "Save this take before generating another or quitting."}
+          : "Saved in History. Export a WAV to keep a permanent copy."}
       </p>
     </section>
   );

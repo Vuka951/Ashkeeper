@@ -148,32 +148,100 @@ async fn generate(dir: &Path, r: &Request) -> Result<Vec<u8>, String> {
     }
     Ok(data)
 }
-#[derive(Default)]
-pub struct Studio(std::sync::Mutex<Option<Vec<u8>>>);
+#[derive(Serialize, Deserialize)]
+pub struct Take {
+    id: i64,
+    created: i64,
+    elapsed: f64,
+    #[serde(flatten)]
+    request: Request,
+}
+
+fn remember(store: &Store, request: Request, elapsed: f64, wav: &[u8]) -> Result<Take, String> {
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let created = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64;
+    let settings = serde_json::to_string(&request).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO takes(created,elapsed,settings,wav) VALUES (?1,?2,?3,?4)",
+        rusqlite::params![created, elapsed, settings, wav],
+    )
+    .map_err(|e| e.to_string())?;
+    let id = tx.last_insert_rowid();
+    tx.execute(
+        "DELETE FROM takes WHERE id NOT IN (SELECT id FROM takes ORDER BY id DESC LIMIT 20)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(Take {
+        id,
+        created,
+        elapsed,
+        request,
+    })
+}
+#[tauri::command]
+pub fn studio_history(store: State<Store>) -> Result<Vec<Take>, String> {
+    let db = store.open()?;
+    let mut query = db
+        .prepare("SELECT id,created,elapsed,settings FROM takes ORDER BY id DESC")
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
+        })
+        .map_err(|e| e.to_string())?;
+    rows.map(|row| {
+        let (id, created, elapsed, json) = row.map_err(|e| e.to_string())?;
+        Ok(Take {
+            id,
+            created,
+            elapsed,
+            request: serde_json::from_str(&json).map_err(|e| e.to_string())?,
+        })
+    })
+    .collect()
+}
+fn read_take(store: &Store, id: i64) -> Result<Vec<u8>, String> {
+    store
+        .open()?
+        .query_row("SELECT wav FROM takes WHERE id=?1", [id], |r| r.get(0))
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn studio_audio(store: State<'_, Store>, id: i64) -> Result<Response, String> {
+    Ok(Response::new(read_take(&store, id)?))
+}
+#[tauri::command]
+pub async fn studio_delete(store: State<'_, Store>, id: i64) -> Result<(), String> {
+    store
+        .open()?
+        .execute("DELETE FROM takes WHERE id=?1", [id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[tauri::command]
 pub async fn studio_render(
     store: State<'_, Store>,
     engine: State<'_, Engine>,
-    studio: State<'_, Studio>,
     request: Request,
-) -> Result<Response, String> {
+) -> Result<Option<Take>, String> {
+    let start = std::time::Instant::now();
     let Some(wav) = engine
         .with_canvas(generate(&store.0.join("studio"), &request))
         .await?
     else {
-        return Ok(Response::new(Vec::<u8>::new()));
+        return Ok(None);
     };
-    *studio.0.lock().unwrap() = Some(wav.clone());
-    Ok(Response::new(wav))
+    remember(&store, request, start.elapsed().as_secs_f64(), &wav).map(Some)
 }
 #[tauri::command]
-pub async fn studio_save(studio: State<'_, Studio>) -> Result<bool, String> {
-    let data = studio
-        .0
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("Generate audio first.")?;
+pub async fn studio_save(store: State<'_, Store>, id: i64) -> Result<bool, String> {
+    let data = read_take(&store, id)?;
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Save audio")
         .set_file_name("Ashkeeper.wav")
@@ -189,6 +257,30 @@ pub async fn studio_save(studio: State<'_, Studio>) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remembers_latest_twenty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Store(tmp.path().to_owned());
+        db.init().unwrap();
+        for seed in 1..=21 {
+            let take = remember(
+                &db,
+                Request {
+                    kind: Kind::Music,
+                    prompt: "harp".into(),
+                    seconds: 2,
+                    seed,
+                },
+                1.0,
+                &[seed as u8],
+            )
+            .unwrap();
+            assert_eq!(take.id, seed as i64);
+        }
+        assert!(read_take(&db, 1).is_err());
+        assert_eq!(read_take(&db, 2).unwrap(), vec![2]);
+        assert_eq!(read_take(&db, 21).unwrap(), vec![21]);
+    }
     #[test]
     fn validate_clip() {
         let mut r = Request {

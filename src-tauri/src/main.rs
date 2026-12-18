@@ -15,7 +15,7 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
-            app.manage(studio::Studio::default());
+
             app.manage(hub::Hub::default());
             app.manage(canvas::Canvas::default());
             app.manage(voice::Voice::default());
@@ -27,6 +27,9 @@ fn main() {
             studio::studio_install,
             studio::studio_render,
             studio::studio_save,
+            studio::studio_history,
+            studio::studio_audio,
+            studio::studio_delete,
             canvas::canvas_status,
             canvas::download_image_model,
             canvas::render_image,

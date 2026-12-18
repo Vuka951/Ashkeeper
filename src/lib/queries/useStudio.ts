@@ -36,7 +36,12 @@ type Status = {
   sfx: number;
 };
 type Take = { kind: Kind; prompt: string; seconds: number; seed: number };
-export type Clip = Take & { url: string; peaks: number[]; elapsed: number };
+type RecordTake = Take & { id: number; created: number; elapsed: number };
+export type Clip = RecordTake & {
+  url: string;
+  peaks: number[];
+  elapsed: number;
+};
 
 // The native worker writes stereo 16-bit PCM with a 44-byte WAV header.
 export function waveform(wav: ArrayBuffer) {
@@ -78,24 +83,54 @@ export function useStudio(enabled: boolean) {
       await status.refetch();
     },
   });
-  const save = useMutation({
-    mutationFn: () => invoke<boolean>("studio_save"),
+  const history = useQuery({
+    queryKey: ["studio-history"],
+    enabled,
+    queryFn: () => invoke<RecordTake[]>("studio_history"),
   });
+  const save = useMutation({
+    mutationFn: () => invoke<boolean>("studio_save", { id: clip?.id }),
+  });
+  async function load(take: RecordTake) {
+    const wav = await invoke<ArrayBuffer>("studio_audio", { id: take.id });
+    const peaks = waveform(wav);
+    setClip({
+      ...take,
+      peaks,
+      url: URL.createObjectURL(new Blob([wav], { type: "audio/wav" })),
+    });
+    save.reset();
+  }
   const render = useMutation({
     mutationFn: async (request: Take) => {
-      const start = performance.now();
-      const wav = await invoke<ArrayBuffer>("studio_render", { request });
-      if (!wav.byteLength) return false;
-      const peaks = waveform(wav);
-      const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
-      setClip({
-        ...request,
-        url,
-        peaks,
-        elapsed: (performance.now() - start) / 1000,
+      const take = await invoke<RecordTake | null>("studio_render", {
+        request,
       });
-      save.reset();
+      if (!take) return false;
+      void history.refetch();
+      await load(take);
       return true;
+    },
+  });
+  const restore = useMutation({
+    mutationFn: async (t: RecordTake) => {
+      await load(t);
+      setPrompt(t.prompt);
+      setSeed(String(t.seed));
+      setDuration(String(t.seconds));
+      setKind(t.kind);
+      render.reset();
+      install.reset();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: async (id: number) => {
+      await invoke("studio_delete", { id });
+      if (clip?.id === id) {
+        setClip(undefined);
+        save.reset();
+      }
+      await history.refetch();
     },
   });
   const improve = useMutation({
@@ -132,6 +167,8 @@ export function useStudio(enabled: boolean) {
     updatePrompt(value);
   }
   const busy =
+    restore.isPending ||
+    remove.isPending ||
     improve.isPending ||
     render.isPending ||
     save.isPending ||
@@ -160,6 +197,9 @@ export function useStudio(enabled: boolean) {
   }
   return {
     status,
+    history,
+    restore,
+    remove,
     improve,
     kind,
     setKind,

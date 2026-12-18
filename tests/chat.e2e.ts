@@ -80,12 +80,40 @@ test.beforeEach(async ({ page }) => {
               return;
             case "studio_save":
               return true;
+            case "studio_history":
+              return JSON.parse(localStorage.getItem("takes") ?? "[]");
+            case "studio_delete":
+              localStorage.setItem(
+                "takes",
+                JSON.stringify(
+                  JSON.parse(localStorage.getItem("takes") ?? "[]").filter(
+                    (t: { id: string }) => t.id !== args.id,
+                  ),
+                ),
+              );
+              return;
             case "studio_render": {
               localStorage.setItem("take", JSON.stringify(args.request));
               if (localStorage.getItem("waitStudio"))
                 return new Promise((resolve) => {
-                  done = () => resolve(new ArrayBuffer(0));
+                  done = () => resolve(null);
                 });
+              const take = {
+                ...args.request,
+                id: Date.now(),
+                created: Date.now(),
+                elapsed: 2.4,
+              };
+              localStorage.setItem(
+                "takes",
+                JSON.stringify([
+                  take,
+                  ...JSON.parse(localStorage.getItem("takes") ?? "[]"),
+                ]),
+              );
+              return take;
+            }
+            case "studio_audio": {
               const bytes = 2 * 44100 * 4;
               const wav = new ArrayBuffer(44 + bytes);
               const view = new DataView(wav);
@@ -1305,4 +1333,35 @@ test("Studio compares local writers without changing chat", async ({
       id === "2" ? /tavern/ : /Rain taps/,
     );
   }
+});
+test("Studio restores audio after reload without regenerating and removes a take", async ({
+  page,
+}) => {
+  const open = () =>
+    page.getByRole("button", { name: "Studio", exact: true }).click();
+  await open();
+  const d = page.getByRole("dialog");
+  await d.getByText("Inventory chime").click();
+  await d.getByText("Generate audio").click();
+  await expect(d.getByText("Save WAV")).toBeVisible();
+  await page.reload();
+  await open();
+  await d.getByRole("button", { name: /^history$/i }).click();
+  await d
+    .getByText(/A magical inventory/)
+    .first()
+    .click();
+  await expect(d.getByText("Save WAV")).toBeVisible();
+  await expect(d.getByLabel("Seed", { exact: true })).toHaveValue("2718");
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("ipc")!).filter(
+        (x: string) => x === "studio_render",
+      ),
+    ),
+  ).toHaveLength(1);
+  await d.getByRole("button", { name: /^history$/i }).click();
+  await d.getByRole("button", { name: /Delete A magical/ }).click();
+  await d.getByText("Delete take").click();
+  await expect(d.getByText("Your first take will appear here.")).toBeVisible();
 });

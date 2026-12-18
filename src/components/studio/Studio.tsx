@@ -24,6 +24,7 @@ import {
   type StudioState,
 } from "../../lib/queries/useStudio";
 import { size } from "../../lib/utils/models";
+import History from "./History";
 import Player from "./Player";
 
 export default function Studio({
@@ -36,6 +37,10 @@ export default function Studio({
   close: () => void;
 }) {
   const { status, kind, clip, render, save, install } = s;
+  const [tab, setTab] = useState<"presets" | "player" | "history">(
+    clip ? "player" : "presets",
+  );
+  const view = tab === "player" && !clip ? "presets" : tab;
   const [writerId, chooseWriter] = useState("");
   const writer = writers.find((m) => m.id === writerId) ?? writers[0];
   const missing = status.data?.[kind] ?? 0;
@@ -74,7 +79,30 @@ export default function Studio({
           </Dialog.Description>
           <div className="mx-auto my-auto grid w-full max-w-6xl items-center gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
             <div className={"min-w-0 " + (clip ? "" : "max-md:order-last")}>
-              {clip ? (
+              <nav aria-label="Studio views" className="mb-5 flex gap-5">
+                {(["player", "presets", "history"] as const).map((item) =>
+                  item === "player" && !clip ? null : (
+                    <button
+                      key={item}
+                      disabled={s.busy}
+                      aria-pressed={item === view}
+                      className={
+                        BUTTON +
+                        " min-h-control capitalize " +
+                        (item === view
+                          ? "text-ember underline underline-offset-8"
+                          : "text-muted")
+                      }
+                      onClick={() => setTab(item)}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
+              </nav>
+              {view === "history" ? (
+                <History studio={s} close={() => setTab("player")} />
+              ) : view === "player" && clip ? (
                 <Player key={clip.url} clip={clip} studio={s} />
               ) : (
                 <>
@@ -119,8 +147,10 @@ export default function Studio({
                   status.data?.runtime &&
                   !missing &&
                   !s.improve.data
-                )
+                ) {
+                  setTab("player");
                   s.generate();
+                }
               }}
             >
               <fieldset
