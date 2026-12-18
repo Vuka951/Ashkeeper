@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { BookOpen, Plus, Search, Trash2, Download } from "lucide-react";
+import Guide from "./Guide";
 import Sheet from "../shared/Sheet";
 import {
   ACTION,
@@ -30,6 +31,7 @@ export default function Library({
   close: () => void;
   removed: (id: number) => void;
 }) {
+  const [guide, readGuide] = useState(false);
   const { data, error, refetch } = useQuery({
     ...bookOptions,
     retry: false,
@@ -100,6 +102,14 @@ export default function Library({
       }}
       description="Search your documents offline. Choose which ones Ashkeeper can use in this chat."
     >
+      <button
+        className={BUTTON + " text-ember min-h-control mb-2"}
+        onClick={() => readGuide(true)}
+      >
+        <BookOpen size={16} />
+        Read Ashkeeper guide
+      </button>
+      {guide && <Guide close={() => readGuide(false)} />}
       {(failure || error) && (
         <p role="alert" className="mb-3 text-sm text-danger">
           {failure || String(error)}

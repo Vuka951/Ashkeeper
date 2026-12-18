@@ -284,6 +284,20 @@ mod tests {
             text: t.into(),
         }
     }
+    #[tokio::test]
+    #[ignore = "requires local Qwen3 embedding model"]
+    async fn guide_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store(dir.path().into());
+        s.init().unwrap();
+        crate::examples::install(&s).unwrap();
+        std::fs::create_dir(s.0.join("library")).unwrap();
+        std::fs::hard_link(std::env::var("LIBRARY_MODEL").unwrap(), path(&s)).unwrap();
+        let hits = search(&s, &[1], "How do I talk instead of typing?")
+            .await
+            .unwrap();
+        assert!(hits.iter().take(4).any(|h| h.text.contains("Whisper")));
+    }
     #[test]
     fn boundaries() {
         let c = split(vec![page(1, &"🌲".repeat(300)), page(4, "last")]).unwrap();

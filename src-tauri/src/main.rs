@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod canvas;
 mod engine;
+mod examples;
 mod hub;
 mod library;
 mod memory;
@@ -19,6 +20,7 @@ fn main() {
         .setup(|app| {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
+            examples::install(&db)?;
             app.manage(db);
 
             app.manage(hub::Hub::default());

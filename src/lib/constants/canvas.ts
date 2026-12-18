@@ -29,6 +29,8 @@ export const presets: Setting[] = [
   { name: plain },
   {
     name: "Fantasy illustration",
+    example:
+      "A brass key in the snow outside the lantern-lit Hearthside Tavern",
     model: "dreamshaper",
     suffix:
       "digital painting, soft atmospheric lighting, rich colors, detailed illustration",
