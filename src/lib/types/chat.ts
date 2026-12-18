@@ -55,6 +55,8 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "settings"
+  | "guide"
   | "memories"
   | "projects"
   | "library"

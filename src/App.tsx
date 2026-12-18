@@ -10,6 +10,8 @@ import Canvas from "./components/canvas/Canvas";
 import { useCanvas } from "./lib/queries/useCanvas";
 import { useModelInstall } from "./lib/queries/useModelInstall";
 import LocalStatus from "./components/chat/LocalStatus";
+import Guide from "./components/library/Guide";
+import Settings from "./components/shared/Settings";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
 import { useEffect, useRef, useState } from "react";
@@ -356,6 +358,8 @@ export default function App() {
             </div>
           </div>
         </main>
+        {panel === "settings" && <Settings close={close} open={setPanel} />}
+        {panel === "guide" && <Guide close={close} />}
         {panel === "memories" && (
           <Memories
             projects={projects.data}

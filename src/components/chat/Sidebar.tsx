@@ -1,15 +1,12 @@
 import { useState } from "react";
 import {
-  Flame,
-  Bookmark,
+  Settings,
   FolderKanban,
   BookOpen,
   Music2,
   Paintbrush,
-  AudioLines,
   Search,
   SquarePen,
-  Boxes,
   PanelLeft,
   MessageSquare,
   Trash2,
@@ -160,38 +157,14 @@ export default function Sidebar({
             </div>
           ))}
         </nav>
-        <div className="mt-3 space-y-1 border-t border-line pt-3 [@media(max-height:620px)]:mt-1 [@media(max-height:620px)]:space-y-0 [@media(max-height:620px)]:pt-1">
+        <div className="mt-3 border-t border-line pt-3">
           <button
             className={ROW}
             disabled={busy}
-            onClick={() => panel("memories")}
+            onClick={() => panel("settings")}
           >
-            <Bookmark size={17} className="text-lilac" />
-            Memories
-          </button>
-          <button
-            className={ROW}
-            disabled={busy}
-            onClick={() => panel("cinders")}
-          >
-            <Flame size={18} className="text-ember" />
-            Cinders
-          </button>
-          <button
-            className={ROW}
-            disabled={busy}
-            onClick={() => panel("voice")}
-          >
-            <AudioLines size={18} className="text-muted" />
-            Voice
-          </button>
-          <button
-            className={ROW}
-            disabled={busy}
-            onClick={() => panel("models")}
-          >
-            <Boxes size={18} className="text-muted" />
-            Model library
+            <Settings size={18} className="text-muted" />
+            Settings
           </button>
         </div>
       </aside>

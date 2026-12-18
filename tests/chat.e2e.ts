@@ -382,9 +382,22 @@ test.beforeEach(async ({ page }) => {
                 },
               ];
             case "voice_status":
-              return { whisper: true, model: true, playback: true };
+              return {
+                whisper: true,
+                model: true,
+                playback: true,
+                speakers: ["Daniel", "Samantha"],
+              };
             case "dictate":
               args.notify.onmessage("recording");
+              if (
+                (args as unknown as { automatic?: boolean }).automatic &&
+                localStorage.getItem("utterance")
+              ) {
+                const value = localStorage.getItem("utterance");
+                localStorage.removeItem("utterance");
+                return value;
+              }
               return new Promise((resolve) => {
                 done = (cancel) => resolve(cancel ? null : "test sentence");
               });
@@ -492,7 +505,8 @@ for (const width of [1440, 580]) {
     ).toBe(width);
     if (width === 580)
       await page.getByRole("button", { name: "Show sidebar" }).click();
-    await page.getByText("Cinders", { exact: true }).click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", {name:"Cinders",exact:true}).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -521,8 +535,10 @@ test("dictation edits a draft, cancels and stops playback", async ({
 });
 
 test("custom Cinder survives reload, edits and deletion", async ({ page }) => {
-  const show = () =>
-    page.getByRole("button", { name: "Cinders", exact: true }).click();
+  const show = async () => {
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Cinders", exact: true }).click();
+  };
   await show();
   await page.getByText("New Cinder").click();
   await page.getByLabel("Name", { exact: true }).fill("Proofread");
@@ -693,6 +709,8 @@ for (const width of [1440, 580]) {
     async function open(name: string) {
       if (width === 580)
         await page.getByRole("button", { name: "Show sidebar" }).click();
+      if (["Voice", "Cinders", "Model library"].includes(name))
+        await page.getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name, exact: true }).click();
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
@@ -1053,6 +1071,7 @@ test("Canvas models download separately from chat models and handle errors", asy
   page,
 }) => {
   await page.evaluate(() => localStorage.setItem("downloadFail", "yes"));
+  await page.getByRole("button", { name: "Settings" }).click();
   await page
     .getByRole("button", { name: "Model library", exact: true })
     .click();
@@ -1103,6 +1122,7 @@ for (const width of [1440, 580]) {
         await page.reload();
         if (width === 580)
           await page.getByRole("button", { name: "Show sidebar" }).click();
+        await page.getByRole("button", { name: "Settings" }).click();
         await page
           .getByRole("button", { name: "Model library", exact: true })
           .click();
@@ -1295,6 +1315,7 @@ test("catalog downloads, reasoning for other models and confirmed removal", asyn
 }) => {
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
+  await click("Settings");
   await click("Model library");
   await click("Search Hugging Face");
   await page.getByRole("textbox").fill("example");
@@ -1310,6 +1331,7 @@ test("catalog downloads, reasoning for other models and confirmed removal", asyn
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("switch")).toBeVisible();
+  await click("Settings");
   await click("Model library");
   await click("Remove New");
   await click("Cancel");
@@ -2434,7 +2456,8 @@ for (const width of [1440, 580]) {
         if (width === 580) await click("Show sidebar");
         await click(name);
       };
-      await sidebar("Model library");
+      await sidebar("Settings");
+      await click("Model library");
       await expect(d.getByText("Qwen3 Embedding 0.6B")).toBeVisible();
       await expect(d.getByText(/Installed · 639 MB/)).toBeVisible();
       await d.getByText("Open Library").click();
@@ -2541,7 +2564,8 @@ for (const width of [1440, 580]) {
               .content,
         );
       };
-      await sidebar("Memories");
+      await sidebar("Settings");
+      await click("Memories");
       await click("New memory");
       await checkFormControls(d);
       await field.fill("I prefer metric units.");
@@ -2577,7 +2601,8 @@ for (const width of [1440, 580]) {
       await sidebar("Projects");
       await click("Forest");
       expect(await ask("Vehicles?")).not.toContain("solar power");
-      await sidebar("Memories");
+      await sidebar("Settings");
+      await click("Memories");
       await scope.selectOption("Coast");
       await click("Delete memory 1");
       await click("Delete memory");
