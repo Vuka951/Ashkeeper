@@ -52,6 +52,16 @@ pub fn init(db: &mut Connection) -> rusqlite::Result<()> {
                 "ALTER TABLE {table} ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0"
             ))?;
         }
+        let grouped: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name='groups_json')",
+            [table],
+            |row| row.get(0),
+        )?;
+        if !grouped {
+            tx.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN groups_json TEXT NOT NULL DEFAULT '[]'"
+            ))?;
+        }
     }
     tx.commit()
 }
@@ -59,22 +69,43 @@ pub fn init(db: &mut Connection) -> rusqlite::Result<()> {
 pub struct Preferences {
     limit: u32,
     favourites: Vec<i64>,
+    groups: std::collections::BTreeMap<i64, Vec<String>>,
 }
 fn preferences(db: &Connection, library: Library) -> rusqlite::Result<Preferences> {
     let limit = library.limit(db)?;
     let mut stmt = db.prepare(&format!(
-        "SELECT id FROM {} WHERE favourite=1",
+        "SELECT id,groups_json FROM {} WHERE favourite=1",
         library.table()
     ))?;
-    let favourites = stmt
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(Preferences { limit, favourites })
+    let mut groups = std::collections::BTreeMap::new();
+    let mut favourites = vec![];
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id = row.get(0)?;
+        favourites.push(id);
+        let text: String = row.get(1)?;
+        if text != "[]" {
+            let names = serde_json::from_str(&text).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    1,
+                    rusqlite::types::Type::Text,
+                    Box::new(e),
+                )
+            })?;
+            groups.insert(id, names);
+        }
+    }
+    Ok(Preferences {
+        limit,
+        favourites,
+        groups,
+    })
 }
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Change {
     Favourite { id: i64, value: bool },
+    Collections { id: i64, names: Vec<String> },
     Limit { value: u32 },
 }
 fn update(db: &mut Connection, library: Library, change: Change) -> Result<Preferences, String> {
@@ -83,12 +114,40 @@ fn update(db: &mut Connection, library: Library, change: Change) -> Result<Prefe
         Change::Favourite { id, value } => {
             let n = tx
                 .execute(
-                    &format!("UPDATE {} SET favourite=?1 WHERE id=?2", library.table()),
+                    &format!("UPDATE {} SET favourite=?1,groups_json=CASE WHEN ?1 THEN groups_json ELSE '[]' END WHERE id=?2", library.table()),
                     rusqlite::params![value, id],
                 )
                 .map_err(|e| e.to_string())?;
             if n == 0 {
                 return Err("This item is no longer in history.".into());
+            }
+        }
+        Change::Collections { id, names } => {
+            let mut clean = Vec::new();
+            for name in names {
+                let name = name.trim();
+                if name.is_empty()
+                    || name.chars().count() > 60
+                    || name.chars().any(char::is_control)
+                {
+                    return Err("Use 1 to 60 characters per collection name.".into());
+                }
+                if !clean.contains(&name.to_owned()) {
+                    clean.push(name.to_owned())
+                }
+            }
+            let json = serde_json::to_string(&clean).map_err(|e| e.to_string())?;
+            let n = tx
+                .execute(
+                    &format!(
+                        "UPDATE {} SET groups_json=?1 WHERE id=?2 AND favourite=1",
+                        library.table()
+                    ),
+                    rusqlite::params![json, id],
+                )
+                .map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Err("Star this item before organising it.".into());
             }
         }
         Change::Limit { value } => {
@@ -121,6 +180,36 @@ pub fn update_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn collections_survive_restart_and_stay_separate() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE takes(id INTEGER PRIMARY KEY);CREATE TABLE canvas_images(id INTEGER PRIMARY KEY);INSERT INTO takes VALUES (1);INSERT INTO canvas_images VALUES (1);").unwrap();
+        init(&mut db).unwrap();
+        let c = Library::Canvas;
+        let groups = || Change::Collections {
+            id: 1,
+            names: vec!["Game".into(), " Tavern ".into(), "Game".into()],
+        };
+        assert!(update(&mut db, c, groups()).is_err());
+        update(&mut db, c, Change::Favourite { id: 1, value: true }).unwrap();
+        update(&mut db, c, groups()).unwrap();
+        init(&mut db).unwrap();
+        assert_eq!(preferences(&db, c).unwrap().groups[&1], ["Game", "Tavern"]);
+        assert!(preferences(&db, Library::Studio).unwrap().groups.is_empty());
+        update(
+            &mut db,
+            c,
+            Change::Favourite {
+                id: 1,
+                value: false,
+            },
+        )
+        .unwrap();
+        assert!(update(&mut db, c, Change::Favourite { id: 1, value: true })
+            .unwrap()
+            .groups
+            .is_empty());
+    }
     #[test]
     fn upgrade_preserves_rows_and_favourites_are_extra() {
         let mut db = Connection::open_in_memory().unwrap();

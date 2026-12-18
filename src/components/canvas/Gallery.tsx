@@ -1,3 +1,8 @@
+import {
+  HistorySearch,
+  Organise,
+  useHistorySearch,
+} from "../shared/HistorySearch";
 import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -23,7 +28,19 @@ export default function Gallery({
     gcTime: 0,
   });
   const [only, setOnly] = useState(false);
-  const items = history.data?.filter((t) => !only || canvas.settings.has(t.id));
+  const search = useHistorySearch(
+    history.data,
+    canvas.settings,
+    only,
+    ({ request: r }) => ({
+      model: r.model_name,
+      text: r.description + " " + r.prompt,
+      seed: r.seed,
+      preset: r.preset,
+      lora: r.lora_name || "No LoRA",
+    }),
+  );
+  const { items } = search;
   const remove = useMutation({
     mutationFn: (id: number) => invoke("canvas_delete", { id }),
     onSuccess: async (_, id) => {
@@ -44,10 +61,11 @@ export default function Gallery({
           settings={canvas.settings}
           only={only}
           setOnly={setOnly}
-          empty={items?.length === 0}
+          empty={search.total === 0}
           disabled={remove.isPending}
         />
       )}
+      {!selected && <HistorySearch search={search} canvas />}
       {history.error && (
         <p role="alert" className="text-danger">
           {String(history.error)}
@@ -61,6 +79,7 @@ export default function Gallery({
       )}
       {selected ? (
         <Detail
+          names={search.collections}
           entry={selected}
           canvas={canvas}
           close={close}
@@ -113,6 +132,7 @@ export default function Gallery({
 }
 
 function Detail({
+  names,
   entry,
   canvas,
   close,
@@ -120,6 +140,7 @@ function Detail({
   remove,
   deleting,
 }: {
+  names: string[];
   entry: Artwork;
   canvas: CanvasState;
   close: () => void;
@@ -166,6 +187,7 @@ function Detail({
             All images
           </button>
           <div className="flex">
+            <Organise id={id} settings={canvas.settings} names={names} />
             <Favourite settings={canvas.settings} id={id} disabled={busy} />
             <button
               className={ICON}

@@ -111,9 +111,15 @@ Choose from nine **Presets** across ambience, game effects and background music.
 
 Studio first appears in 0.15.0. This experimental [Stable Audio 3 MLX](https://huggingface.co/stabilityai/stable-audio-3-optimized) backend requires Python 3.11 or newer (tested with 3.12 from python.org). The first install fetches the engine from GitHub, packages from PyPI and about 1.7 GB of weights from Hugging Face. The second model shares the encoder and decoder and adds about 919 MB. Review the model terms on the linked page. After setup you can generate offline without a chat model. Windows, Linux and Intel Macs can still use the rest of Ashkeeper.
 
+## Find a generation
+
+Open **History** in Canvas or Studio. Type words from a prompt, model, collection or seed together, in any order. Canvas also searches the full preset prompt and LoRA name. Open **Filters** to narrow results by model and collection, choose a Canvas preset or LoRA, filter Studio takes by duration or change the sort order. The search runs on this device.
+
 ## Keep your favourites
 
 Click the star on a Canvas image or Studio take to keep it. Open **History → Favourites** to find it again. Stars and limits are saved separately for Canvas and Studio.
+
+To organise a starred image, open it in Canvas history and click the folder beside the star. In Studio, use the folder on the history row. Enter a new collection name or tick existing ones, then choose **Save collections**. An item can belong to several collections. Untick a name to remove the item and keep its star. Removing the star clears all memberships. Empty collections disappear.
 
 Each history keeps 20 recent unstarred items by default, plus all your favourites. Change **Keep** in either history to 5, 10, 20, 50, 100, 200 or **Unlimited**. A lower limit takes effect after your next successful generation in that workspace. Removing a star puts the item back in its original place by date, so older items may disappear then. You can still delete a favourite manually.
 

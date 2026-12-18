@@ -1,3 +1,8 @@
+import {
+  HistorySearch,
+  Organise,
+  useHistorySearch,
+} from "../shared/HistorySearch";
 import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
@@ -14,7 +19,21 @@ export default function History({
   const [pending, setPending] = useState<number>();
   const { history, restore, remove } = s;
   const [only, setOnly] = useState(false);
-  const items = history.data?.filter((t) => !only || s.settings.has(t.id));
+  const search = useHistorySearch(history.data, s.settings, only, (t) => ({
+    text: t.prompt + " " + t.seconds + "s",
+    model:
+      t.kind === "music"
+        ? "Stable Audio 3 · Small-Music"
+        : "Stable Audio 3 · Small-SFX",
+    seed: t.seed,
+    duration:
+      t.seconds <= 5
+        ? "1–5 seconds"
+        : t.seconds <= 30
+          ? "6–30 seconds"
+          : "Over 30 seconds",
+  }));
+  const { items } = search;
   const error = history.error || restore.error || remove.error;
   return (
     <>
@@ -22,9 +41,10 @@ export default function History({
         settings={s.settings}
         only={only}
         setOnly={setOnly}
-        empty={items?.length === 0}
+        empty={search.total === 0}
         disabled={s.busy}
       />
+      <HistorySearch search={search} />
       {error && (
         <p role="alert" className="text-danger">
           {String(error)}
@@ -52,6 +72,11 @@ export default function History({
                 </span>
               </span>
             </button>
+            <Organise
+              id={t.id}
+              settings={s.settings}
+              names={search.collections}
+            />
             <Favourite settings={s.settings} id={t.id} disabled={s.busy} />
             {pending === t.id ? (
               <div className="flex gap-2">

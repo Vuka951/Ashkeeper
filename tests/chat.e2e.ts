@@ -12,7 +12,12 @@ test.beforeEach(async ({ page }) => {
           cmd: string,
           args: {
             library: string;
-            change: { type: string; value: number | boolean; id: number };
+            change: {
+              type: string;
+              value: number | boolean;
+              id: number;
+              names: string[];
+            };
             request: {
               messages: { role: string; content: string }[];
               thinking: boolean;
@@ -78,7 +83,9 @@ test.beforeEach(async ({ page }) => {
               );
               if (cmd === "update_history") {
                 const c = args.change;
-                if (c.type === "limit") prefs.limit = c.value;
+                prefs.groups ??= {};
+                if (c.type === "collections") prefs.groups[c.id] = c.names;
+                else if (c.type === "limit") prefs.limit = c.value;
                 else
                   prefs.favourites = c.value
                     ? [...prefs.favourites, c.id]
@@ -590,6 +597,11 @@ for (const width of [1440, 580]) {
     await dialog.getByRole("button", { name: /^history$/i }).click();
     expect((await tabs.boundingBox())?.y).toBe(before?.y);
     await checkFormControls(dialog);
+    await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+    await dialog.getByLabel("Search history").focus();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("All models").focus();
+    await checkFormControls(dialog);
     await dialog.getByLabel("History limit").focus();
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
@@ -602,6 +614,11 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await open("Canvas");
     await dialog.getByRole("button", { name: "History", exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+    await dialog.getByLabel("Search history").focus();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("All models").focus();
     await checkFormControls(dialog);
     await dialog.getByLabel("History limit").focus();
     await checkFormControls(dialog);
@@ -1615,3 +1632,87 @@ test("Stars and limits persist independently across Canvas and Studio", async ({
     ).toBeVisible();
   }
 });
+for (const area of ["Canvas", "Studio"]) {
+  test(
+    area + " searches, filters and organises favourites",
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const canvas = area === "Canvas";
+      await page.evaluate(() => {
+        const rows = ["Forest", "River"].map((prompt, id) => ({
+          id: id + 1,
+          prompt,
+          seed: id + 10,
+          created: 123456789,
+          seconds: id ? 35 : 4,
+          kind: id ? "music" : "sfx",
+          elapsed: 1,
+        }));
+        localStorage.setItem("takes", JSON.stringify(rows));
+        localStorage.setItem(
+          "gallery",
+          JSON.stringify(
+            rows.map((r) => ({
+              ...r,
+              thumbnail:
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sL1kAAAAASUVORK5CYII=",
+              request: {
+                ...r,
+                description: r.prompt,
+                model_name: r.id === 1 ? "Sky" : "Oak",
+                preset: "Landscape",
+                lora_name: r.id === 1 ? "Ink" : null,
+              },
+            })),
+          ),
+        );
+      });
+      const click = (name: string | RegExp) =>
+        page
+          .getByRole("button", { name, exact: typeof name === "string" })
+          .click();
+      async function open() {
+        await page.reload();
+        await click(area);
+        await click(/^history$/i);
+      }
+      await open();
+      const search = page.getByLabel("Search history");
+      await search.fill(canvas ? "forest INK 10" : "forest SfX 10");
+      await expect(page.getByText("1 of 2")).toBeVisible();
+      await click("Add to favourites");
+      if (canvas) await page.getByText("Forest", { exact: true }).click();
+      await click("Edit collections");
+      const dialog = page.getByRole("dialog", {
+        name: "Collections",
+        exact: true,
+      });
+      await dialog.getByLabel("New collection").fill("Campaign");
+      await checkFormControls(dialog);
+      await click("Save collections");
+      await expect(dialog).toHaveCount(0);
+      await open();
+      await click("Favourites");
+      await click("Filters");
+      await page.getByLabel("All collections").selectOption("Campaign");
+      await page
+        .getByLabel("All models")
+        .selectOption(canvas ? "Sky" : "Stable Audio 3 · Small-SFX");
+      if (canvas) await page.getByLabel("All LoRAs").selectOption("Ink");
+      else await page.getByLabel("All durations").selectOption("1–5 seconds");
+      await expect(page.getByText("Forest", { exact: true })).toBeVisible();
+      await page.screenshot({ path: info.outputPath(area + "-search.png") });
+      await search.fill("River");
+      await expect(page.getByText("No matches")).toBeVisible();
+      await click("Clear search and filters");
+      if (canvas) await page.getByText("Forest", { exact: true }).click();
+      await click("Edit collections");
+      await dialog.getByLabel("Campaign").uncheck();
+      await click("Save collections");
+      await expect(dialog).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Remove from favourites" }),
+      ).toBeVisible();
+    },
+  );
+}

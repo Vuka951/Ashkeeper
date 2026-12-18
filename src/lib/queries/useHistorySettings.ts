@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-type Preferences = { limit: number; favourites: number[] };
+type Preferences = {
+  limit: number;
+  favourites: number[];
+  groups: Record<number, string[]>;
+};
 type Change =
+  | { type: "collections"; id: number; names: string[] }
   | { type: "limit"; value: number }
   | { type: "favourite"; id: number; value: boolean };
 export function useHistorySettings(
@@ -22,6 +27,7 @@ export function useHistorySettings(
   });
   const favourites = new Set(query.data?.favourites);
   return {
+    groups: query.data?.groups ?? {},
     limit: query.data?.limit ?? 20,
     has: (id: number) => favourites.has(id),
     saving: change.isPending,
