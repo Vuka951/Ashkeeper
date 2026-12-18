@@ -1258,3 +1258,51 @@ test("Studio installs on request and keeps the previous take after cancellation"
     });
   }
 });
+test("Studio compares local writers without changing chat", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "testLibrary",
+      JSON.stringify(
+        [2, 4].map((n) => ({
+          id: String(n),
+          name: "Qwen3.5-" + n + "B-Q4_K_M",
+          size: 1,
+          thinking: true,
+        })),
+      ),
+    );
+    localStorage.setItem(
+      "rewrite",
+      "Improved audio prompt: Rain taps the roof.",
+    );
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByText("Tavern ambience").click();
+  for (const id of ["2", "4"]) {
+    await d.getByLabel("Prompt writer").selectOption(id);
+    await d.getByText("Improve prompt", { exact: true }).click();
+    await expect(
+      d.getByText("Rain taps the roof.", { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      ),
+    ).toMatchObject({
+      model: id,
+      thinking: false,
+      messages: [
+        { role: "system", content: expect.stringContaining("sound sources") },
+        { role: "user", content: expect.stringContaining("tavern") },
+      ],
+    });
+    await d.getByText(id === "2" ? "Keep original" : "Use suggestion").click();
+    await expect(d.locator("textarea")).toHaveValue(
+      id === "2" ? /tavern/ : /Rain taps/,
+    );
+  }
+});

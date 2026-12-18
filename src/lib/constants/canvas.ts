@@ -136,7 +136,7 @@ export function rewriteMessages(description: string, preset: Setting) {
 export function cleanRewrite(raw: string) {
   const text = raw
     .trim()
-    .replace(/^(?:improved (?:image )?prompt|prompt):\s*/i, "")
+    .replace(/^(?:improved (?:(?:image|audio) )?prompt|prompt):\s*/i, "")
     .replace(/^["“](.*)["”]$/s, "$1")
     .trim();
   if (

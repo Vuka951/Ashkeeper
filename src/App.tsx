@@ -42,6 +42,7 @@ export default function App() {
     busy ||
     voice.dictate.isPending ||
     studio.render.isPending ||
+    studio.improve.isPending ||
     canvas.generate.isPending ||
     canvas.improve.isPending;
   function send() {
@@ -232,7 +233,13 @@ export default function App() {
         </div>
       </main>
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
-      {panel === "studio" && <Studio studio={studio} close={close} />}
+      {panel === "studio" && (
+        <Studio
+          writers={ready.data ? (models.data ?? []) : []}
+          studio={studio}
+          close={close}
+        />
+      )}
       {panel === "canvas" && (
         <Canvas
           writer={ready.data ? model : undefined}

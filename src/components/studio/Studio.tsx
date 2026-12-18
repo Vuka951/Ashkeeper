@@ -1,3 +1,6 @@
+import { useState } from "react";
+import type { Model } from "../../lib/types/chat";
+import { label } from "../../lib/utils/models";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
@@ -8,7 +11,13 @@ import {
   WandSparkles,
   ArrowUpRight,
 } from "lucide-react";
-import { ACTION, BUTTON, LABELED_FIELD, ROW } from "../../lib/constants/styles";
+import {
+  FIELD,
+  ACTION,
+  BUTTON,
+  LABELED_FIELD,
+  ROW,
+} from "../../lib/constants/styles";
 import {
   scenes,
   type Kind,
@@ -18,18 +27,22 @@ import { size } from "../../lib/utils/models";
 import Player from "./Player";
 
 export default function Studio({
+  writers,
   studio: s,
   close,
 }: {
+  writers: Model[];
   studio: StudioState;
   close: () => void;
 }) {
   const { status, kind, clip, render, save, install } = s;
+  const [writerId, chooseWriter] = useState("");
+  const writer = writers.find((m) => m.id === writerId) ?? writers[0];
   const missing = status.data?.[kind] ?? 0;
   const error = status.error || render.error || save.error || install.error;
   const available = status.data?.supported;
   function back() {
-    if (render.isPending) void s.cancel();
+    if (render.isPending || s.improve.isPending) void s.cancel();
     close();
   }
   return (
@@ -48,7 +61,9 @@ export default function Studio({
               onClick={back}
             >
               <ArrowLeft size={17} />
-              {render.isPending ? "Stop and return" : "Back to chat"}
+              {render.isPending || s.improve.isPending
+                ? "Stop and return"
+                : "Back to chat"}
             </button>
             <Dialog.Title className="font-display text-2xl font-semibold">
               Studio
@@ -99,7 +114,13 @@ export default function Studio({
               className="min-w-0 text-sm"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (available && status.data?.runtime && !missing) s.generate();
+                if (
+                  available &&
+                  status.data?.runtime &&
+                  !missing &&
+                  !s.improve.data
+                )
+                  s.generate();
               }}
             >
               <fieldset
@@ -112,6 +133,7 @@ export default function Studio({
                     className={LABELED_FIELD}
                     value={kind}
                     onChange={(e) => {
+                      s.improve.reset();
                       s.setKind(e.target.value as Kind);
                       install.reset();
                       render.reset();
@@ -144,7 +166,10 @@ export default function Studio({
                       inputMode="numeric"
                       value={s.duration}
                       aria-invalid={!s.validDuration}
-                      onChange={(e) => s.setDuration(e.target.value.trim())}
+                      onChange={(e) => {
+                        s.improve.reset();
+                        s.setDuration(e.target.value.trim());
+                      }}
                     />
                   </label>
                   <label>
@@ -160,6 +185,76 @@ export default function Studio({
                   </label>
                 </div>
               </fieldset>
+              {writer && available && (
+                <div className="mt-3">
+                  <div className="flex items-center gap-3">
+                    <select
+                      aria-label="Prompt writer"
+                      className={FIELD + " min-w-0 flex-1"}
+                      disabled={s.busy}
+                      value={writer.id}
+                      onChange={(e) => {
+                        chooseWriter(e.target.value);
+                        s.improve.reset();
+                      }}
+                    >
+                      {writers.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {label(m.name)}
+                        </option>
+                      ))}
+                    </select>
+                    {s.improve.isPending ? (
+                      <button
+                        type="button"
+                        className={BUTTON + " text-ember min-h-control"}
+                        onClick={() => void s.cancel()}
+                      >
+                        <Square size={14} />
+                        Stop improving
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={
+                          s.busy || !s.prompt.trim() || !s.validDuration
+                        }
+                        className={BUTTON + " text-ember min-h-control"}
+                        onClick={() => s.improve.mutate(writer)}
+                      >
+                        <WandSparkles size={16} />
+                        Improve prompt
+                      </button>
+                    )}
+                  </div>
+                  {s.improve.error && (
+                    <p role="alert" className="mt-2 text-danger">
+                      {String(s.improve.error)}
+                    </p>
+                  )}
+                  {s.improve.data && (
+                    <div className="mt-3 border-l-2 border-ember pl-3">
+                      <p className="wrap-anywhere">{s.improve.data}</p>
+                      <div className="flex gap-4">
+                        <button
+                          type="button"
+                          className={BUTTON + " min-h-control text-ember"}
+                          onClick={() => s.setPrompt(s.improve.data!)}
+                        >
+                          Use suggestion
+                        </button>
+                        <button
+                          type="button"
+                          className={BUTTON + " min-h-control text-muted"}
+                          onClick={() => s.improve.reset()}
+                        >
+                          Keep original
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-4">
                 {!s.validDuration && (
                   <p className="mb-2 text-danger">
@@ -221,6 +316,7 @@ export default function Studio({
                     disabled={
                       !s.validDuration ||
                       !s.validSeed ||
+                      !!s.improve.data ||
                       !s.prompt.trim() ||
                       s.busy
                     }

@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { stop } from "./desktop";
+import { cleanRewrite } from "../constants/canvas";
+import type { Model } from "../types/chat";
+import { reply, stop } from "./desktop";
 
 export const scenes = [
   {
@@ -60,7 +62,7 @@ export function useStudio(enabled: boolean) {
     staleTime: 0,
   });
   const [kind, setKind] = useState<Kind>("music");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, updatePrompt] = useState("");
   const [duration, setDuration] = useState("30");
   const [seed, setSeed] = useState("");
   const [clip, setClip] = useState<Clip>();
@@ -96,7 +98,44 @@ export function useStudio(enabled: boolean) {
       return true;
     },
   });
-  const busy = render.isPending || save.isPending || install.isPending;
+  const improve = useMutation({
+    mutationFn: async (writer: Model) => {
+      let text = "";
+      const complete = await reply({
+        model: writer.id,
+        thinking: false,
+        canvasPrompt: true,
+        messages: [
+          {
+            role: "system",
+            content: [
+              "Rewrite the user's description as a single audio generation prompt. Keep their subject, mood, sounds and exclusions.",
+              kind === "music"
+                ? "Add musical detail about instruments, rhythm and tempo."
+                : "Describe sound sources, distance and timing. Avoid adding music unless requested.",
+              "Fit the sound into " +
+                duration +
+                " seconds. Return only the revised prompt, under 45 words, in the user's language.",
+            ].join(" "),
+          },
+          { role: "user", content: prompt.trim() },
+        ],
+        emit: (part) => {
+          text += part;
+        },
+      });
+      return complete ? cleanRewrite(text) : null;
+    },
+  });
+  function setPrompt(value: string) {
+    improve.reset();
+    updatePrompt(value);
+  }
+  const busy =
+    improve.isPending ||
+    render.isPending ||
+    save.isPending ||
+    install.isPending;
   const validDuration =
     /^\d+$/.test(duration) && +duration >= 1 && +duration <= 120;
   const validSeed = seed === "" || (/^\d+$/.test(seed) && +seed <= 2147483647);
@@ -121,6 +160,7 @@ export function useStudio(enabled: boolean) {
   }
   return {
     status,
+    improve,
     kind,
     setKind,
     prompt,
