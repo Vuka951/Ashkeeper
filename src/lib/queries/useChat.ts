@@ -8,6 +8,7 @@ export function useChat() {
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
   const [text, setText] = useState("");
+  const [draftId, setDraftId] = useState(0);
   const [file, setFile] = useState<Attachment | null>(null);
   const [cinder, setCinder] = useState<Cinder | null>(null);
   const lock = useRef(false);
@@ -65,6 +66,7 @@ export function useChat() {
         const complete = await reply({
           model: model.id,
           thinking: model.thinking && thinking,
+          image: file?.asText ? undefined : file?.image,
           messages: prompt(prior, body, cinder, file),
           emit: (chunk) => {
             content += chunk;
@@ -101,6 +103,7 @@ export function useChat() {
   function select(chat?: Chat) {
     if (lock.current) return;
     setActive(chat);
+    setDraftId((n) => n + 1);
     setText("");
     setFile(null);
     setCinder(null);
@@ -112,6 +115,7 @@ export function useChat() {
     setText,
     file,
     setFile,
+    draftId,
     cinder,
     setCinder,
     history,

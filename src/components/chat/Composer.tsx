@@ -1,3 +1,4 @@
+import ImageTools, { useVision } from "./ImageTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
@@ -8,6 +9,7 @@ import {
   X,
   Brain,
   FileText,
+  Image as ImageIcon,
   Flame,
 } from "lucide-react";
 import * as Switch from "@radix-ui/react-switch";
@@ -57,13 +59,24 @@ export default function Composer({
   const [composing, setComposing] = useState(false);
   const read = useMutation({
     mutationFn: readAttachment,
-    onSuccess: (f) => {
-      attach(f);
-      input.current?.focus();
-    },
   });
+  function loadAttachment(source: File) {
+    read.mutate(source, {
+      onSuccess: (f) => {
+        attach(f);
+        input.current?.focus();
+      },
+    });
+  }
   const listening = voice.dictate.isPending;
-  const disabled = listening || !text.trim() || read.isPending || busy;
+  const vision = useVision(model?.id, !!file?.image && !file.asText);
+  const disabled =
+    !!(file?.image && !file.asText && !vision.status.data?.installed) ||
+    !!(file?.asText && !file.text.trim()) ||
+    listening ||
+    !text.trim() ||
+    read.isPending ||
+    busy;
   function submit() {
     if (!disabled) {
       if (!model || !ready) manage();
@@ -87,10 +100,19 @@ export default function Composer({
               title="Remove attachment"
               onClick={() => attach(null)}
             >
-              <FileText size={16} />
+              {file.image ? <ImageIcon size={16} /> : <FileText size={16} />}
               <span className="truncate">{file.name}</span>
               <X size={14} />
             </button>
+          )}
+          {(file?.image || file?.asText) && (
+            <ImageTools
+              vision={vision}
+              key={file.image?.slice(-60) ?? file.name}
+              file={file}
+              attach={attach}
+              busy={busy || read.isPending}
+            />
           )}
           {cinder && (
             <button
@@ -154,6 +176,13 @@ export default function Composer({
         placeholder="Message Ashkeeper…"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
+        onPaste={(e) => {
+          const f = e.clipboardData.files[0];
+          if (f?.type.startsWith("image/") && !busy && !read.isPending) {
+            e.preventDefault();
+            loadAttachment(f);
+          }
+        }}
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onKeyDown={(e) => {
@@ -176,7 +205,7 @@ export default function Composer({
           ref={upload}
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) read.mutate(f);
+            if (f) loadAttachment(f);
             e.target.value = "";
           }}
         />
@@ -186,7 +215,7 @@ export default function Composer({
           className={ICON}
           disabled={busy || read.isPending}
           onClick={() => upload.current?.click()}
-          title="Attach a searchable PDF, text or code file"
+          title="Attach an image, PDF, text or code file"
           aria-label="Attach file"
         >
           <Paperclip size={19} />

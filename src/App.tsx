@@ -25,6 +25,7 @@ import Cinders from "./components/chat/Cinders";
 
 export default function App() {
   const chat = useChat();
+  const visual = !!(chat.file?.image || chat.file?.asText);
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
@@ -185,9 +186,13 @@ export default function App() {
         )}
         <div
           className={
-            chat.active
-              ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
-              : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
+            visual
+              ? chat.active
+                ? "max-h-[85%] overflow-auto px-6 py-3"
+                : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
+              : chat.active
+                ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
+                : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
           }
         >
           <div
@@ -195,13 +200,14 @@ export default function App() {
               "mx-auto w-full max-w-3xl " + (!chat.active ? "my-auto" : "")
             }
           >
-            {!chat.active && <Welcome />}
+            {!chat.active && !visual && <Welcome />}
             {chat.error && (
               <p role="alert" className="mb-3 text-sm text-danger">
                 {chat.error}
               </p>
             )}
             <Composer
+              key={chat.draftId}
               voice={voice}
               setup={() => setPanel("voice")}
               text={chat.text}
@@ -220,7 +226,7 @@ export default function App() {
               stop={chat.stop}
               send={send}
             />
-            {!chat.active && !blocked && (
+            {!chat.active && !visual && !blocked && (
               <Starters
                 select={(c) => {
                   chat.setCinder(c);

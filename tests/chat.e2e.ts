@@ -37,6 +37,16 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "vision_status":
+              return {
+                installed: !!localStorage.getItem("adapter"),
+                bytes: 668227264,
+              };
+            case "install_vision":
+              localStorage.setItem("adapter", "yes");
+              return;
+            case "extract_text":
+              return "Invoice KJ-70429";
             case "hub_search":
               if (args.source === "image-xl")
                 return [{ title: "Sky", id: "sky", bytes: 12000000000 }];
@@ -327,6 +337,7 @@ test.beforeEach(async ({ page }) => {
               args.tokens.onmessage("reply");
               return true;
             case "save_chat":
+              localStorage.setItem("savedVision", JSON.stringify(args.chat));
               chats = [
                 args.chat,
                 ...chats.filter((c) => c.id !== args.chat.id),
@@ -773,50 +784,62 @@ test("the model picker handles file questions with no model installed", async ({
   await expect(input).toHaveValue("List all files on my desktop");
 });
 
-test("a searchable PDF adds its text to the current question", async ({
-  page,
-}) => {
-  // A single synthetic page keeps the test independent of local documents.
-  const stream = "BT /F1 14 Tf 50 700 Td (A lantern by the lake) Tj ET";
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    "<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream",
-  ];
-  let pdf = "%PDF-1.4\n";
-  const offsets = objects.map((body, i) => {
-    const start = pdf.length;
-    pdf += i + 1 + " 0 obj\n" + body + "\nendobj\n";
-    return String(start).padStart(10, "0") + " 00000 n \n";
-  });
-  const start = pdf.length;
-  pdf +=
-    "xref\n0 6\n0000000000 65535 f \n" +
-    offsets.join("") +
-    "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" +
-    start +
-    "\n%%EOF";
-  await page.locator("input[type=file]").setInputFiles({
-    name: "Story.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from(pdf),
-  });
-  await expect(page.getByTitle("Remove attachment")).toBeVisible({
-    timeout: 10000,
-  });
-  const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
-  await input.fill("What is by the lake?");
-  await input.press("Enter");
-  await expect(page.getByText("Example reply")).toBeVisible();
-  const request = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("lastRequest")!),
+for (const scanned of [true, false])
+  test(
+    scanned
+      ? "a scanned PDF uses local OCR"
+      : "a searchable PDF adds its text to the current question",
+    async ({ page }) => {
+      // A single synthetic page keeps the test independent of local documents.
+      const stream = scanned
+        ? "0 0 0 rg 10 10 30 30 re f"
+        : "BT /F1 14 Tf 50 700 Td (A lantern by the lake) Tj ET";
+      const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Length " +
+          stream.length +
+          " >>\nstream\n" +
+          stream +
+          "\nendstream",
+      ];
+      let pdf = "%PDF-1.4\n";
+      const offsets = objects.map((body, i) => {
+        const start = pdf.length;
+        pdf += i + 1 + " 0 obj\n" + body + "\nendobj\n";
+        return String(start).padStart(10, "0") + " 00000 n \n";
+      });
+      const start = pdf.length;
+      pdf +=
+        "xref\n0 6\n0000000000 65535 f \n" +
+        offsets.join("") +
+        "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" +
+        start +
+        "\n%%EOF";
+      await page.locator("input[type=file]").setInputFiles({
+        name: "Story.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from(pdf),
+      });
+      await expect(page.getByTitle("Remove attachment")).toBeVisible({
+        timeout: 10000,
+      });
+      const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+      await input.fill("What is by the lake?");
+      await input.press("Enter");
+      await expect(page.getByText("Example reply")).toBeVisible();
+      const request = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      );
+      expect(request.messages.at(-1).content).toContain(
+        scanned
+          ? "[Page 1] Invoice KJ-70429"
+          : "[Page 1] A lantern by the lake",
+      );
+    },
   );
-  expect(request.messages.at(-1).content).toContain(
-    "[Page 1] A lantern by the lake",
-  );
-});
 
 test("going offline keeps installed models usable and reports download errors", async ({
   page,
@@ -1713,6 +1736,49 @@ for (const area of ["Canvas", "Studio"]) {
       await expect(
         page.getByRole("button", { name: "Remove from favourites" }),
       ).toBeVisible();
+    },
+  );
+}
+for (const width of [1440, 580]) {
+  test(
+    "Vision and OCR keep image bytes out of saved messages at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const field = page.getByRole("textbox", { name: "Message Ashkeeper" });
+      const attach = () =>
+        page.locator("input[type=file]").setInputFiles("public/lantern.png");
+      await attach();
+      await page.getByRole("button", { name: /Download vision/ }).click();
+      await expect(page.getByText(/Ask about this image/)).toBeVisible();
+      await field.fill("What is glowing?");
+      await page.screenshot({
+        path: info.outputPath("vision-" + width + ".png"),
+      });
+      await field.press("Enter");
+      await expect(page.getByText("Example reply")).toBeVisible();
+      const last = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!));
+      expect((await last()).image).toMatch(/^iVBOR/);
+      expect(
+        await page.evaluate(() => localStorage.getItem("savedVision")),
+      ).not.toContain("iVBOR");
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByRole("button", { name: /^New chat/ }).click();
+      await attach();
+      await page.getByRole("button", { name: "Extract text" }).click();
+      const text = page.getByRole("textbox", { name: /Extracted text/ });
+      await expect(text).toHaveValue("Invoice KJ-70429");
+      await text.fill("Invoice 123");
+      await checkFormControls(text.locator(".."));
+      await expect(page.getByTitle("Send message")).toBeInViewport();
+      await page.screenshot({ path: info.outputPath("ocr-" + width + ".png") });
+      await field.fill("Which invoice?");
+      await field.press("Enter");
+      await expect(page.getByText("Example reply")).toBeVisible();
+      expect((await last()).image).toBeUndefined();
+      expect((await last()).messages.at(-1).content).toContain("Invoice 123");
     },
   );
 }

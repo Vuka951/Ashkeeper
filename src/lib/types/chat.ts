@@ -15,7 +15,12 @@ export type Message = {
   tool?: boolean;
 };
 export type Chat = { id: string; title: string; messages: Message[] };
-export type Attachment = { name: string; text: string };
+export type Attachment = {
+  name: string;
+  text: string;
+  image?: string;
+  asText?: boolean;
+};
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
   "studio" | "canvas" | "models" | "cinders" | "delete" | "voice" | null;

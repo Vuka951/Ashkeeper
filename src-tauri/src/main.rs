@@ -7,6 +7,7 @@ mod retention;
 mod store;
 mod studio;
 mod template;
+mod vision;
 mod voice;
 use tauri::Manager;
 
@@ -26,6 +27,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             retention::history_preferences,
             retention::update_history,
+            vision::vision_status,
+            vision::install_vision,
+            vision::extract_text,
             studio::studio_status,
             studio::studio_install,
             studio::studio_render,
