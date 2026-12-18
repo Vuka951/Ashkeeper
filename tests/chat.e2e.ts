@@ -2620,3 +2620,62 @@ for (const width of [1440, 580]) {
     },
   );
 }
+
+for (const width of [1440, 580]) {
+  test(
+    "Settings, offline handbook and conversation at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      const settings = async () => {
+        if (width === 580) await click("Show sidebar");
+        await click("Settings");
+      };
+      const d = page.getByRole("dialog");
+      await settings();
+      await page.screenshot({
+        path: info.outputPath("settings-" + width + ".png"),
+      });
+      await click("Ashkeeper guide");
+      await checkFormControls(d);
+      await d.getByLabel("Find in guide").fill("Whisper");
+      await checkFormControls(d);
+      await expect(
+        d.getByText("Voice conversation and dictation"),
+      ).toBeVisible();
+      await click("Close");
+      await settings();
+      await click("Voice");
+      await d
+        .getByRole("combobox", { name: "Offline voice" })
+        .selectOption("Daniel");
+      await checkFormControls(d);
+      await click("Close");
+      await page.evaluate(() =>
+        localStorage.setItem("utterance", "tell me a story"),
+      );
+      await click("Voice chat");
+      await click("Start conversation");
+      await expect(d.getByText("Speaking…")).toBeVisible();
+      await expect(d.getByText("tell me a story")).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("talk-" + width + ".png"),
+      });
+      await click("Interrupt");
+      await expect(d.getByText("Listening…")).toBeVisible();
+      await click("Send now");
+      await expect(d.getByText("Speaking…")).toBeVisible();
+      const request = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      );
+      expect(request.messages.at(-1).content).toContain("test sentence");
+      expect(request.messages[1].content).toContain("tell me a story");
+      await page.keyboard.press("Escape");
+      await expect(d).toHaveCount(0);
+      await expect(page.getByText("Example reply")).toHaveCount(2);
+    },
+  );
+}

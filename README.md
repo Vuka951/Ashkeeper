@@ -50,7 +50,7 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 ## First conversation
 
 1. Open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
-2. Already have a trusted chat model with a chat template? Open **Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
+2. Already have a trusted chat model with a chat template? Open **Settings → Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.
 
@@ -66,7 +66,7 @@ Use the trash icon beside an installed item to remove it. Confirming deletes Ash
 
 ## Choose what the Keeper remembers
 
-Open **Memories → New memory** or click the bookmark beside one of your messages. Review the note and choose **Global** for every chat or a project for just its conversations. Nothing is saved as a memory until you click **Save memory**.
+Open **Settings → Memories → New memory** or click the bookmark beside one of your messages. Review the note and choose **Global** for every chat or a project for just its conversations. Nothing is saved as a memory until you click **Save memory**.
 
 Try “Use metric units” globally and “The crew travels by sailing ship” in a campaign. The current request takes priority. Each set has room for 800 characters to keep prompts short. Memories live in the same unencrypted local database as chats. Keep passwords and other secrets out of them.
 
@@ -171,7 +171,7 @@ Unlimited history and favourites use disk space. Export important PNGs and WAVs 
 
 ## Teach the Keeper a trick
 
-A Cinder is a set of instructions you can reuse. Choose **Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
+A Cinder is a set of instructions you can reuse. Choose **Settings → Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
 
 > Ask me what I expected the code to do, then what happened. Ask one question at a time. Let me find the bug before you suggest a fix.
 
@@ -192,7 +192,21 @@ Paste a screenshot into chat or use the paperclip to attach a PNG, JPEG or WebP.
 
 For example, attach `package.json` with the paperclip and ask “Which scripts can I run, and what do they do?” The Keeper can explain the file you share. It can’t search folders, run scripts or change files on your computer.
 
+## A mystery at the Hearthside Tavern
+
+Open **Projects → Hearthside Tavern (example)**. A key has gone missing. Continue the sample chat or ask a fresh chat in that project who runs the tavern. Look in **Settings → Memories** to see how the Keeper knows.
+
+Open **Settings → Ashkeeper guide** to read the guide offline. In **Library**, try searching the **Getting started** shelf for “How do I talk to the Keeper?” once you’ve downloaded the search model. The same guide doubles as a source you can cite.
+
+Try **Canvas → Fantasy illustration** for a clue in the snow, or **Studio → Presets → Tavern ambience** for the sound of the inn.
+
+Ashkeeper adds the Library guide and project once, including on upgrade. Delete them like your own work. Removing the project leaves its chat in General chats. To update the guide during development, edit `docs/guide.txt` and rebuild its search vectors with `python3 scripts/embed-guide.py /path/to/llama-server /path/to/Qwen3-Embedding-0.6B-Q8_0.gguf`.
+
 ## Talk to the Keeper
+
+For a conversation, open **Settings → Voice** and set up Whisper. On macOS you can preview installed voices, including enhanced voices if available. Windows and Linux use the system default.
+
+With an empty draft, choose **Voice chat → Start conversation**. Pause for about a second to send each turn. The microphone stays off while the Keeper answers. Choose **Interrupt** to skip playback and speak again. Say “stop listening” on your turn or press Escape to end. After 30 seconds without speech, listening stops.
 
 Click the microphone, speak, then click **Done**. Whisper adds the words at your cursor. Edit the draft and press Enter when you're ready. Escape discards the recording. The microphone stops after two minutes.
 

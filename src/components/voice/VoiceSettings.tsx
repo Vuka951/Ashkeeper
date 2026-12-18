@@ -1,6 +1,11 @@
 import { Download } from "lucide-react";
 import Sheet from "../shared/Sheet";
-import { ACTION, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
+import {
+  BUTTON,
+  ACTION,
+  LABELED_FIELD,
+  CHECKBOX,
+} from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 const languages = {
   auto: "Detect automatically",
@@ -26,7 +31,10 @@ export default function VoiceSettings({
     <Sheet
       title="Voice"
       description="Dictation fills in your draft. You can edit it before sending. Audio stays in memory during transcription."
-      close={close}
+      close={() => {
+        if (voice.speak.isPending) voice.cancel();
+        close();
+      }}
     >
       <div className="space-y-5 text-sm">
         {status.isError && (
@@ -106,9 +114,39 @@ export default function VoiceSettings({
               <option value="220">Faster</option>
             </select>
           </label>
+          {!!status.data?.speakers?.length && (
+            <label className="block">
+              Offline voice
+              <select
+                className={LABELED_FIELD}
+                value={voice.speaker}
+                onChange={(e) => voice.setSpeaker(e.target.value)}
+              >
+                <option value="">System default</option>
+                {status.data.speakers.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            disabled={!status.data?.playback}
+            onClick={() =>
+              voice.speak.isPending
+                ? voice.cancel()
+                : voice.speak.mutate({
+                    index: -1,
+                    text: "Welcome to Ashkeeper. Shall we plan our next adventure?",
+                  })
+            }
+          >
+            {voice.speak.isPending ? "Stop preview" : "Preview voice"}
+          </button>
+          {voice.error && <p role="alert">{voice.error}</p>}
           <p className="text-muted">
-            Uses the default voice on this computer. Press Escape to stop
-            playback.
+            Voice chat sends each turn after a short pause. For a more natural
+            sound on Mac, install an enhanced system voice and reopen Ashkeeper.
           </p>
         </div>
       </div>

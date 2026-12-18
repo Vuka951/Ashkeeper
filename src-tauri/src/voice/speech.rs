@@ -19,6 +19,34 @@ pub fn available() -> bool {
     speaker().is_some_and(|p| p.is_file())
 }
 
+pub fn speakers() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        LIST.get_or_init(|| {
+            let Ok(output) = std::process::Command::new("/usr/bin/say")
+                .args(["-v", "?"])
+                .output()
+            else {
+                return vec![];
+            };
+            let mut names: Vec<_> = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let (start, _) = line.split_once('#')?;
+                    let (name, _) = start.trim().rsplit_once(char::is_whitespace)?;
+                    Some(name.trim().to_owned())
+                })
+                .collect();
+            names.sort();
+            names.dedup();
+            names
+        })
+        .clone()
+    }
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
+}
 fn command(speed: u16) -> Result<Command, String> {
     if !(100..=260).contains(&speed) {
         return Err("Unsupported playback speed.".into());
@@ -62,8 +90,15 @@ async fn run(mut cmd: Command, text: String) -> Result<(), String> {
     }
     Ok(())
 }
-pub async fn play(text: String, speed: u16) -> Result<(), String> {
-    run(command(speed)?, text).await
+pub async fn play(text: String, speed: u16, speaker: Option<String>) -> Result<(), String> {
+    let mut cmd = command(speed)?;
+    if let Some(name) = speaker.filter(|n| !n.is_empty()) {
+        if !speakers().contains(&name) {
+            return Err("Choose an installed voice in Settings.".into());
+        }
+        cmd.arg("-v").arg(name);
+    }
+    run(cmd, text).await
 }
 
 #[cfg(all(test, target_os = "macos"))]

@@ -4,6 +4,7 @@ import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useState, type RefObject } from "react";
 import {
   Paperclip,
+  AudioLines,
   ArrowUp,
   Square,
   X,
@@ -19,6 +20,7 @@ import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
   voice: Voice;
   setup: () => void;
+  talk: () => void;
   text: string;
   change: (s: string) => void;
   send: () => void;
@@ -39,6 +41,7 @@ interface Props {
 export default function Composer({
   voice,
   setup,
+  talk,
   text,
   change,
   send,
@@ -286,7 +289,19 @@ export default function Composer({
             </Switch.Thumb>
           </Switch.Root>
         )}
-        <div className={listening ? "flex flex-1" : "ml-auto"}>
+        <div className={listening ? "flex flex-1" : "ml-auto flex"}>
+          {!listening && !busy && model && ready && !text.trim() && (
+            <button
+              type="button"
+              className={ICON}
+              title="Voice chat"
+              aria-label="Voice chat"
+              disabled={read.isPending || voice.speak.isPending}
+              onClick={talk}
+            >
+              <AudioLines size={19} />
+            </button>
+          )}
           <Dictation
             busy={busy || read.isPending}
             setup={setup}

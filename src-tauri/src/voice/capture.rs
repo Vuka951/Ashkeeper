@@ -76,8 +76,40 @@ where
         .map_err(|_| format!("Couldn't open the default microphone. {PERMISSION}"))
 }
 
+// Evaluate 20 ms frames once. Ignore clicks and short pauses between words.
+#[derive(Default)]
+struct Endpoint {
+    offset: usize,
+    voiced: usize,
+    quiet: usize,
+    started: bool,
+}
+impl Endpoint {
+    fn update(&mut self, samples: &[f32], rate: usize) -> bool {
+        let size = rate / 50;
+        for frame in samples[self.offset..].chunks_exact(size) {
+            self.offset += size;
+            let power = frame.iter().map(|x| x * x).sum::<f32>() / size as f32;
+            if power > 0.009_f32.powi(2) {
+                self.voiced += 1;
+                self.quiet = 0;
+                self.started |= self.voiced >= 8;
+            } else {
+                self.quiet += 1;
+                if !self.started && self.quiet >= 5 {
+                    self.voiced = 0;
+                }
+                if self.started && self.quiet >= 55 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
 pub fn record(
     control: watch::Receiver<Action>,
+    automatic: bool,
     notify: tauri::ipc::Channel<&'static str>,
 ) -> Result<Option<Vec<u8>>, String> {
     #[cfg(target_os = "macos")]
@@ -110,6 +142,7 @@ pub fn record(
     }
     stream.play().map_err(|_| PERMISSION)?;
     notify.send("recording").map_err(|_| "Window closed.")?;
+    let mut endpoint = Endpoint::default();
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(LIMIT as u64) {
         if failed.load(Ordering::Relaxed) {
@@ -119,6 +152,15 @@ pub fn record(
             Action::Cancel => return Ok(None),
             Action::Finish => break,
             Action::Listen => {}
+        }
+        if automatic {
+            let frames = samples.lock().map_err(|_| "Recording interrupted.")?;
+            if endpoint.update(&frames, rate) {
+                break;
+            }
+            if !endpoint.started && start.elapsed() > Duration::from_secs(30) {
+                return Err("Voice chat paused after 30 seconds without speech.".into());
+            }
         }
         std::thread::sleep(Duration::from_millis(30));
     }
@@ -163,6 +205,24 @@ fn wav(audio: &[f32], rate: usize) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn silence_ends_only_a_spoken_turn() {
+        for rate in [16000, 44100, 48000] {
+            let mut e = Endpoint::default();
+            let mut audio = vec![0.001; rate];
+            audio[0] = 1.;
+            assert!(!e.update(&audio, rate));
+            audio.extend(vec![0.1; rate / 2]);
+            audio.extend(vec![0.; rate / 2]);
+            assert!(!e.update(&audio, rate));
+            assert!(e.started);
+            audio.extend(vec![0.04; rate / 2]);
+            audio.extend(vec![0.; rate]);
+            assert!(!e.update(&audio, rate));
+            audio.extend(vec![0.; rate / 5]);
+            assert!(e.update(&audio, rate));
+        }
+    }
     #[test]
     fn wav_is_always_sixteen_khz() {
         for rate in [8000, 16000, 44100, 48000, 96000] {

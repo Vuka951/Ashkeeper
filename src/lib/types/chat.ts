@@ -57,6 +57,7 @@ export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
   | "settings"
   | "guide"
+  | "conversation"
   | "memories"
   | "projects"
   | "library"

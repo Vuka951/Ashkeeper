@@ -66,6 +66,7 @@ pub struct Status {
     whisper: bool,
     model: bool,
     playback: bool,
+    speakers: Vec<String>,
 }
 #[tauri::command]
 pub fn voice_status(store: State<Store>) -> Status {
@@ -73,6 +74,7 @@ pub fn voice_status(store: State<Store>) -> Status {
         whisper: executable("whisper-cli").is_some(),
         model: store.0.join("models").join(FILE).is_file(),
         playback: speech::available(),
+        speakers: speech::speakers(),
     }
 }
 #[tauri::command]
@@ -141,6 +143,7 @@ pub async fn dictate(
     voice: State<'_, Voice>,
     store: State<'_, Store>,
     lang: String,
+    automatic: Option<bool>,
     notify: Channel<&'static str>,
 ) -> Result<Option<String>, String> {
     if !matches!(
@@ -158,9 +161,11 @@ pub async fn dictate(
     }
     let (_session, mut control) = voice.acquire()?;
     let recorder = control.clone();
-    let audio = tauri::async_runtime::spawn_blocking(move || capture::record(recorder, notify))
-        .await
-        .map_err(|_| "Recording interrupted.")??;
+    let audio = tauri::async_runtime::spawn_blocking(move || {
+        capture::record(recorder, automatic.unwrap_or(false), notify)
+    })
+    .await
+    .map_err(|_| "Recording interrupted.")??;
     let Some(audio) = audio else { return Ok(None) };
     tokio::select! {
        biased;
@@ -170,12 +175,17 @@ pub async fn dictate(
     }
 }
 #[tauri::command]
-pub async fn speak(voice: State<'_, Voice>, text: String, speed: u16) -> Result<(), String> {
+pub async fn speak(
+    voice: State<'_, Voice>,
+    text: String,
+    speed: u16,
+    speaker: Option<String>,
+) -> Result<(), String> {
     let (_session, mut control) = voice.acquire()?;
     tokio::select! {
        biased;
        _=cancelled(&mut control)=>Ok(()),
-       result=speech::play(text,speed)=>result
+       result=speech::play(text,speed,speaker)=>result
     }
 }
 #[cfg(test)]

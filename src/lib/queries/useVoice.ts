@@ -3,7 +3,12 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { insertSpeech, spokenText } from "../utils/speech";
 
-type Status = { whisper: boolean; model: boolean; playback: boolean };
+type Status = {
+  whisper: boolean;
+  model: boolean;
+  playback: boolean;
+  speakers?: string[];
+};
 type Phase = "starting" | "recording" | "transcribing";
 export function useVoice(
   input: RefObject<HTMLTextAreaElement | null>,
@@ -13,6 +18,7 @@ export function useVoice(
     queryKey: ["voice"],
     queryFn: () => invoke<Status>("voice_status"),
   });
+  const [speaker, pick] = useState(localStorage.getItem("voice.speaker") ?? "");
   const [phase, setPhase] = useState<Phase>("starting");
   const [playing, setPlaying] = useState<number>();
   const [error, setError] = useState("");
@@ -63,7 +69,11 @@ export function useVoice(
     mutationFn: async ({ index, text }: { index: number; text: string }) => {
       setPlaying(index);
       setError("");
-      await invoke("speak", { text: spokenText(text), speed });
+      await invoke("speak", {
+        text: spokenText(text),
+        speed,
+        speaker: speaker || null,
+      });
     },
     onError: (e) => setError(String(e)),
     onSettled: () => setPlaying(undefined),
@@ -79,6 +89,11 @@ export function useVoice(
     error,
     phase,
     playing,
+    speaker,
+    setSpeaker: (v: string) => {
+      pick(v);
+      localStorage.setItem("voice.speaker", v);
+    },
     dictate,
     speak,
     auto,

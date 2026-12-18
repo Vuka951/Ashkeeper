@@ -48,16 +48,18 @@ export function useChat(project?: Project, defaults: number[] = []) {
     mutationFn: async ({
       model,
       thinking,
+      spoken,
     }: {
       model: Model;
+      spoken?: string;
       thinking: boolean;
     }) => {
-      if (lock.current || !text.trim()) return;
+      if (lock.current || !(spoken ?? text).trim()) return;
       lock.current = true;
       cancelled.current = false;
       setError("");
       const prior = active?.messages ?? [];
-      const body = text.trim();
+      const body = (spoken ?? text).trim();
       const photos = file?.asText ? [] : (file?.images ?? []);
       const previous = recent(active);
       const changed =
@@ -140,7 +142,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
             file,
             passages,
             project?.instructions,
-            context,
+            context +
+              (spoken
+                ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
+                : ""),
           ),
           emit: (chunk) => {
             content += chunk;

@@ -11,6 +11,7 @@ import { useCanvas } from "./lib/queries/useCanvas";
 import { useModelInstall } from "./lib/queries/useModelInstall";
 import LocalStatus from "./components/chat/LocalStatus";
 import Guide from "./components/library/Guide";
+import Conversation from "./components/voice/Conversation";
 import Settings from "./components/shared/Settings";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
@@ -328,6 +329,7 @@ export default function App() {
               <Composer
                 key={chat.draftId}
                 voice={voice}
+                talk={() => setPanel("conversation")}
                 setup={() => setPanel("voice")}
                 text={chat.text}
                 change={chat.setText}
@@ -360,6 +362,25 @@ export default function App() {
         </main>
         {panel === "settings" && <Settings close={close} open={setPanel} />}
         {panel === "guide" && <Guide close={close} />}
+        {panel === "conversation" && model && (
+          <Conversation
+            voice={voice}
+            close={close}
+            setup={() => setPanel("voice")}
+            stop={chat.stop}
+            problem={chat.error}
+            ask={(spoken) => {
+              if (
+                project?.shelves.length &&
+                chat.inherit &&
+                !chat.file &&
+                (sources.isPending || sources.error || !defaults.length)
+              )
+                throw Error("Check your project documents in Library first.");
+              return chat.send.mutateAsync({ model, thinking, spoken });
+            }}
+          />
+        )}
         {panel === "memories" && (
           <Memories
             projects={projects.data}
