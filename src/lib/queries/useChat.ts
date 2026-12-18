@@ -11,6 +11,12 @@ function recent(chat?: Chat) {
       ?.images ?? []
   );
 }
+function attachment(chat?: Chat): Attachment | null {
+  const audio = chat?.messages.findLast((m) => m.role === "user")?.audio;
+  if (audio?.length) return { name: "Studio", audio, text: "" };
+  const images = recent(chat);
+  return images.length ? { name: "Images", text: "", images } : null;
+}
 export function useChat() {
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
@@ -54,7 +60,8 @@ export function useChat() {
       const question: Message = {
         role: "user",
         content: body,
-        file: photos.length ? undefined : file?.name,
+        audio: file?.audio,
+        file: photos.length || file?.audio ? undefined : file?.name,
         images: changed
           ? photos.map(({ id, name, thumb, canvas }) => ({
               id,
@@ -118,10 +125,7 @@ export function useChat() {
         const result = render(!complete);
         setActive(result);
         for (const p of photos) if (p.png) pending.current.set(p.id, p.png);
-        const saved = recent(result);
-        setFile(
-          saved.length ? { name: "Images", text: "", images: saved } : null,
-        );
+        setFile(attachment(result));
         try {
           await save(
             result,
@@ -151,8 +155,7 @@ export function useChat() {
     setDraftId((n) => n + 1);
     setText("");
     pending.current.clear();
-    const images = recent(chat);
-    setFile(images.length ? { name: "Images", text: "", images } : null);
+    setFile(attachment(chat));
     setCinder(null);
     setError("");
   }

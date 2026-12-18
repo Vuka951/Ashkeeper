@@ -1,5 +1,7 @@
+import { useMutation } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
-import type { Model } from "../../lib/types/chat";
+import type { Model, AudioTake, Attachment } from "../../lib/types/chat";
 import { label } from "../../lib/utils/models";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -19,7 +21,11 @@ import {
   LABELED_FIELD,
   ROW,
 } from "../../lib/constants/styles";
-import { type Kind, type StudioState } from "../../lib/queries/useStudio";
+import {
+  type Kind,
+  type StudioState,
+  type RecordTake,
+} from "../../lib/queries/useStudio";
 import { size } from "../../lib/utils/models";
 import { groups, scenes } from "../../lib/constants/studio";
 import History from "./History";
@@ -27,9 +33,13 @@ import Player from "./Player";
 
 export default function Studio({
   writers,
+  file,
+  attach,
   studio: s,
   close,
 }: {
+  file: Attachment | null;
+  attach: (takes: AudioTake[]) => void;
   writers: Model[];
   studio: StudioState;
   close: () => void;
@@ -42,8 +52,24 @@ export default function Studio({
   const [writerId, chooseWriter] = useState("");
   const writer = writers.find((m) => m.id === writerId) ?? writers[0];
   const missing = status.data?.[kind] ?? 0;
+  const analyze = useMutation({
+    mutationFn: async (t: RecordTake) => {
+      const takes = file?.audio ?? [];
+      if (file && !file.audio)
+        throw Error("Finish or remove your chat attachment first.");
+      if (takes.some((a) => a.id === t.id))
+        throw Error("This take is already in chat.");
+      if (takes.length >= 2)
+        throw Error("Remove a take in chat before adding another.");
+      const analysis = await invoke<string>("listen", { id: t.id });
+      const { id, kind, prompt, seed, seconds } = t;
+      return [...takes, { id, kind, prompt, seed, seconds, analysis }];
+    },
+  });
+  const send = (t: RecordTake) => analyze.mutate(t, { onSuccess: attach });
   const error = status.error || render.error || save.error || install.error;
   const available = status.data?.supported;
+  const historyCount = s.history.data?.length ?? 0;
   function back() {
     if (render.isPending || s.improve.isPending) void s.cancel();
     close();
@@ -106,10 +132,41 @@ export default function Studio({
           </Dialog.Description>
           <div className="mx-auto grid w-full max-w-6xl items-start gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
             <div className="min-w-0">
+              {analyze.isPending && (
+                <p role="status" className="mb-2 text-sm text-muted">
+                  Listening on this Mac…
+                </p>
+              )}
+              {analyze.error && (
+                <p role="alert" className="mb-2 text-sm text-danger">
+                  {String(analyze.error)}
+                </p>
+              )}
+              {view === "history" && historyCount > 0 && (
+                <p className="mb-3 text-caption text-muted">
+                  Use the chat icon to analyse a take locally and ask for
+                  feedback.
+                </p>
+              )}
               {view === "history" ? (
-                <History studio={s} close={() => setTab("player")} />
+                <History
+                  send={send}
+                  listening={analyze.isPending}
+                  studio={s}
+                  close={() => setTab("player")}
+                />
               ) : view === "player" && clip ? (
-                <Player key={clip.url} clip={clip} studio={s} />
+                <>
+                  <Player key={clip.url} clip={clip} studio={s} />
+                  <button
+                    className={BUTTON + " min-h-control text-ember"}
+                    disabled={s.busy || analyze.isPending}
+                    onClick={() => send(clip)}
+                  >
+                    <AudioLines size={16} />
+                    Send to chat
+                  </button>
+                </>
               ) : (
                 <>
                   <div className="mb-5 flex items-center gap-3">
@@ -169,7 +226,7 @@ export default function Studio({
             >
               <fieldset
                 className="min-w-0 space-y-4"
-                disabled={s.busy || available === false}
+                disabled={s.busy || analyze.isPending || available === false}
               >
                 <label className="block">
                   Audio model

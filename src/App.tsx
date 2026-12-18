@@ -1,3 +1,6 @@
+import AudioRevision, {
+  type AudioReview,
+} from "./components/studio/AudioRevision";
 import Studio from "./components/studio/Studio";
 import { useStudio } from "./lib/queries/useStudio";
 import Revision, { type RevisionInput } from "./components/canvas/Revision";
@@ -27,11 +30,12 @@ import Cinders from "./components/chat/Cinders";
 export default function App() {
   const chat = useChat();
   const [revision, setRevision] = useState<RevisionInput>();
-  const visual = !!(chat.file?.images || chat.file?.asText);
+  const [review, setReview] = useState<AudioReview>();
+  const visual = !!(chat.file?.images || chat.file?.asText || chat.file?.audio);
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
-  const studio = useStudio(panel === "studio");
+  const studio = useStudio(panel === "studio" || panel === "audio-revision");
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
   );
@@ -82,6 +86,7 @@ export default function App() {
   }
   function close() {
     setRevision(undefined);
+    setReview(undefined);
     setPanel(null);
     input.current?.focus();
   }
@@ -183,10 +188,16 @@ export default function App() {
         </header>
         {chat.active && (
           <MessageList
+            chatId={chat.active.id}
             voice={voice}
             reuse={(images) => {
               chat.setFile({ name: "Images", text: "", images });
               input.current?.focus();
+            }}
+            remix={(audio, reply) => {
+              if (voice.speak.isPending) voice.cancel();
+              setReview({ audio, reply, chat: chat.active!.id });
+              setPanel("audio-revision");
             }}
             revise={(images, reply) => {
               if (voice.speak.isPending) voice.cancel();
@@ -254,8 +265,25 @@ export default function App() {
         </div>
       </main>
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
+      {panel === "audio-revision" && review && (
+        <AudioRevision input={review} studio={studio} close={close} />
+      )}
       {panel === "studio" && (
         <Studio
+          file={chat.file}
+          attach={(audio) => {
+            chat.setFile({ name: "Studio", audio, text: "" });
+            const single =
+              "What could improve this take? Suggest a revised Studio prompt.";
+            if (!chat.text.trim() || chat.text === single)
+              chat.setText(
+                audio.length > 1
+                  ? "Compare these takes and suggest a revised Studio prompt for each."
+                  : single,
+              );
+            close();
+            requestAnimationFrame(() => input.current?.focus());
+          }}
           writers={ready.data ? (models.data ?? []) : []}
           studio={studio}
           close={close}

@@ -4,6 +4,7 @@ mod engine;
 mod hub;
 mod models;
 mod retention;
+mod sound;
 mod store;
 mod studio;
 mod template;
@@ -30,6 +31,8 @@ fn main() {
             vision::vision_status,
             vision::install_vision,
             vision::extract_text,
+            sound::listen,
+            sound::chat_audio,
             studio::studio_status,
             studio::studio_install,
             studio::studio_render,

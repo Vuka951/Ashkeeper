@@ -32,15 +32,30 @@ export function revisedScene(original: Scene, text: string): Scene {
 }
 
 export type Suggestion = { image?: number; text: string };
-export function suggestions(reply: string): Suggestion[] {
-  const lines = reply.split(/\r?\n/);
+export function suggestions(reply: string, audio = false): Suggestion[] {
+  const lines = (
+    audio
+      ? reply.replace(
+          /([.?!])\s+(?=(?:\*\*)?(?:improved|revised|suggested) (?:audio |studio )?prompt:)/gi,
+          "$1\n",
+        )
+      : reply
+  ).split(/\r?\n/);
   const found: Suggestion[] = [];
   let image: number | undefined;
   let pending = false;
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i].trim();
     if (!line) continue;
-    const heading = line.replace(/^[#>*\s-]+/, "").replace(/\*\*/g, "");
+    const heading = (
+      audio
+        ? line
+            .replace(/\b(?:take|clip|audio)\s*#?(\d+)\b/gi, "Image $1")
+            .replace(/\b(?:studio|audio|music|sfx) prompt\b/gi, "prompt")
+        : line
+    )
+      .replace(/^[#>*\s-]+/, "")
+      .replace(/\*\*/g, "");
     const number = heading.match(/^(?:\d+[.)]\s*)?image\s*#?(\d+)\b/i);
     if (number) {
       image = Number(number[1]);
@@ -70,7 +85,15 @@ export function suggestions(reply: string): Suggestion[] {
       .trim()
       .replace(/^["“\x60]|["”\x60]$/g, "")
       .trim();
-    if (text) found.push({ image, text });
+    if (text) {
+      const cleaned = audio
+        ? text.replace(
+            /^Stable Audio 3 Small-(Music|SFX)\s*·\s*\d+\s*s\s*·\s*/i,
+            "",
+          )
+        : text;
+      if (cleaned) found.push({ image, text: cleaned });
+    }
     pending = false;
   }
   return found.length ? found : [{ text: reply.trim() }];

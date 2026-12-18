@@ -115,6 +115,14 @@ Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **S
 
 Choose from nine **Presets** across ambience, game effects and background music. Try **Rain at the window** with Small-SFX. If you have local chat models installed, pick a writer such as Qwen 3.5 2B or 4B and click **Improve prompt**. Compare the suggestion with your own words, then accept or keep the original. Choosing a writer here leaves your chat model unchanged.
 
+### Listen and revise with chat
+
+Choose **Send to chat** in the Studio player or use the chat icon beside a take in History. Add a second take the same way to compare them. Open **Local audio analysis** to check what Ashkeeper found. On macOS 12 or later, [Apple Sound Analysis](https://developer.apple.com/documentation/soundanalysis/snclassifysoundrequest) looks for sounds in the recording. Its guesses can be wrong. Ashkeeper also measures the signal level, timing of the peak, changes between thirds and quiet passages. If recognition is unavailable, you still get measurements.
+
+Your chat model reads a summary of these observations and the original prompt. It does not process the WAV directly. A prompt like “The last note cuts off. Can we give it a longer decay?” helps it focus on what you hear. After sending, expand a take in the conversation to play it. Chat keeps a local copy of each recording even when Studio history expires. Deleting the chat removes its copies.
+
+Click **Send to Studio** below the reply. Choose a take, check the suggested prompt and press **Generate comparison**. Studio keeps the model, duration and seed fixed. Select **Listen to A** or **Listen to B** during playback to switch at the same timestamp. The new recording goes into Studio history. Star it to keep it.
+
 Studio first appears in 0.15.0. This experimental [Stable Audio 3 MLX](https://huggingface.co/stabilityai/stable-audio-3-optimized) backend requires Python 3.11 or newer (tested with 3.12 from python.org). The first install fetches the engine from GitHub, packages from PyPI and about 1.7 GB of weights from Hugging Face. The second model shares the encoder and decoder and adds about 919 MB. Review the model terms on the linked page. After setup you can generate offline without a chat model. Windows, Linux and Intel Macs can still use the rest of Ashkeeper.
 
 ## Find a generation

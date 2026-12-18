@@ -5,14 +5,18 @@ import {
 } from "../shared/HistorySearch";
 import { Favourite, HistoryControls } from "../shared/HistoryControls";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { MessageSquarePlus, Trash2 } from "lucide-react";
 import { ROW, ICON, BUTTON } from "../../lib/constants/styles";
-import type { StudioState } from "../../lib/queries/useStudio";
+import type { StudioState, RecordTake } from "../../lib/queries/useStudio";
 
 export default function History({
   studio: s,
+  send,
+  listening,
   close,
 }: {
+  send: (t: RecordTake) => void;
+  listening: boolean;
   studio: StudioState;
   close: () => void;
 }) {
@@ -42,7 +46,7 @@ export default function History({
         only={only}
         setOnly={setOnly}
         empty={search.total === 0}
-        disabled={s.busy}
+        disabled={s.busy || listening}
       />
       <HistorySearch search={search} />
       {error && (
@@ -61,7 +65,7 @@ export default function History({
           >
             <button
               className={ROW + " flex-1 min-w-0 text-left py-2"}
-              disabled={s.busy}
+              disabled={s.busy || listening}
               onClick={() => restore.mutate(t, { onSuccess: close })}
             >
               <span className="min-w-0">
@@ -72,17 +76,30 @@ export default function History({
                 </span>
               </span>
             </button>
+            <button
+              className={ICON + " text-ember"}
+              title="Send to chat"
+              aria-label={"Send to chat: " + t.prompt}
+              disabled={s.busy || listening}
+              onClick={() => send(t)}
+            >
+              <MessageSquarePlus size={17} />
+            </button>
             <Organise
               id={t.id}
               settings={s.settings}
               names={search.collections}
             />
-            <Favourite settings={s.settings} id={t.id} disabled={s.busy} />
+            <Favourite
+              settings={s.settings}
+              id={t.id}
+              disabled={s.busy || listening}
+            />
             {pending === t.id ? (
               <div className="flex gap-2">
                 <button
                   className={BUTTON + " text-danger min-h-control"}
-                  disabled={s.busy}
+                  disabled={s.busy || listening}
                   onClick={() => remove.mutate(t.id)}
                 >
                   Delete take
@@ -97,7 +114,7 @@ export default function History({
             ) : (
               <button
                 className={ICON}
-                disabled={s.busy}
+                disabled={s.busy || listening}
                 aria-label={"Delete " + t.prompt}
                 onClick={() => setPending(t.id)}
               >

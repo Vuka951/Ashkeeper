@@ -150,6 +150,9 @@ test.beforeEach(async ({ page }) => {
               );
               return take;
             }
+            case "listen":
+              return "Possible sounds detected locally: piano. Peak -6.5 dBFS at 1.21 s.";
+            case "chat_audio":
             case "studio_audio": {
               const bytes = 2 * 44100 * 4;
               const wav = new ArrayBuffer(44 + bytes);
@@ -2119,3 +2122,131 @@ test("Canvas only restores older chats with a matching image", async ({
     "Silver moonlight",
   );
 });
+
+for (const width of [1440, 580])
+  test(
+    "Studio audio feedback and A/B comparison at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        localStorage.setItem(
+          "takes",
+          JSON.stringify([
+            {
+              id: 120,
+              prompt: "Piano melody",
+              seconds: 2,
+              seed: 0,
+              kind: "music",
+              created: Date.now(),
+              elapsed: 3,
+            },
+            {
+              id: 121,
+              prompt: "Thunder rolls",
+              seconds: 4,
+              seed: 52,
+              kind: "sfx",
+              created: Date.now(),
+              elapsed: 2,
+            },
+          ]),
+        );
+        localStorage.setItem(
+          "sampleReply",
+          "Take 1\nRevised prompt: Soft piano, slow decay\nTake 2\nRevised prompt: Distant thunder and rain",
+        );
+      });
+      await page.reload();
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      async function history() {
+        if (width === 580) await click("Show sidebar");
+        await click("Studio");
+        await page.getByRole("button", { name: /^history$/i }).click();
+      }
+      await history();
+      await click("Send to chat: Piano melody");
+      const field = page.getByLabel("Message Ashkeeper");
+      await expect(field).toHaveValue(/improve this take/);
+      await page.getByText(/Local audio analysis/).click();
+      await expect(page.getByText(/Peak -6.5/)).toBeVisible();
+      await field.fill("Make both softer");
+      await history();
+      await page.getByText("Thunder rolls", { exact: true }).click();
+      await click("Send to chat");
+      await expect(field).toHaveValue("Make both softer");
+      await click("Send message");
+      await expect(page.getByText("Send to Studio")).toBeVisible();
+      const last = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      );
+      expect(last.messages.at(-1).content).toContain("Peak -6.5");
+      expect(last.messages.at(-1).content).toContain("Thunder rolls");
+      await page.evaluate(() => {
+        localStorage.setItem(
+          "priorChats",
+          "[" + localStorage.getItem("savedVision") + "]",
+        );
+        localStorage.setItem("takes", "[]");
+      });
+      await page.reload();
+      if (width === 580) await click("Show sidebar");
+      await page.getByText("Make both softer", { exact: true }).click();
+      await page.getByText(/Take 1 · Small-Music/).click();
+      await expect(page.getByLabel("Saved recording")).toBeVisible();
+      await click("Send to Studio");
+      const d = page.getByRole("dialog", { name: "Studio comparison" });
+      const revised = d.getByLabel("Revised prompt");
+      await expect(revised).toHaveValue("Soft piano, slow decay");
+      await checkFormControls(d);
+      await revised.focus();
+      await checkFormControls(d);
+      await revised.fill("Quiet spacious piano");
+      await click("Take 2");
+      await expect(revised).toHaveValue("Distant thunder and rain");
+      await click("Take 1");
+      await click("Generate comparison");
+      await expect(d.locator("audio")).toHaveCount(2);
+      const render = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem("take")!));
+      expect(await render()).toEqual({
+        kind: "music",
+        prompt: "Quiet spacious piano",
+        seconds: 2,
+        seed: 0,
+      });
+      await click("Listen to A");
+      await expect
+        .poll(() =>
+          d
+            .locator("audio")
+            .first()
+            .evaluate((a) => !(a as HTMLAudioElement).paused),
+        )
+        .toBe(true);
+      await click("Listen to B");
+      await expect
+        .poll(() =>
+          d
+            .locator("audio")
+            .evaluateAll((els) =>
+              els.map((a) => (a as HTMLAudioElement).paused),
+            ),
+        )
+        .toEqual([true, false]);
+      await page.screenshot({ path: info.outputPath("ab-" + width + ".png") });
+      await click("Edit prompt");
+      await expect(revised).toHaveValue("Quiet spacious piano");
+      await click("Take 2");
+      await click("Generate comparison");
+      await expect(d.locator("audio")).toHaveCount(2);
+      expect(await render()).toEqual({
+        kind: "sfx",
+        seconds: 4,
+        seed: 52,
+        prompt: "Distant thunder and rain",
+      });
+    },
+  );

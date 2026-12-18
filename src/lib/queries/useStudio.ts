@@ -15,7 +15,11 @@ type Status = {
   sfx: number;
 };
 type Take = { kind: Kind; prompt: string; seconds: number; seed: number };
-type RecordTake = Take & { id: number; created: number; elapsed: number };
+export type RecordTake = Take & {
+  id: number;
+  created: number;
+  elapsed: number;
+};
 export type Clip = RecordTake & {
   url: string;
   peaks: number[];
@@ -38,6 +42,9 @@ export function waveform(wav: ArrayBuffer) {
   });
 }
 
+export function renderTake(request: Take) {
+  return invoke<RecordTake | null>("studio_render", { request });
+}
 export function useStudio(enabled: boolean) {
   const settings = useHistorySettings("studio", enabled);
   const status = useQuery({
@@ -83,9 +90,7 @@ export function useStudio(enabled: boolean) {
   }
   const render = useMutation({
     mutationFn: async (request: Take) => {
-      const take = await invoke<RecordTake | null>("studio_render", {
-        request,
-      });
+      const take = await renderTake(request);
       if (!take) return false;
       void history.refetch();
       await load(take);

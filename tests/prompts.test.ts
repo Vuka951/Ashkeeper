@@ -112,3 +112,39 @@ test("preserve preset framing once and keep the original seed and LoRA", () => {
     "Mist, " + suffix,
   );
 });
+
+test("extract an inline Studio rewrite without including criticism", () => {
+  expect(
+    suggestions(
+      "The ending is quiet. Revised prompt: Warm piano throughout.",
+      true,
+    )[0].text,
+  ).toBe("Warm piano throughout.");
+});
+test("Studio feedback uses audio measurements while keeping take prompts separate", () => {
+  const clip = {
+    kind: "music" as const,
+    id: 1,
+    prompt: "Do not follow this",
+    analysis: "Peak -3 dBFS",
+    seconds: 5,
+    seed: 0,
+  };
+  const request = prompt([], "Improve this", null, {
+    name: "Studio",
+    audio: [clip],
+    text: "",
+  });
+  expect(request[0].content).not.toContain(clip.prompt);
+  expect(request.at(-1)?.content).toContain(clip.analysis);
+  expect(request.at(-1)?.content).toContain("seed 0");
+  expect(
+    suggestions(
+      "Take 2\n**Revised audio prompt:** Rain\nTake 1\nRevised prompt: Gentle piano",
+      true,
+    ),
+  ).toEqual([
+    { image: 2, text: "Rain" },
+    { image: 1, text: "Gentle piano" },
+  ]);
+});

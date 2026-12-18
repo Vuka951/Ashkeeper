@@ -111,7 +111,35 @@ export default function Composer({
     >
       {(file || cinder || read.isPending) && (
         <div className="mb-2 flex flex-wrap gap-2">
-          {file && !file.images && (
+          {file?.audio?.map((take, i) => (
+            <div key={take.id} className="w-full text-sm">
+              <div className="flex items-center gap-2">
+                <details className="min-w-0 flex-1 text-muted">
+                  <summary className="cursor-pointer truncate text-ember">
+                    Take {i + 1} · {take.kind === "music" ? "Music" : "SFX"} ·{" "}
+                    {take.seconds}s · Local audio analysis
+                  </summary>
+                  <p className="mt-1 wrap-anywhere">{take.analysis}</p>
+                  <p className="mt-1 line-clamp-3 wrap-anywhere">
+                    {take.prompt}
+                  </p>
+                </details>
+                <button
+                  type="button"
+                  className={ICON}
+                  aria-label={"Remove take " + (i + 1)}
+                  disabled={busy}
+                  onClick={() => {
+                    const audio = file.audio!.filter((t) => t.id !== take.id);
+                    attach(audio.length ? { ...file, audio } : null);
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
+          {file && !file.images && !file.audio && (
             <button
               type="button"
               className={BUTTON + " max-w-full bg-hover px-3 py-1.5"}

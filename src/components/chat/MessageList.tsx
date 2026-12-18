@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useLayoutEffect, useState } from "react";
 import Markdown from "react-markdown";
@@ -5,26 +8,62 @@ import remarkGfm from "remark-gfm";
 import {
   Check,
   Paintbrush,
+  AudioLines,
   Copy,
   FileText,
   Volume2,
   Square,
 } from "lucide-react";
 import { BUTTON, ICON } from "../../lib/constants/styles";
-import type { Picture, Message } from "../../lib/types/chat";
+import type { Picture, Message, AudioTake } from "../../lib/types/chat";
+function Recording({ id, chat }: { id: number; chat: string }) {
+  const audio = useQuery({
+    queryKey: ["chat-audio", chat, id],
+    queryFn: () => invoke<ArrayBuffer>("chat_audio", { chat, id }),
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!audio.data) return;
+    const path = URL.createObjectURL(
+      new Blob([audio.data], { type: "audio/wav" }),
+    );
+    setUrl(path);
+    return () => URL.revokeObjectURL(path);
+  }, [audio.data]);
+  return audio.error ? (
+    <p role="alert">{String(audio.error)}</p>
+  ) : url ? (
+    <audio
+      aria-label="Saved recording"
+      controls
+      src={url}
+      className="my-2 w-full"
+    />
+  ) : (
+    <p role="status">Loading audio…</p>
+  );
+}
 export default function MessageList({
+  chatId,
   voice,
   reuse,
   revise,
+  remix,
   messages,
   busy,
 }: {
+  chatId: string;
   voice: Voice;
   reuse: (images: Picture[]) => void;
+  remix: (audio: AudioTake[], reply: string) => void;
   revise: (images: Picture[], reply: string) => void;
   messages: Message[];
   busy: boolean;
 }) {
+  const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const [copied, setCopied] = useState(-1);
@@ -73,6 +112,28 @@ export default function MessageList({
                   Use again
                 </button>
               )}
+              {m.audio?.map((t, j) => (
+                <details
+                  key={t.id}
+                  open={playing === i + "-" + j}
+                  className="mb-2 text-sm"
+                  onToggle={(e) => {
+                    const key = i + "-" + j;
+                    if (e.currentTarget.open) setPlaying(key);
+                    else setPlaying((old) => (old === key ? undefined : old));
+                  }}
+                >
+                  <summary className="cursor-pointer text-ember">
+                    Take {j + 1} · Small-{t.kind === "music" ? "Music" : "SFX"}{" "}
+                    · {t.seconds}s · Seed {t.seed}
+                  </summary>
+                  {!busy && playing === i + "-" + j && (
+                    <Recording id={t.id} chat={chatId} />
+                  )}
+                  <p>{t.prompt}</p>
+                  <p className="text-muted">{t.analysis}</p>
+                </details>
+              ))}
               {m.file && (
                 <span className="mb-2 flex items-center gap-2 text-sm text-ember">
                   <FileText size={16} />
@@ -113,6 +174,21 @@ export default function MessageList({
                 )
               ) : (
                 <div className="mt-1 flex items-center gap-2 text-sm text-muted">
+                  {!!m.content &&
+                    !m.tool &&
+                    !!messages[i - 1]?.audio?.length && (
+                      <button
+                        className={BUTTON + " min-h-control text-ember"}
+                        disabled={busy}
+                        onClick={() => {
+                          setPlaying(undefined);
+                          remix(messages[i - 1].audio!, m.content);
+                        }}
+                      >
+                        <AudioLines size={16} />
+                        Send to Studio
+                      </button>
+                    )}
                   {m.stopped && "Stopped"}
                   {m.content && (
                     <button

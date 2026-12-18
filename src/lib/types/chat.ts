@@ -17,7 +17,16 @@ export type Picture = {
     scene?: Scene;
   };
 };
+export type AudioTake = {
+  id: number;
+  prompt: string;
+  seed: number;
+  seconds: number;
+  kind: "music" | "sfx";
+  analysis: string;
+};
 export type Message = {
+  audio?: AudioTake[];
   role: "user" | "assistant";
   content: string;
   model?: string;
@@ -30,6 +39,7 @@ export type Message = {
 };
 export type Chat = { id: string; title: string; messages: Message[] };
 export type Attachment = {
+  audio?: AudioTake[];
   name: string;
   text: string;
   images?: Picture[];
@@ -37,6 +47,7 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "audio-revision"
   | "revision"
   | "studio"
   | "canvas"

@@ -202,7 +202,7 @@ pub fn studio_history(store: State<Store>) -> Result<Vec<Take>, String> {
     })
     .collect()
 }
-fn read_take(store: &Store, id: i64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_take(store: &Store, id: i64) -> Result<Vec<u8>, String> {
     store
         .open()?
         .query_row("SELECT wav FROM takes WHERE id=?1", [id], |r| r.get(0))
