@@ -4,13 +4,15 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, FileText, Volume2, Square } from "lucide-react";
 import { ICON } from "../../lib/constants/styles";
-import type { Message } from "../../lib/types/chat";
+import type { Picture, Message } from "../../lib/types/chat";
 export default function MessageList({
   voice,
+  reuse,
   messages,
   busy,
 }: {
   voice: Voice;
+  reuse: (images: Picture[]) => void;
   messages: Message[];
   busy: boolean;
 }) {
@@ -38,6 +40,25 @@ export default function MessageList({
               className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap"
               key={i}
             >
+              {!!m.images?.length && (
+                <button
+                  type="button"
+                  className="mb-2 flex flex-wrap items-center gap-2 rounded-lg text-sm text-ember hover:underline"
+                  disabled={busy}
+                  onClick={() => reuse(m.images!)}
+                  title="Use these images again"
+                >
+                  {m.images.map((photo) => (
+                    <img
+                      key={photo.id}
+                      className="size-16 rounded-lg bg-canvas object-contain"
+                      src={photo.thumb}
+                      alt={photo.name}
+                    />
+                  ))}
+                  Use again
+                </button>
+              )}
               {m.file && (
                 <span className="mb-2 flex items-center gap-2 text-sm text-ember">
                   <FileText size={16} />

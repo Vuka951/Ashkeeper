@@ -1,9 +1,16 @@
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
+import { imageInputs } from "../utils/files";
 import { prompt } from "../utils/prompt";
 import { label } from "../utils/models";
 import type { Chat, Message, Model, Attachment, Cinder } from "../types/chat";
+function recent(chat?: Chat) {
+  return (
+    chat?.messages.findLast((m) => m.role === "user" && m.images !== undefined)
+      ?.images ?? []
+  );
+}
 export function useChat() {
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
@@ -11,6 +18,8 @@ export function useChat() {
   const [draftId, setDraftId] = useState(0);
   const [file, setFile] = useState<Attachment | null>(null);
   const [cinder, setCinder] = useState<Cinder | null>(null);
+  const pending = useRef(new Map<string, string>());
+  const cancelled = useRef(false);
   const lock = useRef(false);
   const client = useQueryClient();
   const history = useQuery(historyOptions);
@@ -33,13 +42,22 @@ export function useChat() {
     }) => {
       if (lock.current || !text.trim()) return;
       lock.current = true;
+      cancelled.current = false;
       setError("");
       const prior = active?.messages ?? [];
       const body = text.trim();
+      const photos = file?.asText ? [] : (file?.images ?? []);
+      const previous = recent(active);
+      const changed =
+        previous.length !== photos.length ||
+        photos.some((p, i) => p.id !== previous[i]?.id);
       const question: Message = {
         role: "user",
         content: body,
-        file: file?.name,
+        file: photos.length ? undefined : file?.name,
+        images: changed
+          ? photos.map(({ id, name, thumb }) => ({ id, name, thumb }))
+          : undefined,
       };
       const chat = {
         id: active?.id ?? crypto.randomUUID(),
@@ -63,10 +81,24 @@ export function useChat() {
       try {
         setText("");
         setActive(render());
+        const images = photos.length
+          ? await imageInputs(
+              photos.map((p) => ({
+                ...p,
+                png: p.png ?? pending.current.get(p.id),
+              })),
+              chat.id,
+            )
+          : undefined;
+        if (cancelled.current) {
+          setActive(active);
+          setText(text);
+          return;
+        }
         const complete = await reply({
           model: model.id,
           thinking: model.thinking && thinking,
-          image: file?.asText ? undefined : file?.image,
+          images,
           messages: prompt(prior, body, cinder, file),
           emit: (chunk) => {
             content += chunk;
@@ -80,9 +112,17 @@ export function useChat() {
         }
         const result = render(!complete);
         setActive(result);
-        setFile(null);
+        for (const p of photos) if (p.png) pending.current.set(p.id, p.png);
+        const saved = recent(result);
+        setFile(
+          saved.length ? { name: "Images", text: "", images: saved } : null,
+        );
         try {
-          await save(result);
+          await save(
+            result,
+            Array.from(pending.current, ([id, png]) => ({ id, png })),
+          );
+          pending.current.clear();
           await update();
         } catch (e) {
           setError(
@@ -105,7 +145,9 @@ export function useChat() {
     setActive(chat);
     setDraftId((n) => n + 1);
     setText("");
-    setFile(null);
+    pending.current.clear();
+    const images = recent(chat);
+    setFile(images.length ? { name: "Images", text: "", images } : null);
     setCinder(null);
     setError("");
   }
@@ -125,6 +167,7 @@ export function useChat() {
     error,
     setError,
     stop: () => {
+      cancelled.current = true;
       return stop().catch((e) => setError(String(e)));
     },
   };

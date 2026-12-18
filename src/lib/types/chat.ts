@@ -4,11 +4,13 @@ export type Model = {
   size: number;
   thinking: boolean;
 };
+export type Picture = { id: string; name: string; thumb: string; png?: string };
 export type Message = {
   role: "user" | "assistant";
   content: string;
   model?: string;
   file?: string;
+  images?: Picture[];
   cinder?: string;
   stopped?: boolean;
   /** Historical action results stay visible but are excluded from model context. */
@@ -18,7 +20,7 @@ export type Chat = { id: string; title: string; messages: Message[] };
 export type Attachment = {
   name: string;
   text: string;
-  image?: string;
+  images?: Picture[];
   asText?: boolean;
 };
 export type Cinder = { name: string; instruction: string; id?: string };

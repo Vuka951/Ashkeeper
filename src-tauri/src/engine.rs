@@ -180,7 +180,8 @@ pub struct Request {
     model: String,
     #[serde(default)]
     canvas_prompt: bool,
-    image: Option<String>,
+    #[serde(default)]
+    images: Vec<String>,
     thinking: bool,
     messages: Vec<Message>,
 }
@@ -226,7 +227,7 @@ async fn generate(
     mut emit: impl FnMut(String),
 ) -> Result<bool, String> {
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"max_tokens":1536,"temperature":0.65});
-    if let Some(image) = req.image {
+    if !req.images.is_empty() {
         body["temperature"] = json!(0.0);
         let user = body["messages"]
             .as_array_mut()
@@ -234,7 +235,13 @@ async fn generate(
             .filter(|v| v["role"] == "user")
             .ok_or("Attach an image to a user question.")?;
         let text = user["content"].take();
-        user["content"] = json!([{"type":"image_url","image_url":{"url":format!("data:image/png;base64,{image}")}},{"type":"text","text":text}]);
+        let mut parts = Vec::new();
+        for image in req.images {
+            let url = format!("data:image/png;base64,{image}");
+            parts.push(json!({"type":"image_url","image_url":{"url":url}}));
+        }
+        parts.push(json!({"type":"text","text":text}));
+        user["content"] = serde_json::Value::Array(parts);
     }
     if req.canvas_prompt {
         body["max_tokens"] = json!(160);
@@ -302,8 +309,13 @@ pub async fn reply(
         .into_iter()
         .find(|m| m.id == request.model)
         .ok_or("Select a model in the library.")?;
-    let projector = if let Some(image) = &request.image {
-        crate::vision::decode(image)?;
+    let projector = if !request.images.is_empty() {
+        if request.images.len() > 4 {
+            return Err("Choose up to four images.".into());
+        }
+        for image in &request.images {
+            crate::vision::decode(image)?;
+        }
         Some(crate::vision::projector(&store, &model)?)
     } else {
         None
@@ -393,7 +405,7 @@ mod tests {
                     model: model.id,
                     canvas_prompt: false,
                     thinking: false,
-                    image: Some(img.clone()),
+                    images: vec![img.clone()],
                     messages: vec![
                         Message {
                             role: Role::System,
@@ -412,6 +424,28 @@ mod tests {
             )
             .await
             .unwrap();
+            if let Ok(second) = std::env::var("ASHKEEPER_TEST_SECOND") {
+                let mut comparison = String::new();
+                let other = base64::engine::general_purpose::STANDARD
+                    .encode(std::fs::read(second).unwrap());
+                let request = Request {
+                    model: server.id.clone(),
+                    canvas_prompt: false,
+                    thinking: false,
+                    images: vec![img.clone(), other],
+                    messages: vec![Message {
+                        role: Role::User,
+                        content: "Return the invoice number from image 1 and the TypeScript error code from image 2.".into(),
+                    }],
+                };
+                let done = generate(&server, request, model.thinking, |chunk| {
+                    comparison.push_str(&chunk)
+                })
+                .await
+                .unwrap();
+                println!("{size} comparison {comparison}");
+                assert!(done && comparison.contains("KJ-70429") && comparison.contains("TS2322"));
+            }
             server.child.kill().await.unwrap();
             println!("{size} {answer}");
             assert!(complete && answer.contains("KJ-70429"));
@@ -435,7 +469,7 @@ mod tests {
             Request {
                 model: "test".into(),
                 canvas_prompt: false,
-                image: None,
+                images: vec![],
                 thinking: false,
                 messages: vec![Message {
                     role: Role::User,

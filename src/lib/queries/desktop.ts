@@ -15,8 +15,8 @@ export const readyOptions = queryOptions({
   queryKey: ["ready"],
   queryFn: () => invoke<boolean>("ready"),
 });
-export function save(chat: Chat) {
-  return invoke<void>("save_chat", { chat });
+export function save(chat: Chat, uploads: { id: string; png: string }[]) {
+  return invoke<void>("save_chat", { chat, uploads });
 }
 export function remove(id: string) {
   return invoke<void>("delete_chat", { id });
@@ -36,14 +36,14 @@ export function stop() {
   return invoke<void>("stop");
 }
 export async function reply({
-  image,
+  images,
   canvasPrompt,
   model,
   thinking,
   messages,
   emit,
 }: {
-  image?: string;
+  images?: string[];
   canvasPrompt?: boolean;
   model: string;
   thinking: boolean;
@@ -53,7 +53,7 @@ export async function reply({
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
   return invoke<boolean>("reply", {
-    request: { model, thinking, messages, image, canvas_prompt: canvasPrompt },
+    request: { model, thinking, messages, images, canvas_prompt: canvasPrompt },
     tokens,
   });
 }

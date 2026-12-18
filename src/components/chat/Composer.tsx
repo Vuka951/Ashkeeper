@@ -9,7 +9,6 @@ import {
   X,
   Brain,
   FileText,
-  Image as ImageIcon,
   Flame,
 } from "lucide-react";
 import * as Switch from "@radix-ui/react-switch";
@@ -29,6 +28,7 @@ interface Props {
   model?: Model;
   thinking: boolean;
   think: (b: boolean) => void;
+  chatId: string;
   file: Attachment | null;
   attach: (f: Attachment | null) => void;
   cinder: Cinder | null;
@@ -48,6 +48,7 @@ export default function Composer({
   model,
   thinking,
   think,
+  chatId,
   file,
   attach,
   cinder,
@@ -58,9 +59,26 @@ export default function Composer({
   const upload = useRef<HTMLInputElement>(null);
   const [composing, setComposing] = useState(false);
   const read = useMutation({
-    mutationFn: readAttachment,
+    mutationFn: async (sources: File[]) => {
+      const adding = sources.every(
+        (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name),
+      );
+      if (!adding && sources.length > 1)
+        throw Error("Choose up to four images or one document.");
+      const images = file?.asText ? [] : [...(file?.images ?? [])];
+      if (adding && images.length + sources.length > 4)
+        throw Error(
+          "Use up to four images at once. Remove an image to make room.",
+        );
+      for (const source of sources) {
+        const item = await readAttachment(source);
+        if (!item.images) return item;
+        images.push(...item.images);
+      }
+      return { name: "Images", text: "", images };
+    },
   });
-  function loadAttachment(source: File) {
+  function loadAttachment(source: File[]) {
     read.mutate(source, {
       onSuccess: (f) => {
         attach(f);
@@ -69,9 +87,9 @@ export default function Composer({
     });
   }
   const listening = voice.dictate.isPending;
-  const vision = useVision(model?.id, !!file?.image && !file.asText);
+  const vision = useVision(model?.id, !!file?.images && !file.asText);
   const disabled =
-    !!(file?.image && !file.asText && !vision.status.data?.installed) ||
+    !!(file?.images && !file.asText && !vision.status.data?.installed) ||
     !!(file?.asText && !file.text.trim()) ||
     listening ||
     !text.trim() ||
@@ -93,22 +111,23 @@ export default function Composer({
     >
       {(file || cinder || read.isPending) && (
         <div className="mb-2 flex flex-wrap gap-2">
-          {file && (
+          {file && !file.images && (
             <button
               type="button"
               className={BUTTON + " max-w-full bg-hover px-3 py-1.5"}
               title="Remove attachment"
               onClick={() => attach(null)}
             >
-              {file.image ? <ImageIcon size={16} /> : <FileText size={16} />}
+              <FileText size={16} />
               <span className="truncate">{file.name}</span>
               <X size={14} />
             </button>
           )}
-          {(file?.image || file?.asText) && (
+          {(file?.images || file?.asText) && (
             <ImageTools
               vision={vision}
-              key={file.image?.slice(-60) ?? file.name}
+              chatId={chatId}
+              key={file.images?.map((p) => p.id).join() ?? file.name}
               file={file}
               attach={attach}
               busy={busy || read.isPending}
@@ -177,8 +196,8 @@ export default function Composer({
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onPaste={(e) => {
-          const f = e.clipboardData.files[0];
-          if (f?.type.startsWith("image/") && !busy && !read.isPending) {
+          const f = Array.from(e.clipboardData.files);
+          if (f[0]?.type.startsWith("image/") && !busy && !read.isPending) {
             e.preventDefault();
             loadAttachment(f);
           }
@@ -201,11 +220,12 @@ export default function Composer({
       <div className="flex items-center gap-2">
         <input
           type="file"
+          multiple
           className="hidden"
           ref={upload}
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) loadAttachment(f);
+            const f = Array.from(e.target.files ?? []);
+            if (f.length) loadAttachment(f);
             e.target.value = "";
           }}
         />
@@ -215,7 +235,7 @@ export default function Composer({
           className={ICON}
           disabled={busy || read.isPending}
           onClick={() => upload.current?.click()}
-          title="Attach an image, PDF, text or code file"
+          title="Attach up to four images, a PDF, text or code file"
           aria-label="Attach file"
         >
           <Paperclip size={19} />

@@ -61,6 +61,7 @@ fn main() {
             store::load_cinders,
             store::save_cinders,
             store::history,
+            store::chat_image,
             store::save_chat,
             store::delete_chat
         ])

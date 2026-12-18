@@ -1,11 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ScanText, Download } from "lucide-react";
+import { ScanText, Download, X } from "lucide-react";
 import { BUTTON, FIELD } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 import type { Attachment } from "../../lib/types/chat";
-import { ocr } from "../../lib/utils/files";
+import { ocr, pixels } from "../../lib/utils/files";
 
 export function useVision(id: string | undefined, enabled: boolean) {
   const client = useQueryClient();
@@ -31,19 +31,30 @@ export function useVision(id: string | undefined, enabled: boolean) {
 }
 
 export default function ImageTools({
+  chatId,
   file,
   vision: v,
   attach,
   busy,
 }: {
+  chatId: string;
   file: Attachment;
   vision: ReturnType<typeof useVision>;
-  attach: (f: Attachment) => void;
+  attach: (f: Attachment | null) => void;
   busy: boolean;
 }) {
   const extract = useMutation({
     mutationFn: async () => {
-      const text = await ocr(file.image!);
+      const lines = [];
+      for (const [i, p] of file.images!.entries()) {
+        const result = await ocr(await pixels(p, chatId));
+        if (result.trim())
+          lines.push(
+            (file.images!.length > 1 ? "[Image " + (i + 1) + "]\n" : "") +
+              result,
+          );
+      }
+      const text = lines.join("\n\n");
       if (!text.trim()) throw Error("No text found. Try a clearer crop.");
       return text;
     },
@@ -54,14 +65,51 @@ export default function ImageTools({
     extract.error || (!file.asText && (status.error || install.error));
   return (
     <div className="w-full space-y-2 px-2 text-sm">
-      {file.image && (
-        <div className="flex flex-wrap items-center gap-3">
-          <img
-            className="size-16 rounded-lg object-contain bg-canvas"
-            alt="Attachment preview"
-            src={"data:image/png;base64," + file.image}
-          />
-          <div className="min-w-0 flex-1">
+      {file.images && (
+        <div className="space-y-1">
+          <div className="flex flex-wrap gap-2">
+            {file.images.map((p, i) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={busy || extract.isPending}
+                className={
+                  BUTTON + " bg-hover px-2 py-1 text-muted hover:text-ink"
+                }
+                title={"Remove " + p.name + " from the next question"}
+                aria-label={"Remove image " + (i + 1)}
+                onClick={() => {
+                  const images = file.images!.filter(
+                    (other) => other.id !== p.id,
+                  );
+                  attach(
+                    images.length
+                      ? { ...file, images, text: "", asText: false }
+                      : null,
+                  );
+                }}
+              >
+                {i + 1}
+                <img
+                  className="size-11 rounded object-contain bg-canvas"
+                  alt={p.name}
+                  src={p.thumb}
+                />
+                <X size={14} />
+              </button>
+            ))}
+            {file.images.length > 1 && (
+              <button
+                type="button"
+                className={BUTTON + " min-h-control text-muted hover:text-ink"}
+                disabled={busy}
+                onClick={() => attach(null)}
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3">
             {file.asText ? (
               <button
                 type="button"
@@ -69,12 +117,22 @@ export default function ImageTools({
                 disabled={busy}
                 onClick={() => attach({ ...file, asText: false })}
               >
-                Use image instead
+                {file.images.length > 1
+                  ? "Use images instead"
+                  : "Use image instead"}
               </button>
             ) : (
               <>
                 {adapter?.installed ? (
-                  <p className="text-muted">Vision · Ask about this image</p>
+                  <p className="text-muted">
+                    {file.images.some((p) => p.png)
+                      ? file.images.length > 1
+                        ? "Compare images in order"
+                        : "Ask about this image"
+                      : file.images.length === 1
+                        ? "Using saved image"
+                        : "Using saved images"}
+                  </p>
                 ) : adapter && id ? (
                   <button
                     type="button"

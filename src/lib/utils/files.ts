@@ -1,4 +1,4 @@
-import type { Attachment } from "../types/chat";
+import type { Picture, Attachment } from "../types/chat";
 import { invoke } from "@tauri-apps/api/core";
 export function ocr(image: string) {
   return invoke<string>("extract_text", { image });
@@ -6,24 +6,50 @@ export function ocr(image: string) {
 function png(canvas: HTMLCanvasElement) {
   return canvas.toDataURL("image/png").split(",")[1];
 }
-async function picture(file: File) {
+export async function pixels(photo: Picture, chat: string) {
+  return photo.png ?? invoke<string>("chat_image", { chat, id: photo.id });
+}
+export async function imageInputs(photos: Picture[], chat: string) {
+  const inputs: string[] = [];
+  for (const photo of photos) {
+    const data = await pixels(photo, chat);
+    if (photos.length === 1) {
+      inputs.push(data);
+      continue;
+    }
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    inputs.push(png(resize(img, photos.length === 2 ? 896 : 672)));
+  }
+  return inputs;
+}
+function resize(img: HTMLImageElement, limit: number) {
+  const scale = Math.min(
+    1,
+    limit / Math.max(img.naturalWidth, img.naturalHeight),
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+async function picture(file: File): Promise<Picture> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const scale = Math.min(
-      1,
-      1400 / Math.max(img.naturalWidth, img.naturalHeight),
-    );
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return png(canvas);
+    return {
+      name: file.name,
+      id: crypto.randomUUID(),
+      png: png(resize(img, 1400)),
+      thumb: resize(img, 144).toDataURL("image/jpeg", 0.8),
+    };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -34,7 +60,7 @@ export async function readAttachment(file: File): Promise<Attachment> {
     /\.(png|jpe?g|webp)$/i.test(file.name) ||
     /^image\/(png|jpeg|webp)$/.test(file.type)
   )
-    return { name: file.name, text: "", image: await picture(file) };
+    return { name: file.name, text: "", images: [await picture(file)] };
   let text = "";
   let scans = 0;
   if (file.name.toLowerCase().endsWith(".pdf")) {

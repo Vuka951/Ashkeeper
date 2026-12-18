@@ -13,6 +13,7 @@ impl Store {
         let mut db = self.open()?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS chat_images(chat TEXT NOT NULL, id TEXT NOT NULL, png BLOB NOT NULL, PRIMARY KEY(chat,id));
             CREATE TABLE IF NOT EXISTS collections (name TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS canvas_images(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, seconds REAL NOT NULL, settings TEXT NOT NULL, thumbnail BLOB NOT NULL, png BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS takes(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, elapsed REAL NOT NULL, settings TEXT NOT NULL, wav BLOB NOT NULL);
@@ -44,28 +45,64 @@ fn list(store: &Store) -> Result<Vec<Chat>, String> {
     })
     .collect()
 }
-fn save(store: &Store, chat: Chat) -> Result<(), String> {
-    let data = serde_json::to_string(&chat).map_err(|e| e.to_string())?;
-    store
+#[derive(Deserialize)]
+pub struct Upload {
+    id: String,
+    png: String,
+}
+
+#[tauri::command]
+pub fn chat_image(store: State<Store>, chat: String, id: String) -> Result<String, String> {
+    use base64::Engine as _;
+    let bytes: Vec<u8> = store
         .open()?
-        .execute(
-            "INSERT OR REPLACE INTO chats VALUES (?1,?2,unixepoch('subsec')*1000)",
-            params![chat.id, data],
+        .query_row(
+            "SELECT png FROM chat_images WHERE chat=?1 AND id=?2",
+            params![chat, id],
+            |row| row.get(0),
+        )
+        .map_err(|_| "Saved image unavailable. Remove it or attach it again.")?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+fn save(store: &Store, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
+    let data = serde_json::to_string(&chat).map_err(|e| e.to_string())?;
+    if uploads.len() > 4 {
+        return Err("Choose up to four images.".into());
+    }
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    for upload in uploads {
+        let bytes = crate::vision::decode(&upload.png)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO chat_images VALUES (?1,?2,?3)",
+            params![chat.id, upload.id, bytes],
         )
         .map_err(|e| e.to_string())?;
-    Ok(())
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO chats VALUES (?1,?2,unixepoch('subsec')*1000)",
+        params![chat.id, data],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn save_chat(store: State<Store>, chat: Chat) -> Result<(), String> {
-    save(&store, chat)
+pub fn save_chat(store: State<Store>, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
+    save(&store, chat, uploads)
 }
 #[tauri::command]
 pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
-    store
-        .open()?
-        .execute("DELETE FROM chats WHERE id=?1", [id])
+    erase(&store, &id)
+}
+fn erase(store: &Store, id: &str) -> Result<(), String> {
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM chat_images WHERE chat=?1", [id])
         .map_err(|e| e.to_string())?;
-    Ok(())
+    tx.execute("DELETE FROM chats WHERE id=?1", [id])
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
 }
 #[tauri::command]
 pub fn load_cinders(store: State<Store>) -> Result<Vec<serde_json::Value>, String> {
@@ -101,6 +138,52 @@ pub fn save_cinders(store: State<Store>, items: Vec<serde_json::Value>) -> Resul
 mod tests {
     use super::*;
     #[test]
+    fn images_follow_chat_lifetime() {
+        use base64::Engine as _;
+        let store = Store(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
+        store.init().unwrap();
+        let chat = |id: &str| Chat {
+            id: id.into(),
+            title: "test".into(),
+            messages: vec![],
+        };
+        let upload = || Upload {
+            id: "one".into(),
+            png: base64::engine::general_purpose::STANDARD
+                .encode(include_bytes!("../../public/keeper.png")),
+        };
+        let count = || {
+            store
+                .open()
+                .unwrap()
+                .query_row("SELECT count(*) FROM chat_images", [], |row| {
+                    row.get::<_, usize>(0)
+                })
+                .unwrap()
+        };
+        assert!(save(
+            &store,
+            chat("a"),
+            vec![
+                upload(),
+                Upload {
+                    id: "bad".into(),
+                    png: "invalid".into()
+                }
+            ]
+        )
+        .is_err());
+        assert_eq!(count(), 0);
+        for id in ["a", "b"] {
+            save(&store, chat(id), vec![upload()]).unwrap();
+        }
+        save(&store, chat("a"), vec![]).unwrap();
+        assert_eq!(count(), 2);
+        erase(&store, "a").unwrap();
+        assert_eq!(count(), 1);
+        std::fs::remove_dir_all(store.0).unwrap();
+    }
+    #[test]
     fn updates_same_chat_without_duplicates() {
         let store = Store(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
         store.init().unwrap();
@@ -112,6 +195,7 @@ mod tests {
                     title: title.into(),
                     messages: vec![],
                 },
+                vec![],
             )
             .unwrap();
         }

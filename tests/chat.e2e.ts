@@ -31,7 +31,8 @@ test.beforeEach(async ({ page }) => {
             cancel: boolean;
             items: unknown[];
             id: string;
-            chat: Chat;
+            chat: Chat | string;
+            uploads: { id: string; png: string }[];
           },
         ) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
@@ -336,12 +337,15 @@ test.beforeEach(async ({ page }) => {
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
               return true;
+            case "chat_image":
+              return localStorage.getItem(args.chat + "-" + args.id);
             case "save_chat":
+              if (typeof args.chat === "string") throw Error("Expected chat");
+              const savedId = args.chat.id;
+              for (const image of args.uploads)
+                localStorage.setItem(args.chat.id + "-" + image.id, image.png);
               localStorage.setItem("savedVision", JSON.stringify(args.chat));
-              chats = [
-                args.chat,
-                ...chats.filter((c) => c.id !== args.chat.id),
-              ];
+              chats = [args.chat, ...chats.filter((c) => c.id !== savedId)];
               return true;
             case "delete_chat":
               chats = chats.filter((c) => c.id !== args.id);
@@ -1741,7 +1745,7 @@ for (const area of ["Canvas", "Studio"]) {
 }
 for (const width of [1440, 580]) {
   test(
-    "Vision and OCR keep image bytes out of saved messages at " + width,
+    "Vision and OCR keep full PNGs out of chat JSON at " + width,
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
       await page.reload();
@@ -1759,7 +1763,7 @@ for (const width of [1440, 580]) {
       await expect(page.getByText("Example reply")).toBeVisible();
       const last = () =>
         page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!));
-      expect((await last()).image).toMatch(/^iVBOR/);
+      expect((await last()).images[0]).toMatch(/^iVBOR/);
       expect(
         await page.evaluate(() => localStorage.getItem("savedVision")),
       ).not.toContain("iVBOR");
@@ -1777,8 +1781,70 @@ for (const width of [1440, 580]) {
       await field.fill("Which invoice?");
       await field.press("Enter");
       await expect(page.getByText("Example reply")).toBeVisible();
-      expect((await last()).image).toBeUndefined();
+      expect((await last()).images).toBeUndefined();
       expect((await last()).messages.at(-1).content).toContain("Invoice 123");
     },
   );
 }
+
+for (const width of [1440, 580])
+  test(
+    "compare images and reopen a saved chat at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => localStorage.setItem("adapter", "yes"));
+      await page.reload();
+      const field = page.getByLabel("Message Ashkeeper");
+      const send = async (question: string) => {
+        await field.fill(question);
+        await field.press("Enter");
+        await expect
+          .poll(() => page.evaluate(() => localStorage.getItem("savedVision")))
+          .toContain(question);
+        return page.evaluate(() =>
+          JSON.parse(localStorage.getItem("lastRequest")!),
+        );
+      };
+      const upload = page.locator("input[type=file]");
+      await upload.setInputFiles(["public/keeper.png", "public/lantern.png"]);
+      await expect(page.getByText("Compare images in order")).toBeVisible();
+      await expect(page.getByTitle("Send message")).toBeInViewport();
+      const first = await send("How are these different?");
+      expect(first.images.length).toBe(2);
+      expect(first.images[0] !== first.images[1]).toBeTruthy();
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "priorChats",
+          "[" + localStorage.getItem("savedVision") + "]",
+        ),
+      );
+      await page.reload();
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByText("How are these different?", { exact: true }).click();
+      await expect(page.getByText("Using saved images")).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("compare-" + width + ".png"),
+      });
+      expect(
+        (await send("Which is brighter?")).images === undefined,
+      ).toBeFalsy();
+      const same = await page.evaluate(
+        () => JSON.parse(localStorage.getItem("lastRequest")!).images,
+      );
+      expect(JSON.stringify(same) === JSON.stringify(first.images)).toBe(true);
+      await page.getByLabel("Remove image 1").click();
+      expect((await send("Only the second")).images.length).toBe(1);
+      await page.getByLabel("Remove image 1").click();
+      expect((await send("No pictures")).images).toBeUndefined();
+      await page.getByText("Use again").first().click();
+      await expect(page.getByLabel("Remove image 2")).toBeVisible();
+      await upload.setInputFiles([
+        "public/keeper.png",
+        "public/lantern.png",
+        "public/keeper.png",
+      ]);
+      await expect(page.getByText(/Use up to four images/)).toBeVisible();
+      await expect(page.getByLabel("Remove image 2")).toBeVisible();
+    },
+  );

@@ -25,7 +25,7 @@ import Cinders from "./components/chat/Cinders";
 
 export default function App() {
   const chat = useChat();
-  const visual = !!(chat.file?.image || chat.file?.asText);
+  const visual = !!(chat.file?.images || chat.file?.asText);
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
@@ -179,6 +179,10 @@ export default function App() {
         {chat.active && (
           <MessageList
             voice={voice}
+            reuse={(images) => {
+              chat.setFile({ name: "Images", text: "", images });
+              input.current?.focus();
+            }}
             messages={chat.active.messages}
             key={chat.active.id}
             busy={blocked}
@@ -214,6 +218,7 @@ export default function App() {
               change={chat.setText}
               input={input}
               busy={busy}
+              chatId={chat.active?.id ?? ""}
               file={chat.file}
               attach={chat.setFile}
               cinder={chat.cinder}
@@ -288,7 +293,7 @@ export default function App() {
           description={
             "This removes “" +
             deleting.title +
-            "” and its messages from your history."
+            "”, its messages and its saved images from your history."
           }
           close={close}
         >
