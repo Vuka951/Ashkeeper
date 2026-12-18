@@ -28,8 +28,10 @@ export default function Sheet({
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/55" />
         <Dialog.Content
           className={
-            "fixed top-1/2 left-1/2 z-40 -translate-1/2 outline-none " +
-            (wide ? "w-[min(94%,56rem)]" : "w-[min(90%,30rem)]")
+            "fixed left-1/2 z-40 -translate-x-1/2 outline-none " +
+            (wide
+              ? "top-[7dvh] w-[min(94%,56rem)] [@media(max-height:600px)]:top-3"
+              : "top-1/2 -translate-y-1/2 w-[min(90%,30rem)]")
           }
         >
           <motion.div

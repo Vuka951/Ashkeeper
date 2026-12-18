@@ -585,7 +585,10 @@ for (const width of [1440, 580]) {
     await checkFormControls(dialog);
     await dialog.getByLabel("Audio model").focus();
     await checkFormControls(dialog);
+    const tabs = dialog.getByRole("navigation", { name: "Studio views" });
+    const before = await tabs.boundingBox();
     await dialog.getByRole("button", { name: /^history$/i }).click();
+    expect((await tabs.boundingBox())?.y).toBe(before?.y);
     await checkFormControls(dialog);
     await dialog.getByLabel("History limit").focus();
     await checkFormControls(dialog);

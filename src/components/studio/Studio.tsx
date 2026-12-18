@@ -75,10 +75,13 @@ export default function Studio({
           <Dialog.Description className="sr-only">
             Generate music and sound effects on this device.
           </Dialog.Description>
-          <div className="mx-auto my-auto grid w-full max-w-6xl items-center gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
-            <div className={"min-w-0 " + (clip ? "" : "max-md:order-last")}>
-              <nav aria-label="Studio views" className="mb-5 flex gap-5">
-                {(["player", "presets", "history"] as const).map((item) =>
+          <div className="mx-auto grid w-full max-w-6xl items-start gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
+            <div className="min-w-0">
+              <nav
+                aria-label="Studio views"
+                className="sticky top-0 z-10 mb-5 flex gap-5 bg-canvas"
+              >
+                {(["presets", "history", "player"] as const).map((item) =>
                   item === "player" && !clip ? null : (
                     <button
                       key={item}
