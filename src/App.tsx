@@ -1,3 +1,5 @@
+import Studio from "./components/studio/Studio";
+import { useStudio } from "./lib/queries/useStudio";
 import Canvas from "./components/canvas/Canvas";
 import { useCanvas } from "./lib/queries/useCanvas";
 import { useModelInstall } from "./lib/queries/useModelInstall";
@@ -26,6 +28,7 @@ export default function App() {
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
+  const studio = useStudio(panel === "studio");
   const canvas = useCanvas(panel === "canvas" || panel === "models");
   const [deleting, setDeleting] = useState<Chat>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
@@ -38,6 +41,7 @@ export default function App() {
   const blocked =
     busy ||
     voice.dictate.isPending ||
+    studio.render.isPending ||
     canvas.generate.isPending ||
     canvas.improve.isPending;
   function send() {
@@ -125,7 +129,8 @@ export default function App() {
         busy={blocked}
         panel={(next) => {
           if (window.innerWidth < 768) setOpen(false);
-          if (next === "canvas" && voice.speak.isPending) voice.cancel();
+          if ((next === "studio" || next === "canvas") && voice.speak.isPending)
+            voice.cancel();
           setPanel(next);
         }}
         select={choose}
@@ -227,6 +232,7 @@ export default function App() {
         </div>
       </main>
       {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
+      {panel === "studio" && <Studio studio={studio} close={close} />}
       {panel === "canvas" && (
         <Canvas
           writer={ready.data ? model : undefined}

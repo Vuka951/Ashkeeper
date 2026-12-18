@@ -4,6 +4,7 @@ mod engine;
 mod hub;
 mod models;
 mod store;
+mod studio;
 mod template;
 mod voice;
 use tauri::Manager;
@@ -14,6 +15,7 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             app.manage(db);
+            app.manage(studio::Studio::default());
             app.manage(hub::Hub::default());
             app.manage(canvas::Canvas::default());
             app.manage(voice::Voice::default());
@@ -21,6 +23,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            studio::studio_status,
+            studio::studio_install,
+            studio::studio_render,
+            studio::studio_save,
             canvas::canvas_status,
             canvas::download_image_model,
             canvas::render_image,

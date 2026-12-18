@@ -1,0 +1,144 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { stop } from "./desktop";
+
+export const scenes = [
+  {
+    name: "Forest journey",
+    kind: "music",
+    seconds: 30,
+    prompt:
+      "Melancholic fantasy exploration music, Celtic flute, soft strings, distant thunder, slow tempo.",
+  },
+  {
+    name: "Tavern ambience",
+    kind: "sfx",
+    seconds: 15,
+    prompt:
+      "A warm medieval tavern, crackling fireplace, distant conversations, wooden mugs clinking, gentle lute music.",
+  },
+  {
+    name: "Inventory chime",
+    kind: "sfx",
+    seconds: 2,
+    prompt:
+      "A magical inventory opening sound, soft metallic chime with shimmering crystalline particles, two seconds.",
+  },
+] as const;
+export type Kind = "music" | "sfx";
+type Status = {
+  supported: boolean;
+  runtime: boolean;
+  music: number;
+  sfx: number;
+};
+type Take = { kind: Kind; prompt: string; seconds: number; seed: number };
+export type Clip = Take & { url: string; peaks: number[]; elapsed: number };
+
+// The native worker writes stereo 16-bit PCM with a 44-byte WAV header.
+export function waveform(wav: ArrayBuffer) {
+  const pcm = new Int16Array(wav, 44);
+  const bins = 160;
+  return Array.from({ length: bins }, (_, i) => {
+    let peak = 0;
+    for (
+      let j = Math.floor((i * pcm.length) / bins);
+      j < Math.floor(((i + 1) * pcm.length) / bins);
+      j++
+    )
+      peak = Math.max(peak, Math.abs(pcm[j]));
+    return Math.sqrt(peak / 32768);
+  });
+}
+
+export function useStudio(enabled: boolean) {
+  const status = useQuery({
+    queryKey: ["studio"],
+    queryFn: () => invoke<Status>("studio_status"),
+    enabled,
+    staleTime: 0,
+  });
+  const [kind, setKind] = useState<Kind>("music");
+  const [prompt, setPrompt] = useState("");
+  const [duration, setDuration] = useState("30");
+  const [seed, setSeed] = useState("");
+  const [clip, setClip] = useState<Clip>();
+  useEffect(
+    () => () => {
+      if (clip) URL.revokeObjectURL(clip.url);
+    },
+    [clip],
+  );
+  const install = useMutation({
+    mutationFn: (kind: Kind) => invoke("studio_install", { kind }),
+    onSettled: async () => {
+      await status.refetch();
+    },
+  });
+  const save = useMutation({
+    mutationFn: () => invoke<boolean>("studio_save"),
+  });
+  const render = useMutation({
+    mutationFn: async (request: Take) => {
+      const start = performance.now();
+      const wav = await invoke<ArrayBuffer>("studio_render", { request });
+      if (!wav.byteLength) return false;
+      const peaks = waveform(wav);
+      const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+      setClip({
+        ...request,
+        url,
+        peaks,
+        elapsed: (performance.now() - start) / 1000,
+      });
+      save.reset();
+      return true;
+    },
+  });
+  const busy = render.isPending || save.isPending || install.isPending;
+  const validDuration =
+    /^\d+$/.test(duration) && +duration >= 1 && +duration <= 120;
+  const validSeed = seed === "" || (/^\d+$/.test(seed) && +seed <= 2147483647);
+  function generate() {
+    if (busy || !validDuration || !validSeed || !prompt.trim()) return;
+    render.mutate({
+      prompt: prompt.trim(),
+      kind,
+      seconds: +duration,
+      seed:
+        seed === ""
+          ? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1
+          : +seed,
+    });
+  }
+  function example(scene: (typeof scenes)[number]) {
+    setKind(scene.kind);
+    setPrompt(scene.prompt);
+    setDuration(String(scene.seconds));
+    setSeed("2718");
+    render.reset();
+  }
+  return {
+    status,
+    kind,
+    setKind,
+    prompt,
+    setPrompt,
+    duration,
+    setDuration,
+    seed,
+    setSeed,
+    clip,
+    example,
+    install,
+    render,
+    save,
+    generate,
+    busy,
+    validDuration,
+    validSeed,
+    cancel: stop,
+  };
+}
+export type StudioState = ReturnType<typeof useStudio>;

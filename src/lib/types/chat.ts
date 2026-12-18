@@ -17,4 +17,5 @@ export type Message = {
 export type Chat = { id: string; title: string; messages: Message[] };
 export type Attachment = { name: string; text: string };
 export type Cinder = { name: string; instruction: string; id?: string };
-export type Panel = "canvas" | "models" | "cinders" | "delete" | "voice" | null;
+export type Panel =
+  "studio" | "canvas" | "models" | "cinders" | "delete" | "voice" | null;

@@ -1,0 +1,253 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  ArrowLeft,
+  Music2,
+  AudioLines,
+  Download,
+  Square,
+  WandSparkles,
+  ArrowUpRight,
+} from "lucide-react";
+import { ACTION, BUTTON, LABELED_FIELD, ROW } from "../../lib/constants/styles";
+import {
+  scenes,
+  type Kind,
+  type StudioState,
+} from "../../lib/queries/useStudio";
+import { size } from "../../lib/utils/models";
+import Player from "./Player";
+
+export default function Studio({
+  studio: s,
+  close,
+}: {
+  studio: StudioState;
+  close: () => void;
+}) {
+  const { status, kind, clip, render, save, install } = s;
+  const missing = status.data?.[kind] ?? 0;
+  const error = status.error || render.error || save.error || install.error;
+  const available = status.data?.supported;
+  function back() {
+    if (render.isPending) void s.cancel();
+    close();
+  }
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(v) => {
+        if (!v) back();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
+        <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
+          <header className="flex items-center justify-between border-b border-line px-5 py-2 md:px-8 md:py-3">
+            <button
+              className={BUTTON + " min-h-control text-muted hover:text-ink"}
+              onClick={back}
+            >
+              <ArrowLeft size={17} />
+              {render.isPending ? "Stop and return" : "Back to chat"}
+            </button>
+            <Dialog.Title className="font-display text-2xl font-semibold">
+              Studio
+            </Dialog.Title>
+          </header>
+          <Dialog.Description className="sr-only">
+            Generate music and sound effects on this device.
+          </Dialog.Description>
+          <div className="mx-auto my-auto grid w-full max-w-6xl items-center gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
+            <div className={"min-w-0 " + (clip ? "" : "max-md:order-last")}>
+              {clip ? (
+                <Player key={clip.url} clip={clip} studio={s} />
+              ) : (
+                <>
+                  <div className="mb-5 flex items-center gap-3">
+                    <img src="/keeper.png" alt="" className="size-12" />
+                    <h2 className="font-display text-3xl font-semibold">
+                      What do you hear?
+                    </h2>
+                  </div>
+                  <p className="mb-4 text-sm text-muted">
+                    Try a scene or describe your own. Choose a starting point to
+                    load its prompt, duration and seed.
+                  </p>
+                  {scenes.map((scene) => (
+                    <button
+                      key={scene.name}
+                      className={ROW + " py-3 text-left border-t border-line"}
+                      disabled={s.busy}
+                      onClick={() => s.example(scene)}
+                    >
+                      {scene.kind === "music" ? (
+                        <Music2 size={19} className="text-ember" />
+                      ) : (
+                        <AudioLines size={19} className="text-lilac" />
+                      )}
+                      <span className="flex-1">{scene.name}</span>
+                      <span className="text-caption text-muted">
+                        {scene.seconds} s
+                      </span>
+                      <ArrowUpRight size={15} className="text-muted" />
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+            <form
+              className="min-w-0 text-sm"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (available && status.data?.runtime && !missing) s.generate();
+              }}
+            >
+              <fieldset
+                className="min-w-0 space-y-4"
+                disabled={s.busy || available === false}
+              >
+                <label className="block">
+                  Audio model
+                  <select
+                    className={LABELED_FIELD}
+                    value={kind}
+                    onChange={(e) => {
+                      s.setKind(e.target.value as Kind);
+                      install.reset();
+                      render.reset();
+                    }}
+                  >
+                    <option value="music">Stable Audio 3 · Small-Music</option>
+                    <option value="sfx">Stable Audio 3 · Small-SFX</option>
+                  </select>
+                </label>
+                <label className="block">
+                  Prompt
+                  <textarea
+                    className={LABELED_FIELD + " resize-y"}
+                    rows={3}
+                    maxLength={1000}
+                    value={s.prompt}
+                    onChange={(e) => s.setPrompt(e.target.value)}
+                    placeholder={
+                      kind === "music"
+                        ? "Describe the instruments, mood and tempo…"
+                        : "Describe the sound, setting and distance…"
+                    }
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label>
+                    Seconds
+                    <input
+                      className={LABELED_FIELD}
+                      inputMode="numeric"
+                      value={s.duration}
+                      aria-invalid={!s.validDuration}
+                      onChange={(e) => s.setDuration(e.target.value.trim())}
+                    />
+                  </label>
+                  <label>
+                    Seed
+                    <input
+                      className={LABELED_FIELD}
+                      inputMode="numeric"
+                      value={s.seed}
+                      placeholder="Random"
+                      aria-invalid={!s.validSeed}
+                      onChange={(e) => s.setSeed(e.target.value.trim())}
+                    />
+                  </label>
+                </div>
+              </fieldset>
+              <div className="mt-4">
+                {!s.validDuration && (
+                  <p className="mb-2 text-danger">
+                    Choose 1 to 120 whole seconds.
+                  </p>
+                )}
+                {!s.validSeed && (
+                  <p className="mb-2 text-danger">
+                    Use a whole number from 0 to 2147483647.
+                  </p>
+                )}
+                {status.isPending ? (
+                  <p role="status">Checking audio models…</p>
+                ) : status.isError ? (
+                  <button
+                    type="button"
+                    className={ROW}
+                    onClick={() => void status.refetch()}
+                  >
+                    Check again
+                  </button>
+                ) : !available ? (
+                  <p>Studio currently requires a Mac with Apple silicon.</p>
+                ) : install.isPending ? (
+                  <p role="status">
+                    Installing Studio and the selected model. Keep Ashkeeper
+                    open.
+                  </p>
+                ) : !status.data.runtime || missing > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      className={ACTION + " w-full"}
+                      onClick={() => install.mutate(kind)}
+                    >
+                      <Download size={16} />
+                      Install {kind === "music" ? "Small-Music" : "Small-SFX"}
+                      {missing > 0 ? " · " + size(missing) : ""}
+                    </button>
+                    <p className="mt-2 text-caption text-muted">
+                      Model weights come from Stability AI on Hugging Face.{" "}
+                      {!status.data.runtime &&
+                        "Setup needs Python 3.11 or newer and downloads code from GitHub and PyPI."}
+                    </p>
+                  </>
+                ) : render.isPending ? (
+                  <button
+                    type="button"
+                    className={ACTION + " w-full"}
+                    onClick={() => void s.cancel()}
+                  >
+                    <Square size={15} />
+                    Stop generating
+                  </button>
+                ) : (
+                  <button
+                    className={ACTION + " w-full"}
+                    type="submit"
+                    disabled={
+                      !s.validDuration ||
+                      !s.validSeed ||
+                      !s.prompt.trim() ||
+                      s.busy
+                    }
+                  >
+                    <WandSparkles size={16} />
+                    {clip ? "Generate another take" : "Generate audio"}
+                  </button>
+                )}
+                {available && !missing && !install.isPending && (
+                  <p className="mt-2 text-caption text-muted">
+                    {render.isPending
+                      ? "Generating on this device…"
+                      : render.data === false
+                        ? "Generation stopped."
+                        : "Stereo WAV · 44.1 kHz · Up to 2 minutes"}
+                  </p>
+                )}
+                {Boolean(error) && (
+                  <p role="alert" className="mt-2 text-danger">
+                    {String(error)}
+                  </p>
+                )}
+              </div>
+            </form>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

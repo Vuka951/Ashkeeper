@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Flame,
+  Music2,
   Paintbrush,
   AudioLines,
   Search,
@@ -82,6 +83,10 @@ export default function Sidebar({
         >
           <Paintbrush size={17} className="text-ember" />
           Canvas
+        </button>
+        <button className={ROW} disabled={busy} onClick={() => panel("studio")}>
+          <Music2 size={17} className="text-ember" />
+          Studio
         </button>
         <label className="mt-2 flex h-control items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
           <Search size={17} />

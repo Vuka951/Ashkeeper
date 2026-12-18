@@ -76,3 +76,13 @@ Check the installed app on a machine without developer tools. Download a model, 
 ### Catalog checks
 
 Run `cargo test --locked live_catalog -- --ignored` from `src-tauri` to check public search responses from Hugging Face and Civitai. This sends example search terms and retrieves metadata only. Keep search opt-in. The webview sends an ID for downloads. Rust owns the catalog URLs, filenames, size limits and hash checks. Use disposable files for removal tests.
+
+## Check Studio on Apple silicon
+
+Install both models from Studio. From `src-tauri`, run the native smoke test against those local weights.
+
+```sh
+ASHKEEPER_STUDIO="$HOME/Library/Application Support/io.github.vuka951.ashkeeper/studio" cargo test --locked local_studio -- --ignored --nocapture
+```
+
+The test generates a WAV with each model. The browser suite uses a synthetic stereo clip for playback, seeking, saving and cancellation. Keep model files, sample audio and local Python environments out of Git.

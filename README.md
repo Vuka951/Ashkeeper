@@ -99,6 +99,16 @@ DreamShaper uses six steps by default. With LoRAs off, **Quick draft** uses four
 
 Canvas unloads the chat model before it draws. Your next message loads it again. On an M1 MacBook Air with 8 GB of memory, the first DreamShaper image took 28 seconds. Two more took about 18 seconds each, and a quick draft took 11 seconds. The Mac build uses Metal. The Windows and Linux builds use the CPU.
 
+## Hear the tavern come alive
+
+A mug lands on the bar. Someone tunes a lute. The rain gets louder every time the door swings open.
+
+Open **Studio** on an Apple silicon Mac and choose **Tavern ambience**. Press **Install Small-SFX** if prompted, then **Generate audio**. Use **Small-Music** for a score, or try **Inventory chime** with Small-SFX for a short game sound. The examples set a seed. Keep it while you change one detail, or clear it for a fresh take.
+
+Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **Stop generating** keeps your last take. **Save WAV** writes a stereo 44.1 kHz file. Save it before generating a replacement or quitting.
+
+Studio first appears in 0.15.0. This experimental [Stable Audio 3 MLX](https://huggingface.co/stabilityai/stable-audio-3-optimized) backend requires Python 3.11 or newer (tested with 3.12 from python.org). The first install fetches the engine from GitHub, packages from PyPI and about 1.7 GB of weights from Hugging Face. The second model shares the encoder and decoder and adds about 919 MB. Review the model terms on the linked page. After setup you can generate offline without a chat model. Windows, Linux and Intel Macs can still use the rest of Ashkeeper.
+
 ## Teach the Keeper a trick
 
 A Cinder is a set of instructions you can reuse. Choose **Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
@@ -137,7 +147,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 
 The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names and registered model paths. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. Chat and speech weights go in `models/`. Canvas keeps its base models in `images/` and community checkpoints in `images/checkpoints/` and add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
-The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Chats, attachments and Canvas prompts stay local.
+The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Studio keeps its Python environment, engine and weights in `studio/`. Reinstall the environment on a new computer. Chats, attachments, Canvas prompts and Studio prompts stay local.
 
 ## Development
 

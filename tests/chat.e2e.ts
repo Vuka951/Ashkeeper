@@ -68,6 +68,50 @@ test.beforeEach(async ({ page }) => {
             case "remove_model":
               localStorage.setItem("testLibrary", "[]");
               return;
+            case "studio_status":
+              return {
+                supported: true,
+                runtime: true,
+                music: localStorage.getItem("needsMusic") ? 919193814 : 0,
+                sfx: 0,
+              };
+            case "studio_install":
+              localStorage.removeItem("needsMusic");
+              return;
+            case "studio_save":
+              return true;
+            case "studio_render": {
+              localStorage.setItem("take", JSON.stringify(args.request));
+              if (localStorage.getItem("waitStudio"))
+                return new Promise((resolve) => {
+                  done = () => resolve(new ArrayBuffer(0));
+                });
+              const bytes = 2 * 44100 * 4;
+              const wav = new ArrayBuffer(44 + bytes);
+              const view = new DataView(wav);
+              const header = new Uint8Array(wav);
+              header.set(new TextEncoder().encode("RIFF    WAVEfmt "));
+              header.set(new TextEncoder().encode("data"), 36);
+              for (const [offset, n] of [
+                [4, bytes + 36],
+                [16, 16],
+                [24, 44100],
+                [28, 176400],
+                [40, bytes],
+              ])
+                view.setUint32(offset, n, true);
+              for (const [offset, n] of [
+                [20, 1],
+                [22, 2],
+                [32, 4],
+                [34, 16],
+              ])
+                view.setUint16(offset, n, true);
+              const samples = new Int16Array(wav, 44);
+              for (let i = 0; i < samples.length; i++)
+                samples[i] = Math.sin(i / 30) * 12000;
+              return wav;
+            }
             case "canvas_status":
               return {
                 checkpoints: localStorage.getItem("sky")
@@ -455,6 +499,11 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
+    await open("Studio");
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Audio model").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
     await open("Model library");
     await dialog.getByRole("button", { name: "Search Hugging Face" }).click();
     await checkFormControls(dialog);
@@ -1151,4 +1200,61 @@ test("larger checkpoints use SDXL LoRAs and clear them when changing family", as
   ).toHaveCount(0);
   await click("LoRAs");
   await expect(page.getByText(/Stone · Requires SDXL/)).toBeVisible();
+});
+
+test("Studio installs on request and keeps the previous take after cancellation", async ({
+  page,
+}, info) => {
+  await page.evaluate(() => localStorage.setItem("needsMusic", "1"));
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  const d = page.getByRole("dialog");
+  const button = (name: string) => d.getByRole("button", { name, exact: true });
+  await d.getByText(/Install Small-Music/).click();
+  await expect(button("Generate audio")).toBeDisabled();
+  await page.context().setOffline(true);
+  await d.getByText("Inventory chime").click();
+  await expect(d.getByLabel("Audio model")).toHaveValue("sfx");
+  await d.getByLabel("Seconds", { exact: true }).fill("121");
+  await expect(button("Generate audio")).toBeDisabled();
+  await d.getByLabel("Seconds", { exact: true }).fill("2");
+  await button("Generate audio").click();
+  await expect(button("Save WAV")).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("take")!)),
+  ).toMatchObject({
+    seed: 2718,
+    kind: "sfx",
+    seconds: 2,
+    prompt: expect.stringContaining("metallic"),
+  });
+  await d.locator("audio").evaluate((el) => {
+    (el as HTMLAudioElement).muted = true;
+  });
+  await button("Loop").click();
+  await button("Play").click();
+  await expect(button("Pause")).toBeVisible();
+  await expect
+    .poll(() =>
+      d.locator("audio").evaluate((el) => (el as HTMLAudioElement).currentTime),
+    )
+    .toBeGreaterThan(0.05);
+  await button("Pause").click();
+  await expect(button("Play")).toBeVisible();
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await d.getByRole("slider").press("ArrowRight");
+  await button("Return to start").click();
+  await button("Save WAV").click();
+  await expect(d.getByText("WAV saved.")).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("waitStudio", "1"));
+  await button("Generate another take").click();
+  await button("Stop generating").click();
+  await expect(d.getByText("Generation stopped.")).toBeVisible();
+  await expect(button("Save WAV")).toBeEnabled();
+  for (const width of [1440, 580]) {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await checkFormControls(d);
+    await page.screenshot({
+      path: info.outputPath("studio-" + width + ".png"),
+    });
+  }
 });
