@@ -58,7 +58,7 @@ export default function Studio({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
         <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
-          <header className="flex items-center justify-between border-b border-line px-5 py-2 md:px-8 md:py-3">
+          <header className="sticky top-0 z-20 shrink-0 bg-canvas flex items-center justify-between border-b border-line px-5 py-2 md:px-8 md:py-3">
             <button
               className={BUTTON + " min-h-control text-muted hover:text-ink"}
               onClick={back}
@@ -68,6 +68,35 @@ export default function Studio({
                 ? "Stop and return"
                 : "Back to chat"}
             </button>
+            <nav
+              aria-label="Studio views"
+              className="flex gap-4 ml-6 mr-auto md:ml-10"
+            >
+              {(["presets", "history", "player"] as const).map((item) =>
+                item === "player" && !clip ? null : (
+                  <button
+                    key={item}
+                    disabled={s.busy}
+                    aria-pressed={item === view}
+                    className={
+                      BUTTON +
+                      " min-h-control capitalize " +
+                      (item === view
+                        ? "text-ember underline underline-offset-8"
+                        : "text-muted")
+                    }
+                    onClick={(e) => {
+                      e.currentTarget
+                        .closest('[role="dialog"]')
+                        ?.scrollTo(0, 0);
+                      setTab(item);
+                    }}
+                  >
+                    {item}
+                  </button>
+                ),
+              )}
+            </nav>
             <Dialog.Title className="font-display text-2xl font-semibold">
               Studio
             </Dialog.Title>
@@ -77,30 +106,6 @@ export default function Studio({
           </Dialog.Description>
           <div className="mx-auto grid w-full max-w-6xl items-start gap-8 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] md:p-8 lg:gap-16 lg:p-12">
             <div className="min-w-0">
-              <nav
-                aria-label="Studio views"
-                className="sticky top-0 z-10 mb-5 flex gap-5 bg-canvas"
-              >
-                {(["presets", "history", "player"] as const).map((item) =>
-                  item === "player" && !clip ? null : (
-                    <button
-                      key={item}
-                      disabled={s.busy}
-                      aria-pressed={item === view}
-                      className={
-                        BUTTON +
-                        " min-h-control capitalize " +
-                        (item === view
-                          ? "text-ember underline underline-offset-8"
-                          : "text-muted")
-                      }
-                      onClick={() => setTab(item)}
-                    >
-                      {item}
-                    </button>
-                  ),
-                )}
-              </nav>
               {view === "history" ? (
                 <History studio={s} close={() => setTab("player")} />
               ) : view === "player" && clip ? (
