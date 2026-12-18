@@ -22,7 +22,7 @@ type Status = {
   checkpoints?: { id: string; title: string; bytes: number }[];
   community?: { id: string; title: string; bytes: number }[];
 };
-type Preview = { id: number; png: string; seconds: number };
+export type Preview = { id: number; png: string; seconds: number };
 export type Artwork = {
   id: number;
   created: number;
@@ -30,7 +30,8 @@ export type Artwork = {
   thumbnail: string;
   request: Scene;
 };
-type Scene = {
+export type Scene = {
+  lora?: "rousk" | "pira";
   description: string;
   preset: string;
   model_name: string;
@@ -44,6 +45,9 @@ type Scene = {
   quick: boolean;
 };
 
+export function renderImage(request: Scene) {
+  return invoke<Preview | null>("render_image", { request });
+}
 export function useCanvas(enabled: boolean) {
   const settings = useHistorySettings("canvas", enabled);
   const status = useQuery({
@@ -159,7 +163,7 @@ export function useCanvas(enabled: boolean) {
 
   const generate = useMutation({
     mutationFn: async (request: Scene) => {
-      const preview = await invoke<Preview | null>("render_image", { request });
+      const preview = await renderImage(request);
       if (preview) {
         setResult({ ...request, ...preview });
         save.reset();

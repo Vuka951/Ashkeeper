@@ -2,17 +2,26 @@ import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useLayoutEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, FileText, Volume2, Square } from "lucide-react";
-import { ICON } from "../../lib/constants/styles";
+import {
+  Check,
+  Paintbrush,
+  Copy,
+  FileText,
+  Volume2,
+  Square,
+} from "lucide-react";
+import { BUTTON, ICON } from "../../lib/constants/styles";
 import type { Picture, Message } from "../../lib/types/chat";
 export default function MessageList({
   voice,
   reuse,
+  revise,
   messages,
   busy,
 }: {
   voice: Voice;
   reuse: (images: Picture[]) => void;
+  revise: (images: Picture[], reply: string) => void;
   messages: Message[];
   busy: boolean;
 }) {
@@ -23,6 +32,11 @@ export default function MessageList({
     const el = region.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+  let group: Picture[] = [];
+  const sources = messages.map((m) => {
+    if (m.role === "user" && m.images) group = m.images;
+    return group;
+  });
   return (
     <div
       ref={region}
@@ -141,6 +155,18 @@ export default function MessageList({
                       {copied === i ? <Check size={16} /> : <Copy size={16} />}
                     </button>
                   )}
+                  {!!m.content &&
+                    !m.tool &&
+                    sources[i].some((p) => p.canvas) && (
+                      <button
+                        className={BUTTON + " min-h-control text-ember"}
+                        disabled={busy}
+                        onClick={() => revise(sources[i], m.content)}
+                      >
+                        <Paintbrush size={16} />
+                        Send to Canvas
+                      </button>
+                    )}
                 </div>
               )}
             </article>

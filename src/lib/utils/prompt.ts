@@ -39,6 +39,9 @@ export function prompt(
         file.images.length +
         " images with the latest question. Number them from 1 in attachment order. "
       : "") +
+    (file?.images?.some((p) => p.canvas) && !file.asText
+      ? "When suggesting revised prompts, label each with its image number on a separate line, then put the complete prompt in a Markdown blockquote. "
+      : "") +
     (cinder?.instruction ?? "");
   const content =
     file && (!file.images || file.asText)

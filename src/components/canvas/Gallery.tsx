@@ -1,3 +1,4 @@
+import { sceneLabel } from "../../lib/utils/revisions";
 import {
   HistorySearch,
   Organise,
@@ -36,15 +37,8 @@ async function toPicture(entry: Artwork): Promise<Picture> {
     canvas: {
       description: r.description,
       prompt: r.prompt,
-      settings: [
-        r.model_name,
-        r.preset,
-        r.lora_name,
-        "Seed " + r.seed,
-        r.quick ? "Quick draft" : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      settings: sceneLabel(r),
+      scene: r,
     },
   };
 }

@@ -334,6 +334,11 @@ test.beforeEach(async ({ page }) => {
                 );
                 return true;
               }
+              const sample = localStorage.getItem("sampleReply");
+              if (sample) {
+                args.tokens.onmessage(sample);
+                return true;
+              }
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
               return true;
@@ -1937,3 +1942,180 @@ for (const width of [1440, 580])
       ).not.toContain("export_png");
     },
   );
+
+for (const width of [1440, 580])
+  test(
+    "Canvas comparison retains source settings across reload at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(async () => {
+        for (const key of ["adapter", "oak", "ink"])
+          localStorage.setItem(key, "yes");
+        localStorage.setItem("art", '["dreamshaper"]');
+        localStorage.setItem(
+          "sampleReply",
+          "### Image 2\n**Improved prompt:** A brighter lantern\n\n### Image 1\n**One improved prompt:**\n> A keeper in blue",
+        );
+        const gallery = [];
+        for (const [index, name] of ["Keeper", "Lantern"].entries()) {
+          const img = new Image();
+          img.src = index === 1 ? "/lantern.png" : "/keeper.png";
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 256;
+          canvas.getContext("2d")!.drawImage(img, 0, 0, 256, 256);
+          const thumbnail = canvas.toDataURL().split(",")[1];
+          sessionStorage.setItem("testPng", thumbnail);
+          gallery.push({
+            id: index + 1,
+            created: Date.now(),
+            seconds: 5,
+            thumbnail,
+            request: {
+              variant: "dreamshaper",
+              description: name,
+              prompt: name,
+              model_name: index ? "DreamShaper" : "Oak",
+              preset: "No preset",
+              seed: index,
+              quick: !!index,
+              ...(index
+                ? {}
+                : {
+                    lora_name: "Ink",
+                    checkpoint: "sd15-oak",
+                    community: "addon-ink",
+                  }),
+            },
+          });
+        }
+        localStorage.setItem("gallery", JSON.stringify(gallery));
+      });
+      await page.reload();
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Canvas");
+      await click("History");
+      await click("Select for chat: Keeper");
+      await click("Select for chat: Lantern");
+      await click("Send to chat");
+      await click("Send message");
+      await expect(page.getByText("Send to Canvas")).toBeVisible();
+      await page.evaluate(() => {
+        const chat = JSON.parse(localStorage.getItem("savedVision")!);
+        chat.title = "Reopen comparison";
+        localStorage.setItem("priorChats", JSON.stringify([chat]));
+        localStorage.setItem("gallery", "[]");
+      });
+      await page.reload();
+      if (width === 580) await click("Show sidebar");
+      await page.getByText("Reopen comparison", { exact: true }).click();
+      await click("Send to Canvas");
+      const dialog = page.getByRole("dialog", { name: "Canvas comparison" });
+      const field = dialog.getByLabel("Revised prompt");
+      await expect(field).toHaveValue("A keeper in blue");
+      await checkFormControls(dialog);
+      await field.focus();
+      await checkFormControls(dialog);
+      await field.fill("A keeper with a blue lantern");
+      await click("Image 2");
+      await expect(field).toHaveValue("A brighter lantern");
+      await click("Image 1");
+      await expect(field).toHaveValue("A keeper with a blue lantern");
+      await click("Generate comparison");
+      await expect(dialog.getByAltText("Revised image")).toBeVisible();
+      await expect(dialog.getByAltText("Original image")).toBeVisible();
+      const render = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem("render")!));
+      expect(await render()).toMatchObject({
+        seed: 0,
+        quick: false,
+        community: "addon-ink",
+        checkpoint: "sd15-oak",
+        prompt: "A keeper with a blue lantern",
+      });
+      await dialog.evaluate((el) => (el.firstElementChild!.scrollTop = 0));
+      await page.screenshot({
+        path: info.outputPath("revision-" + width + ".png"),
+      });
+      await click("Edit prompt");
+      await expect(field).toHaveValue("A keeper with a blue lantern");
+      await click("Image 2");
+      await click("Generate comparison");
+      await expect(dialog.getByAltText("Revised image")).toBeVisible();
+      expect(await render()).toMatchObject({
+        quick: true,
+        seed: 1,
+        prompt: "A brighter lantern",
+      });
+      expect((await render()).community).toBeUndefined();
+      await click("Close");
+      await page.evaluate(() => localStorage.removeItem("ink"));
+      await click("Send to Canvas");
+      await expect(dialog.getByText(/Reinstall Ink/)).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "Generate comparison" }),
+      ).toBeDisabled();
+    },
+  );
+
+test("Canvas only restores older chats with a matching image", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const request = {
+      model_name: "DreamShaper",
+      seed: 71,
+      variant: "dreamshaper",
+      description: "Moonlight",
+      prompt: "Moonlight",
+      quick: false,
+      preset: "No preset",
+    };
+    const photo = {
+      id: "pic",
+      name: "moon.png",
+      thumb: "data:image/png;base64,AAAA",
+      canvas: {
+        description: "Moonlight",
+        prompt: "Moonlight",
+        settings: "DreamShaper · No preset · Seed 71",
+      },
+    };
+    const chat = {
+      id: "legacy",
+      title: "Old image",
+      messages: [
+        { role: "user", content: "Improve this", images: [photo] },
+        { role: "assistant", content: "Improved prompt: Silver moonlight" },
+      ],
+    };
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem("priorChats", JSON.stringify([chat]));
+    localStorage.setItem("legacy-pic", "AAAA");
+    localStorage.setItem(
+      "gallery",
+      JSON.stringify([{ id: 29, request, thumbnail: "BBBB" }]),
+    );
+  });
+  await page.reload();
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.getByText("Old image", { exact: true }).click();
+  await click("Send to Canvas");
+  await expect(page.getByText(/older chat needs/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Generate comparison" }),
+  ).toBeDisabled();
+  await click("Close");
+  await page.evaluate(() => localStorage.setItem("legacy-pic", "BBBB"));
+  await click("Send to Canvas");
+  await expect(
+    page.getByRole("button", { name: "Generate comparison" }),
+  ).toBeEnabled();
+  await expect(page.getByLabel("Revised prompt")).toHaveValue(
+    "Silver moonlight",
+  );
+});

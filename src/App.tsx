@@ -1,5 +1,6 @@
 import Studio from "./components/studio/Studio";
 import { useStudio } from "./lib/queries/useStudio";
+import Revision, { type RevisionInput } from "./components/canvas/Revision";
 import Canvas from "./components/canvas/Canvas";
 import { useCanvas } from "./lib/queries/useCanvas";
 import { useModelInstall } from "./lib/queries/useModelInstall";
@@ -25,12 +26,15 @@ import Cinders from "./components/chat/Cinders";
 
 export default function App() {
   const chat = useChat();
+  const [revision, setRevision] = useState<RevisionInput>();
   const visual = !!(chat.file?.images || chat.file?.asText);
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [panel, setPanel] = useState<Panel>(null);
   const studio = useStudio(panel === "studio");
-  const canvas = useCanvas(panel === "canvas" || panel === "models");
+  const canvas = useCanvas(
+    panel === "canvas" || panel === "revision" || panel === "models",
+  );
   const [deleting, setDeleting] = useState<Chat>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
   const [modelId, setModelId] = useState(() => localStorage.getItem("model"));
@@ -77,6 +81,7 @@ export default function App() {
     input.current?.focus();
   }
   function close() {
+    setRevision(undefined);
     setPanel(null);
     input.current?.focus();
   }
@@ -183,6 +188,11 @@ export default function App() {
               chat.setFile({ name: "Images", text: "", images });
               input.current?.focus();
             }}
+            revise={(images, reply) => {
+              if (voice.speak.isPending) voice.cancel();
+              setRevision({ images, reply, chat: chat.active!.id });
+              setPanel("revision");
+            }}
             messages={chat.active.messages}
             key={chat.active.id}
             busy={blocked}
@@ -250,6 +260,9 @@ export default function App() {
           studio={studio}
           close={close}
         />
+      )}
+      {panel === "revision" && revision && (
+        <Revision input={revision} canvas={canvas} close={close} />
       )}
       {panel === "canvas" && (
         <Canvas

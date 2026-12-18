@@ -1,3 +1,4 @@
+import type { Scene } from "../queries/useCanvas";
 export type Model = {
   id: string;
   name: string;
@@ -9,7 +10,12 @@ export type Picture = {
   name: string;
   thumb: string;
   png?: string;
-  canvas?: { description: string; prompt: string; settings: string };
+  canvas?: {
+    description: string;
+    prompt: string;
+    settings: string;
+    scene?: Scene;
+  };
 };
 export type Message = {
   role: "user" | "assistant";
@@ -31,4 +37,11 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
-  "studio" | "canvas" | "models" | "cinders" | "delete" | "voice" | null;
+  | "revision"
+  | "studio"
+  | "canvas"
+  | "models"
+  | "cinders"
+  | "delete"
+  | "voice"
+  | null;

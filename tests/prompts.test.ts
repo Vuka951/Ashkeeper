@@ -1,3 +1,4 @@
+import { suggestions, revisedScene } from "../src/lib/utils/revisions";
 import { insertSpeech, spokenText } from "../src/lib/utils/speech";
 import { expect, test } from "vitest";
 import { prompt } from "../src/lib/utils/prompt";
@@ -75,4 +76,39 @@ test("Canvas metadata stays with its image number and leaves room for the questi
   expect(body.length).toBeLessThan(2300);
   expect(body.endsWith("Which one?")).toBe(true);
   expect(request[0].content).not.toContain("Seed A");
+});
+
+test("match rewrites to image headings and keep plain replies editable", () => {
+  expect(
+    suggestions(
+      "### Image 2\n**One improved prompt:**\n> A blue moon\n> above a hill\n\n### Image 1\n**Revised prompt:** Red sky",
+    ),
+  ).toEqual([
+    { image: 2, text: "A blue moon above a hill" },
+    { image: 1, text: "Red sky" },
+  ]);
+  expect(suggestions("A hill")).toEqual([{ text: "A hill" }]);
+});
+test("preserve preset framing once and keep the original seed and LoRA", () => {
+  const suffix =
+    "digital painting, soft atmospheric lighting, rich colors, detailed illustration";
+  const source = {
+    description: "Fog",
+    prompt: "Fog, " + suffix,
+    seed: 0,
+    variant: "dreamshaper" as const,
+    community: "addon-ink",
+    model_name: "Oak",
+    checkpoint: "sd15-oak",
+    preset: "Fantasy illustration",
+    quick: false,
+  };
+  expect(revisedScene(source, "Mist")).toEqual({
+    ...source,
+    description: "Mist",
+    prompt: "Mist, " + suffix,
+  });
+  expect(revisedScene(source, "Mist, " + suffix).prompt).toBe(
+    "Mist, " + suffix,
+  );
 });
