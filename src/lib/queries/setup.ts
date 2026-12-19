@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { download } from "./desktop";
 import type { Inventory, Step } from "../utils/setup";
-import { installedModel } from "../constants/downloads";
+
 export async function inspectSetup(): Promise<Inventory> {
   const [device, models, ready, books, voice, canvas, studio] =
     await Promise.all([
@@ -14,9 +14,9 @@ export async function inspectSetup(): Promise<Inventory> {
       invoke<Inventory["studio"]>("studio_status"),
     ]);
   const vision: Inventory["vision"] = {};
-  for (const size of ["2B", "4B"] as const) {
-    const m = installedModel(models, size);
-    if (m) vision[m.id] = await invoke("vision_status", { id: m.id });
+  for (const m of models) {
+    if (m.name.startsWith("Qwen3.5-"))
+      vision[m.id] = await invoke("vision_status", { id: m.id });
   }
   return { device, models, ready, books, voice, canvas, studio, vision };
 }

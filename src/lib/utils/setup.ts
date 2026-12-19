@@ -1,3 +1,4 @@
+import { label } from "./models";
 import {
   quickDownloads,
   installedModel,
@@ -6,9 +7,20 @@ import {
 import { imageModels } from "../constants/canvas";
 import type { Model } from "../types/chat";
 export type Goal =
-  "chat" | "code" | "books" | "vision" | "voice" | "art" | "music" | "sfx";
+  | "chat"
+  | "code"
+  | "books"
+  | "vision"
+  | "voice"
+  | "art"
+  | "music"
+  | "sfx"
+  | "dictation"
+  | "ocr"
+  | "search";
 export type Inventory = {
   device: {
+    ocr?: boolean;
     ram: number;
     cpu: string;
     os: string;
@@ -20,7 +32,11 @@ export type Inventory = {
   models: Model[];
   ready: boolean;
   books: { installed: boolean };
-  canvas: { ready: boolean; installed: string[] };
+  canvas: {
+    ready: boolean;
+    installed: string[];
+    checkpoints?: { title: string }[];
+  };
   voice: {
     model: boolean;
     whisper: boolean;
@@ -63,6 +79,10 @@ export function unavailable(s: Inventory, goal: Goal) {
         : "";
   if (goal === "art")
     return s.canvas.ready ? "" : "Requires the bundled image engine";
+  if (goal === "ocr")
+    return s.device.ocr ? "" : "Install Tesseract with English language data";
+  if (goal === "dictation")
+    return s.voice.whisper ? "" : "Requires the bundled speech engine";
   if (!s.ready) return "Requires the bundled chat engine";
   if (goal === "voice" && !s.voice.whisper)
     return "Requires the bundled speech engine";
@@ -75,7 +95,7 @@ export function unavailable(s: Inventory, goal: Goal) {
     return "Requires a local playback engine";
   return "";
 }
-export function recommend(s: Inventory, goals: Goal[]) {
+export function recommend(s: Inventory, goals: Goal[], offline = false) {
   const has = (g: Goal) => goals.includes(g) && !unavailable(s, g);
   const ram = Math.round(s.device.ram / 2 ** 30);
   const steps: Step[] = [];
@@ -94,39 +114,60 @@ export function recommend(s: Inventory, goals: Goal[]) {
     const m = installedModel(s.models, variant);
     return m && (!has("vision") || s.vision[m.id]) ? m : undefined;
   };
-  const chosen = existing(preferred.variant) ?? existing(high ? "2B" : "4B");
+  const compatible = has("vision")
+    ? s.models.filter((m) => s.vision[m.id])
+    : [];
+  const chosen =
+    compatible.find((m) => s.vision[m.id]?.installed) ??
+    existing(preferred.variant) ??
+    existing(high ? "2B" : "4B") ??
+    compatible[0] ??
+    (offline && !has("vision") ? s.models[0] : undefined);
   const model = chosen
-    ? quickDownloads.find(
+    ? (quickDownloads.find(
         (q) => installedModel(s.models, q.variant)?.id === chosen.id,
-      )!
+      ) ?? preferred)
     : preferred;
   const voicePack =
     has("voice") &&
+    (!offline || !s.voice.playback) &&
     (s.voice.kokoro ||
       ((ram >= 8 || !s.voice.playback) &&
         !!(s.device.package || s.device.python)));
   const audio = has("music") || has("sfx");
   const extras = (voicePack && !s.voice.kokoro) || (audio && !s.studio.runtime);
   if (needsChat) {
-    add(model.variant, model.name, model.bytes, !!chosen);
+    add(
+      model.variant,
+      chosen ? label(chosen.name) : model.name,
+      model.bytes,
+      !!chosen,
+    );
     if (has("vision")) {
       const v = chosen && s.vision[chosen.id];
       add(
         "vision",
-        "Vision for " + model.variant,
+        "Vision for " + (chosen ? label(chosen.name) : model.variant),
         v?.bytes ?? (model.variant === "2B" ? 668227264 : 672423616),
         v?.installed,
       );
     }
   }
-  if (has("books"))
+  if (has("books") || has("search"))
     add("encoder", "Qwen3 Embedding 0.6B", 639150592, s.books.installed);
-  if (has("voice")) add("whisper", "Whisper Base", 147951465, s.voice.model);
+  if (has("voice") || has("dictation"))
+    add("whisper", "Whisper Base", 147951465, s.voice.model);
   if (has("art")) {
     const m =
       imageModels.find((m) => s.canvas.installed.includes(m.id)) ??
       imageModels[0];
-    add(m.id, m.name, m.bytes, s.canvas.installed.includes(m.id));
+    const checkpoint = offline && s.canvas.checkpoints?.[0];
+    add(
+      m.id,
+      checkpoint ? checkpoint.title : m.name,
+      m.bytes,
+      !!checkpoint || s.canvas.installed.includes(m.id),
+    );
   }
   if (extras && !s.device.python)
     add("python", "Private Python 3.12", s.device.package!);
@@ -135,7 +176,8 @@ export function recommend(s: Inventory, goals: Goal[]) {
   for (const kind of ["music", "sfx"] as const) {
     if (!has(kind)) continue;
     const bytes =
-      s.studio[kind] - (kind === "sfx" && has("music") ? s.studio.shared : 0);
+      s.studio[kind] -
+      (kind === "sfx" && has("music") ? (s.studio.shared ?? 0) : 0);
     add(
       kind,
       kind === "music" ? "Stable Audio · Music" : "Stable Audio · Effects",
@@ -167,4 +209,28 @@ export function recommend(s: Inventory, goals: Goal[]) {
     tooLarge: s.device.free !== null && space > s.device.free,
     voicePack,
   };
+}
+
+export function readiness(s: Inventory, goal: Goal) {
+  const blocked = unavailable(s, goal);
+  const plan = recommend(s, [goal], true);
+  const ready = !blocked && !plan.missing.length;
+  const detail =
+    blocked ||
+    (ready
+      ? goal === "ocr"
+        ? s.device.os === "macos"
+          ? "macOS text recognition"
+          : "Tesseract"
+        : plan.steps.map((t) => t.name).join(" · ") +
+          (goal === "voice"
+            ? s.voice.kokoro
+              ? " · Kokoro"
+              : " · System voice"
+            : "")
+      : "Needs " +
+        plan.missing
+          .map((t) => (t.bytes ? t.name : "Studio runtime"))
+          .join(", "));
+  return { ready, blocked, detail };
 }

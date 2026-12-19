@@ -60,7 +60,7 @@ Models download one at a time. Stop after the current item or retry a failed set
 1. If you skipped setup, open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
 2. Already have a trusted chat model with a chat template? Open **Settings → Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
-4. Quit and reopen the app without a network connection to check your setup.
+4. Open **Settings → Offline readiness** before you leave. Tick the features you need and download the missing files together. Shared downloads count once. **Check again** scans local files and engines without contacting a server. Try a short task with each preferred model before you disconnect, especially imported models and system voices. The check does not run inference or test microphone permissions. Online catalog searches and new downloads still need internet.
 
 ### Explore the shelves
 

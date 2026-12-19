@@ -372,7 +372,9 @@ export default function App() {
             </div>
           </div>
         </main>
-        {panel === "setup" && <Setup select={select} close={close} />}
+        {(panel === "setup" || panel === "offline") && (
+          <Setup offline={panel === "offline"} select={select} close={close} />
+        )}
         {panel === "settings" && <Settings close={close} open={setPanel} />}
         {panel === "guide" && <Guide close={close} />}
         {panel === "conversation" && model && (

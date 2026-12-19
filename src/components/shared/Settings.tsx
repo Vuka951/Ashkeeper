@@ -1,4 +1,5 @@
 import {
+  CloudOff,
   SlidersHorizontal,
   AudioLines,
   Bookmark,
@@ -25,6 +26,12 @@ export default function Settings({
     >
       {(
         [
+          [
+            "offline",
+            CloudOff,
+            "Offline readiness",
+            "Check your tools and get missing files",
+          ],
           [
             "models",
             Boxes,

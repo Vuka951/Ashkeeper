@@ -10,6 +10,9 @@ import {
   Music,
   Zap,
   Check,
+  Mic,
+  ScanText,
+  RefreshCw,
 } from "lucide-react";
 import Sheet from "./Sheet";
 import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
@@ -18,6 +21,7 @@ import {
   type Step,
   unavailable,
   recommend,
+  readiness,
   formatBytes,
 } from "../../lib/utils/setup";
 import { inspectSetup, installStep } from "../../lib/queries/setup";
@@ -31,10 +35,23 @@ const choices = [
   ["music", "Compose music", Music],
   ["sfx", "Create sound effects", Zap],
 ] as const;
+const tools = [
+  ["chat", "Chat, code and text files", MessageSquare],
+  ["search", "Library search", BookOpen],
+  ["vision", "Image understanding", ScanEye],
+  ["ocr", "Read text in scans", ScanText],
+  ["dictation", "Dictation", Mic],
+  ["voice", "Hands-free chat", AudioLines],
+  ["art", "Canvas images", Paintbrush],
+  ["music", "Studio music", Music],
+  ["sfx", "Studio sound effects", Zap],
+] as const;
 export default function Setup({
+  offline = false,
   close,
   select,
 }: {
+  offline?: boolean;
   close: () => void;
   select: (id: string) => void;
 }) {
@@ -46,7 +63,7 @@ export default function Setup({
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
-  const [picked, set] = useState<Goal[]>(["chat"]);
+  const [picked, set] = useState<Goal[]>(offline ? [] : ["chat"]);
   const [active, run] = useState<Step>();
   const [done, mark] = useState<string[]>([]);
   const [bytes, report] = useState(0);
@@ -54,14 +71,34 @@ export default function Setup({
   const [finished, finish] = useState(false);
   const stopping = useRef(false);
   const s = inventory.data;
-  const plan = s && recommend(s, picked);
+  const rows =
+    s && offline
+      ? tools.map(([id, label, Icon]) => ({
+          id,
+          label,
+          Icon,
+          ...readiness(s, id),
+        }))
+      : [];
+  const selected = offline
+    ? rows
+        .filter((r) => picked.includes(r.id) && !r.blocked && !r.ready)
+        .map((r) => r.id)
+    : picked;
+  const plan = s && recommend(s, selected, offline);
+  const busy = !!active || inventory.isFetching;
+  async function checkAgain() {
+    tell("");
+    finish(false);
+    await inventory.refetch();
+  }
   function exit() {
     if (active) {
       stopping.current = true;
       tell("Stopping after the current download.");
       return;
     }
-    localStorage.setItem("setup.complete", "yes");
+    if (!offline) localStorage.setItem("setup.complete", "yes");
     close();
   }
   async function start() {
@@ -71,6 +108,7 @@ export default function Setup({
     mark([]);
     let model = plan.chosen;
     let step: Step | undefined;
+    let completedAll = false;
     try {
       for (step of plan.missing) {
         if (stopping.current) break;
@@ -80,9 +118,9 @@ export default function Setup({
         const completed = step.id;
         mark((list) => [...list, completed]);
       }
-      if (model) select(model);
-      if (!stopping.current) finish(true);
-      else tell("Paused. Completed downloads are saved.");
+      completedAll = true;
+      if (model && (!offline || !plan.chosen)) select(model);
+      if (stopping.current) tell("Paused. Completed downloads are saved.");
     } catch (e) {
       tell((step?.name ?? "Setup") + " · " + String(e));
     } finally {
@@ -91,7 +129,13 @@ export default function Setup({
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
-      await inventory.refetch();
+      const result = await inventory.refetch();
+      if (!stopping.current && result.data && !result.isError && completedAll) {
+        if (selected.every((id) => readiness(result.data, id).ready)) {
+          finish(true);
+          if (offline) set([]);
+        } else tell("Some files are still missing. Check the list and retry.");
+      }
       run(undefined);
       mark([]);
     }
@@ -100,8 +144,12 @@ export default function Setup({
   return (
     <Sheet
       wide
-      title="Set up Ashkeeper"
-      description="Choose what you’d like to do offline. You can change your choices later in Settings."
+      title={offline ? "Offline readiness" : "Set up Ashkeeper"}
+      description={
+        offline
+          ? "This check looks for local models and engines. Select the features you need before you disconnect."
+          : "Choose what you’d like to do offline. You can change your choices later in Settings."
+      }
       close={exit}
     >
       {!s || inventory.isError ? (
@@ -117,61 +165,116 @@ export default function Setup({
             </button>
           )}{" "}
           <button className={BUTTON + " min-h-control"} onClick={exit}>
-            Skip setup
+            {offline ? "Done" : "Skip setup"}
           </button>
         </div>
       ) : (
         plan &&
         device && (
           <div className="grid gap-5 text-sm md:grid-cols-[1fr_1.04fr]">
-            <fieldset disabled={!!active || finished} className="min-w-0">
-              <legend className="mb-2 font-medium">
-                What will you use it for?
-              </legend>
-              <div className="grid min-[500px]:grid-cols-2 md:grid-cols-1">
-                {choices.map(([id, label, Icon]) => {
-                  const why = unavailable(s, id);
+            {offline ? (
+              <fieldset disabled={busy} className="min-w-0">
+                <legend className="mb-1 font-medium" role="status">
+                  {rows.filter((r) => r.ready).length} of {rows.length} ready
+                  offline
+                </legend>
+                {rows.map(({ id, label, Icon, detail, ready, blocked }) => {
+                  const canGet = !ready && !blocked;
                   return (
                     <label
                       key={id}
                       className={
-                        "flex min-h-control items-center gap-3 rounded-lg px-2 py-1 " +
-                        (why ? "text-muted" : "cursor-pointer hover:bg-hover")
+                        "flex items-center gap-3 rounded-lg px-2 py-1.5 " +
+                        (canGet ? "cursor-pointer hover:bg-hover" : "")
                       }
                     >
-                      <Icon
-                        size={17}
-                        className={
-                          picked.includes(id) && !why
-                            ? "text-ember"
-                            : "text-muted"
-                        }
-                      />
-                      <span className="flex-1">
+                      <Icon size={17} className="shrink-0 text-muted" />
+                      <span className="min-w-0 flex-1 wrap-anywhere">
                         {label}
-                        {why && (
-                          <span className="block text-caption">{why}</span>
-                        )}
+                        <span className="block text-caption text-muted">
+                          {detail}
+                        </span>
                       </span>
-                      <input
-                        className={CHECKBOX}
-                        type="checkbox"
-                        disabled={!!why}
-                        checked={!why && picked.includes(id)}
-                        onChange={() => {
-                          tell("");
-                          set((p) =>
-                            p.includes(id)
-                              ? p.filter((v) => v !== id)
-                              : [...p, id],
-                          );
-                        }}
-                      />
+                      {canGet ? (
+                        <input
+                          type="checkbox"
+                          className={CHECKBOX}
+                          aria-label={label}
+                          checked={selected.includes(id)}
+                          onChange={() => {
+                            tell("");
+                            finish(false);
+                            set(
+                              selected.includes(id)
+                                ? selected.filter((v) => v !== id)
+                                : [...selected, id],
+                            );
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className={
+                            "text-caption " +
+                            (ready ? "text-ember" : "text-muted")
+                          }
+                        >
+                          {ready ? "Ready" : "Unavailable"}
+                        </span>
+                      )}
                     </label>
                   );
                 })}
-              </div>
-            </fieldset>
+              </fieldset>
+            ) : (
+              <fieldset disabled={!!active || finished} className="min-w-0">
+                <legend className="mb-2 font-medium">
+                  What will you use it for?
+                </legend>
+                <div className="grid min-[500px]:grid-cols-2 md:grid-cols-1">
+                  {choices.map(([id, label, Icon]) => {
+                    const why = unavailable(s, id);
+                    return (
+                      <label
+                        key={id}
+                        className={
+                          "flex min-h-control items-center gap-3 rounded-lg px-2 py-1 " +
+                          (why ? "text-muted" : "cursor-pointer hover:bg-hover")
+                        }
+                      >
+                        <Icon
+                          size={17}
+                          className={
+                            picked.includes(id) && !why
+                              ? "text-ember"
+                              : "text-muted"
+                          }
+                        />
+                        <span className="flex-1">
+                          {label}
+                          {why && (
+                            <span className="block text-caption">{why}</span>
+                          )}
+                        </span>
+                        <input
+                          className={CHECKBOX}
+                          type="checkbox"
+                          disabled={!!why}
+                          checked={!why && picked.includes(id)}
+                          onChange={() => {
+                            tell("");
+                            set((p) =>
+                              p.includes(id)
+                                ? p.filter((v) => v !== id)
+                                : [...p, id],
+                            );
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
             <div className="flex flex-col gap-3 rounded-xl bg-sidebar p-4">
               <div className="flex items-center gap-3">
                 <img src="/keeper.png" alt="" className="size-10" />
@@ -192,17 +295,25 @@ export default function Setup({
                     ? "Ready to use"
                     : active
                       ? "Setting up…"
-                      : "Recommended for you"}
+                      : offline
+                        ? "Missing downloads"
+                        : "Recommended for you"}
                 </h3>
-                {plan.reason && (
+                {!offline && plan.reason && (
                   <p className="mt-1 text-caption text-muted">{plan.reason}</p>
                 )}
                 {!plan.steps.length && (
                   <p className="text-muted">
-                    Select an activity to see its downloads.
+                    {offline
+                      ? finished
+                        ? "Your selected features are ready offline."
+                        : rows.some((r) => !r.ready && !r.blocked)
+                          ? "Tick a feature to see its files and download size. Shared files count once."
+                          : "No downloads needed."
+                      : "Select an activity to see its downloads."}
                   </p>
                 )}
-                {plan.steps.map((t) => (
+                {(offline ? plan.missing : plan.steps).map((t) => (
                   <div
                     key={t.id}
                     className="mt-2 flex items-center justify-between gap-2"
@@ -214,20 +325,30 @@ export default function Setup({
                           <Check size={14} />
                           Installed
                         </span>
-                      ) : (
+                      ) : t.bytes ? (
                         formatBytes(t.bytes)
+                      ) : (
+                        "Runtime"
                       )}
                     </span>
                   </div>
                 ))}
               </div>
-              {picked.includes("voice") &&
+              {!offline &&
+                picked.includes("voice") &&
                 !plan.voicePack &&
                 !unavailable(s, "voice") && (
                   <p className="text-caption text-muted">
                     Replies use your system voice.
                   </p>
                 )}
+              {offline && (
+                <p className="text-caption text-muted">
+                  Try a short task before you leave. This check doesn’t run
+                  models or test microphone access. Browsing online catalogs
+                  still needs internet.
+                </p>
+              )}
               {plan.extras && (
                 <p className="text-caption text-muted">
                   Audio tools install automatically. Allow{" "}
@@ -265,8 +386,18 @@ export default function Setup({
                 </p>
               )}
             </div>
-            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 bg-raised py-2 md:col-span-2">
-              {!finished && (
+            <div className="sticky bottom-0 after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-raised flex flex-wrap items-center justify-between gap-2 bg-raised py-2 md:col-span-2">
+              {offline && !active && (
+                <button
+                  className={BUTTON + " min-h-control text-ember"}
+                  disabled={busy}
+                  onClick={checkAgain}
+                >
+                  <RefreshCw size={15} />
+                  {busy ? "Checking…" : "Check again"}
+                </button>
+              )}
+              {((!offline && !finished) || (offline && active)) && (
                 <button
                   className={BUTTON + " min-h-control text-muted"}
                   onClick={exit}
@@ -277,16 +408,26 @@ export default function Setup({
               {!active && (
                 <button
                   className={ACTION}
-                  disabled={!finished && (!plan.steps.length || plan.tooLarge)}
-                  onClick={finished ? exit : start}
+                  disabled={
+                    busy ||
+                    (!finished &&
+                      ((!offline && !plan.steps.length) || plan.tooLarge))
+                  }
+                  onClick={
+                    finished || (offline && !selected.length) ? exit : start
+                  }
                 >
-                  {finished
-                    ? "Open Ashkeeper"
-                    : plan.total
-                      ? (message ? "Retry · " : "Download · ") +
-                        formatBytes(plan.total) +
-                        (plan.extras ? " + tools" : "")
-                      : "Continue"}
+                  {offline && !selected.length
+                    ? "Done"
+                    : finished
+                      ? "Open Ashkeeper"
+                      : plan.total
+                        ? (message ? "Retry · " : "Download · ") +
+                          formatBytes(plan.total) +
+                          (plan.extras ? " + tools" : "")
+                        : offline
+                          ? "Install tools"
+                          : "Continue"}
                 </button>
               )}
             </div>

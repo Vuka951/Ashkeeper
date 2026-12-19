@@ -42,6 +42,7 @@ test.beforeEach(async ({ page }) => {
           switch (cmd) {
             case "setup_device":
               return {
+                ocr: true,
                 ram: 8 * 2 ** 30,
                 free: 30e9,
                 cpu: "Apple M1",
@@ -2853,4 +2854,40 @@ async function checkFormControlsForSetup(d: Locator) {
   expect(
     await d.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+}
+for (const width of [580, 1440]) {
+  test("offline readiness at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => localStorage.setItem("needsMusic", "yes"));
+    await page.getByRole("button", { name: "Settings" }).click();
+    const d = page.getByRole("dialog");
+    await d.getByRole("button", { name: "Offline readiness" }).click();
+    const image = d.getByLabel("Image understanding");
+    await expect(image).toBeVisible();
+    await expect(d.getByText("Needs Vision", { exact: false })).toBeVisible();
+    await image.focus();
+    await image.check();
+    expect(
+      await d.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("offline-" + width + ".png"),
+    });
+    await d.getByRole("button", { name: /^Download · 669 MB/ }).click();
+    await expect(
+      d.getByText("Your selected features are ready offline."),
+    ).toBeVisible();
+    await expect(image).toHaveCount(0);
+    await expect(d.getByLabel("Studio music")).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("adapter"));
+    await d.getByRole("button", { name: "Check again" }).click();
+    await expect(image).toBeVisible();
+    await expect(image).not.toBeChecked();
+    const calls: string[] = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("ipc")!),
+    );
+    expect(calls.filter((c) => c === "install_vision")).toHaveLength(1);
+    expect(calls).not.toContain("download");
+    expect(calls).not.toContain("studio_install");
+  });
 }

@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { recommend, unavailable, type Inventory } from "../src/lib/utils/setup";
+import {
+  readiness,
+  recommend,
+  unavailable,
+  type Inventory,
+} from "../src/lib/utils/setup";
 function fresh(ram = 8): Inventory {
   return {
     device: {
@@ -61,4 +66,47 @@ test("skip unavailable or installed items and warn about disk space", () => {
   expect(recommend(s, ["vision", "books"]).missing.map((t) => t.id)).toEqual([
     "encoder",
   ]);
+});
+test("offline checks reuse community models and system voices without extras", () => {
+  const s = fresh();
+  s.models = [{ name: "Other", id: "a", size: 5e9, thinking: false }];
+  s.canvas.checkpoints = [{ title: "Oak" }];
+  s.voice.model = true;
+  expect(readiness(s, "voice").ready).toBe(true);
+  expect(readiness(s, "art").detail).toBe("Oak");
+  expect(readiness(s, "vision").ready).toBe(false);
+  expect(
+    recommend(s, ["chat", "voice", "art", "search"], true).missing.map(
+      (t) => t.id,
+    ),
+  ).toEqual(["encoder"]);
+  s.ready = false;
+  expect(readiness(s, "dictation").ready).toBe(true);
+  expect(readiness(s, "voice").blocked).toBeTruthy();
+  expect(readiness(s, "ocr").blocked).toBeTruthy();
+});
+test("offline checks prefer the installed vision pair and account for missing runtimes", () => {
+  const s = fresh();
+  s.models = ["2B", "4B"].map((id) => ({
+    id,
+    name: "Qwen3.5-" + id + "-Q4_K_M",
+    size: 1e9,
+    thinking: true,
+  }));
+  s.vision = {
+    "2B": { installed: false, bytes: 31 },
+    "4B": { installed: true, bytes: 42 },
+  };
+  expect(readiness(s, "vision").ready).toBe(true);
+  expect(
+    recommend(s, ["vision", "dictation", "voice"], true).missing.map(
+      (t) => t.id,
+    ),
+  ).toEqual(["whisper"]);
+  s.studio.music = 0;
+  expect(readiness(s, "music").ready).toBe(false);
+  s.studio.runtime = true;
+  expect(readiness(s, "music").ready).toBe(true);
+  s.studio.supported = false;
+  expect(readiness(s, "music").blocked).toBeTruthy();
 });
