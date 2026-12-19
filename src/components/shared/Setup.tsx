@@ -56,7 +56,7 @@ export default function Setup({
   close: () => void;
   select: (id: string) => void;
 }) {
-  const [testing, test] = useState(false);
+  const [testing, test] = useState<"all" | "results">();
   const client = useQueryClient();
   const inventory = useQuery({
     queryKey: ["setup"],
@@ -146,9 +146,10 @@ export default function Setup({
   if (testing && s)
     return (
       <OfflineTests
+        autoStart={testing === "all"}
         inventory={s}
         back={() => {
-          test(false);
+          test(undefined);
           void checkAgain();
         }}
         close={close}
@@ -359,8 +360,8 @@ export default function Setup({
                 <p className="text-caption text-muted">
                   Microphone access · {device.microphone ?? "Unknown"}
                   <br />
-                  Test all runs local examples, then offers a microphone and
-                  speaker check. Nothing goes into your history.
+                  Open Tests &amp; results to check one feature or review the
+                  last run. Test all runs the local examples in sequence.
                 </p>
               )}
               {plan.extras && (
@@ -415,9 +416,18 @@ export default function Setup({
                 <button
                   className={BUTTON + " min-h-control text-ember"}
                   disabled={busy}
+                  onClick={() => test("results")}
+                >
+                  Tests &amp; results
+                </button>
+              )}
+              {offline && !active && (
+                <button
+                  className={BUTTON + " min-h-control text-ember"}
+                  disabled={busy}
                   onClick={async () => {
                     const result = await inventory.refetch();
-                    if (result.data && !result.isError) test(true);
+                    if (result.data && !result.isError) test("all");
                   }}
                 >
                   Test all

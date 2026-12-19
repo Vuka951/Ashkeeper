@@ -1,353 +1,344 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { Mic, Volume2 } from "lucide-react";
-import { readiness, recommend, type Inventory } from "../../lib/utils/setup";
+import { ArrowLeft, Play, RotateCw } from "lucide-react";
+import type { Inventory } from "../../lib/utils/setup";
+import {
+  checks,
+  sound,
+  testPlan,
+  loadResults,
+  saveResult,
+  type Key,
+  type Result,
+} from "../../lib/utils/offlineTests";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import Sheet from "./Sheet";
-import { label as modelLabel } from "../../lib/utils/models";
 
-const checks = [
-  ["chat", "Chat"],
-  ["search", "Library search"],
-  ["vision", "Image understanding"],
-  ["ocr", "Text recognition"],
-  ["dictation", "Dictation"],
-  ["art", "Canvas"],
-  ["music", "Studio music"],
-  ["sfx", "Studio effects"],
-] as const;
-const sound = [
-  ["mic", "Microphone"],
-  ["voice", "Hands-free chat"],
-  ["playback", "Voice playback"],
-] as const;
-type Key = (typeof checks)[number][0] | (typeof sound)[number][0];
-type State =
-  "Passed" | "Failed" | "Skipped" | "Waiting" | "Running" | "Confirm";
-type Result = { state: State; detail: string };
 const secondary = BUTTON + " min-h-control text-ember";
+const features = [...checks, ...sound] as const;
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+
 export default function OfflineTests({
   inventory: s,
   back,
   close,
+  autoStart,
 }: {
   inventory: Inventory;
   back: () => void;
   close: () => void;
+  autoStart: boolean;
 }) {
-  const [results, set] = useState<Partial<Record<Key, Result>>>({});
-  const recording = useRef(false);
-  const [busy, run] = useState(true);
-  const [status, tell] = useState("Starting tests…");
-  const started = useRef(false),
-    stop = useRef(false);
-  const [confirm, ask] = useState(false);
-  const [spoken, reply] = useState(false);
+  const [history, setHistory] = useState(loadResults);
+  const [storageError, warn] = useState(false);
+  const [active, setActive] = useState<Key>();
+  const [confirm, ask] = useState<"voice" | "playback">();
+  const [status, tell] = useState(
+    autoStart ? "Starting tests…" : "Choose a feature to test.",
+  );
   const [access, permission] = useState(s.device.microphone ?? "Unknown");
-  const chatModel =
-    s.models.find((m) => m.id === localStorage.getItem("model")) ?? s.models[0];
-  const available = (key: Key) =>
-    key === "mic"
-      ? true
-      : key === "playback"
-        ? s.voice.playback
-        : readiness(s, key).ready;
-  function result(key: Key, state: State, detail: string) {
-    set((old) => ({ ...old, [key]: { state, detail } }));
+  const micAccess = useRef(access);
+  const locked = useRef(false),
+    stop = useRef(false),
+    started = useRef(false);
+  const [listening, listen] = useState(false);
+  const busy = !!active || !!confirm;
+  const panel = useRef<HTMLDivElement>(null);
+  const plan = (id: Key) => testPlan(s, id, micAccess.current);
+  function updateAccess(value: string) {
+    micAccess.current = value;
+    permission(value);
   }
-  async function automatic() {
-    for (const [id, name] of checks) {
-      if (stop.current) {
-        result(id, "Skipped", "Stopped before this test.");
-        continue;
-      }
-      const check = readiness(s, id);
-      if (!check.ready) {
-        result(id, "Skipped", check.detail);
-        continue;
-      }
-      const plan = recommend(s, [id], true);
-      const model =
-        id === "chat" ||
-        (id === "vision" && chatModel && s.vision[chatModel.id]?.installed)
-          ? chatModel
-          : s.models.find((m) => m.id === plan.chosen);
-      const source = model
-        ? modelLabel(model.name)
-        : id === "art"
-          ? check.detail
-          : "";
-      tell("Testing " + name + "…");
-      result(id, "Running", source || check.detail);
-      const checkpoint = s.canvas.checkpoints?.[0]?.id;
-      const task =
-        id === "art"
-          ? {
-              id,
-              checkpoint,
-              variant: checkpoint ? "dreamshaper" : plan.steps[0].id,
-            }
-          : { id, model: model?.id };
-      try {
-        const detail = await invoke<string>("offline_example", { task });
-        result(id, "Passed", source ? source + " · " + detail : detail);
-      } catch (e) {
-        result(id, "Failed", source ? source + " · " + String(e) : String(e));
-      }
-    }
+  function finish(key: Key, state: Result["state"], detail: string) {
+    const row = {
+      state,
+      detail,
+      configuration: plan(key).configuration,
+      time: Date.now(),
+    };
+    if (!saveResult(key, row)) warn(true);
+    setHistory((old) => ({ ...old, [key]: row }));
+  }
+  async function example(key: Key) {
+    const { task, source } = plan(key);
+    const detail = await invoke<string>("offline_example", { task });
+    finish(key, "Passed", source ? source + " · " + detail : detail);
+  }
+  async function play(key: "voice" | "playback", answer?: string) {
+    const { speaker, speed } = plan(key);
+    tell("Listen for the test phrase.");
+    await invoke("speak", {
+      text: answer ? "The answer is " + answer + "." : "Ashkeeper is ready.",
+      speaker,
+      speed,
+    });
+    if (stop.current) return;
+    ask(key);
     tell(
-      stop.current
-        ? "Stopped. You can still check audio."
-        : "Local examples finished. Check your microphone and speakers below.",
+      answer
+        ? "Did you hear “The answer is four”?"
+        : "Did you hear “Ashkeeper is ready”?",
     );
-    run(false);
+    panel.current?.scrollIntoView({ block: "nearest" });
+  }
+  async function microphone(key: "mic" | "voice") {
+    tell("Allow microphone access if asked.");
+    const notify = new Channel<string>((phase) => {
+      if (phase === "recording") {
+        updateAccess("Allowed");
+        listen(true);
+        if (stop.current)
+          void invoke("voice_control", { cancel: true }).catch(() => {});
+        tell(
+          key === "mic"
+            ? "Listening… Say a few words."
+            : "Listening… Say “What is two plus two?”",
+        );
+      } else if (phase === "transcribing") {
+        listen(false);
+        tell("Checking your words…");
+      }
+    });
+    const question = await invoke<string | null>("offline_mic", {
+      transcription: key === "voice",
+      notify,
+    });
+    if (stop.current) return;
+    if (key === "mic") {
+      finish(key, "Passed", "Received sound.");
+      return;
+    }
+    if (!question) throw Error("No question recognised.");
+    tell("Asking the chat model…");
+    const answer = await invoke<string>("offline_example", {
+      task: { ...plan(key).task, question },
+    });
+    if (!stop.current) await play(key, answer);
+  }
+  function heard(yes: boolean) {
+    if (!confirm) return;
+    finish(
+      confirm,
+      yes ? "Passed" : "Failed",
+      yes
+        ? confirm === "voice"
+          ? "Answered your spoken question aloud."
+          : "You heard the voice."
+        : "Check the volume and audio device.",
+    );
+    ask(undefined);
+    tell(yes ? "Playback confirmed." : "Check the output device and retry.");
+  }
+  async function start(only?: Key) {
+    if (locked.current || confirm) return;
+    locked.current = true;
+    stop.current = false;
+    let failed = false;
+    try {
+      for (const [key, name] of features) {
+        if (stop.current) break;
+        if (
+          only
+            ? only !== key
+            : key === "mic" || key === "voice" || key === "playback"
+        )
+          continue;
+        if (!plan(key).ready) continue;
+        setActive(key);
+        tell("Testing " + name + "…");
+        try {
+          if (key === "mic" || key === "voice") {
+            panel.current?.scrollIntoView({ block: "nearest" });
+            await microphone(key);
+          } else if (key === "playback") await play(key);
+          else await example(key);
+        } catch (e) {
+          if (stop.current) break;
+          failed = true;
+          if (
+            (key === "mic" || key === "voice") &&
+            String(e).includes("privacy settings")
+          )
+            updateAccess("Blocked");
+          finish(key, "Failed", String(e));
+        }
+      }
+      if (stop.current) tell("Stopped. Previous results are still available.");
+      else if (!only)
+        tell(
+          "Examples finished. You can test the microphone and speakers separately.",
+        );
+      else if (failed) tell("Test failed. See the result below.");
+      else if (only !== "voice" && only !== "playback") tell("Test passed.");
+    } finally {
+      listen(false);
+      setActive(undefined);
+      locked.current = false;
+    }
   }
   useEffect(() => {
-    if (!started.current) {
+    if (autoStart && !started.current) {
       started.current = true;
-      void automatic();
+      void start();
     }
   }, []);
   function requestClose() {
-    if (!busy) {
+    if (!locked.current) {
       close();
       return;
     }
     stop.current = true;
-    if (recording.current)
+    if (listening)
       void invoke("voice_control", { cancel: true }).catch(() => {});
     tell("Stopping after this test…");
   }
-  async function playback(answer = "") {
-    run(true);
-    ask(false);
-    reply(!!answer);
-    result("playback", "Running", "Playing the selected voice…");
-    tell("Listen for the test phrase.");
-    try {
-      await invoke("speak", {
-        text: answer ? "The answer is " + answer + "." : "Ashkeeper is ready.",
-        speaker: localStorage.getItem("voice.speaker") || null,
-        speed: Number(localStorage.getItem("voice.speed")) || 180,
-      });
-      ask(true);
-      result("playback", "Confirm", "Did you hear the voice?");
-      if (answer)
-        result("voice", "Confirm", "Waiting for playback confirmation.");
-      tell(
-        answer
-          ? "Did you hear “The answer is four”?"
-          : "Did you hear “Ashkeeper is ready”?",
-      );
-    } catch (e) {
-      result("playback", "Failed", String(e));
-      if (answer) result("voice", "Failed", "Couldn’t play the answer.");
-      tell("Check your voice selection and sound output.");
-    } finally {
-      run(false);
-    }
-  }
-  async function microphone() {
-    run(true);
-    ask(false);
-    reply(false);
-    stop.current = false;
-    const transcription = available("dictation");
-    result("mic", "Running", "Checking access…");
-
-    if (available("voice"))
-      result("voice", "Waiting", "Waiting for dictation.");
-    tell("Allow microphone access if asked.");
-    let captured = false;
-    const notify = new Channel<string>((phase) => {
-      if (phase === "recording") {
-        recording.current = true;
-        if (stop.current)
-          void invoke("voice_control", { cancel: true }).catch(() => {});
-        permission("Allowed");
-        tell("Listening… Say “What is two plus two?”");
-      }
-      if (phase === "transcribing") {
-        captured = true;
-        result("mic", "Passed", "Received sound.");
-        tell("Checking your words…");
-      }
-    });
-    try {
-      const question = await invoke<string | null>("offline_mic", {
-        transcription,
-        notify,
-      });
-      recording.current = false;
-      result("mic", "Passed", "Received sound.");
-      if (question) result("mic", "Passed", "Recognised your question.");
-      if (question && available("voice") && !stop.current) {
-        tell("Asking the chat model…");
-        result("voice", "Running", "Checking the reply…");
-        try {
-          const answer = await invoke<string>("offline_example", {
-            task: {
-              id: "voice",
-              model: chatModel?.id,
-              question,
-            },
-          });
-          if (!stop.current) {
-            await playback(answer);
-            return;
-          }
-        } catch (e) {
-          result("voice", "Failed", String(e));
-          tell("The spoken question didn’t get the expected answer.");
-          return;
-        }
-      }
-      if (stop.current && available("voice"))
-        result("voice", "Skipped", "Stopped before playback.");
-      tell("Microphone check finished.");
-    } catch (e) {
-      recording.current = false;
-      if (!captured) {
-        result("mic", "Failed", String(e));
-        if (String(e).includes("privacy settings")) permission("Blocked");
-      }
-      if (captured) result("mic", "Passed", "Received sound. " + String(e));
-      if (available("voice"))
-        result("voice", "Skipped", "Needs a recognised question.");
-      tell("Check your input and try again.");
-    } finally {
-      run(false);
-    }
-  }
-  function heard(yes: boolean) {
-    const state = yes ? "Passed" : "Failed";
-    result(
-      "playback",
-      state,
-      yes ? "You heard the voice." : "Check the volume and audio device.",
-    );
-    if (spoken)
-      result(
-        "voice",
-        state,
-        yes
-          ? "Answered your spoken question aloud."
-          : "The answer wasn’t audible.",
-      );
-    ask(false);
-    tell(yes ? "Playback confirmed." : "Check the output device and retry.");
-  }
-  const passed = Object.values(results).filter(
-    (r) => r.state === "Passed",
-  ).length;
+  const rows = features.map(([key, name]) => {
+    const check = plan(key),
+      saved = history[key];
+    const changed = saved && saved.configuration !== check.configuration;
+    const state =
+      active === key
+        ? "Running"
+        : confirm === key
+          ? "Confirm"
+          : !check.ready
+            ? "Skipped"
+            : changed
+              ? "Retest"
+              : (saved?.state ?? "Untested");
+    return { key, name, check, saved, state };
+  });
+  const count = (state: string) => rows.filter((r) => r.state === state).length;
   return (
     <Sheet
       wide
       title="Offline tests"
-      description="Examples run one at a time and can take a few minutes. Missing tools are skipped. Test files and replies aren’t saved."
+      description="The latest result for each feature stays on this device. Live audio tests start only when you choose them."
       close={requestClose}
     >
-      <div className="grid gap-5 text-sm md:grid-cols-2">
-        <div>
-          <h3 className="mb-2 font-medium">
-            {passed} passed ·{" "}
-            {Object.values(results).filter((r) => r.state === "Failed").length}{" "}
-            failed ·{" "}
-            {
-              [...checks, ...sound].filter(
-                ([id]) =>
-                  results[id]?.state === "Skipped" ||
-                  (!results[id] && !available(id)),
-              ).length
-            }{" "}
-            skipped
-          </h3>
-          {[...checks, ...sound].map(([key, label]) => {
-            const row =
-              results[key] ??
-              (available(key)
-                ? { state: "Waiting", detail: "" }
-                : {
-                    state: "Skipped",
-                    detail:
-                      key === "playback"
-                        ? "No local voice available."
-                        : key === "mic"
-                          ? ""
-                          : readiness(s, key).detail,
-                  });
-            return (
-              <div
-                key={key}
-                className="flex items-start justify-between gap-3 border-t border-edge py-1.5"
-              >
-                <span className="min-w-0 wrap-anywhere">
-                  {label}
-                  <span className="block text-caption text-muted">
-                    {row.detail}
-                  </span>
-                </span>
-                <span
-                  className={
-                    "text-caption " +
-                    (row.state === "Failed"
-                      ? "text-danger"
-                      : row.state === "Passed"
-                        ? "text-ember"
-                        : "text-muted")
-                  }
-                >
-                  {row.state}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex flex-col gap-3 self-start rounded-xl bg-sidebar p-4 max-md:row-start-1">
-          <p role="status" className="font-medium">
-            {status}
-          </p>
-          <p className="text-caption text-muted">
-            Microphone access · {access}
-          </p>
+      <div className="text-sm">
+        <div
+          ref={panel}
+          className="mt-6 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-raised pb-3 before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-raised"
+        >
+          <div className="min-w-0 flex-1 basis-64">
+            <p role="status" className="font-medium">
+              {status}
+            </p>
+            <p className="text-caption text-muted">
+              {count("Passed")} passed · {count("Failed")} failed ·{" "}
+              {count("Skipped")} skipped ·{" "}
+              {rows.length -
+                count("Passed") -
+                count("Failed") -
+                count("Skipped")}{" "}
+              pending
+            </p>
+          </div>
           {confirm ? (
-            <div className="flex gap-4">
-              <button className={ACTION} onClick={() => heard(true)}>
-                Yes, I heard it
-              </button>
+            <div className="flex items-center gap-4">
               <button className={secondary} onClick={() => heard(false)}>
                 No sound
               </button>
+              <button className={ACTION} onClick={() => heard(true)}>
+                Yes, I heard it
+              </button>
             </div>
+          ) : active ? (
+            <button className={secondary} onClick={requestClose}>
+              {listening ? "Stop microphone" : "Stop after this test"}
+            </button>
           ) : (
-            <>
-              <p className="text-muted">
-                When you start the mic test, say “What is two plus two?” in
-                English. Listening stops after a pause or six seconds. If voice
-                chat is installed, you’ll hear the answer.
-              </p>
-              <button disabled={busy} className={ACTION} onClick={microphone}>
-                <Mic size={16} />
-                Test microphone
+            <div className="flex items-center gap-4">
+              <button className={secondary} onClick={back}>
+                <ArrowLeft size={16} />
+                Back to downloads
               </button>
-              <button
-                disabled={busy || !s.voice.playback}
-                className={secondary}
-                onClick={() => playback()}
-              >
-                <Volume2 size={16} />
-                Test playback
+              <button className={ACTION} onClick={() => start()}>
+                Test all
               </button>
-            </>
+            </div>
           )}
-          <button className={secondary} onClick={busy ? requestClose : back}>
-            {busy
-              ? recording.current
-                ? "Stop microphone"
-                : "Stop after this test"
-              : "Back to downloads"}
-          </button>
+          {storageError && (
+            <p role="alert" className="w-full text-danger">
+              Couldn’t save a result. It’s available until you close this panel.
+            </p>
+          )}
         </div>
+        {rows.map(({ key, name, check, saved, state }) => (
+          <div key={key}>
+            {key === "mic" && (
+              <div className="border-t border-edge pt-4 pb-3">
+                <h3 className="font-medium">Microphone access · {access}</h3>
+                <p className="mt-1 text-caption text-muted">
+                  The microphone test listens for up to six seconds. For
+                  hands-free chat, say “What is two plus two?” in English and
+                  listen for the answer. Playback reads a short phrase aloud.
+                </p>
+              </div>
+            )}
+            <div
+              className="flex items-center gap-3 border-t border-edge py-2"
+              role="group"
+              aria-label={name}
+            >
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <span>{name}</span>
+                  <span
+                    className={
+                      "text-caption " +
+                      (state === "Failed"
+                        ? "text-danger"
+                        : state === "Passed" || state === "Running"
+                          ? "text-ember"
+                          : "text-muted")
+                    }
+                  >
+                    {state}
+                  </span>
+                </div>
+                <p className="text-caption text-muted">
+                  {!check.ready
+                    ? check.detail
+                    : state === "Retest"
+                      ? "Setup changed since the last test."
+                      : (saved?.detail ??
+                        (key === "playback"
+                          ? "Selected voice"
+                          : key === "mic"
+                            ? "Default input"
+                            : check.detail))}
+                </p>
+              </div>
+              <div className="w-32 shrink-0 text-right text-caption text-muted tabular-nums">
+                {saved ? (
+                  <time dateTime={new Date(saved.time).toISOString()}>
+                    {state !== saved.state && (
+                      <span className="block">
+                        Last result · {saved.state.toLowerCase()}
+                      </span>
+                    )}
+                    <span className="block">{date.format(saved.time)}</span>
+                    {time.format(saved.time)}
+                  </time>
+                ) : (
+                  "Never run"
+                )}
+              </div>
+              <button
+                aria-label={"Test " + name.toLowerCase()}
+                disabled={busy || !check.ready}
+                className={secondary + " w-20 shrink-0"}
+                onClick={() => start(key)}
+              >
+                {saved ? <RotateCw size={14} /> : <Play size={14} />}{" "}
+                {saved ? "Retest" : "Test"}
+              </button>
+            </div>
+          </div>
+        ))}
       </div>
     </Sheet>
   );

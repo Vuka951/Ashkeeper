@@ -66,7 +66,9 @@ Models download one at a time. Stop after the current item or retry a failed set
 
 Choose **Settings → Offline readiness → Test all**. Ashkeeper tries one installed model per feature. It solves a sum, compares two passages, identifies a shape, reads a sample invoice, transcribes a short synthetic question generated with Kokoro’s Emma voice, draws an image and generates two short audio clips. Missing tools are skipped. A failed example can mean a model gave an unexpected answer. The tests use no chat history and leave the gallery and Library alone.
 
-On macOS you can see microphone permission before recording. Choose **Test microphone** and say “What is two plus two?” in English. Listening ends after a pause or six seconds. With Whisper installed, the app checks the words. With voice chat ready, it asks the local model and reads the answer aloud. **Test playback** also works separately. Confirm you heard the voice, or choose **No sound**. Recordings stay in memory and are discarded after the test.
+Open **Tests & results** to review previous checks without running anything. Choose **Test** or **Retest** beside one feature. Ashkeeper saves the latest completed result and local date and time for each feature separately. A skipped or interrupted check leaves the previous result intact. If you change the selected chat model or voice, the affected checks prompt you to retest.
+
+On macOS you can see microphone permission before recording. Test **Microphone** to check input alone. To test **Hands-free chat**, say “What is two plus two?” in English. Listening ends after a pause or six seconds. Whisper checks your words, the local model answers and your selected voice reads the answer aloud. **Voice playback** also works separately. Confirm you heard the voice, or choose **No sound**. Recordings stay in memory and are discarded after the test.
 
 ### Explore the shelves
 

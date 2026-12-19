@@ -2939,6 +2939,9 @@ for (const width of [580, 1440]) {
     await expect(d.getByText(/Microphone access · Blocked/)).toBeVisible();
     await page.evaluate(() => localStorage.removeItem("denyMic"));
     await click("Test microphone");
+    await expect(d.getByText("Received sound.")).toBeVisible();
+    expect(await calls()).not.toContain("speak");
+    await click("Test hands-free chat");
     await expect(d.getByText(/Did you hear “The answer is four/)).toBeVisible();
     await click("Yes, I heard it");
     await expect(
@@ -2950,7 +2953,7 @@ for (const width of [580, 1440]) {
     await page.screenshot({
       path: info.outputPath("offline-" + width + ".png"),
     });
-    await click("Test playback");
+    await click("Test voice playback");
     await click("No sound");
     await expect(
       d.getByText("Check the volume and audio device."),
@@ -2965,5 +2968,64 @@ for (const width of [580, 1440]) {
       "install_vision",
     ])
       expect(await calls()).not.toContain(cmd);
+  });
+}
+
+for (const width of [580, 1440]) {
+  test("saved checks at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    const d = page.getByRole("dialog");
+    const click = (name: string) =>
+      d.getByRole("button", { name, exact: true }).click();
+    const open = async () => {
+      const show = page.getByRole("button", { name: "Show sidebar" });
+      await expect(page.getByRole("main")).toBeVisible();
+      if (await show.isVisible()) await show.click();
+      await page.getByRole("button", { name: "Settings" }).click();
+      await click("Offline readiness");
+      await click("Tests & results");
+    };
+    const stamp = (name: string) =>
+      d
+        .getByRole("group", { name, exact: true })
+        .locator("time")
+        .getAttribute("datetime");
+    const runs = () =>
+      page.evaluate(
+        () =>
+          JSON.parse(sessionStorage.getItem("ipc")!).filter(
+            (v: string) => v === "offline_example",
+          ).length,
+      );
+    await open();
+    await expect(d.getByText("Never run")).toHaveCount(11);
+    expect(await runs()).toBe(0);
+    await click("Test chat");
+    await click("Test text recognition");
+    await expect(d.getByText("Sample number missed.")).toBeVisible();
+    const chat = await stamp("Chat"),
+      ocr = await stamp("Text recognition");
+    expect(await runs()).toBe(2);
+    await page.reload();
+    await open();
+    await expect(d.getByText("Sample number missed.")).toBeVisible();
+    expect(await stamp("Chat")).toBe(chat);
+    expect(await stamp("Text recognition")).toBe(ocr);
+    expect(await runs()).toBe(2);
+    await click("Test chat");
+    await expect.poll(() => stamp("Chat")).not.toBe(chat);
+    expect(await stamp("Text recognition")).toBe(ocr);
+    expect(await runs()).toBe(3);
+    await page.screenshot({
+      path: info.outputPath("offline-" + width + ".png"),
+    });
+    await page.evaluate(() => localStorage.setItem("model", "other"));
+    await page.reload();
+    await open();
+    await expect(
+      d.getByRole("group", { name: "Chat", exact: true }),
+    ).toContainText("Setup changed");
+    expect(await stamp("Text recognition")).toBe(ocr);
+    expect(await runs()).toBe(3);
   });
 }
