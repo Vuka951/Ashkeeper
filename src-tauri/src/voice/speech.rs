@@ -90,7 +90,15 @@ async fn run(mut cmd: Command, text: String) -> Result<(), String> {
     }
     Ok(())
 }
-pub async fn play(text: String, speed: u16, speaker: Option<String>) -> Result<(), String> {
+pub async fn play(
+    dir: &std::path::Path,
+    text: String,
+    speed: u16,
+    speaker: Option<String>,
+) -> Result<(), String> {
+    if let Some(name) = speaker.as_deref().and_then(|v| v.strip_prefix("kokoro:")) {
+        return run(super::kokoro::command(dir, name, speed)?, text).await;
+    }
     let mut cmd = command(speed)?;
     if let Some(name) = speaker.filter(|n| !n.is_empty()) {
         if !speakers().contains(&name) {

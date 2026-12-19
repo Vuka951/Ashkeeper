@@ -58,6 +58,7 @@ fn main() {
             canvas::gallery::canvas_delete,
             voice::voice_status,
             voice::download_whisper,
+            voice::kokoro::download_kokoro,
             voice::dictate,
             voice::voice_control,
             voice::speak,

@@ -23,7 +23,7 @@ Adding your own books
 Open Library → Add files. Name a collection and choose PDFs or text files. Split files over 20 MB or 100 PDF pages, including more than ten scanned pages. Link a collection in Projects to search it by default. Removing a book leaves the original file and excerpts in existing chats intact.
 
 Voice conversation and dictation
-Download Whisper in Settings → Voice. The microphone fills a draft for review. For a hands-free exchange choose Voice chat and Start conversation. Speak, then pause to send. Ashkeeper reads the answer and listens again. With headphones, enable Talk over replies before starting to interrupt by speaking. On speakers use Interrupt to avoid echo. End or Escape ends the session. Try “Tell me a two-sentence story about a lost key.”
+In Settings → Voice, download Whisper for dictation. Pick Emma or Michael under Offline voice, get the shared Kokoro pack and try Preview voice. For hands-free chat, choose Voice chat → Start conversation. Pause to send. With headphones, enable Talk over replies before starting to interrupt by speaking. On speakers use Interrupt to avoid echo. Escape ends the session.
 
 Canvas and LoRAs
 Open Canvas → History and choose the Hearthside Tavern map. Reuse its settings and try changing the lighting. Download DreamShaper before drawing. The same seed makes versions easier to compare. A LoRA is an optional style add-on for a compatible model. Quick draft uses fewer drawing steps to test an idea faster.

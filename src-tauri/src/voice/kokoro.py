@@ -1,0 +1,95 @@
+"""Kokoro runs in its own local environment. Reply text arrives only on stdin."""
+from pathlib import Path
+import re
+import sys
+
+PACK = "kokoro-multi-lang-v1_0"
+
+
+def install(archive):
+    import subprocess
+    import tarfile
+    import venv
+    import tempfile
+
+    venv.create("runtime", with_pip=True)
+    python = Path("runtime") / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    subprocess.run([str(python), "-I", "-m", "pip", "--disable-pip-version-check",
+                    "install", "--only-binary=:all:", "sherpa-onnx==1.12.29",
+                    "numpy==2.2.6", "sounddevice==0.5.3"], check=True)
+    subprocess.run([str(python), "-I", "-c", "import numpy, sherpa_onnx, sounddevice"], check=True)
+    if not Path(PACK).exists():
+        with tempfile.TemporaryDirectory(dir=".") as tmp, tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+            (Path(tmp) / PACK).rename(PACK)
+    Path("ready-v1").touch()
+
+
+def sentences(text):
+    # Bound long punctuation-free passages and leave decimals intact.
+    for line in re.split(r"(?<=[.!?…])\s+|\n+", text.strip()):
+        while len(line) > 200:
+            cut = line.rfind(" ", 60, 201)
+            if cut < 0:
+                cut = 200
+            yield line[:cut]
+            line = line[cut:].lstrip()
+        if line.strip():
+            yield line.strip()
+
+
+def render(text, name, speed):
+    import numpy as np
+    import sherpa_onnx as sherpa
+
+    voice = {"Emma": 21, "Michael": 16}[name]
+    model = sherpa.OfflineTtsKokoroModelConfig(
+        model=PACK+"/model.onnx", voices=PACK+"/voices.bin",
+        tokens=PACK+"/tokens.txt", data_dir=PACK+"/espeak-ng-data", lang="en-us")
+    engine = sherpa.OfflineTts(sherpa.OfflineTtsConfig(
+        model=sherpa.OfflineTtsModelConfig(kokoro=model, num_threads=3)))
+    for sentence in sentences(text):
+        audio = engine.generate(sentence, sid=voice, speed=speed/180)
+        x = np.asarray(audio.samples, dtype=np.float32)
+        if not x.size:
+            continue
+        if not np.isfinite(x).all():
+            raise ValueError("Invalid voice output")
+        # Narrow, tapered rejection of the two stationary tones measured in Kokoro 1.0.
+        n = 1 << (len(x) + 2047).bit_length()
+        freq = np.fft.rfftfreq(n, 1/audio.sample_rate)
+        spectrum = np.fft.rfft(x, n)
+        for hz in (4800, 9600):
+            spectrum *= np.clip((abs(freq-hz)-12)/24, 0, 1)
+        samples = np.fft.irfft(spectrum, n)[:len(x)]
+        fade = min(len(x)//2, audio.sample_rate//200)
+        if fade:
+            ramp = np.linspace(0, 1, fade)
+            samples[:fade] *= ramp
+            samples[-fade:] *= ramp[::-1]
+        yield audio.sample_rate, np.clip(samples, -1, 1).astype("float32")
+
+
+def play(text, name, speed):
+    from concurrent.futures import ThreadPoolExecutor
+    import sounddevice as sd
+
+    chunks = render(text, name, speed)
+    rate, first = next(chunks)
+    with ThreadPoolExecutor(max_workers=1) as worker, sd.OutputStream(
+            samplerate=rate, channels=1, dtype="float32") as output:
+        current = first
+        while True:
+            future = worker.submit(next, chunks, None)
+            output.write(current)
+            following = future.result()
+            if following is None:
+                break
+            _, current = following
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "install":
+        install(sys.argv[2])
+    else:
+        play(sys.stdin.buffer.read().decode("utf-8"), sys.argv[1], int(sys.argv[2]))

@@ -1,4 +1,5 @@
 mod capture;
+pub mod kokoro;
 mod speech;
 use crate::{engine::executable, models::download_file, store::Store};
 use serde::Serialize;
@@ -66,6 +67,7 @@ pub struct Status {
     whisper: bool,
     model: bool,
     playback: bool,
+    kokoro: bool,
     speakers: Vec<String>,
 }
 #[tauri::command]
@@ -73,7 +75,8 @@ pub fn voice_status(store: State<Store>) -> Status {
     Status {
         whisper: executable("whisper-cli").is_some(),
         model: store.0.join("models").join(FILE).is_file(),
-        playback: speech::available(),
+        playback: speech::available() || kokoro::ready(&store.0.join("kokoro")),
+        kokoro: kokoro::ready(&store.0.join("kokoro")),
         speakers: speech::speakers(),
     }
 }
@@ -169,6 +172,7 @@ pub async fn dictate(
     }
     let (_session, mut control) = voice.acquire()?;
     let recorder = control.clone();
+    let voices = store.0.join("kokoro");
     let playback = reply.filter(|_| automatic == Some(true)).map(|reply| {
         let (ready, start) = tokio::sync::oneshot::channel::<()>();
         let (mut done, result) = tokio::sync::oneshot::channel();
@@ -177,7 +181,7 @@ pub async fn dictate(
                 tokio::select! {
                     biased;
                     _ = done.closed() => {},
-                    outcome = speech::play(reply.text,reply.speed,reply.speaker) => { let _ = done.send(outcome); }
+                    outcome = speech::play(&voices,reply.text,reply.speed,reply.speaker) => { let _ = done.send(outcome); }
                 }
             }
         });
@@ -198,16 +202,18 @@ pub async fn dictate(
 }
 #[tauri::command]
 pub async fn speak(
+    store: State<'_, Store>,
     voice: State<'_, Voice>,
     text: String,
     speed: u16,
     speaker: Option<String>,
 ) -> Result<(), String> {
     let (_session, mut control) = voice.acquire()?;
+    let voices = store.0.join("kokoro");
     tokio::select! {
        biased;
        _=cancelled(&mut control)=>Ok(()),
-       result=speech::play(text,speed,speaker)=>result
+       result=speech::play(&voices,text,speed,speaker)=>result
     }
 }
 #[cfg(test)]

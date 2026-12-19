@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Download } from "lucide-react";
 import Sheet from "../shared/Sheet";
 import {
@@ -26,7 +27,9 @@ export default function VoiceSettings({
   voice: Voice;
   close: () => void;
 }) {
-  const { status, download } = voice;
+  const { status, download, kokoro, voiceBytes } = voice;
+  const [pending, choose] = useState("");
+  const needsPack = !!pending && !status.data?.kokoro;
   return (
     <Sheet
       title="Voice"
@@ -56,7 +59,7 @@ export default function VoiceSettings({
             </p>
             <button
               className={ACTION}
-              disabled={download.isPending}
+              disabled={download.isPending || kokoro.isPending}
               onClick={() => download.mutate()}
             >
               <Download size={16} />
@@ -114,39 +117,92 @@ export default function VoiceSettings({
               <option value="220">Faster</option>
             </select>
           </label>
-          {!!status.data?.speakers?.length && (
+          {status.data && (
             <label className="block">
               Offline voice
               <select
                 className={LABELED_FIELD}
-                value={voice.speaker}
-                onChange={(e) => voice.setSpeaker(e.target.value)}
+                disabled={voice.speak.isPending || kokoro.isPending}
+                value={pending || voice.speaker}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value.startsWith("kokoro:") && !status.data?.kokoro)
+                    choose(value);
+                  else {
+                    choose("");
+                    voice.setSpeaker(value);
+                  }
+                }}
               >
                 <option value="">System default</option>
-                {status.data.speakers.map((n) => (
+                <optgroup label="Kokoro · English">
+                  <option value="kokoro:Emma">Emma · British English</option>
+                  <option value="kokoro:Michael">
+                    Michael · American English
+                  </option>
+                </optgroup>
+                {status.data.speakers?.map((n) => (
                   <option key={n}>{n}</option>
                 ))}
               </select>
             </label>
           )}
-          <button
-            className={BUTTON + " text-ember min-h-control"}
-            disabled={!status.data?.playback}
-            onClick={() =>
-              voice.speak.isPending
-                ? voice.cancel()
-                : voice.speak.mutate({
-                    index: -1,
-                    text: "Welcome to Ashkeeper. Shall we plan our next adventure?",
-                  })
-            }
-          >
-            {voice.speak.isPending ? "Stop preview" : "Preview voice"}
-          </button>
+          {!status.data?.kokoro && (
+            <div>
+              <p className="text-muted mb-2">
+                Emma and Michael share one offline download. Setup also installs
+                the speech engine and needs Python 3.12.
+              </p>
+              <button
+                className={ACTION}
+                disabled={
+                  kokoro.isPending ||
+                  download.isPending ||
+                  voice.speak.isPending
+                }
+                onClick={() => {
+                  kokoro.mutate(undefined, {
+                    onSuccess: () => {
+                      voice.setSpeaker(pending || "kokoro:Emma");
+                      choose("");
+                    },
+                  });
+                }}
+              >
+                <Download size={16} />
+                {kokoro.isPending
+                  ? voiceBytes >= 350000000
+                    ? "Setting up voices…"
+                    : Math.floor(voiceBytes / 1e6) + " of 350 MB"
+                  : "Get Emma and Michael · 350 MB"}
+              </button>
+              {kokoro.isError && (
+                <p role="alert" className="text-danger">
+                  {String(kokoro.error)}
+                </p>
+              )}
+            </div>
+          )}
+          {!needsPack && (
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              disabled={!status.data?.playback}
+              onClick={() =>
+                voice.speak.isPending
+                  ? voice.cancel()
+                  : voice.speak.mutate({
+                      index: -1,
+                      text: "Welcome to Ashkeeper. Shall we plan our next adventure?",
+                    })
+              }
+            >
+              {voice.speak.isPending ? "Stop preview" : "Preview voice"}
+            </button>
+          )}
           {voice.error && <p role="alert">{voice.error}</p>}
           <p className="text-muted">
-            Voice chat sends each turn after a short pause. For a more natural
-            sound on Mac, install an enhanced system voice and reopen Ashkeeper.
+            Kokoro reads one sentence at a time and prepares the next while you
+            listen.
           </p>
         </div>
       </div>

@@ -206,7 +206,9 @@ Ashkeeper adds the Library guide, project and media once, including on upgrade. 
 
 ## Talk to the Keeper
 
-For a conversation, open **Settings → Voice** and set up Whisper. On macOS you can preview installed voices, including enhanced voices if available. Windows and Linux use the system default.
+For offline English speech, choose **Settings → Voice → Offline voice**. Emma (British) and Michael (American) share a full-precision Kokoro 1.0 download from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models). Click **Get Emma and Michael** once, then **Preview voice**. The 350 MB figure covers the verified model archive. The first setup also downloads a separate Python environment with Sherpa ONNX, NumPy and sounddevice from PyPI. Use Python 3.12 and, on Linux, PortAudio. The voices work offline afterwards. Ashkeeper sends text through a local pipe and generates the next sentence during playback. Stop preview or interrupt a reply to stop generation.
+
+For a conversation, open **Settings → Voice** and set up Whisper. On macOS you can preview installed voices, including enhanced voices if available. System default remains available alongside Kokoro.
 
 With an empty draft, choose **Voice chat → Start conversation**. Pause for about a second to send each turn. With headphones, enable **Talk over replies** before starting. The microphone stays on during playback. A short burst of sustained sound cuts off the reply and becomes the start of your next turn. Speaker echo or background noise can trigger this, so leave it off on loudspeakers and choose **Interrupt** instead. Say “stop listening” on your turn or press Escape to end. After 30 seconds without speech, listening stops.
 

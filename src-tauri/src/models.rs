@@ -151,7 +151,9 @@ async fn fetch(
         .read_timeout(std::time::Duration::from_secs(90))
         .build()
         .map_err(|e| e.to_string())?;
-    let provider = if url.starts_with("https://civitai.com/") {
+    let provider = if url.starts_with("https://github.com/") {
+        "GitHub"
+    } else if url.starts_with("https://civitai.com/") {
         "Civitai"
     } else {
         "Hugging Face"

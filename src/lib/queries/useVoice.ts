@@ -8,6 +8,7 @@ type Status = {
   model: boolean;
   playback: boolean;
   speakers?: string[];
+  kokoro?: boolean;
 };
 type Phase = "starting" | "recording" | "transcribing";
 export function useVoice(
@@ -38,6 +39,15 @@ export function useVoice(
       setProgress(0);
       const channel = new Channel<number>(setProgress);
       await invoke("download_whisper", { progress: channel });
+      await status.refetch();
+    },
+  });
+  const [voiceBytes, setVoiceBytes] = useState(0);
+  const kokoro = useMutation({
+    mutationFn: async () => {
+      setVoiceBytes(0);
+      const progress = new Channel<number>(setVoiceBytes);
+      await invoke("download_kokoro", { progress });
       await status.refetch();
     },
   });
@@ -85,6 +95,8 @@ export function useVoice(
   return {
     status,
     download,
+    kokoro,
+    voiceBytes,
     progress,
     error,
     phase,

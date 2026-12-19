@@ -381,12 +381,16 @@ test.beforeEach(async ({ page }) => {
                   thinking: false,
                 },
               ];
+            case "download_kokoro":
+              localStorage.setItem("kokoro", "yes");
+              return;
             case "voice_status":
               return {
                 whisper: true,
                 model: true,
                 playback: true,
                 speakers: ["Daniel", "Samantha"],
+                kokoro: localStorage.getItem("kokoro") === "yes",
               };
             case "dictate":
               if ((args as unknown as { reply?: unknown }).reply) {
@@ -414,6 +418,10 @@ test.beforeEach(async ({ page }) => {
                 done = (cancel) => resolve(cancel ? null : "test sentence");
               });
             case "speak":
+              localStorage.setItem(
+                "previewVoice",
+                (args as unknown as { speaker: string }).speaker,
+              );
               return new Promise((resolve) => {
                 done = () => resolve(null);
               });
@@ -2661,6 +2669,20 @@ for (const width of [1440, 580]) {
       await click("Close");
       await settings();
       await click("Voice");
+      const picker = d.getByRole("combobox", { name: "Offline voice" });
+      await picker.selectOption("kokoro:Michael");
+      await click("Get Emma and Michael · 350 MB");
+      for (const name of ["Michael", "Emma"]) {
+        await expect(
+          d.getByRole("button", { name: "Preview voice" }),
+        ).toBeVisible();
+        await picker.selectOption("kokoro:" + name);
+        await click("Preview voice");
+        await expect
+          .poll(() => page.evaluate(() => localStorage.getItem("previewVoice")))
+          .toBe("kokoro:" + name);
+        await click("Stop preview");
+      }
       await d
         .getByRole("combobox", { name: "Offline voice" })
         .selectOption("Daniel");
