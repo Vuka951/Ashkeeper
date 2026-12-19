@@ -38,16 +38,19 @@ def sentences(text):
             yield line.strip()
 
 
-def render(text, name, speed):
-    import numpy as np
+def load_engine():
     import sherpa_onnx as sherpa
 
-    voice = {"Emma": 21, "Michael": 16}[name]
     model = sherpa.OfflineTtsKokoroModelConfig(
         model=PACK+"/model.onnx", voices=PACK+"/voices.bin",
         tokens=PACK+"/tokens.txt", data_dir=PACK+"/espeak-ng-data", lang="en-us")
-    engine = sherpa.OfflineTts(sherpa.OfflineTtsConfig(
+    return sherpa.OfflineTts(sherpa.OfflineTtsConfig(
         model=sherpa.OfflineTtsModelConfig(kokoro=model, num_threads=3)))
+
+
+def render(text, name, speed, engine):
+    import numpy as np
+    voice = {"Emma": 21, "Michael": 16}[name]
     for sentence in sentences(text):
         audio = engine.generate(sentence, sid=voice, speed=speed/180)
         x = np.asarray(audio.samples, dtype=np.float32)
@@ -70,11 +73,10 @@ def render(text, name, speed):
         yield audio.sample_rate, np.clip(samples, -1, 1).astype("float32")
 
 
-def play(text, name, speed):
+def play(chunks):
     from concurrent.futures import ThreadPoolExecutor
     import sounddevice as sd
 
-    chunks = render(text, name, speed)
     rate, first = next(chunks)
     with ThreadPoolExecutor(max_workers=1) as worker, sd.OutputStream(
             samplerate=rate, channels=1, dtype="float32") as output:
@@ -88,8 +90,32 @@ def play(text, name, speed):
             _, current = following
 
 
+def serve():
+    import json
+    engine = load_engine()
+    lines = iter(sys.stdin.buffer)
+
+    def turn(first):
+        line = first
+        while line:
+            request = json.loads(line)
+            if request is None:
+                return
+            name, speed, text = request
+            yield from render(text, name, speed, engine)
+            line = next(lines, None)
+
+    for first in lines:
+        if first.strip() != b"null":
+            play(turn(first))
+        sys.stdout.buffer.write(b"+")
+        sys.stdout.buffer.flush()
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "install":
         install(sys.argv[2])
+    elif sys.argv[1] == "worker":
+        serve()
     else:
-        play(sys.stdin.buffer.read().decode("utf-8"), sys.argv[1], int(sys.argv[2]))
+        play(render(sys.stdin.buffer.read().decode("utf-8"), sys.argv[1], int(sys.argv[2]), load_engine()))

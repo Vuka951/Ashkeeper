@@ -1,6 +1,7 @@
 mod capture;
 pub mod kokoro;
 mod speech;
+pub mod stream;
 use crate::{engine::executable, models::download_file, store::Store};
 use serde::Serialize;
 use std::{path::Path, process::Stdio, sync::Mutex, time::Duration};
@@ -146,6 +147,7 @@ pub struct Reply {
     text: String,
     speed: u16,
     speaker: Option<String>,
+    stream: Option<String>,
 }
 
 #[tauri::command]
@@ -181,7 +183,7 @@ pub async fn dictate(
                 tokio::select! {
                     biased;
                     _ = done.closed() => {},
-                    outcome = speech::play(&voices,reply.text,reply.speed,reply.speaker) => { let _ = done.send(outcome); }
+                    outcome = stream::play(&voices,reply.text,reply.speed,reply.speaker,reply.stream) => { let _ = done.send(outcome); }
                 }
             }
         });
@@ -207,13 +209,14 @@ pub async fn speak(
     text: String,
     speed: u16,
     speaker: Option<String>,
+    stream: Option<String>,
 ) -> Result<(), String> {
     let (_session, mut control) = voice.acquire()?;
     let voices = store.0.join("kokoro");
     tokio::select! {
        biased;
        _=cancelled(&mut control)=>Ok(()),
-       result=speech::play(&voices,text,speed,speaker)=>result
+       result=stream::play(&voices,text,speed,speaker,stream)=>result
     }
 }
 #[cfg(test)]

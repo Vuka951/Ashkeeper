@@ -76,11 +76,20 @@ export function useVoice(
     onError: (e) => setError(String(e)),
   });
   const speak = useMutation({
-    mutationFn: async ({ index, text }: { index: number; text: string }) => {
+    mutationFn: async ({
+      index,
+      text,
+      stream,
+    }: {
+      index: number;
+      text: string;
+      stream?: string;
+    }) => {
       setPlaying(index);
       setError("");
       await invoke("speak", {
         text: spokenText(text),
+        stream,
         speed,
         speaker: speaker || null,
       });

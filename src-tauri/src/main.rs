@@ -62,6 +62,9 @@ fn main() {
             voice::dictate,
             voice::voice_control,
             voice::speak,
+            voice::stream::voice_session,
+            voice::stream::speech_begin,
+            voice::stream::speech_append,
             hub::hub_search,
             hub::hub_download,
             models::models,
@@ -89,6 +92,7 @@ fn main() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<voice::Voice>().cancel();
+                voice::stream::shutdown();
                 app.state::<engine::Engine>().shutdown();
             }
         });

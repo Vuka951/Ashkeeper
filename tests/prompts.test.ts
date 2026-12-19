@@ -208,3 +208,15 @@ test("memory scopes are filtered even when mixed notes are supplied", () => {
   expect(p.at(-1)?.content).toBe("Hello");
   expect(memoryContext([])).toBe("");
 });
+
+import { sentenceBuffer } from "../src/lib/utils/speechFlow";
+test("voice waits for sentence boundaries and flushes once", () => {
+  const heard: string[] = [];
+  const push = sentenceBuffer((t) => heard.push(t));
+  push("Dr. Lee paid 3.");
+  push("14. More");
+  expect(heard).toEqual(["Dr. Lee paid 3.14."]);
+  push(" words! Last");
+  push("", true);
+  expect(heard).toEqual(["Dr. Lee paid 3.14.", "More words!", "Last"]);
+});

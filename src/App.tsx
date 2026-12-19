@@ -1,3 +1,4 @@
+import { speechFlow } from "./lib/utils/speechFlow";
 import Documents from "./components/library/Library";
 
 import AudioRevision, {
@@ -97,16 +98,24 @@ export default function App() {
       return;
     }
     if (voice.speak.isPending) voice.cancel();
+    const auto =
+      voice.auto && voice.status.data?.playback
+        ? speechFlow(
+            (stream) =>
+              voice.speak.mutateAsync({
+                index: (chat.active?.messages.length ?? 0) + 1,
+                text: "",
+                stream,
+              }),
+            (e) => chat.setError(String(e)),
+          )
+        : undefined;
     chat.send.mutate(
-      { model, thinking },
+      { model, thinking, onToken: auto?.push },
       {
-        onSuccess: (result) => {
-          const m = result?.messages.at(-1);
-          if (m && voice.auto && voice.status.data?.playback)
-            voice.speak.mutate({
-              index: result!.messages.length - 1,
-              text: m.content,
-            });
+        onSettled: (result) => {
+          if (!result && auto) voice.cancel();
+          void auto?.finish(!result).catch((e) => chat.setError(String(e)));
         },
       },
     );
@@ -369,7 +378,7 @@ export default function App() {
             setup={() => setPanel("voice")}
             stop={chat.stop}
             problem={chat.error}
-            ask={(spoken) => {
+            ask={(spoken, onToken) => {
               if (
                 project?.shelves.length &&
                 chat.inherit &&
@@ -377,7 +386,12 @@ export default function App() {
                 (sources.isPending || sources.error || !defaults.length)
               )
                 throw Error("Check your project documents in Library first.");
-              return chat.send.mutateAsync({ model, thinking, spoken });
+              return chat.send.mutateAsync({
+                model,
+                thinking,
+                spoken,
+                onToken,
+              });
             }}
           />
         )}

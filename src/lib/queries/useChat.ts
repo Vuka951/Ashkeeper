@@ -49,9 +49,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
       model,
       thinking,
       spoken,
+      onToken,
     }: {
       model: Model;
       spoken?: string;
+      onToken?: (chunk: string) => void;
       thinking: boolean;
     }) => {
       if (lock.current || !(spoken ?? text).trim()) return;
@@ -149,6 +151,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           ),
           emit: (chunk) => {
             content += chunk;
+            if (!cancelled.current) onToken?.(chunk);
             setActive(render());
           },
         });

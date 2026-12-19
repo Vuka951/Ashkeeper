@@ -384,12 +384,22 @@ test.beforeEach(async ({ page }) => {
             case "download_kokoro":
               localStorage.setItem("kokoro", "yes");
               return;
+            case "voice_session":
+            case "speech_begin":
+              return;
+            case "speech_append": {
+              const sentence = (args as unknown as { text: string | null })
+                .text;
+              if (sentence) localStorage.setItem("spokenChunk", sentence);
+              return;
+            }
             case "voice_status":
               return {
                 whisper: true,
                 model: true,
                 playback: true,
-                speakers: ["Daniel", "Samantha"],
+                speakers: ["Daniel", "Samantha", "Alice"],
+                locales: { Daniel: "en_GB", Samantha: "en_US", Alice: "it_IT" },
                 kokoro: localStorage.getItem("kokoro") === "yes",
               };
             case "dictate":
@@ -451,6 +461,20 @@ test.beforeEach(async ({ page }) => {
                     "Two islands with rocky shores, a single oak bridge across the channel, no people.",
                 );
                 return true;
+              }
+              if (localStorage.getItem("slowSpeech")) {
+                args.tokens.onmessage("First sentence.");
+                args.tokens.onmessage(" Next");
+                return new Promise((resolve) =>
+                  window.addEventListener(
+                    "finishReply",
+                    () => {
+                      args.tokens.onmessage(" sentence!");
+                      resolve(true);
+                    },
+                    { once: true },
+                  ),
+                );
               }
               const sample = localStorage.getItem("sampleReply");
               if (sample) {
@@ -2726,3 +2750,23 @@ for (const width of [1440, 580]) {
     },
   );
 }
+
+test("voice starts before the reply finishes", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("slowSpeech", "yes");
+    localStorage.setItem("utterance", "tell me something");
+  });
+  await page.getByRole("button", { name: "Voice chat", exact: true }).click();
+  await page.getByRole("button", { name: "Start conversation" }).click();
+  const d = page.getByRole("dialog");
+  await expect(d.getByText("Speaking…")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("spokenChunk")))
+    .toBe("First sentence.");
+  await expect(d.getByText("First sentence. Next")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("finishReply")));
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("spokenChunk")))
+    .toBe("Next sentence!");
+  await page.keyboard.press("Escape");
+});

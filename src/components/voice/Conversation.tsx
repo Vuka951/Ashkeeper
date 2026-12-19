@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { AudioLines, Mic, Volume2, Square } from "lucide-react";
 import Sheet from "../shared/Sheet";
-import { spokenText } from "../../lib/utils/speech";
+import { speechFlow } from "../../lib/utils/speechFlow";
 import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
@@ -26,7 +26,10 @@ export default function Conversation({
   problem,
 }: {
   voice: Voice;
-  ask: (words: string) => Promise<Chat | undefined>;
+  ask: (
+    words: string,
+    onToken: (chunk: string) => void,
+  ) => Promise<Chat | undefined>;
   stop: () => void;
   close: () => void;
   setup: () => void;
@@ -41,6 +44,8 @@ export default function Conversation({
   const [error, fail] = useState("");
   const running = useRef(false);
   const current = useRef(phase);
+  const generating = useRef(false);
+  const cut = useRef<() => void>(() => {});
   const latest = useRef(ask);
   latest.current = ask;
   const ready =
@@ -54,8 +59,8 @@ export default function Conversation({
   function end() {
     if (!running.current) return;
     running.current = false;
-    if (current.current === "thinking") stop();
-    else voice.cancel();
+    if (generating.current) stop();
+    voice.cancel();
   }
   useEffect(() => {
     function hide() {
@@ -75,53 +80,98 @@ export default function Conversation({
     running.current = true;
     fail("");
     voice.clear();
+    const session = crypto.randomUUID();
+    const warm = voice.speaker.startsWith("kokoro:");
+    const listen = (stream?: string) => {
+      const notify = new Channel<Phase>((p) => {
+        if (!running.current) return;
+        if (warm && stream && p === "recording")
+          void invoke("voice_session", { session, open: true }).catch(() => {});
+        if (
+          stream &&
+          p === "recording" &&
+          current.current === "speaking" &&
+          generating.current
+        )
+          cut.current();
+        change(p);
+      });
+      return invoke<string | null>("dictate", {
+        automatic: true,
+        lang: voice.lang,
+        notify,
+        reply: stream
+          ? {
+              stream,
+              text: "",
+              speed: voice.speed,
+              speaker: voice.speaker || null,
+            }
+          : null,
+      });
+    };
     try {
-      let nextReply = "";
+      let captured: string | null = null;
       while (running.current) {
-        const playback = nextReply;
-        nextReply = "";
-        change("starting");
-        const notify = new Channel<Phase>((p) => {
-          if (running.current) change(p);
-        });
-        const text = await invoke<string | null>("dictate", {
-          automatic: true,
-          reply: playback
-            ? {
-                text: playback,
-                speed: voice.speed,
-                speaker: voice.speaker || null,
-              }
-            : null,
-          lang: voice.lang,
-          notify,
-        });
+        if (!captured) change("starting");
+        if (warm && current.current === "starting")
+          await invoke("voice_session", { session, open: true });
         if (!running.current) break;
-        if (!text && playback) continue;
-        if (!text) break;
+        const text: string | null = captured || (await listen());
+        captured = null;
+        if (!running.current || !text) break;
         show(text);
         answer("");
         if (/^\s*(end voice chat|stop listening)[.!?]*\s*$/i.test(text)) break;
         change("thinking");
-        const chat = await latest.current(text);
-        if (!running.current || !chat) break;
-        const m = chat.messages.at(-1);
-        if (!m?.content || m.stopped) break;
-        answer(m.content);
-        if (overlap) {
-          nextReply = spokenText(m.content);
-          continue;
+        let content = "";
+        let playbackError: unknown;
+        let interrupted = false;
+        const flow = speechFlow(
+          async (stream) => {
+            if (!running.current) return;
+            change("speaking");
+            if (overlap) captured = await listen(stream);
+            else await voice.speak.mutateAsync({ stream, text: "", index: -1 });
+          },
+          (err) => {
+            playbackError = err;
+          },
+        );
+        const interruptGeneration = () => {
+          interrupted = true;
+          if (generating.current) stop();
+        };
+        cut.current = interruptGeneration;
+        generating.current = true;
+        try {
+          const chat = await latest.current(text, (chunk) => {
+            if (!running.current || interrupted) return;
+            content += chunk;
+            answer(content);
+            flow.push(chunk);
+          });
+          generating.current = false;
+          if (!chat && !interrupted) {
+            voice.cancel();
+            await flow.finish(true);
+            break;
+          }
+        } catch (e) {
+          voice.cancel();
+          await flow.finish(true);
+          throw e;
         }
-        change("speaking");
-        await voice.speak.mutateAsync({
-          text: m.content,
-          index: chat.messages.length - 1,
-        });
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await flow.finish(!running.current || interrupted);
+        if (playbackError) throw playbackError;
+        if (!overlap) await new Promise((resolve) => setTimeout(resolve, 300));
       }
     } catch (e) {
       if (running.current) fail(String(e));
     } finally {
+      generating.current = false;
+      if (warm)
+        void invoke("voice_session", { session, open: false }).catch(() => {});
       running.current = false;
       change("ready");
     }
@@ -196,7 +246,10 @@ export default function Conversation({
             {phase === "speaking" && (
               <button
                 className={BUTTON + " text-ember min-h-control"}
-                onClick={voice.cancel}
+                onClick={() => {
+                  cut.current();
+                  voice.cancel();
+                }}
               >
                 Interrupt
               </button>

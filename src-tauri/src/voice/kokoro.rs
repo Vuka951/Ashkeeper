@@ -90,6 +90,18 @@ pub async fn download_kokoro(
     }
     Ok(())
 }
+pub fn worker(dir: &Path) -> Result<tokio::process::Child, String> {
+    if !ready(dir) {
+        return Err("Download the Kokoro voices in Settings first.".into());
+    }
+    python(&dir.join(PY), dir)
+        .arg("worker")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())
+}
 pub fn command(dir: &Path, name: &str, speed: u16) -> Result<Command, String> {
     if !ready(dir) {
         return Err("Download the Kokoro voices in Settings first.".into());
