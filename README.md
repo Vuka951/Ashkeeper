@@ -208,7 +208,7 @@ Ashkeeper adds the Library guide, project and media once, including on upgrade. 
 
 For a conversation, open **Settings → Voice** and set up Whisper. On macOS you can preview installed voices, including enhanced voices if available. Windows and Linux use the system default.
 
-With an empty draft, choose **Voice chat → Start conversation**. Pause for about a second to send each turn. The microphone stays off while the Keeper answers. Choose **Interrupt** to skip playback and speak again. Say “stop listening” on your turn or press Escape to end. After 30 seconds without speech, listening stops.
+With an empty draft, choose **Voice chat → Start conversation**. Pause for about a second to send each turn. With headphones, enable **Talk over replies** before starting. The microphone stays on during playback. A short burst of sustained sound cuts off the reply and becomes the start of your next turn. Speaker echo or background noise can trigger this, so leave it off on loudspeakers and choose **Interrupt** instead. Say “stop listening” on your turn or press Escape to end. After 30 seconds without speech, listening stops.
 
 Click the microphone, speak, then click **Done**. Whisper adds the words at your cursor. Edit the draft and press Enter when you're ready. Escape discards the recording. The microphone stops after two minutes.
 

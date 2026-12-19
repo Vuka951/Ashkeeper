@@ -389,6 +389,18 @@ test.beforeEach(async ({ page }) => {
                 speakers: ["Daniel", "Samantha"],
               };
             case "dictate":
+              if ((args as unknown as { reply?: unknown }).reply) {
+                args.notify.onmessage("speaking");
+                const next = localStorage.getItem("talkOver");
+                if (next) {
+                  localStorage.removeItem("talkOver");
+                  args.notify.onmessage("recording");
+                  return next;
+                }
+                return new Promise((resolve) => {
+                  done = () => resolve(null);
+                });
+              }
               args.notify.onmessage("recording");
               if (
                 (args as unknown as { automatic?: boolean }).automatic &&
@@ -506,7 +518,7 @@ for (const width of [1440, 580]) {
     if (width === 580)
       await page.getByRole("button", { name: "Show sidebar" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", {name:"Cinders",exact:true}).click();
+    await page.getByRole("button", { name: "Cinders", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -2676,6 +2688,19 @@ for (const width of [1440, 580]) {
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
       await expect(page.getByText("Example reply")).toHaveCount(2);
+      await page.evaluate(() => {
+        localStorage.setItem("utterance", "tell me another story");
+        localStorage.setItem("talkOver", "wait, make it shorter");
+      });
+      await click("Voice chat");
+      await d.getByLabel("Talk over replies").check();
+      await click("Start conversation");
+      await expect(d.getByText("wait, make it shorter")).toBeVisible();
+      await expect(d.getByText("Speaking · Mic on")).toBeVisible();
+      await click("Interrupt");
+      await expect(d.getByText("Listening…")).toBeVisible();
+      await click("End");
+      await expect(d).toHaveCount(0);
     },
   );
 }

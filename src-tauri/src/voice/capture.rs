@@ -83,6 +83,7 @@ struct Endpoint {
     voiced: usize,
     quiet: usize,
     started: bool,
+    begin: usize,
 }
 impl Endpoint {
     fn update(&mut self, samples: &[f32], rate: usize) -> bool {
@@ -91,6 +92,10 @@ impl Endpoint {
             self.offset += size;
             let power = frame.iter().map(|x| x * x).sum::<f32>() / size as f32;
             if power > 0.009_f32.powi(2) {
+                if self.voiced == 0 && !self.started {
+                    // Preserve the initial consonant while excluding the preceding reply.
+                    self.begin = self.offset.saturating_sub(rate / 4);
+                }
                 self.voiced += 1;
                 self.quiet = 0;
                 self.started |= self.voiced >= 8;
@@ -107,10 +112,16 @@ impl Endpoint {
         false
     }
 }
+type Playback = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<Result<(), String>>,
+);
+
 pub fn record(
     control: watch::Receiver<Action>,
     automatic: bool,
     notify: tauri::ipc::Channel<&'static str>,
+    playback: Option<Playback>,
 ) -> Result<Option<Vec<u8>>, String> {
     #[cfg(target_os = "macos")]
     permission(&control)?;
@@ -141,7 +152,15 @@ pub fn record(
         return Ok(None);
     }
     stream.play().map_err(|_| PERMISSION)?;
-    notify.send("recording").map_err(|_| "Window closed.")?;
+    let mut playing = if let Some((ready, done)) = playback {
+        notify.send("speaking").map_err(|_| "Window closed.")?;
+        ready.send(()).map_err(|_| "Voice playback interrupted.")?;
+        Some(done)
+    } else {
+        notify.send("recording").map_err(|_| "Window closed.")?;
+        None
+    };
+    let mut listening = Instant::now();
     let mut endpoint = Endpoint::default();
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(LIMIT as u64) {
@@ -155,10 +174,30 @@ pub fn record(
         }
         if automatic {
             let frames = samples.lock().map_err(|_| "Recording interrupted.")?;
-            if endpoint.update(&frames, rate) {
+            let ended = endpoint.update(&frames, rate);
+            if let Some(done) = playing.as_mut() {
+                let finished = match done.try_recv() {
+                    Ok(result) => {
+                        result?;
+                        true
+                    }
+                    Err(tokio::sync::oneshot::error::TryRecvError::Empty) => false,
+                    Err(_) => return Err("Voice playback interrupted.".into()),
+                };
+                if finished || endpoint.started {
+                    // Dropping the receiver cancels speech while keeping the same microphone stream.
+                    playing = None;
+                    listening = Instant::now();
+                    notify.send("recording").map_err(|_| "Window closed.")?;
+                }
+            }
+            if ended {
                 break;
             }
-            if !endpoint.started && start.elapsed() > Duration::from_secs(30) {
+            if playing.is_none()
+                && !endpoint.started
+                && listening.elapsed() > Duration::from_secs(30)
+            {
                 return Err("Voice chat paused after 30 seconds without speech.".into());
             }
         }
@@ -170,7 +209,10 @@ pub fn record(
     }
     notify.send("transcribing").map_err(|_| "Window closed.")?;
     let audio = samples.lock().map_err(|_| "Recording interrupted.")?;
-    wav(&audio, rate).map(Some)
+    if automatic && !endpoint.started && *control.borrow() != Action::Finish {
+        return Err("No speech detected.".into());
+    }
+    wav(&audio[endpoint.begin..], rate).map(Some)
 }
 
 // Average each source interval into a mono, signed 16-bit Whisper frame.
@@ -222,6 +264,19 @@ mod tests {
             audio.extend(vec![0.; rate / 5]);
             assert!(e.update(&audio, rate));
         }
+    }
+    #[test]
+    fn interruption_preserves_onset_and_discards_leading_silence() {
+        let mut detector = Endpoint::default();
+        let mut samples = vec![0.001; HZ * 3];
+        samples.extend(vec![0.1; HZ / 5]);
+        assert!(!detector.update(&samples, HZ));
+        assert!(detector.started);
+        assert!(detector.begin < HZ * 3 && detector.begin >= HZ * 2);
+        let begin = detector.begin;
+        samples.extend(vec![0.; HZ * 2]);
+        assert!(detector.update(&samples, HZ));
+        assert_eq!(begin, detector.begin);
     }
     #[test]
     fn wav_is_always_sixteen_khz() {

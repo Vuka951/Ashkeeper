@@ -2,7 +2,8 @@ import { useRef, useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { AudioLines, Mic, Volume2, Square } from "lucide-react";
 import Sheet from "../shared/Sheet";
-import { ACTION, BUTTON } from "../../lib/constants/styles";
+import { spokenText } from "../../lib/utils/speech";
+import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
 
@@ -32,6 +33,9 @@ export default function Conversation({
   problem: string;
 }) {
   const [phase, set] = useState<Phase>("ready");
+  const [overlap, setOverlap] = useState(
+    localStorage.getItem("voice.overlap") === "yes",
+  );
   const [heard, show] = useState("");
   const [reply, answer] = useState("");
   const [error, fail] = useState("");
@@ -72,17 +76,29 @@ export default function Conversation({
     fail("");
     voice.clear();
     try {
+      let nextReply = "";
       while (running.current) {
+        const playback = nextReply;
+        nextReply = "";
         change("starting");
         const notify = new Channel<Phase>((p) => {
           if (running.current) change(p);
         });
         const text = await invoke<string | null>("dictate", {
           automatic: true,
+          reply: playback
+            ? {
+                text: playback,
+                speed: voice.speed,
+                speaker: voice.speaker || null,
+              }
+            : null,
           lang: voice.lang,
           notify,
         });
-        if (!running.current || !text) break;
+        if (!running.current) break;
+        if (!text && playback) continue;
+        if (!text) break;
         show(text);
         answer("");
         if (/^\s*(end voice chat|stop listening)[.!?]*\s*$/i.test(text)) break;
@@ -92,6 +108,10 @@ export default function Conversation({
         const m = chat.messages.at(-1);
         if (!m?.content || m.stopped) break;
         answer(m.content);
+        if (overlap) {
+          nextReply = spokenText(m.content);
+          continue;
+        }
         change("speaking");
         await voice.speak.mutateAsync({
           text: m.content,
@@ -113,7 +133,7 @@ export default function Conversation({
   return (
     <Sheet
       title="Voice chat"
-      description="Pause after speaking to send your words to this chat. The microphone turns off during replies and listens again afterwards."
+      description="Pause after speaking to send your words to this chat."
       close={leave}
     >
       <div className="space-y-4 text-sm">
@@ -125,8 +145,31 @@ export default function Conversation({
           ) : (
             <AudioLines size={22} />
           )}{" "}
-          {labels[phase]}
+          {phase === "speaking" && overlap
+            ? "Speaking · Mic on"
+            : labels[phase]}
         </div>
+        {phase === "ready" && (
+          <div>
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                checked={overlap}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  setOverlap(enabled);
+                  localStorage.setItem("voice.overlap", enabled ? "yes" : "no");
+                }}
+              />
+              Talk over replies
+            </label>
+            <p className="mt-1 text-caption text-muted">
+              The microphone stays on while the Keeper speaks. Use headphones so
+              the reply won’t interrupt itself.
+            </p>
+          </div>
+        )}
         {heard && <p className="wrap-anywhere text-muted">{heard}</p>}
         {reply && (
           <p className="max-h-44 overflow-auto wrap-anywhere">{reply}</p>

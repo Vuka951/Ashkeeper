@@ -138,12 +138,20 @@ async fn transcribe(model: &Path, audio: Vec<u8>, lang: &str) -> Result<String, 
 async fn cancelled(control: &mut watch::Receiver<Action>) {
     let _ = control.wait_for(|action| *action == Action::Cancel).await;
 }
+#[derive(serde::Deserialize)]
+pub struct Reply {
+    text: String,
+    speed: u16,
+    speaker: Option<String>,
+}
+
 #[tauri::command]
 pub async fn dictate(
     voice: State<'_, Voice>,
     store: State<'_, Store>,
     lang: String,
     automatic: Option<bool>,
+    reply: Option<Reply>,
     notify: Channel<&'static str>,
 ) -> Result<Option<String>, String> {
     if !matches!(
@@ -161,8 +169,22 @@ pub async fn dictate(
     }
     let (_session, mut control) = voice.acquire()?;
     let recorder = control.clone();
+    let playback = reply.filter(|_| automatic == Some(true)).map(|reply| {
+        let (ready, start) = tokio::sync::oneshot::channel::<()>();
+        let (mut done, result) = tokio::sync::oneshot::channel();
+        tauri::async_runtime::spawn(async move {
+            if start.await.is_ok() {
+                tokio::select! {
+                    biased;
+                    _ = done.closed() => {},
+                    outcome = speech::play(reply.text,reply.speed,reply.speaker) => { let _ = done.send(outcome); }
+                }
+            }
+        });
+        (ready, result)
+    });
     let audio = tauri::async_runtime::spawn_blocking(move || {
-        capture::record(recorder, automatic.unwrap_or(false), notify)
+        capture::record(recorder, automatic.unwrap_or(false), notify, playback)
     })
     .await
     .map_err(|_| "Recording interrupted.")??;
