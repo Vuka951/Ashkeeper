@@ -47,9 +47,17 @@ The desktop command starts Vite and the Rust application. The first compilation 
 
 For a standalone installer, install CMake, curl and tar, then run `npm run package -- --bundles dmg` on macOS, `npm run package -- --bundles nsis` on Windows or `npm run package -- --bundles deb` on Ubuntu. The first build downloads and verifies the engine sources and compiles them for your host. Look in `src-tauri/target/release/bundle/`. The plain Tauri development build uses tools on PATH or in Homebrew instead. Canvas needs the `sd-cli` executable from [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). For a development setup with all three bundled engines, run `npm run engines` once and then `npm run tauri dev -- --config src-tauri/standalone.json`.
 
+## Gather your tools
+
+On first launch, choose what you want to do offline. **Skip setup** opens the app without downloading anything. Return through **Settings → Setup**. Check the proposed files and sizes before clicking Download. Ashkeeper checks installed models, RAM, processor, platform and available storage locally.
+
+The default is Qwen 3.5 2B on smaller machines. Setup favours 4B from 12 GB of RAM, or from 8 GB for coding without voice or vision. A matching installed Qwen takes priority. Library adds its search model, Vision adds the matching adapter, and voice adds Whisper and, where supported, Kokoro. Canvas and Studio can run without chat. Studio requires Apple silicon.
+
+Models download one at a time. Stop after the current item or retry a failed setup to reuse completed downloads. Audio tools can add packages beyond the displayed model totals. Setup installs a verified private [Python 3.12 runtime](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215) for audio, using the system tar utility. Linux also needs PortAudio for Kokoro.
+
 ## First conversation
 
-1. Open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
+1. If you skipped setup, open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
 2. Already have a trusted chat model with a chat template? Open **Settings → Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Quit and reopen the app without a network connection to check your setup.

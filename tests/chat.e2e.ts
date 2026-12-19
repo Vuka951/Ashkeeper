@@ -3,6 +3,8 @@ import type { Chat } from "../src/lib/types/chat";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
+    if (!sessionStorage.getItem("firstRun"))
+      localStorage.setItem("setup.complete", "yes");
     let chats: Chat[] = [];
     let done: ((cancel: boolean) => void) | undefined;
     Object.assign(window, {
@@ -38,6 +40,18 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "setup_device":
+              return {
+                ram: 8 * 2 ** 30,
+                free: 30e9,
+                cpu: "Apple M1",
+                os: "macos",
+                arch: "aarch64",
+                python: false,
+                package: 22754654,
+              };
+            case "install_python":
+              return;
             case "memories":
             case "save_memory":
             case "delete_memory": {
@@ -2790,3 +2804,53 @@ test("voice starts before the reply finishes", async ({ page }) => {
     .toBe("Next sentence!");
   await page.keyboard.press("Escape");
 });
+
+for (const width of [580, 1440]) {
+  test("starter setup at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("firstRun", "yes");
+      localStorage.removeItem("setup.complete");
+      localStorage.setItem("testLibrary", "[]");
+    });
+    await page.reload();
+    const d = page.getByRole("dialog");
+    await expect(d.getByText("Apple M1")).toBeVisible();
+    await expect(d.getByText("Qwen 3.5 2B")).toBeVisible();
+    await checkFormControlsForSetup(d);
+    await d.getByLabel("Code and debug").check();
+    await expect(d.getByText("Qwen 3.5 4B")).toBeVisible();
+    await d.getByLabel("Understand pictures").check();
+    await d.getByLabel("Talk hands-free").check();
+    await expect(d.getByText("Vision for 2B")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("setup-" + width + ".png") });
+    await d.getByRole("button", { name: "Skip setup" }).click();
+    await page.reload();
+    await expect(page.getByRole("main")).toBeVisible();
+    await expect(d).toHaveCount(0);
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await d.getByRole("button", { name: "Setup", exact: true }).click();
+    await d.getByLabel("Understand pictures").check();
+    await page.evaluate(() => localStorage.setItem("downloadFail", "1"));
+    await d.getByRole("button", { name: /^Download ·/ }).click();
+    await expect(d.getByRole("alert")).toContainText("interrupted");
+    await page.evaluate(() => localStorage.removeItem("downloadFail"));
+    await d.getByRole("button", { name: /^Retry/ }).click();
+    await expect(d.getByText("Ready to use")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("adapter"))).toBe(
+      "yes",
+    );
+    await d.getByRole("button", { name: "Open Ashkeeper" }).click();
+    await expect(d).toHaveCount(0);
+  });
+}
+async function checkFormControlsForSetup(d: Locator) {
+  const choices = d.getByRole("checkbox");
+  await expect(choices).toHaveCount(8);
+  await choices.first().focus();
+  expect(
+    await d.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+}

@@ -137,7 +137,8 @@ export default function VoiceSettings({
             <div>
               <p className="text-muted mb-2">
                 Emma and Michael share one offline download. Setup also installs
-                the speech engine and needs Python 3.12.
+                the speech engine. Use Settings → Setup to get Python
+                automatically.
               </p>
               <button
                 className={ACTION}

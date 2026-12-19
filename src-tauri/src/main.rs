@@ -7,6 +7,7 @@ mod library;
 mod memory;
 mod models;
 mod retention;
+mod setup;
 mod sound;
 mod store;
 mod studio;
@@ -30,6 +31,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            setup::setup_device,
+            setup::install_python,
             library::shelves,
             library::install_encoder,
             library::import_document,

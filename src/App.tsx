@@ -13,6 +13,7 @@ import { useModelInstall } from "./lib/queries/useModelInstall";
 import LocalStatus from "./components/chat/LocalStatus";
 import Guide from "./components/library/Guide";
 import Conversation from "./components/voice/Conversation";
+import Setup from "./components/shared/Setup";
 import Settings from "./components/shared/Settings";
 import VoiceSettings from "./components/voice/VoiceSettings";
 import { useVoice } from "./lib/queries/useVoice";
@@ -64,7 +65,9 @@ export default function App() {
   const models = useQuery(modelOptions);
   const ready = useQuery(readyOptions);
   const [memoryDraft, setMemoryDraft] = useState<string>();
-  const [panel, setPanel] = useState<Panel>(null);
+  const [panel, setPanel] = useState<Panel>(() =>
+    localStorage.getItem("setup.complete") ? null : "setup",
+  );
   const studio = useStudio(panel === "studio" || panel === "audio-revision");
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
@@ -369,6 +372,7 @@ export default function App() {
             </div>
           </div>
         </main>
+        {panel === "setup" && <Setup select={select} close={close} />}
         {panel === "settings" && <Settings close={close} open={setPanel} />}
         {panel === "guide" && <Guide close={close} />}
         {panel === "conversation" && model && (

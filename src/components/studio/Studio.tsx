@@ -398,7 +398,7 @@ export default function Studio({
                     <p className="mt-2 text-caption text-muted">
                       Model weights come from Stability AI on Hugging Face.{" "}
                       {!status.data.runtime &&
-                        "Setup needs Python 3.11 or newer and downloads code from GitHub and PyPI."}
+                        "Use Settings → Setup to get Python automatically. Studio downloads code from GitHub and PyPI."}
                     </p>
                   </>
                 ) : render.isPending ? (

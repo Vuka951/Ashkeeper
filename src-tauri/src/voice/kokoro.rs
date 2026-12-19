@@ -43,7 +43,8 @@ pub async fn download_kokoro(
         return Ok(());
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let mut runtime = None;
+    let portable = crate::setup::python(&store.0);
+    let mut runtime = portable.as_deref();
     for name in [
         "/usr/local/bin/python3",
         "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
@@ -51,6 +52,9 @@ pub async fn download_kokoro(
         "python3",
         "python",
     ] {
+        if runtime.is_some() {
+            break;
+        }
         if cfg!(windows) && name.starts_with('/') {
             continue;
         }

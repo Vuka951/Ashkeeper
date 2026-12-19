@@ -1,5 +1,5 @@
 Getting started offline
-Open Settings → Model library and download Qwen 3.5 2B for short answers or 4B for more detailed work. Pick a model above the chat. The first reply can take longer while the model loads. Try asking “What should I pack for a rainy day hike?” Once a model is on this computer you can use it without the internet.
+Open Settings → Setup to choose what you want to do. Review the recommended downloads or skip setup. Model library also offers Qwen 3.5 2B for short answers or 4B for more detail. Pick a model above the chat. The first reply can take longer while the model loads. Try asking “What should I pack for a rainy day hike?” Once a model is on this computer you can use it without the internet.
 
 What needs the internet?
 Model searches, downloads and the first Studio setup need a connection. Install what you want before travelling. Local chats, document searches, dictation and generation work offline once their tools and models are ready. Downloading a chat model does not install every other tool.

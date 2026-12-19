@@ -1,4 +1,5 @@
 import {
+  SlidersHorizontal,
   AudioLines,
   Bookmark,
   Boxes,
@@ -38,6 +39,12 @@ export default function Settings({
           ],
           ["memories", Bookmark, "Memories", "Global and project notes"],
           ["cinders", Flame, "Cinders", "Reusable instructions for chat"],
+          [
+            "setup",
+            SlidersHorizontal,
+            "Setup",
+            "Choose tools and download recommended models",
+          ],
           ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
         ] as const
       ).map(([id, Icon, name, detail]) => (

@@ -18,6 +18,9 @@ fn ready(dir: &Path) -> bool {
         && dir.join("ready-v1").is_file()
 }
 fn missing(dir: &Path, kind: Kind) -> u64 {
+    missing_parts(dir, kind, false)
+}
+fn missing_parts(dir: &Path, kind: Kind, shared: bool) -> u64 {
     let dit = match kind {
         Kind::Music => "dit_sm-music_f16.npz",
         Kind::Sfx => "dit_sm-sfx_f16.npz",
@@ -28,6 +31,7 @@ fn missing(dir: &Path, kind: Kind) -> u64 {
         ("t5gemma_f16.npz", 567443068),
     ]
     .iter()
+    .filter(|(name, _)| !shared || *name != dit)
     .filter(|(name, size)| {
         !dir.join("mlx/models/mlx")
             .join(name)
@@ -40,7 +44,7 @@ fn missing(dir: &Path, kind: Kind) -> u64 {
 #[tauri::command]
 pub fn studio_status(store: State<Store>) -> serde_json::Value {
     let dir = store.0.join("studio");
-    serde_json::json!({"supported":cfg!(all(target_os="macos",target_arch="aarch64")),"runtime":ready(&dir),"music":missing(&dir,Kind::Music),"sfx":missing(&dir,Kind::Sfx)})
+    serde_json::json!({"shared":missing_parts(&dir,Kind::Music,true),"supported":cfg!(all(target_os="macos",target_arch="aarch64")),"runtime":ready(&dir),"music":missing(&dir,Kind::Music),"sfx":missing(&dir,Kind::Sfx)})
 }
 #[tauri::command]
 pub async fn studio_install(store: State<'_, Store>, kind: Kind) -> Result<(), String> {
@@ -53,6 +57,8 @@ pub async fn studio_install(store: State<'_, Store>, kind: Kind) -> Result<(), S
         .map_err(|e| e.to_string())?;
     let python = if ready(&dir) {
         dir.join(PY)
+    } else if let Some(python) = crate::setup::python(&store.0) {
+        python
     } else {
         [
             "/opt/homebrew/bin/python3",

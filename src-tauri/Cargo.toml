@@ -1,6 +1,6 @@
 [package]
 name = "ashkeeper"
-version = "0.30.0"
+version = "0.31.0"
 edition = "2021"
 publish = false
 license = "MIT"
@@ -24,6 +24,8 @@ rfd = "0.15"
 uuid = {version = "1", features= ["v4"] }
 sha2 = "0.10"
 cpal = "0.16"
+sysinfo = { version = "0.36", default-features = false, features = ["system"] }
+fs2 = "0.4"
 
 [profile.dev]
 debug = 0
