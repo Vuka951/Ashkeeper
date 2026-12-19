@@ -192,7 +192,7 @@ pub async fn dictate(
         (ready, result)
     });
     let audio = tauri::async_runtime::spawn_blocking(move || {
-        capture::record(recorder, automatic.unwrap_or(false), notify, playback)
+        capture::record(recorder, automatic.unwrap_or(false), notify, playback, 120)
     })
     .await
     .map_err(|_| "Recording interrupted.")??;
@@ -221,6 +221,89 @@ pub async fn speak(
        result=stream::play(&voices,text,speed,speaker,stream)=>result
     }
 }
+// This short Kokoro sample is synthetic. Testing the recogniser never opens a microphone.
+pub async fn example(store: &Store) -> Result<(), String> {
+    let path = store.0.join("models").join(FILE);
+    let heard = transcribe(
+        &path,
+        include_bytes!("../../examples/question.wav").to_vec(),
+        "en",
+    )
+    .await?;
+    if !test_question(&heard) {
+        return Err("Whisper missed the sample question.".into());
+    }
+    Ok(())
+}
+
+pub fn test_question(text: &str) -> bool {
+    let cleaned = text
+        .to_ascii_lowercase()
+        .replace('2', " two ")
+        .replace('+', " plus ");
+    matches!(
+        cleaned
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+            .as_slice(),
+        ["what", "is", "two", "plus", "two"]
+            | ["what", "s", "two", "plus", "two"]
+            | ["two", "plus", "two"]
+    )
+}
+
+#[tauri::command]
+pub async fn offline_mic(
+    voice: State<'_, Voice>,
+    store: State<'_, Store>,
+    transcription: bool,
+    notify: Channel<&'static str>,
+) -> Result<Option<String>, String> {
+    let (_session, mut control) = voice.acquire()?;
+    let recorder = control.clone();
+    let audio = tauri::async_runtime::spawn_blocking(move || {
+        capture::record(recorder, true, notify, None, 6)
+    })
+    .await
+    .map_err(|_| "Microphone test interrupted.")??
+    .ok_or("Microphone test stopped.")?;
+    if !transcription {
+        return Ok(None);
+    }
+    let path = store.0.join("models").join(FILE);
+    tokio::select! {
+    _=cancelled(&mut control)=>Err("Test stopped.".into()),
+    result=tokio::time::timeout(Duration::from_secs(60),transcribe(&path,audio,"en"))=>{
+    let text=result.map_err(|_|"Transcription timed out.")??;
+    if !test_question(&text){return Err("Couldn’t recognise the test question. Speak clearly in English and retry.".into())}
+    Ok(Some(text))
+    }
+    }
+}
+
+pub fn microphone_access() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
+        // Read status without asking for access or opening an input stream.
+        unsafe {
+            let Some(audio) = AVMediaTypeAudio else {
+                return "Unavailable";
+            };
+            match AVCaptureDevice::authorizationStatusForMediaType(audio) {
+                AVAuthorizationStatus::Authorized => "Allowed",
+                AVAuthorizationStatus::NotDetermined => "Not requested",
+                _ => "Blocked",
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "Check with a sample"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

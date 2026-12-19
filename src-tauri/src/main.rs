@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod canvas;
+mod diagnostics;
 mod engine;
 mod examples;
 mod hub;
@@ -32,6 +33,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             setup::setup_device,
+            diagnostics::offline_example,
+            voice::offline_mic,
             setup::install_python,
             library::shelves,
             library::install_encoder,

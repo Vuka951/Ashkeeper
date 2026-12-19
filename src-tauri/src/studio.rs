@@ -256,6 +256,32 @@ pub async fn studio_save(store: State<'_, Store>, id: i64) -> Result<bool, Strin
     file.write(&data).await.map_err(|e| e.to_string())?;
     Ok(true)
 }
+pub async fn example(store: &Store, kind: Kind) -> Result<(), String> {
+    let prompt = match kind {
+        Kind::Music => "Bright piano melody",
+        Kind::Sfx => "A single bell chime",
+    };
+    let wav = generate(
+        &store.0.join("studio"),
+        &Request {
+            kind,
+            prompt: prompt.into(),
+            seconds: 2,
+            seed: 42,
+        },
+    )
+    .await?;
+    if !wav[44..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .any(|p| i16::from_le_bytes(*p).unsigned_abs() > 32)
+    {
+        return Err("Studio returned silence.".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

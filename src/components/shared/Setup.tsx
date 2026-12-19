@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import Sheet from "./Sheet";
+import OfflineTests from "./OfflineTests";
 import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 import {
   type Goal,
@@ -55,6 +56,7 @@ export default function Setup({
   close: () => void;
   select: (id: string) => void;
 }) {
+  const [testing, test] = useState(false);
   const client = useQueryClient();
   const inventory = useQuery({
     queryKey: ["setup"],
@@ -141,6 +143,17 @@ export default function Setup({
     }
   }
   const device = s?.device;
+  if (testing && s)
+    return (
+      <OfflineTests
+        inventory={s}
+        back={() => {
+          test(false);
+          void checkAgain();
+        }}
+        close={close}
+      />
+    );
   return (
     <Sheet
       wide
@@ -175,8 +188,8 @@ export default function Setup({
             {offline ? (
               <fieldset disabled={busy} className="min-w-0">
                 <legend className="mb-1 font-medium" role="status">
-                  {rows.filter((r) => r.ready).length} of {rows.length} ready
-                  offline
+                  {rows.filter((r) => r.ready).length} of {rows.length}{" "}
+                  installed
                 </legend>
                 {rows.map(({ id, label, Icon, detail, ready, blocked }) => {
                   const canGet = !ready && !blocked;
@@ -218,7 +231,7 @@ export default function Setup({
                             (ready ? "text-ember" : "text-muted")
                           }
                         >
-                          {ready ? "Ready" : "Unavailable"}
+                          {ready ? "Installed" : "Unavailable"}
                         </span>
                       )}
                     </label>
@@ -344,9 +357,10 @@ export default function Setup({
                 )}
               {offline && (
                 <p className="text-caption text-muted">
-                  Try a short task before you leave. This check doesn’t run
-                  models or test microphone access. Browsing online catalogs
-                  still needs internet.
+                  Microphone access · {device.microphone ?? "Unknown"}
+                  <br />
+                  Test all runs local examples, then offers a microphone and
+                  speaker check. Nothing goes into your history.
                 </p>
               )}
               {plan.extras && (
@@ -395,6 +409,18 @@ export default function Setup({
                 >
                   <RefreshCw size={15} />
                   {busy ? "Checking…" : "Check again"}
+                </button>
+              )}
+              {offline && !active && (
+                <button
+                  className={BUTTON + " min-h-control text-ember"}
+                  disabled={busy}
+                  onClick={async () => {
+                    const result = await inventory.refetch();
+                    if (result.data && !result.isError) test(true);
+                  }}
+                >
+                  Test all
                 </button>
               )}
               {((!offline && !finished) || (offline && active)) && (

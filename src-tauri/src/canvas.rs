@@ -445,6 +445,39 @@ pub fn remove(store: &Store, id: &str) -> Result<(), String> {
     std::fs::remove_file(path).map_err(|e| e.to_string())
 }
 
+pub async fn example(
+    store: &Store,
+    variant: Variant,
+    checkpoint: Option<String>,
+) -> Result<(), String> {
+    let binary = executable("sd-cli").ok_or("Missing image engine.")?;
+    let req = Request {
+        variant,
+        quick: checkpoint.is_none(),
+        checkpoint,
+        description: None,
+        preset: None,
+        model_name: None,
+        lora_name: None,
+        lora: None,
+        community: None,
+        prompt: "A bright red apple on a wooden table".into(),
+        seed: 42,
+    };
+    let png = render(&binary, &store.0.join("images"), &req).await?;
+    let mut reader = png::Decoder::new(Cursor::new(png))
+        .read_info()
+        .map_err(|e| e.to_string())?;
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("Missing pixels.")?];
+    let info = reader.next_frame(&mut pixels).map_err(|e| e.to_string())?;
+    let mut colors = pixels[..info.buffer_size()].chunks_exact(info.color_type.samples());
+    let first = colors.next().ok_or("Empty image.")?;
+    if colors.all(|p| p == first) {
+        return Err("Canvas returned a blank image.".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

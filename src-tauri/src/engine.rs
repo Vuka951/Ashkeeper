@@ -405,6 +405,42 @@ pub fn stop(engine: State<Engine>) {
     engine.stop.send_modify(|v| *v += 1);
 }
 
+pub async fn example(
+    store: &Store,
+    id: &str,
+    image: Option<String>,
+    question: &str,
+) -> Result<String, String> {
+    let model = inventory(store)?
+        .into_iter()
+        .find(|m| m.id == id)
+        .ok_or("Check the installed model again.")?;
+    let projector = image
+        .as_ref()
+        .map(|_| crate::vision::projector(store, &model))
+        .transpose()?;
+    let mut server = start(&model, projector.as_deref()).await?;
+    let request = Request {
+        model: id.into(),
+        thinking: false,
+        canvas_prompt: false,
+        library: true,
+        images: image.into_iter().collect(),
+        messages: vec![Message {
+            role: Role::User,
+            content: question.into(),
+        }],
+    };
+    let mut output = String::new();
+    let result = generate(&server, request, model.thinking, |chunk| {
+        output.push_str(&chunk)
+    })
+    .await;
+    let _ = server.child.kill().await;
+    result?;
+    Ok(output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

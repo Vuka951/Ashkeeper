@@ -15,7 +15,7 @@ export async function inspectSetup(): Promise<Inventory> {
     ]);
   const vision: Inventory["vision"] = {};
   for (const m of models) {
-    if (m.name.startsWith("Qwen3.5-"))
+    if (/^(Qwen3\.5-|SmolVLM-)/.test(m.name))
       vision[m.id] = await invoke("vision_status", { id: m.id });
   }
   return { device, models, ready, books, voice, canvas, studio, vision };

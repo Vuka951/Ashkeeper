@@ -122,6 +122,7 @@ pub fn record(
     automatic: bool,
     notify: tauri::ipc::Channel<&'static str>,
     playback: Option<Playback>,
+    limit: usize,
 ) -> Result<Option<Vec<u8>>, String> {
     #[cfg(target_os = "macos")]
     permission(&control)?;
@@ -163,7 +164,7 @@ pub fn record(
     let mut listening = Instant::now();
     let mut endpoint = Endpoint::default();
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(LIMIT as u64) {
+    while start.elapsed() < Duration::from_secs(limit.min(LIMIT) as u64) {
         if failed.load(Ordering::Relaxed) {
             return Err("Lost the microphone. Check your input device.".into());
         }
@@ -207,12 +208,13 @@ pub fn record(
     if *control.borrow() == Action::Cancel {
         return Ok(None);
     }
-    notify.send("transcribing").map_err(|_| "Window closed.")?;
     let audio = samples.lock().map_err(|_| "Recording interrupted.")?;
     if automatic && !endpoint.started && *control.borrow() != Action::Finish {
         return Err("No speech detected.".into());
     }
-    wav(&audio[endpoint.begin..], rate).map(Some)
+    let output = wav(&audio[endpoint.begin..], rate)?;
+    notify.send("transcribing").map_err(|_| "Window closed.")?;
+    Ok(Some(output))
 }
 
 // Average each source interval into a mono, signed 16-bit Whisper frame.

@@ -21,6 +21,7 @@ export type Goal =
 export type Inventory = {
   device: {
     ocr?: boolean;
+    microphone?: string;
     ram: number;
     cpu: string;
     os: string;
@@ -35,7 +36,7 @@ export type Inventory = {
   canvas: {
     ready: boolean;
     installed: string[];
-    checkpoints?: { title: string }[];
+    checkpoints?: { id?: string; title: string }[];
   };
   voice: {
     model: boolean;

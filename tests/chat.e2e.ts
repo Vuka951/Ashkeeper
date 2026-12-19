@@ -442,7 +442,22 @@ test.beforeEach(async ({ page }) => {
               return new Promise((resolve) => {
                 done = (cancel) => resolve(cancel ? null : "test sentence");
               });
+            case "offline_example": {
+              const { task } = args as unknown as { task: { id: string } };
+              if (task.id === "ocr") throw Error("Sample number missed.");
+              if (task.id === "voice") return "four";
+              if (task.id === "art") return "Rendered a test image.";
+              return "Checked " + task.id;
+            }
+            case "offline_mic": {
+              if (localStorage.getItem("denyMic"))
+                throw Error("Allow microphone access in privacy settings.");
+              args.notify.onmessage("recording");
+              args.notify.onmessage("transcribing");
+              return "What is two plus two?";
+            }
             case "speak":
+              if (localStorage.getItem("diagnostic")) return;
               localStorage.setItem(
                 "previewVoice",
                 (args as unknown as { speaker: string }).speaker,
@@ -2889,5 +2904,66 @@ for (const width of [580, 1440]) {
     expect(calls.filter((c) => c === "install_vision")).toHaveLength(1);
     expect(calls).not.toContain("download");
     expect(calls).not.toContain("studio_install");
+  });
+}
+for (const width of [580, 1440]) {
+  test("local diagnostics at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      localStorage.setItem("art", '["turbo"]');
+      localStorage.setItem("diagnostic", "yes");
+      localStorage.setItem("denyMic", "yes");
+    });
+    await page.getByRole("button", { name: "Settings" }).click();
+    const d = page.getByRole("dialog");
+    const click = (name: string) =>
+      d.getByRole("button", { name, exact: true }).click();
+    await click("Offline readiness");
+    await click("Test all");
+    await expect(d.getByText("Sample number missed.")).toBeVisible();
+    await expect(
+      d.getByText("Rendered a test image.", { exact: false }),
+    ).toBeVisible();
+    await expect(d.getByText("Checked sfx")).toBeVisible();
+    await expect(d.getByText("Needs Vision", { exact: false })).toBeVisible();
+    const calls = () =>
+      page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("ipc")!) as string[],
+      );
+    expect((await calls()).filter((c) => c === "offline_example")).toHaveLength(
+      7,
+    );
+    expect(await calls()).not.toContain("offline_mic");
+    expect(await calls()).not.toContain("speak");
+    await click("Test microphone");
+    await expect(d.getByText(/Microphone access · Blocked/)).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("denyMic"));
+    await click("Test microphone");
+    await expect(d.getByText(/Did you hear “The answer is four/)).toBeVisible();
+    await click("Yes, I heard it");
+    await expect(
+      d.getByText("Answered your spoken question aloud."),
+    ).toBeVisible();
+    expect(
+      await d.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("offline-" + width + ".png"),
+    });
+    await click("Test playback");
+    await click("No sound");
+    await expect(
+      d.getByText("Check the volume and audio device."),
+    ).toBeVisible();
+    await click("Back to downloads");
+    await expect(d.getByRole("button", { name: "Test all" })).toBeVisible();
+    for (const cmd of [
+      "save_chat",
+      "studio_render",
+      "render_image",
+      "download",
+      "install_vision",
+    ])
+      expect(await calls()).not.toContain(cmd);
   });
 }

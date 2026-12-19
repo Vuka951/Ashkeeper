@@ -275,6 +275,24 @@ pub async fn search_library(
         .ok_or("Search stopped.".into())
 }
 
+pub async fn example(store: &Store) -> Result<(), String> {
+    let enc = encoder(store).await?;
+    let query=enc.encode("Instruct: Given a question, retrieve relevant passages that answer the question\nQuery: Where can I borrow a novel?").await?;
+    let score = |v: Vec<f32>| query.iter().zip(v).map(|(x, y)| x * y).sum::<f32>();
+    let book = score(
+        enc.encode("The public library lends books to readers.")
+            .await?,
+    );
+    let train = score(
+        enc.encode("The last train leaves the station at midnight.")
+            .await?,
+    );
+    if book <= train {
+        return Err("Search ranked the wrong passage first.".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

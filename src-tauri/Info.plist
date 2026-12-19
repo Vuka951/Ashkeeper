@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Ashkeeper uses your microphone when you start dictation. Speech is transcribed on this device and added to your draft.</string>
+  <string>Ashkeeper uses your microphone when you start dictation, voice chat or a microphone test. Speech stays on this device.</string>
 </dict>
 </plist>

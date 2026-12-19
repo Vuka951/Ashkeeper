@@ -68,6 +68,7 @@ fn device(root: &Path) -> serde_json::Value {
         .map(|cpu| cpu.brand().trim())
         .unwrap_or("");
     serde_json::json!({
+        "microphone":crate::voice::microphone_access(),
         "ocr": cfg!(target_os="macos") || crate::engine::executable("tesseract").is_some(),
         "ram":system.total_memory(), "free":fs2::available_space(root).ok(),
         "cpu":cpu, "os":std::env::consts::OS, "arch":std::env::consts::ARCH,
