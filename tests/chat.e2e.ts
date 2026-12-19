@@ -2921,11 +2921,23 @@ for (const width of [580, 1440]) {
     await click("Offline readiness");
     await click("Test all");
     await expect(d.getByText("Sample number missed.")).toBeVisible();
-    await expect(
-      d.getByText("Rendered a test image.", { exact: false }),
-    ).toBeVisible();
-    await expect(d.getByText("Checked sfx")).toBeVisible();
-    await expect(d.getByText("Needs Vision", { exact: false })).toBeVisible();
+    const row = (name: string) => d.getByRole("group", { name, exact: true });
+    const status = (name: string, state: string) =>
+      row(name).getByRole("img", { name: state }).locator("svg");
+    await expect(status("Text recognition", "Failed")).toBeVisible();
+    await expect(status("Canvas", "Passed")).toBeVisible();
+    await expect(status("Studio effects", "Passed")).toBeVisible();
+    await expect(status("Image understanding", "Skipped")).toBeVisible();
+    const canvas = row("Canvas").locator("button[aria-expanded]");
+    await expect(row("Canvas")).not.toContainText("Rendered a test image.");
+    await canvas.focus();
+    await canvas.press("Enter");
+    await expect(row("Canvas")).toContainText("Rendered a test image.");
+    await canvas.press("Space");
+    await expect(canvas).toHaveAttribute("aria-expanded", "false");
+    await row("Image understanding").locator("button[aria-expanded]").click();
+    await expect(row("Image understanding")).toContainText("Needs Vision");
+    await row("Image understanding").locator("button[aria-expanded]").click();
     const calls = () =>
       page.evaluate(
         () => JSON.parse(sessionStorage.getItem("ipc")!) as string[],
@@ -2939,14 +2951,12 @@ for (const width of [580, 1440]) {
     await expect(d.getByText(/Microphone access · Blocked/)).toBeVisible();
     await page.evaluate(() => localStorage.removeItem("denyMic"));
     await click("Test microphone");
-    await expect(d.getByText("Received sound.")).toBeVisible();
+    await expect(status("Microphone", "Passed")).toBeVisible();
     expect(await calls()).not.toContain("speak");
     await click("Test hands-free chat");
     await expect(d.getByText(/Did you hear “The answer is four/)).toBeVisible();
     await click("Yes, I heard it");
-    await expect(
-      d.getByText("Answered your spoken question aloud."),
-    ).toBeVisible();
+    await expect(status("Hands-free chat", "Passed")).toBeVisible();
     expect(
       await d.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
@@ -2998,11 +3008,19 @@ for (const width of [580, 1440]) {
           ).length,
       );
     await open();
-    await expect(d.getByText("Never run")).toHaveCount(11);
+    await expect(
+      d.getByRole("group").getByRole("img", { name: "Untested" }),
+    ).toHaveCount(9);
     expect(await runs()).toBe(0);
     await click("Test chat");
     await click("Test text recognition");
     await expect(d.getByText("Sample number missed.")).toBeVisible();
+    await expect(
+      d
+        .getByRole("group", { name: "Chat", exact: true })
+        .getByTitle("Retest chat")
+        .locator("svg"),
+    ).toBeVisible();
     const chat = await stamp("Chat"),
       ocr = await stamp("Text recognition");
     expect(await runs()).toBe(2);
