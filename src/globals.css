@@ -34,6 +34,7 @@
     @apply border-ember ring-1 ring-ember/30;
   }
 
+  button.form-field,
   input.form-field,
   select.form-field {
     @apply h-control py-0;

@@ -2693,23 +2693,43 @@ for (const width of [1440, 580]) {
       await click("Close");
       await settings();
       await click("Voice");
-      const picker = d.getByRole("combobox", { name: "Offline voice" });
-      await picker.selectOption("kokoro:Michael");
+      await click("Dictation language");
+      await d.getByLabel("Search languages").fill("Serb");
+      await checkFormControls(d);
+      await click("Serbian");
+      const pick = async (name: string) => {
+        await click("Offline voice");
+        const search = d.getByLabel("Search voices");
+        await search.fill(name);
+        await checkFormControls(d);
+        await search.press("Enter");
+      };
+      await click("Offline voice");
+      await d.getByLabel("Filter by language").selectOption("Italian");
+      await expect(d.getByRole("button", { name: /^Alice / })).toBeVisible();
+      await expect(d.getByRole("button", { name: /^Daniel / })).toHaveCount(0);
+      await d.getByLabel("Filter by language").selectOption("English");
+      await d.getByLabel("Search voices").focus();
+      await expect(d.getByRole("button", { name: /^Emma / })).toBeInViewport();
+      await checkFormControls(d);
+      await page.screenshot({
+        path: info.outputPath("voices-" + width + ".png"),
+      });
+      await d.getByLabel("Search voices").fill("Michael");
+      await d.getByLabel("Search voices").press("Enter");
       await click("Get Emma and Michael · 350 MB");
       for (const name of ["Michael", "Emma"]) {
         await expect(
           d.getByRole("button", { name: "Preview voice" }),
         ).toBeVisible();
-        await picker.selectOption("kokoro:" + name);
+        await pick(name);
         await click("Preview voice");
         await expect
           .poll(() => page.evaluate(() => localStorage.getItem("previewVoice")))
           .toBe("kokoro:" + name);
         await click("Stop preview");
       }
-      await d
-        .getByRole("combobox", { name: "Offline voice" })
-        .selectOption("Daniel");
+      await pick("Daniel");
       await checkFormControls(d);
       await click("Close");
       await page.evaluate(() =>

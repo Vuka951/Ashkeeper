@@ -70,6 +70,7 @@ pub struct Status {
     playback: bool,
     kokoro: bool,
     speakers: Vec<String>,
+    locales: std::collections::BTreeMap<String, String>,
 }
 #[tauri::command]
 pub fn voice_status(store: State<Store>) -> Status {
@@ -78,7 +79,8 @@ pub fn voice_status(store: State<Store>) -> Status {
         model: store.0.join("models").join(FILE).is_file(),
         playback: speech::available() || kokoro::ready(&store.0.join("kokoro")),
         kokoro: kokoro::ready(&store.0.join("kokoro")),
-        speakers: speech::speakers(),
+        speakers: speech::speakers().into_iter().map(|(n, _)| n).collect(),
+        locales: speech::speakers().into_iter().collect(),
     }
 }
 #[tauri::command]

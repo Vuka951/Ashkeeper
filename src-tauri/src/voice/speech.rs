@@ -19,10 +19,10 @@ pub fn available() -> bool {
     speaker().is_some_and(|p| p.is_file())
 }
 
-pub fn speakers() -> Vec<String> {
+pub fn speakers() -> Vec<(String, String)> {
     #[cfg(target_os = "macos")]
     {
-        static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        static LIST: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
         LIST.get_or_init(|| {
             let Ok(output) = std::process::Command::new("/usr/bin/say")
                 .args(["-v", "?"])
@@ -34,8 +34,8 @@ pub fn speakers() -> Vec<String> {
                 .lines()
                 .filter_map(|line| {
                     let (start, _) = line.split_once('#')?;
-                    let (name, _) = start.trim().rsplit_once(char::is_whitespace)?;
-                    Some(name.trim().to_owned())
+                    let (name, locale) = start.trim().rsplit_once(char::is_whitespace)?;
+                    Some((name.trim().to_owned(), locale.to_owned()))
                 })
                 .collect();
             names.sort();
@@ -101,7 +101,7 @@ pub async fn play(
     }
     let mut cmd = command(speed)?;
     if let Some(name) = speaker.filter(|n| !n.is_empty()) {
-        if !speakers().contains(&name) {
+        if !speakers().iter().any(|(n, _)| n == &name) {
             return Err("Choose an installed voice in Settings.".into());
         }
         cmd.arg("-v").arg(name);

@@ -1,3 +1,4 @@
+import ChoiceSearch, { voiceChoices } from "./ChoiceSearch";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import Sheet from "../shared/Sheet";
@@ -74,20 +75,15 @@ export default function VoiceSettings({
             )}
           </div>
         )}
-        <label className="block">
-          Dictation language
-          <select
-            className={LABELED_FIELD}
-            value={voice.lang}
-            onChange={(e) => voice.setLang(e.target.value)}
-          >
-            {Object.entries(languages).map(([v, name]) => (
-              <option key={v} value={v}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ChoiceSearch
+          label="Dictation language"
+          choices={Object.entries(languages).map(([value, name]) => ({
+            name,
+            value,
+          }))}
+          value={voice.lang}
+          select={voice.setLang}
+        />
         <div className="space-y-4 border-t border-edge pt-4">
           <h3 className="font-medium">Read aloud</h3>
           {status.data && !status.data.playback && (
@@ -118,34 +114,24 @@ export default function VoiceSettings({
             </select>
           </label>
           {status.data && (
-            <label className="block">
-              Offline voice
-              <select
-                className={LABELED_FIELD}
-                disabled={voice.speak.isPending || kokoro.isPending}
-                value={pending || voice.speaker}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value.startsWith("kokoro:") && !status.data?.kokoro)
-                    choose(value);
-                  else {
-                    choose("");
-                    voice.setSpeaker(value);
-                  }
-                }}
-              >
-                <option value="">System default</option>
-                <optgroup label="Kokoro · English">
-                  <option value="kokoro:Emma">Emma · British English</option>
-                  <option value="kokoro:Michael">
-                    Michael · American English
-                  </option>
-                </optgroup>
-                {status.data.speakers?.map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
+            <ChoiceSearch
+              voices
+              label="Offline voice"
+              choices={voiceChoices(
+                status.data.speakers ?? [],
+                status.data.locales ?? {},
+              )}
+              value={pending || voice.speaker}
+              disabled={voice.speak.isPending || kokoro.isPending}
+              select={(value) => {
+                if (value.startsWith("kokoro:") && !status.data?.kokoro)
+                  choose(value);
+                else {
+                  choose("");
+                  voice.setSpeaker(value);
+                }
+              }}
+            />
           )}
           {!status.data?.kokoro && (
             <div>

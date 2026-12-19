@@ -8,6 +8,7 @@ type Status = {
   model: boolean;
   playback: boolean;
   speakers?: string[];
+  locales?: Record<string, string>;
   kokoro?: boolean;
 };
 type Phase = "starting" | "recording" | "transcribing";
