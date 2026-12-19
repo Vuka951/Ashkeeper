@@ -20,7 +20,13 @@ export function useVoice(
     queryKey: ["voice"],
     queryFn: () => invoke<Status>("voice_status"),
   });
-  const [speaker, pick] = useState(localStorage.getItem("voice.speaker") ?? "");
+  const [preferred, pick] = useState(
+    localStorage.getItem("voice.speaker") ?? "",
+  );
+  const speaker =
+    preferred.startsWith("kokoro:") && status.data?.kokoro === false
+      ? ""
+      : preferred;
   const [phase, setPhase] = useState<Phase>("starting");
   const [playing, setPlaying] = useState<number>();
   const [error, setError] = useState("");

@@ -4,7 +4,7 @@ use tauri::{ipc::Channel, State};
 use tokio::process::Command;
 
 const SCRIPT: &str = include_str!("kokoro.py");
-const PACK: &str = "kokoro-multi-lang-v1_0";
+pub(crate) const PACK: &str = "kokoro-multi-lang-v1_0";
 const SHA: &str = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4";
 const URL:&str="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2";
 const PY: &str = if cfg!(windows) {

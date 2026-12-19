@@ -21,25 +21,31 @@ fn missing(dir: &Path, kind: Kind) -> u64 {
     missing_parts(dir, kind, false)
 }
 fn missing_parts(dir: &Path, kind: Kind, shared: bool) -> u64 {
-    let dit = match kind {
+    let dit = weights(kind);
+    parts(kind)
+        .iter()
+        .filter(|(name, _)| !shared || *name != dit)
+        .filter(|(name, size)| {
+            !dir.join("mlx/models/mlx")
+                .join(name)
+                .symlink_metadata()
+                .is_ok_and(|f| f.is_file() && f.len() == *size)
+        })
+        .map(|(_, size)| *size)
+        .sum()
+}
+pub(crate) fn weights(kind: Kind) -> &'static str {
+    match kind {
         Kind::Music => "dit_sm-music_f16.npz",
         Kind::Sfx => "dit_sm-sfx_f16.npz",
-    };
+    }
+}
+pub(crate) fn parts(kind: Kind) -> [(&'static str, u64); 3] {
     [
-        (dit, 919193814),
+        (weights(kind), 919193814),
         ("same_s_decoder_f32.npz", 218090820),
         ("t5gemma_f16.npz", 567443068),
     ]
-    .iter()
-    .filter(|(name, _)| !shared || *name != dit)
-    .filter(|(name, size)| {
-        !dir.join("mlx/models/mlx")
-            .join(name)
-            .symlink_metadata()
-            .is_ok_and(|f| f.is_file() && f.len() == *size)
-    })
-    .map(|(_, size)| *size)
-    .sum()
 }
 #[tauri::command]
 pub fn studio_status(store: State<Store>) -> serde_json::Value {

@@ -12,7 +12,10 @@ export function useModelInstall(onSelect: (id: string) => void) {
       variant === "add" ? addModel() : download(variant, setProgress),
     onSuccess: async (id) => {
       if (!id) return;
-      await client.invalidateQueries({ queryKey: modelOptions.queryKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: modelOptions.queryKey }),
+        client.invalidateQueries({ queryKey: ["model-assets"] }),
+      ]);
       if (!background.current) onSelect(id);
     },
   });

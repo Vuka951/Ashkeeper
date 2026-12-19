@@ -7,39 +7,44 @@ use std::path::PathBuf;
 use tauri::{ipc::Channel, State};
 
 pub struct Adapter {
-    file: &'static str,
+    pub(crate) file: &'static str,
     url: &'static str,
     sha: &'static str,
-    bytes: u64,
+    pub(crate) bytes: u64,
 }
 fn adapter(m: &Model) -> Option<Adapter> {
-    match (m.name.as_str(), m.size) {
-        ("Qwen3.5-0.8B-Q4_K_M", 532517120) => Some(Adapter {
+    adapters()
+        .into_iter()
+        .find(|(name, size, _)| *name == m.name && *size == m.size)
+        .map(|(_, _, a)| a)
+}
+pub(crate) fn adapters() -> [(&'static str, u64, Adapter); 4] {
+    [
+        ("Qwen3.5-0.8B-Q4_K_M", 532517120, Adapter {
             file: "Qwen3.5-0.8B-mmproj.gguf",
             url: "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/mmproj-F16.gguf",
             sha: "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453",
             bytes: 204987232,
         }),
-        ("Qwen3.5-2B-Q4_K_M", 1280835840) => Some(Adapter {
+        ("Qwen3.5-2B-Q4_K_M", 1280835840, Adapter {
             file: "Qwen3.5-2B-mmproj.gguf",
             url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/mmproj-F16.gguf",
             sha: "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7",
             bytes: 668227264,
         }),
-        ("Qwen3.5-4B-Q4_K_M", 2740937888) => Some(Adapter {
+        ("Qwen3.5-4B-Q4_K_M", 2740937888, Adapter {
             file: "Qwen3.5-4B-mmproj.gguf",
             url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf",
             sha: "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
             bytes: 672423616,
         }),
-        ("SmolVLM-500M-Instruct-Q8_0", 436806912) => Some(Adapter {
+        ("SmolVLM-500M-Instruct-Q8_0", 436806912, Adapter {
             file: "SmolVLM-500M-Instruct-mmproj.gguf",
             url: "https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF/resolve/72e986006ef53e37cdd3f6d4241c90b0f01df376/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf",
             sha: "d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150",
             bytes: 108783360,
         }),
-        _ => None,
-    }
+    ]
 }
 fn installed(store: &Store, a: &Adapter) -> Option<PathBuf> {
     let path = store.0.join("vision").join(a.file);

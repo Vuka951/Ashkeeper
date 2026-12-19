@@ -40,6 +40,26 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "model_assets":
+              return {
+                sizes: {
+                  encoder: 639150592,
+                  whisper: 147951465,
+                  kokoro: localStorage.getItem("kokoro") ? 412000000 : 0,
+                  music: localStorage.getItem("needsMusic") ? 0 : 919193814,
+                  sfx: 919193814,
+                  shared: 785533888,
+                  adapter: localStorage.getItem("adapter") ? 668227264 : 0,
+                },
+                vision: [
+                  {
+                    id: "adapter",
+                    name: "Qwen3.5-2B-Q4_K_M",
+                    model: "small",
+                    bytes: 668227264,
+                  },
+                ],
+              };
             case "setup_device":
               return {
                 ocr: true,
@@ -181,6 +201,18 @@ test.beforeEach(async ({ page }) => {
                 );
               return;
             case "remove_model":
+              if (args.id === "asset:music") {
+                localStorage.setItem("needsMusic", "yes");
+                return;
+              }
+              if (args.id === "asset:adapter") {
+                localStorage.removeItem("adapter");
+                return;
+              }
+              if (args.id === "asset:kokoro") {
+                localStorage.removeItem("kokoro");
+                return;
+              }
               localStorage.setItem("testLibrary", "[]");
               return;
             case "history_preferences":
@@ -673,8 +705,8 @@ for (const width of [580, 1440]) {
       const large = dialog.getByRole("button", {
         name: /^Download Qwen 3.5 4B/,
       });
-      await expect(dialog.getByRole("status")).toContainText("2 installed");
-      await expect(dialog.getByRole("status")).toContainText("3 missing");
+      await expect(dialog.getByRole("status")).toContainText("5 installed");
+      await expect(dialog.getByRole("status")).toContainText("5 missing");
       await large.focus();
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({
@@ -3070,5 +3102,67 @@ for (const width of [580, 1440]) {
     ).toContainText("Setup changed");
     expect(await stamp("Text recognition")).toBe(ocr);
     expect(await runs()).toBe(3);
+  });
+}
+
+for (const width of [580, 1440]) {
+  test("unified model storage at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      localStorage.setItem("ink", "yes");
+      localStorage.setItem("oak", "yes");
+    });
+    await page.reload();
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    const click = async (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await click("Settings");
+    await click("Model library");
+    const d = page.getByRole("dialog", { name: "Model library" });
+    await expect(
+      d.getByText("786 MB shared by Studio models", { exact: false }),
+    ).toBeVisible();
+    await expect(d.getByText("8.83 GB on disk")).toBeVisible();
+    await expect(d.getByRole("button", { name: "Remove Ink" })).toBeVisible();
+    await expect(d.getByRole("button", { name: "Remove Oak" })).toBeVisible();
+    await expect(
+      d.getByRole("button", { name: "Remove Whisper Base" }),
+    ).toBeVisible();
+    await expect(
+      d.getByRole("button", { name: "Remove Qwen3 Embedding 0.6B" }),
+    ).toBeVisible();
+    await click("Download Vision for Qwen 3.5 2B");
+    await click("Download Kokoro");
+    await expect(
+      d.getByRole("button", { name: "Remove Kokoro" }),
+    ).toBeVisible();
+    await d
+      .getByRole("button", { name: "Remove Small-Music" })
+      .scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: info.outputPath("storage-" + width + ".png"),
+    });
+    expect(
+      await d.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await click("Remove Small-Music");
+    await click("Cancel");
+    await click("Remove Small-Music");
+    await click("Remove");
+    await expect(
+      d.getByRole("button", { name: "Remove Small-SFX" }),
+    ).toBeVisible();
+    await click("Download Small-Music");
+    await expect(
+      d.getByRole("button", { name: "Remove Small-Music" }),
+    ).toBeVisible();
+    await click("Remove Vision for Qwen 3.5 2B");
+    await click("Remove");
+    await expect(
+      d.getByRole("button", { name: "Download Vision for Qwen 3.5 2B" }),
+    ).toBeVisible();
+    await click("Browse LoRAs");
+    await page.getByLabel("Model family").selectOption("SDXL");
   });
 }

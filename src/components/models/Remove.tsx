@@ -1,3 +1,4 @@
+import { assetKeys } from "../../lib/queries/useAssets";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,10 +10,12 @@ export default function Remove({
   id,
   name,
   disabled,
+  description,
 }: {
   id: string;
   name: string;
   disabled?: boolean;
+  description?: string;
 }) {
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
@@ -20,7 +23,7 @@ export default function Remove({
     mutationFn: () => invoke("remove_model", { id }),
     onSuccess: async () => {
       await Promise.all(
-        ["models", "canvas"].map((key) =>
+        ["models", "canvas", ...assetKeys].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -47,7 +50,10 @@ export default function Remove({
       {open && (
         <Sheet
           title="Remove from library?"
-          description="This deletes the downloaded file. For linked or imported models, the original stays where it is. Your chats stay here."
+          description={
+            description ??
+            "This deletes the downloaded file. For linked or imported models, the original stays where it is. Your chats stay here."
+          }
           close={close}
         >
           <p className="mb-5 wrap-anywhere">{name}</p>

@@ -7,11 +7,13 @@ import { ACTION, ROW, FIELD } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 type Item = { id: string; title: string; bytes: number };
 export default function Catalog({
+  chooseFamily = false,
   xl = false,
   image = false,
   lora = false,
   installed,
 }: {
+  chooseFamily?: boolean;
   xl?: boolean;
   image?: boolean;
   lora?: boolean;
@@ -49,14 +51,17 @@ export default function Catalog({
       await invoke("hub_download", { id, progress: channel });
     },
     onSuccess: () =>
-      client.invalidateQueries({ queryKey: [art ? "canvas" : "models"] }),
+      Promise.all([
+        client.invalidateQueries({ queryKey: [art ? "canvas" : "models"] }),
+        client.invalidateQueries({ queryKey: ["model-assets"] }),
+      ]),
   });
   const results = files.isIdle ? projects : files;
   const provider = art ? "Civitai" : "Hugging Face";
   const error = download.error || results.error;
   return (
     <section className="mt-4">
-      {image && (
+      {(image || (chooseFamily && lora)) && (
         <select
           aria-label="Model family"
           className={FIELD + " mb-2"}

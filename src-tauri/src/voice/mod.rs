@@ -8,7 +8,7 @@ use std::{path::Path, process::Stdio, sync::Mutex, time::Duration};
 use tauri::{ipc::Channel, State};
 use tokio::{io::AsyncWriteExt, process::Command, sync::watch};
 
-const FILE: &str = "ggml-base.bin";
+pub(crate) const FILE: &str = "ggml-base.bin";
 const SHA: &str = "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
 const URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
 const MISSING: &str = "Install whisper-cli from whisper.cpp and restart Ashkeeper.";

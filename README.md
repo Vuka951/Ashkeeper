@@ -72,6 +72,13 @@ On macOS you can see microphone permission before recording. Test **Microphone**
 
 ### Explore the shelves
 
+Open **Settings → Model library** to see how much space your models use. The total includes linked files and counts shared Studio files once. It excludes runtimes, system voices and saved work. Missing models show their download size. A voice pack can take more space after unpacking.
+
+- Install a compatible chat model to see its vision adapter. If you remove the chat model, you can still remove its adapter separately.
+- Whisper handles dictation. Emma and Michael share one Kokoro download. Removing it switches playback to the system voice where available.
+- Studio keeps its shared files until you remove the last audio model. Removing a model leaves saved takes, images, documents and chats in place.
+- Use **Browse image models** or **Browse LoRAs** to search Civitai. Installed add-ons appear alongside your Canvas models.
+
 Open **Model library → Search Hugging Face** and enter a chat model name. Choose a repository, then a single GGUF file that fits your hardware. The engine needs room for your conversation too. Some community models require newer engines or a different chat template.
 
 For image generation, open **Canvas → Models**. Start with SD-Turbo for speed or DreamShaper for illustration. Both quick downloads ran on our 8 GB test laptop. For more options, choose SD 1.5 (512 × 512) or SDXL (1024 × 1024) and search Civitai. SDXL generally requires more memory. Canvas lists single-file SafeTensors checkpoints that passed the catalog’s scans and have a SHA-256 digest. Download size alone cannot predict runtime memory. Some checkpoints need extra components or custom settings. Check the creator’s license before sharing your work.

@@ -235,7 +235,9 @@ pub async fn remove_model(
 ) -> Result<(), String> {
     engine
         .with_canvas(async {
-            if id.len() == 64 {
+            if let Some(asset) = id.strip_prefix("asset:") {
+                crate::assets::remove(&store, asset)
+            } else if id.len() == 64 {
                 forget(&store, &id)
             } else {
                 crate::canvas::remove(&store, &id)
