@@ -9,11 +9,10 @@ import {
   Paintbrush,
   Music,
   Zap,
-  Check,
-  Mic,
-  ScanText,
+  ChevronRight,
   RefreshCw,
 } from "lucide-react";
+import InstallStatus, { InstallSummary } from "./InstallStatus";
 import Sheet from "./Sheet";
 import OfflineTests from "./OfflineTests";
 import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
@@ -37,15 +36,15 @@ const choices = [
   ["sfx", "Create sound effects", Zap],
 ] as const;
 const tools = [
-  ["chat", "Chat, code and text files", MessageSquare],
-  ["search", "Library search", BookOpen],
-  ["vision", "Image understanding", ScanEye],
-  ["ocr", "Read text in scans", ScanText],
-  ["dictation", "Dictation", Mic],
-  ["voice", "Hands-free chat", AudioLines],
-  ["art", "Canvas images", Paintbrush],
-  ["music", "Studio music", Music],
-  ["sfx", "Studio sound effects", Zap],
+  ["chat", "Chat, code and text files"],
+  ["search", "Library search"],
+  ["vision", "Image understanding"],
+  ["ocr", "Read text in scans"],
+  ["dictation", "Dictation"],
+  ["voice", "Hands-free chat"],
+  ["art", "Canvas images"],
+  ["music", "Studio music"],
+  ["sfx", "Studio sound effects"],
 ] as const;
 export default function Setup({
   offline = false,
@@ -75,10 +74,9 @@ export default function Setup({
   const s = inventory.data;
   const rows =
     s && offline
-      ? tools.map(([id, label, Icon]) => ({
+      ? tools.map(([id, label]) => ({
           id,
           label,
-          Icon,
           ...readiness(s, id),
         }))
       : [];
@@ -88,6 +86,15 @@ export default function Setup({
         .map((r) => r.id)
     : picked;
   const plan = s && recommend(s, selected, offline);
+  const missing = rows.filter((r) => !r.ready && !r.blocked);
+  const preview =
+    offline && s && !selected.length && !finished && !active && missing.length
+      ? recommend(
+          s,
+          missing.map((r) => r.id),
+          true,
+        )
+      : undefined;
   const busy = !!active || inventory.isFetching;
   async function checkAgain() {
     tell("");
@@ -161,7 +168,7 @@ export default function Setup({
       title={offline ? "Offline readiness" : "Set up Ashkeeper"}
       description={
         offline
-          ? "This check looks for local models and engines. Select the features you need before you disconnect."
+          ? "Select missing features to download their files together."
           : "Choose what you’d like to do offline. You can change your choices later in Settings."
       }
       close={exit}
@@ -188,28 +195,49 @@ export default function Setup({
           <div className="grid gap-5 text-sm md:grid-cols-[1fr_1.04fr]">
             {offline ? (
               <fieldset disabled={busy} className="min-w-0">
-                <legend className="mb-1 font-medium" role="status">
-                  {rows.filter((r) => r.ready).length} of {rows.length}{" "}
-                  installed
+                <legend className="mb-2 px-2">
+                  <InstallSummary
+                    installed={rows.filter((r) => r.ready).length}
+                    missing={missing.length}
+                    unavailable={rows.filter((r) => r.blocked).length}
+                  />
                 </legend>
-                {rows.map(({ id, label, Icon, detail, ready, blocked }) => {
-                  const canGet = !ready && !blocked;
+                {rows.map(({ id, label, detail, ready, blocked }) => {
+                  if (ready)
+                    return (
+                      <details key={id} className="group">
+                        <summary className="flex min-h-control cursor-pointer list-none items-center gap-3 rounded-lg px-2 hover:bg-hover [&::-webkit-details-marker]:hidden">
+                          <InstallStatus state="Installed" />
+                          {label}
+                          <ChevronRight
+                            aria-hidden="true"
+                            size={15}
+                            className="ml-auto text-muted group-open:rotate-90"
+                          />
+                        </summary>
+                        <p className="pb-2 pl-10 text-caption text-muted wrap-anywhere">
+                          {detail}
+                        </p>
+                      </details>
+                    );
                   return (
                     <label
                       key={id}
                       className={
                         "flex items-center gap-3 rounded-lg px-2 py-1.5 " +
-                        (canGet ? "cursor-pointer hover:bg-hover" : "")
+                        (!blocked ? "cursor-pointer hover:bg-hover" : "")
                       }
                     >
-                      <Icon size={17} className="shrink-0 text-muted" />
+                      <InstallStatus
+                        state={blocked ? "Unavailable" : "Missing"}
+                      />
                       <span className="min-w-0 flex-1 wrap-anywhere">
                         {label}
                         <span className="block text-caption text-muted">
                           {detail}
                         </span>
                       </span>
-                      {canGet ? (
+                      {!blocked && (
                         <input
                           type="checkbox"
                           className={CHECKBOX}
@@ -225,15 +253,6 @@ export default function Setup({
                             );
                           }}
                         />
-                      ) : (
-                        <span
-                          className={
-                            "text-caption " +
-                            (ready ? "text-ember" : "text-muted")
-                          }
-                        >
-                          {ready ? "Installed" : "Unavailable"}
-                        </span>
                       )}
                     </label>
                   );
@@ -289,7 +308,7 @@ export default function Setup({
                 </div>
               </fieldset>
             )}
-            <div className="flex flex-col gap-3 rounded-xl bg-sidebar p-4">
+            <div className="flex flex-col gap-3 self-start rounded-xl bg-sidebar p-4">
               <div className="flex items-center gap-3">
                 <img src="/keeper.png" alt="" className="size-10" />
                 <div>
@@ -310,40 +329,44 @@ export default function Setup({
                     : active
                       ? "Setting up…"
                       : offline
-                        ? "Missing downloads"
+                        ? preview
+                          ? "All missing files"
+                          : selected.length
+                            ? "Selected downloads"
+                            : "Downloads"
                         : "Recommended for you"}
                 </h3>
                 {!offline && plan.reason && (
                   <p className="mt-1 text-caption text-muted">{plan.reason}</p>
                 )}
-                {!plan.steps.length && (
+                {!preview && !plan.steps.length && (
                   <p className="text-muted">
                     {offline
                       ? finished
                         ? "Your selected features are ready offline."
-                        : rows.some((r) => !r.ready && !r.blocked)
-                          ? "Tick a feature to see its files and download size. Shared files count once."
+                        : rows.some((r) => r.blocked)
+                          ? "No files available to download."
                           : "No downloads needed."
                       : "Select an activity to see its downloads."}
                   </p>
                 )}
-                {(offline ? plan.missing : plan.steps).map((t) => (
+                {(offline ? (preview ?? plan).missing : plan.steps).map((t) => (
                   <div
                     key={t.id}
                     className="mt-2 flex items-center justify-between gap-2"
                   >
-                    <span>{t.name}</span>
+                    <InstallStatus
+                      state={
+                        t.installed || done.includes(t.id)
+                          ? "Installed"
+                          : active?.id === t.id
+                            ? "Downloading"
+                            : "Missing"
+                      }
+                    />
+                    <span className="flex-1">{t.name}</span>
                     <span className="shrink-0 text-caption text-muted">
-                      {t.installed || done.includes(t.id) ? (
-                        <span className="flex items-center gap-1 text-ember">
-                          <Check size={14} />
-                          Installed
-                        </span>
-                      ) : t.bytes ? (
-                        formatBytes(t.bytes)
-                      ) : (
-                        "Runtime"
-                      )}
+                      {t.bytes ? formatBytes(t.bytes) : "Runtime"}
                     </span>
                   </div>
                 ))}
@@ -359,9 +382,6 @@ export default function Setup({
               {offline && (
                 <p className="text-caption text-muted">
                   Microphone access · {device.microphone ?? "Unknown"}
-                  <br />
-                  Open Tests &amp; results to check one feature or review the
-                  last run. Test all runs the local examples in sequence.
                 </p>
               )}
               {plan.extras && (

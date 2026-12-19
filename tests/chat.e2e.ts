@@ -637,8 +637,12 @@ test("a fresh library offers both verified model sizes", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("emptyLibrary", "yes"));
   await page.reload();
   await page.getByRole("button", { name: "Choose model" }).last().click();
-  await expect(page.getByText("Download 1.28 GB")).toBeVisible();
-  await expect(page.getByText("Download 2.74 GB")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download Qwen 3.5 2B · 1.28 GB" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download Qwen 3.5 4B · 2.74 GB" }),
+  ).toBeVisible();
 });
 
 for (const width of [580, 1440]) {
@@ -669,6 +673,8 @@ for (const width of [580, 1440]) {
       const large = dialog.getByRole("button", {
         name: /^Download Qwen 3.5 4B/,
       });
+      await expect(dialog.getByRole("status")).toContainText("2 installed");
+      await expect(dialog.getByRole("status")).toContainText("3 missing");
       await large.focus();
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({
@@ -688,7 +694,7 @@ for (const width of [580, 1440]) {
       await expect(
         dialog
           .getByRole("list", { name: "Quick downloads" })
-          .getByText(/^Installed ·/),
+          .getByRole("img", { name: "Installed", exact: true }),
       ).toHaveCount(2);
       await dialog.getByRole("button", { name: "Use Qwen 3.5 2B" }).click();
       await expect(small).toBeVisible();
@@ -971,7 +977,9 @@ test("the model picker handles file questions with no model installed", async ({
   const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
   await input.fill("List all files on my desktop");
   await input.press("Enter");
-  await expect(page.getByText("Download 1.28 GB")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download Qwen 3.5 2B · 1.28 GB" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("List all files on my desktop");
 });
@@ -1209,6 +1217,9 @@ for (const width of [1440, 580]) {
           "DreamShaper 8 LCM",
           "SD-Turbo",
         ]);
+        await expect(
+          rows.getByRole("img", { name: installed ? "Installed" : "Missing" }),
+        ).toHaveCount(4);
         for (let i = 0; i < 4; i++)
           await expect(
             rows.nth(i).getByRole("img", { name: i < 2 ? "Chat" : "Canvas" }),
@@ -2533,7 +2544,7 @@ for (const width of [1440, 580]) {
       await sidebar("Settings");
       await click("Model library");
       await expect(d.getByText("Qwen3 Embedding 0.6B")).toBeVisible();
-      await expect(d.getByText(/Installed · 639 MB/)).toBeVisible();
+      await expect(d.getByText(/Library search · 639 MB/)).toBeVisible();
       await d.getByText("Open Library").click();
       await expect(d.getByText("guide.md")).toBeVisible();
       await click("Close");
@@ -2880,8 +2891,22 @@ for (const width of [580, 1440]) {
     const image = d.getByLabel("Image understanding");
     await expect(image).toBeVisible();
     await expect(d.getByText("Needs Vision", { exact: false })).toBeVisible();
+    await expect(image).not.toBeChecked();
+    await expect(d.getByText("All missing files")).toBeVisible();
+    const features = d.locator("fieldset");
+    await expect(features.getByRole("img", { name: "Missing" })).toHaveCount(
+      await features.getByRole("checkbox").count(),
+    );
+    const chat = features
+      .locator("details")
+      .filter({ hasText: "Chat, code and text files" });
+    await expect(chat.getByRole("img", { name: "Installed" })).toBeVisible();
+    await chat.locator("summary").click();
+    await expect(chat.locator("p")).toBeVisible();
+    await chat.locator("summary").click();
     await image.focus();
     await image.check();
+    await expect(d.getByText("Selected downloads")).toBeVisible();
     expect(
       await d.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);

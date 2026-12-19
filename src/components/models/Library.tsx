@@ -7,13 +7,14 @@ import Remove from "./Remove";
 import QuickDownload from "./QuickDownload";
 import ImageDownloads from "../canvas/ImageDownloads";
 import type { CanvasState } from "../../lib/queries/useCanvas";
-import { type CanvasAsset } from "../../lib/constants/canvas";
+import { imageModels, type CanvasAsset } from "../../lib/constants/canvas";
 import { Check, FolderOpen } from "lucide-react";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
 import { ROW } from "../../lib/constants/styles";
 import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import { label, size } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
+import InstallStatus, { InstallSummary } from "../shared/InstallStatus";
 import Sheet from "../shared/Sheet";
 
 export default function Library({
@@ -46,6 +47,14 @@ export default function Library({
   const others = models.filter(
     (m) => !catalog.some((item) => item.local?.id === m.id),
   );
+  const images = canvas.status.data;
+  const inventory = [
+    ...(shelves.data && !shelves.isError ? [shelves.data.installed] : []),
+    ...catalog.map((item) => !!item.local),
+    ...(images?.ready
+      ? imageModels.map((item) => images.installed.includes(item.id))
+      : []),
+  ];
   function choose(id: string) {
     select(id);
     dismiss();
@@ -66,7 +75,11 @@ export default function Library({
           Ashkeeper.
         </p>
       )}
-      <h3 className="mb-1 text-caption font-medium text-muted">
+      <InstallSummary
+        installed={inventory.filter(Boolean).length + others.length}
+        missing={inventory.filter((v) => !v).length}
+      />
+      <h3 className="mt-4 text-caption font-medium text-muted">
         Quick downloads
       </h3>
       <div role="list" aria-label="Quick downloads">
@@ -94,22 +107,36 @@ export default function Library({
           busy={!!install.active}
         />
       </div>
-      <div className="border-y border-line py-3 text-sm">
+      <div className="flex items-center gap-3 border-b border-line py-3">
+        <InstallStatus
+          state={
+            shelves.isError
+              ? "Unavailable"
+              : !shelves.data
+                ? "Checking"
+                : shelves.data.installed
+                  ? "Installed"
+                  : "Missing"
+          }
+        />
+        <div className="min-w-0 flex-1">
+          <h4 className="font-medium">Qwen3 Embedding 0.6B</h4>
+          <p className="mt-1 flex items-center gap-1.5 text-caption text-muted">
+            <BookOpen size={14} className="text-lilac" />
+            Library search · 639 MB
+          </p>
+        </div>
         <button
-          className={ROW}
-          disabled={!!install.active}
+          className={ROW + " w-auto! shrink-0 text-ember!"}
+          disabled={!!install.active || shelves.isPending}
           onClick={openDocuments}
         >
-          <BookOpen size={18} className="shrink-0 text-lilac" />
-          <span className="text-left">Qwen3 Embedding 0.6B</span>
-          <span className="ml-auto text-ember">
-            {shelves.data?.installed ? "Open Library" : "Set up"}
-          </span>
+          {shelves.isError
+            ? "Check Library"
+            : shelves.data?.installed
+              ? "Open Library"
+              : "Set up"}
         </button>
-        <p className="px-3 text-caption text-muted">
-          {shelves.data?.installed ? "Installed · 639 MB" : "639 MB"} · Finds
-          passages in Library. Your chat model writes the answer.
-        </p>
       </div>
       <button
         className={ROW + " mt-2 text-ember!"}
@@ -139,6 +166,7 @@ export default function Library({
             onClick={() => choose(m.id)}
             className={ROW + " min-w-0 mb-1 py-2"}
           >
+            <InstallStatus state="Installed" />
             <span className="truncate">{label(m.name)}</span>
             <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
               {size(m.size)}

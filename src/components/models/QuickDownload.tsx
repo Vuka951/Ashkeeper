@@ -1,5 +1,6 @@
 import Remove from "./Remove";
-import { Check, Download, MessageSquare, Paintbrush } from "lucide-react";
+import InstallStatus from "../shared/InstallStatus";
+import { MessageSquare, Paintbrush } from "lucide-react";
 import { ROW } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 
@@ -45,24 +46,25 @@ export default function QuickDownload({
       className="border-b border-line py-3 [@media(max-height:600px)]:py-2"
     >
       <div className="flex items-center gap-3">
-        <span
-          role="img"
-          aria-label={kind}
-          title={kind}
-          className={chat ? "text-ember" : "text-lilac"}
-        >
-          <Icon size={20} aria-hidden="true" />
-        </span>
+        <InstallStatus
+          state={installed ? "Installed" : active ? "Downloading" : "Missing"}
+        />
         <div className="min-w-0 flex-1">
-          <h4
-            title={installed ? description : undefined}
-            className="font-medium"
-          >
+          <h4 title={description} className="font-medium">
             {name}
           </h4>
-          <p className="mt-1 text-caption text-muted tabular-nums">
-            {installed ? "Installed" + " · " + size(bytes) : description}
-          </p>
+          <div className="mt-1 flex items-center gap-1.5 text-caption text-muted tabular-nums">
+            <span
+              role="img"
+              aria-label={kind}
+              title={kind}
+              className={chat ? "text-ember" : "text-lilac"}
+            >
+              <Icon size={14} aria-hidden="true" />
+            </span>
+            <span aria-hidden="true">{kind} · </span>
+            {size(bytes)}
+          </div>
         </div>
         {installed ? (
           <button
@@ -71,7 +73,6 @@ export default function QuickDownload({
             aria-pressed={chat ? !!selected : undefined}
             onClick={onSelect}
           >
-            {selected && <Check size={16} />}
             {action}
           </button>
         ) : (
@@ -81,8 +82,7 @@ export default function QuickDownload({
             aria-label={"Download " + name + " · " + size(bytes)}
             onClick={onDownload}
           >
-            <Download size={16} />
-            {active ? "Downloading…" : "Download " + size(bytes)}
+            {active ? "Downloading…" : "Download"}
           </button>
         )}
         {installed && removeId && (
