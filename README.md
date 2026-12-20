@@ -57,7 +57,7 @@ Models download one at a time. Stop after the current item or retry a failed set
 
 ## First conversation
 
-1. If you skipped setup, open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. Keep Ashkeeper open.
+1. If you skipped setup, open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. If you quit, the transfer resumes next time you open Ashkeeper.
 2. Already have a trusted chat model with a chat template? Open **Settings → Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
 4. Open **Settings → Offline readiness** before you leave. Here and in **Model library**, a green check means installed and an amber arrow marks a missing download. Expand an installed feature to see what it uses. Tick the features you need to narrow the file list and download them together. Shared downloads count once. **Check again** scans local files and engines without contacting a server. Online catalog searches and new downloads still need internet.
@@ -78,7 +78,9 @@ Choose **Select models** to download or remove several models together. **Select
 
 Choose **Run in background** to keep chatting during a batch. Open **Downloads** from the chat header to see progress, transfer speed and estimated time left. Pause a file to let the next available download start. Resume puts it back in line. If the server ignores the request to continue, Ashkeeper restarts that file and verifies the finished download. Cancelling discards the partial file.
 
-Keep Ashkeeper open. The queue lasts for this session, and pause and cancel apply to file transfers. Some setup steps, such as installing a runtime, need to finish once started.
+Quit whenever you need to. Ashkeeper saves unfinished downloads on this device. When you reopen it, the queue continues in order and anything you paused stays paused. If your connection drops, the Downloads panel shows a countdown. Ashkeeper retries after two seconds, then waits longer between attempts, up to a minute. You can pause or cancel during that wait.
+
+Only transfers already in the queue carry over. If you quit during first-time setup, reopen Setup to check for any remaining steps. Runtime installation and unpacking can still need a fresh attempt. Completed and cancelled items disappear when you quit.
 
 Search the list by model name, feature or voice. Combine status and type filters to find, for example, missing vision adapters. On smaller screens, open **Filters** to see the menus. Sort by name or size across the whole list. Installed models use disk size and missing models use download size. **Reset** restores the grouped view.
 

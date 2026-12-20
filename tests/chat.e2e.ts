@@ -388,6 +388,10 @@ test.beforeEach(async ({ page }) => {
             case "export_png":
               localStorage.setItem("exportId", String(args.id));
               return true;
+            case "transfer_prepare":
+            case "transfer_finish":
+            case "hub_pin":
+              return;
             case "transfer_control":
               if (args.action === "cancel")
                 window.dispatchEvent(new Event("cancel-download"));
@@ -3426,7 +3430,7 @@ for (const width of [580, 1440]) {
     await page.screenshot({ path: info.outputPath("queue-" + width + ".png") });
     await click("Cancel SD-Turbo · Images");
     await click("Pause Qwen 3.5 2B · Chat");
-    await expect(d.getByText("Paused")).toHaveCount(2);
+    await expect(d.getByText("Paused", { exact: true })).toHaveCount(2);
     await click("Resume Qwen 3.5 2B · Chat");
     await click("Cancel Qwen 3.5 4B · Chat");
     await page.evaluate(() =>
@@ -3465,4 +3469,52 @@ test("download queue skips paused transfers and cancels active ones", async ({
   await expect(page.getByText("Complete", { exact: true })).toBeVisible();
   await click("Cancel Qwen 3.5 2B");
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+});
+
+test("reopening restores the queue, respects pauses and forgets cancellations", async ({
+  page,
+}) => {
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.evaluate(() => {
+    localStorage.setItem("testLibrary", "[]");
+    localStorage.setItem("pauseDownload", "yes");
+  });
+  await page.reload();
+  await click("Settings");
+  await click("Model library");
+  await click("Select models");
+  for (const name of [/Qwen.*2B.*Chat/, /Qwen.*4B/, /SD-Turbo/])
+    await page.getByRole("checkbox", { name }).check();
+  await click("Review");
+  await click("Download 3 models");
+  await click("Run in background");
+  await page.keyboard.press("Escape");
+  await click("Downloads");
+  await click("Pause Qwen 3.5 4B · Chat");
+  const queue = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("ashkeeper.transfers.v1")!),
+    );
+  const saved = await queue();
+  expect(saved).toHaveLength(3);
+  expect(saved[0].bytes).toBeGreaterThan(0);
+  await page.reload();
+  await click("Downloads");
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText("Queued", { exact: true })).toBeVisible();
+  expect(await queue()).toEqual(saved);
+  await click("Cancel Qwen 3.5 4B · Chat");
+  await click("Cancel SD-Turbo · Images");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-download")));
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
+  expect(await queue()).toEqual([]);
+  await page.reload();
+  await click("Downloads");
+  await expect(page.getByText("No downloads this session.")).toBeVisible();
+  const calls: string[] = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("ipc")!),
+  );
+  expect(calls.filter((c) => c === "download")).toHaveLength(2);
+  expect(calls).not.toContain("download_image_model");
 });

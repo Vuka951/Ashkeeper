@@ -48,12 +48,16 @@ export default function Catalog({
     mutationFn: async (id: string) => {
       setProgress(0);
       const item = results.data?.find((m) => m.id === id);
+      const token = crypto.randomUUID();
+      await invoke("hub_pin", { id, token });
       await enqueue(
         "hub_download",
         { id },
         item?.title ?? "Community model",
         item?.bytes ?? 0,
         setProgress,
+        undefined,
+        { token, bytes: 0, paused: false },
       );
     },
     onSuccess: () =>

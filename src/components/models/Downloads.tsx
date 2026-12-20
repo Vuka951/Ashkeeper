@@ -13,6 +13,12 @@ import Sheet from "../shared/Sheet";
 
 function timing(job: Job) {
   if (job.state !== "Downloading") return job.error || job.state;
+  if (job.retryAt)
+    return (
+      "Connection interrupted · retrying in " +
+      Math.max(1, Math.ceil((job.retryAt - Date.now()) / 1000)) +
+      " s"
+    );
   if (job.total && job.bytes >= job.total) return "Finishing setup…";
   if (!job.speed || Date.now() - job.updated > 5000)
     return job.bytes ? "Estimating…" : "Preparing…";
@@ -130,7 +136,7 @@ export default function Downloads({ always = false }: { always?: boolean }) {
       {open && (
         <Sheet
           title="Downloads"
-          description="Downloads continue while Ashkeeper is open. Pause a transfer to let the next one start."
+          description="Unfinished downloads resume when you reopen Ashkeeper. Paused downloads wait for you."
           close={() => setOpen(false)}
         >
           {!jobs.length && (

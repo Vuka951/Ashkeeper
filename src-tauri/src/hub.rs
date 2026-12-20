@@ -244,21 +244,72 @@ pub async fn hub_search(
     cache.drain(..n);
     Ok(items)
 }
+
+// Save the original provider URL, never a short-lived signed redirect.
 #[tauri::command]
-pub async fn hub_download(
-    hub: State<'_, Hub>,
-    store: State<'_, Store>,
+pub fn hub_pin(
+    hub: State<Hub>,
+    store: State<Store>,
     id: String,
-    progress: Channel<u64>,
+    token: String,
 ) -> Result<(), String> {
-    let item = hub
-        .0
-        .lock()
-        .unwrap()
+    let cache = hub.0.lock().unwrap();
+    let item = cache
         .iter()
         .rev()
         .find(|i| i.id == id)
-        .cloned()
+        .ok_or("Search again before downloading.")?;
+    let dir = crate::transfer::directory(&store, &token)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec(&(&item.id, &item.file, &item.url, item.folder, item.bytes))
+        .map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("source.json"), bytes).map_err(|e| e.to_string())
+}
+fn pinned(data: &[u8], id: &str) -> Option<Item> {
+    let (digest, file, url, folder, bytes): (String, String, String, String, u64) =
+        serde_json::from_slice(data).ok()?;
+    if digest != id || !hex(id, 64) || !safe(&file) || bytes == 0 {
+        return None;
+    }
+    let folder = match folder.as_str() {
+        "models"
+            if file.to_lowercase().ends_with(".gguf")
+                && url.starts_with("https://huggingface.co/") =>
+        {
+            "models"
+        }
+        "images/checkpoints" | "images/loras"
+            if file.ends_with(".safetensors")
+                && url.starts_with("https://civitai.com/api/download/models/") =>
+        {
+            if folder == "images/loras" {
+                "images/loras"
+            } else {
+                "images/checkpoints"
+            }
+        }
+        _ => return None,
+    };
+    Some(Item {
+        id: digest,
+        title: file.clone(),
+        file,
+        url,
+        folder,
+        bytes,
+    })
+}
+#[tauri::command]
+pub async fn hub_download(
+    store: State<'_, Store>,
+    id: String,
+    token: String,
+    progress: Channel<u64>,
+) -> Result<(), String> {
+    let path = crate::transfer::directory(&store, &token)?.join("source.json");
+    let item = std::fs::read(path)
+        .ok()
+        .and_then(|data| pinned(&data, &id))
         .ok_or("Search again before downloading.")?;
     let dir = store.0.join(item.folder);
     download_file(dir, &item.file, &item.url, &id, item.bytes, progress).await?;
