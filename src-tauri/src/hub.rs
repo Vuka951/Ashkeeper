@@ -311,7 +311,11 @@ pub async fn hub_download(
         .ok()
         .and_then(|data| pinned(&data, &id))
         .ok_or("Search again before downloading.")?;
-    let dir = store.0.join(item.folder);
+    let dir = if item.folder == "models" {
+        crate::models::download_folder(&store)?
+    } else {
+        store.0.join(item.folder)
+    };
     download_file(dir, &item.file, &item.url, &id, item.bytes, progress).await?;
     Ok(())
 }

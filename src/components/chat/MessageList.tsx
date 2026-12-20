@@ -90,6 +90,7 @@ export default function MessageList({
   busy,
   streaming,
   jump,
+  temporary,
   rerun,
   fork,
 }: {
@@ -102,6 +103,7 @@ export default function MessageList({
   messages: Message[];
   busy: boolean;
   streaming: boolean;
+  temporary: boolean;
   jump?: { index: number };
   rerun: (request: RevisionRequest) => void;
   fork: (index: number) => void;
@@ -175,7 +177,8 @@ export default function MessageList({
               key={i}
               className="group flex items-center justify-end gap-1"
             >
-              {messages[i + 1]?.role === "assistant" &&
+              {!temporary &&
+                messages[i + 1]?.role === "assistant" &&
                 !messages[i + 1].tool && (
                   <button
                     className={ICON}
@@ -193,6 +196,7 @@ export default function MessageList({
                   ICON +
                   " opacity-60 hover:opacity-100 focus-visible:opacity-100"
                 }
+                hidden={temporary}
                 title="Save as memory"
                 aria-label="Save as memory"
                 disabled={busy}
@@ -236,7 +240,7 @@ export default function MessageList({
                       {t.kind === "music" ? "Music" : "SFX"} · {t.seconds}s ·
                       Seed {t.seed}
                     </summary>
-                    {!busy && playing === i + "-" + j && (
+                    {!temporary && !busy && playing === i + "-" + j && (
                       <Recording id={t.id} chat={chatId} />
                     )}
                     <p>{t.prompt}</p>
@@ -354,6 +358,7 @@ export default function MessageList({
                       <button
                         className={ICON}
                         disabled={busy}
+                        hidden={temporary}
                         title="Regenerate in a new branch"
                         aria-label="Regenerate response"
                         onClick={() => rerun({ index: i - 1 })}
@@ -363,6 +368,7 @@ export default function MessageList({
                       <button
                         className={ICON}
                         disabled={busy}
+                        hidden={temporary}
                         title="Branch from here"
                         aria-label="Branch from here"
                         onClick={() => fork(i)}

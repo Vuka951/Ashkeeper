@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import ExportChat from "./ExportChat";
 import Sheet from "../shared/Sheet";
 import { useEffect, useState } from "react";
 import {
@@ -16,6 +17,7 @@ import {
   Trash2,
   Pin,
   Ellipsis,
+  Ghost,
   Archive,
 } from "lucide-react";
 import { ACTION, LABELED_FIELD, ICON, ROW } from "../../lib/constants/styles";
@@ -25,6 +27,7 @@ export default function Sidebar({
   projectName,
   projectId,
   organize,
+  temporary,
   active,
   open,
   panel,
@@ -36,6 +39,7 @@ export default function Sidebar({
   chats: Chat[];
   projectName?: string;
   projectId?: string;
+  temporary: () => void;
   organize: (chat: Chat) => Promise<unknown>;
   active?: string;
   open: boolean;
@@ -45,6 +49,7 @@ export default function Sidebar({
   busy: boolean;
   remove: (chat: Chat) => void;
 }) {
+  const [exporting, exportChat] = useState<string>();
   const [search, setSearch] = useState("");
   const [archived, archive] = useState(false);
   const [renaming, rename] = useState<Chat>();
@@ -102,21 +107,32 @@ export default function Sidebar({
             <PanelLeft size={18} />
           </button>
         </div>
-        <button
-          disabled={busy}
-          onClick={() => {
-            archive(false);
-            setSearch("");
-            select();
-          }}
-          className={ROW + " bg-hover"}
-        >
-          <SquarePen size={17} className="text-ember" />
-          New chat
-          <kbd className="ml-auto font-sans text-caption text-muted">
-            {navigator.platform.includes("Mac") ? "⌘ N" : "Ctrl N"}
-          </kbd>
-        </button>
+        <div className="flex gap-1">
+          <button
+            disabled={busy}
+            onClick={() => {
+              archive(false);
+              setSearch("");
+              select();
+            }}
+            className={ROW + " bg-hover"}
+          >
+            <SquarePen size={17} className="text-ember" />
+            New chat
+            <kbd className="ml-auto font-sans text-caption text-muted">
+              {navigator.platform.includes("Mac") ? "⌘ N" : "Ctrl N"}
+            </kbd>
+          </button>
+          <button
+            className={ICON}
+            title="Temporary chat"
+            aria-label="Temporary chat"
+            disabled={busy}
+            onClick={temporary}
+          >
+            <Ghost size={17} />
+          </button>
+        </div>
         <button
           className={ROW + " mt-1"}
           aria-label="Projects"
@@ -251,6 +267,12 @@ export default function Sidebar({
                       {c.archived ? "Unarchive" : "Archive"}
                     </Menu.Item>
                     <Menu.Item
+                      className={ROW}
+                      onSelect={() => exportChat(c.id)}
+                    >
+                      Export chat
+                    </Menu.Item>
+                    <Menu.Item
                       className={ROW + " text-danger!"}
                       onSelect={() => remove(c)}
                     >
@@ -274,6 +296,9 @@ export default function Sidebar({
           </button>
         </div>
       </aside>
+      {exporting && (
+        <ExportChat id={exporting} close={() => exportChat(undefined)} />
+      )}
       {renaming && (
         <Sheet
           title="Rename chat"

@@ -1,5 +1,6 @@
 import {
   CloudOff,
+  Database,
   Gauge,
   SlidersHorizontal,
   AudioLines,
@@ -58,6 +59,12 @@ export default function Settings({
             SlidersHorizontal,
             "Setup",
             "Choose tools and download recommended models",
+          ],
+          [
+            "data",
+            Database,
+            "Data and storage",
+            "Backups, retention and model folders",
           ],
           ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
         ] as const

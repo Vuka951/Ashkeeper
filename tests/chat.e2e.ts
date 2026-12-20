@@ -46,6 +46,21 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "storage_info":
+              return {
+                database: 1024,
+                sizes: { Chats: 120 },
+                root: "/local",
+                folder: "/local/models",
+                interval: 0,
+                days: 0,
+              };
+            case "backup_data":
+              return "/backup.ashkeeper";
+            case "export_chat":
+              return true;
+            case "storage_policy":
+              return;
             case "model_assets":
               return {
                 linked: ["other"],
@@ -878,7 +893,7 @@ test("a failed download can retry in the background without switching models", a
 });
 async function checkFormControls(scope: Locator) {
   const fields = scope.locator(
-    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, textarea:visible',
+    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, input[type="password"]:visible, textarea:visible',
   );
   await expect(fields.first()).toBeVisible();
   const sizes = await fields.evaluateAll((nodes) =>
@@ -920,7 +935,13 @@ for (const width of [1440, 580]) {
       if (width === 580)
         await page.getByRole("button", { name: "Show sidebar" }).click();
       if (
-        ["Voice", "Cinders", "Model library", "Model controls"].includes(name)
+        [
+          "Voice",
+          "Cinders",
+          "Model library",
+          "Model controls",
+          "Data and storage",
+        ].includes(name)
       )
         await page.getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name, exact: true }).click();
@@ -998,6 +1019,13 @@ for (const width of [1440, 580]) {
     await dialog.getByLabel("Preset").selectOption("Fantasy illustration");
     await dialog.getByLabel("Image model").focus();
     await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    await open("Data and storage");
+    await checkFormControls(dialog);
+    for (const field of await dialog.locator("select,input").all()) {
+      await field.focus();
+      await checkFormControls(dialog);
+    }
     await page.keyboard.press("Escape");
     await open("Model controls");
     await checkFormControls(dialog);
@@ -3845,4 +3873,30 @@ test("chat reliability keeps a new draft when stopped before the first token", a
   await expect(field).toHaveValue("What about this?");
   await page.reload();
   await expect(field).toHaveValue("What about this?");
+});
+test("data ownership keeps temporary drafts and replies out of storage and exports saved chats", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Keep me");
+  await page.getByLabel("Temporary chat").click();
+  await input.fill("Private question");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "Private question",
+  );
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  await page.getByText("End chat").click();
+  await expect(input).toHaveValue("Keep me");
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("ipc")),
+  ).not.toContain("save_chat");
+  await input.press("Enter");
+  await page.getByLabel("Options for Keep me").click();
+  await page.getByRole("menuitem", { name: "Export chat" }).click();
+  await page.getByRole("button", { name: "Markdown" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Data and storage").click();
+  await page.getByText("Save backup").click();
+  await expect(page.getByText("Saved /backup.ashkeeper")).toBeVisible();
 });

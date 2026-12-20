@@ -90,3 +90,33 @@
 .hljs-type {
   color: var(--color-danger);
 }
+@media print {
+  body:has(.print-transcript)
+    *:not(:has(.print-transcript), .print-transcript, .print-transcript *) {
+    display: none !important;
+  }
+  body:has(.print-transcript),
+  body *:has(.print-transcript),
+  .print-transcript {
+    display: block !important;
+    position: static !important;
+    transform: none !important;
+    translate: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    width: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: white !important;
+    color: black !important;
+  }
+  .print-transcript p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .print-transcript h2 {
+    margin-top: 1rem;
+    font-weight: bold;
+  }
+}

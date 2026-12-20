@@ -151,7 +151,20 @@ pub async fn download(
     )
     .await?;
     // Only publish fully verified files and never replace an existing target.
-    std::fs::hard_link(&part, &target).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::hard_link(&part, &target) {
+        if target.exists() {
+            return Err(e.to_string());
+        }
+        let mut staged = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+        std::io::copy(
+            &mut std::fs::File::open(&part).map_err(|e| e.to_string())?,
+            &mut staged,
+        )
+        .map_err(|e| e.to_string())?;
+        staged
+            .persist_noclobber(&target)
+            .map_err(|e| e.to_string())?;
+    }
     let _ = std::fs::remove_file(&part);
     Ok(target)
 }

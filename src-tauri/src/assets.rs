@@ -75,7 +75,11 @@ fn inventory(store: &Store) -> Result<serde_json::Value, String> {
     let folder = store.0.join("models");
     let linked: Vec<_> = models
         .iter()
-        .filter(|m| m.path.parent() != Some(folder.as_path()) || m.path.is_symlink())
+        .filter(|m| {
+            (m.path.parent() != Some(folder.as_path())
+                && m.path.parent() != Some(models::folder(store).as_path()))
+                || m.path.is_symlink()
+        })
         .map(|m| &m.id)
         .collect();
     Ok(serde_json::json!({"sizes":sizes,"vision":vision,"linked":linked}))

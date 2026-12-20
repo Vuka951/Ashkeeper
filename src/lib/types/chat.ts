@@ -74,6 +74,7 @@ export type Panel =
   | "setup"
   | "settings"
   | "controls"
+  | "data"
   | "guide"
   | "conversation"
   | "memories"

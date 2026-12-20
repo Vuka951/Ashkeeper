@@ -1,3 +1,4 @@
+import DataSettings from "./components/shared/DataSettings";
 import ModelControls from "./components/models/ModelControls";
 import Downloads from "./components/models/Downloads";
 import { speechFlow } from "./lib/utils/speechFlow";
@@ -73,6 +74,9 @@ export default function App() {
   const studio = useStudio(panel === "studio" || panel === "audio-revision");
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
+  );
+  const [notice, dismiss] = useState(() =>
+    localStorage.getItem("restore.notice"),
   );
   const [deleting, setDeleting] = useState<ChatSummary>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
@@ -224,6 +228,11 @@ export default function App() {
               voice.cancel();
             setPanel(next);
           }}
+          temporary={() => {
+            if (voice.speak.isPending) voice.cancel();
+            chat.select(undefined, project?.id, true, true);
+            if (innerWidth < 768) setOpen(false);
+          }}
           select={choose}
           remove={(c) => {
             if (voice.speak.isPending) voice.cancel();
@@ -277,6 +286,32 @@ export default function App() {
               <LocalStatus />
             </div>
           </header>
+          {notice && (
+            <div role="status" className="px-6 break-all text-caption">
+              Restored. Recovery copy at {notice}{" "}
+              <button
+                className={BUTTON}
+                onClick={() => {
+                  localStorage.removeItem("restore.notice");
+                  dismiss(null);
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {chat.temporary && (
+            <div className="flex items-center justify-center gap-3 text-caption text-ember">
+              Temporary · cleared when you leave this chat
+              <button
+                className={BUTTON}
+                disabled={blocked}
+                onClick={() => choose()}
+              >
+                End chat
+              </button>
+            </div>
+          )}
           {chat.active && (
             <MessageList
               remember={(value) => {
@@ -295,6 +330,7 @@ export default function App() {
                 if (voice.speak.isPending) voice.cancel();
                 chat.send.mutate({ model, thinking, revision });
               }}
+              temporary={chat.temporary}
               jump={chat.jump}
               chatId={chat.active.id}
               voice={voice}
@@ -448,6 +484,7 @@ export default function App() {
         {(panel === "setup" || panel === "offline") && (
           <Setup offline={panel === "offline"} select={select} close={close} />
         )}
+        {panel === "data" && <DataSettings close={close} />}
         {panel === "controls" && (
           <ModelControls model={model} manage={manage} close={close} />
         )}
@@ -490,7 +527,7 @@ export default function App() {
             all={projects.data}
             current={project}
             chats={chat.history.data}
-            chat={chat.active}
+            chat={chat.temporary ? undefined : chat.active}
             draft={!!(chat.text.trim() || chat.file)}
             close={close}
             open={(id) => {

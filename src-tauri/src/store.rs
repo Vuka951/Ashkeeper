@@ -85,7 +85,7 @@ pub struct Summary {
     preview: Option<String>,
     hit: Option<usize>,
 }
-fn index_text(db: &Connection, chat: &Chat) -> Result<(), String> {
+pub(crate) fn index_text(db: &Connection, chat: &Chat) -> Result<(), String> {
     db.execute("DELETE FROM chat_search WHERE chat=?1", [&chat.id])
         .map_err(err)?;
     let mut insert = db
@@ -148,7 +148,7 @@ pub async fn history(
 ) -> Result<Vec<Summary>, String> {
     summaries(&store, &query.unwrap_or_default())
 }
-fn load(db: &Connection, id: &str) -> Result<Chat, String> {
+pub(crate) fn load(db: &Connection, id: &str) -> Result<Chat, String> {
     let data: String = db
         .query_row(
             "SELECT data FROM chats WHERE id=?1 AND id NOT IN (SELECT id FROM chat_trash)",
@@ -408,6 +408,31 @@ fn ungroup(s: &Store, id: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn delete_project(store: State<Store>, id: String) -> Result<(), String> {
     ungroup(&store, &id)
+}
+pub(crate) fn markdown(chat: &Chat) -> String {
+    let mut out = format!("# {}\n", chat.title);
+    for m in &chat.messages {
+        let label = if m["role"] == "user" {
+            "You"
+        } else {
+            "Ashkeeper"
+        };
+        out.push_str(&format!(
+            "\n## {label}\n\n{}\n",
+            m["content"].as_str().unwrap_or_default()
+        ));
+        if let Some(hits) = m["passages"].as_array() {
+            for (i, h) in hits.iter().enumerate() {
+                out.push_str(&format!(
+                    "\n[{}] {} · {}\n",
+                    i + 1,
+                    h["name"].as_str().unwrap_or_default(),
+                    h["text"].as_str().unwrap_or_default()
+                ));
+            }
+        }
+    }
+    out
 }
 #[cfg(test)]
 mod tests {

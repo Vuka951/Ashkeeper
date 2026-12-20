@@ -265,6 +265,14 @@ Click the speaker below a reply to hear it. Escape stops playback. **Voice** let
 
 Ashkeeper passes audio to Whisper in memory. It saves the text as part of your conversation when you send it.
 
+## Data and storage
+
+Choose **Temporary chat** beside New chat for a conversation that skips saved history, drafts and saved memories. It ends when you leave it. Project and model instructions still apply. Explicitly generated images and audio keep their own history. To export a saved transcript, open its **… → Export chat** menu for Markdown, JSON or Print / PDF using the system print dialog.
+
+Open **Settings → Data and storage** to back up your saved work. Choose a passphrase for an age-encrypted backup and keep it somewhere safe. Leaving it blank saves a plain SQLite snapshot. Restore replaces saved work, clears drafts and reloads the app. It first saves an unencrypted recovery copy in the app directory. Backups exclude device preferences, original documents, linked model paths and downloaded engines and weights.
+
+Automatic backups are opt-in. When due at startup, they go into the app’s backups folder without encryption. Manage old backup files there. Chat expiry is also off by default. When enabled it permanently removes unpinned, unarchived chats older than the chosen interval at startup. The chat model folder controls new GGUF downloads only. Existing files stay in place. Choose the same external drive again to rediscover its managed files. Keep the Ashkeeper-GGUF subfolder exclusively for Ashkeeper.
+
 ## Data on your computer
 
 Ashkeeper uses the system application data directory under `io.github.vuka951.ashkeeper`.

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assets;
 mod canvas;
+mod data;
 mod diagnostics;
 mod engine;
 mod examples;
@@ -25,6 +26,9 @@ fn main() {
             let db = store::Store(app.path().app_data_dir()?);
             db.init().map_err(std::io::Error::other)?;
             examples::install(&db)?;
+            if let Err(e) = data::maintain(&db) {
+                eprintln!("Storage maintenance failed: {e}");
+            }
             app.manage(db);
 
             app.manage(hub::Hub::default());
@@ -34,6 +38,11 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            data::storage_info,
+            data::storage_policy,
+            data::backup_data,
+            data::export_chat,
+            models::choose_folder,
             setup::setup_device,
             assets::model_assets,
             transfer::transfer_control,

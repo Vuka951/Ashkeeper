@@ -32,6 +32,7 @@ function attachment(chat?: Chat): Attachment | null {
   return images.length ? { name: "Images", text: "", images } : null;
 }
 export function useChat(project?: Project, defaults: number[] = []) {
+  const [temporary, setTemporary] = useState(false);
   const [inherit, setInherit] = useState(true);
   const [books, setBooks] = useState<number[]>([]);
   const [active, setActive] = useState<Chat>();
@@ -123,7 +124,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
   });
   const fork = useMutation({
     mutationFn: async (index: number) => {
-      if (!active || active.messages[index]?.role !== "assistant")
+      if (temporary || !active || active.messages[index]?.role !== "assistant")
         throw Error("Select an answer.");
       const branch: Chat = {
         id: crypto.randomUUID(),
@@ -172,7 +173,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       )
         return;
       const extending = !!revision?.extend;
-      const branching = !!revision && !extending;
+      const branching = !!revision && !extending && !temporary;
       const prior = active?.messages.slice(0, revision?.index) ?? [];
       const source = branching ? active?.id : undefined;
       const selected =
@@ -228,7 +229,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
         audio: media?.audio,
         file: photos.length || media?.audio ? undefined : media?.name,
         images: changed
-          ? photos.map(({ id, name, thumb, canvas }) => ({
+          ? photos.map(({ id, name, thumb, canvas, png }) => ({
+              png: temporary ? png : undefined,
               id,
               name,
               thumb,
@@ -287,6 +289,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           setInherit(inheritSources);
           setDraftId((n) => n + 1);
         }
+        if (temporary) return complete ? result : undefined;
         const uploads = photos.flatMap(({ id, png }) =>
           png ? [{ id, png }] : [],
         );
@@ -299,7 +302,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
       try {
         setActive(render());
-        const context = memoryContext(await memories(project?.id), project?.id);
+        const context = temporary
+          ? ""
+          : memoryContext(await memories(project?.id), project?.id);
         if (!passages && search.length && !cancelled.current) {
           if (media)
             throw Error(
@@ -365,15 +370,26 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
     },
   });
-  function select(chat?: Chat, scope = project?.id, remember = true) {
+  function select(
+    chat?: Chat,
+    scope = project?.id,
+    remember = true,
+    privateMode = false,
+  ) {
     if (lock.current || unsaved) return;
+    setTemporary(privateMode);
     const saved = drafts.switchTo(
       chat?.id,
       scope,
       remember ? { file, cinder, books, inherit } : undefined,
+      privateMode,
     );
     const last = chat?.messages.findLast((m) => m.role === "user");
-    setInherit(saved?.inherit ?? last?.projectSources ?? !last?.books?.length);
+    setInherit(
+      privateMode
+        ? false
+        : (saved?.inherit ?? last?.projectSources ?? !last?.books?.length),
+    );
     setBooks(saved?.books ?? last?.books ?? []);
     setJump(undefined);
     setActive(chat);
@@ -385,6 +401,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
   }
   return {
     active,
+    temporary,
     unsaved,
     saveError,
     retrying: persist.isPending,
@@ -417,7 +434,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       setInherit(true);
     },
     move: async (id?: string) => {
-      if (!active) return;
+      if (!active || temporary) return;
       const last = active.messages.findLastIndex((m) => m.role === "user");
       const moved = {
         ...active,

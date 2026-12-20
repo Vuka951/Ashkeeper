@@ -14,6 +14,7 @@ const key = (id?: string, project?: string) =>
 export function useDrafts() {
   const values = useRef(new Map<string, string>());
   const selections = useRef(new Map<string, Selection>());
+  const temporary = useRef(false);
   const current = useRef(
     key(undefined, localStorage.getItem("project") ?? undefined),
   );
@@ -34,11 +35,22 @@ export function useDrafts() {
   const revision = useRef(0);
   function change(value: string) {
     revision.current++;
-    write(current.current, value);
+    if (!temporary.current) write(current.current, value);
     show(value);
   }
-  function switchTo(id?: string, project?: string, selection?: Selection) {
+  function switchTo(
+    id?: string,
+    project?: string,
+    selection?: Selection,
+    privateMode = false,
+  ) {
+    if (temporary.current) selection = undefined;
+    temporary.current = privateMode;
     if (selection) selections.current.set(current.current, selection);
+    if (privateMode) {
+      show("");
+      return;
+    }
     current.current = key(id, project);
     show(
       values.current.get(current.current) ??
@@ -53,6 +65,12 @@ export function useDrafts() {
     const from = current.current;
     const original = text;
     const start = revision.current;
+    if (temporary.current) {
+      show("");
+      return (success: boolean) => {
+        if (!success && revision.current === start) show(original);
+      };
+    }
     current.current = key(id);
     show("");
     return (success: boolean) => {

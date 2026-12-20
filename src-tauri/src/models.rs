@@ -42,6 +42,41 @@ fn inspect(path: &Path) -> Option<Model> {
         path: path.into(),
     })
 }
+pub fn folder(store: &Store) -> PathBuf {
+    std::fs::read_to_string(store.0.join("chat-folder"))
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| store.0.join("models"))
+}
+#[tauri::command]
+pub async fn choose_folder(store: State<'_, Store>, reset: bool) -> Result<(), String> {
+    let dest = store.0.join("chat-folder");
+    if reset {
+        if dest.exists() {
+            std::fs::remove_file(dest).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    let Some(p) = rfd::AsyncFileDialog::new().pick_folder().await else {
+        return Ok(());
+    };
+    let path = p.path().join("Ashkeeper-GGUF");
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+    if path.is_symlink() {
+        return Err("Choose a local directory.".into());
+    }
+    std::fs::write(dest, path.to_str().ok_or("Choose a Unicode path.")?).map_err(|e| e.to_string())
+}
+pub fn download_folder(store: &Store) -> Result<PathBuf, String> {
+    let p = folder(store);
+    if !p.is_dir() || p.is_symlink() {
+        return Err(
+            "Reconnect the chat model drive or reset the folder in Data and storage.".into(),
+        );
+    }
+    Ok(p)
+}
 pub fn inventory(store: &Store) -> Result<Vec<Model>, String> {
     let db = store.open()?;
     let mut query = db
@@ -59,6 +94,12 @@ pub fn inventory(store: &Store) -> Result<Vec<Model>, String> {
         .flatten()
     {
         paths.push(path.path());
+    }
+    let external = folder(store);
+    if external != store.0.join("models") && !external.is_symlink() {
+        if let Ok(files) = std::fs::read_dir(external) {
+            paths.extend(files.flatten().map(|f| f.path()))
+        }
     }
     let mut models: Vec<_> = paths.iter().filter_map(|path| inspect(path)).collect();
     models.sort_by_key(|m| (m.size, m.id.clone()));
@@ -104,7 +145,7 @@ pub async fn download(
         ),
         _ => return Err("Choose a model from the library.".into()),
     };
-    let path = download_file(store.0.join("models"), file, url, sha, limit, progress).await?;
+    let path = download_file(download_folder(&store)?, file, url, sha, limit, progress).await?;
     Ok(inspect(&path).ok_or("Could not open the saved model.")?.id)
 }
 pub async fn download_file(
@@ -123,7 +164,10 @@ fn forget(store: &Store, id: &str) -> Result<(), String> {
         .into_iter()
         .find(|m| m.id == id)
         .ok_or("Model no longer available.")?;
-    if model.path.parent() == Some(store.0.join("models").as_path()) {
+    if (model.path.parent() == Some(store.0.join("models").as_path())
+        || model.path.parent() == Some(folder(store).as_path()))
+        && model.path.parent().is_some_and(|p| !p.is_symlink())
+    {
         std::fs::remove_file(&model.path).map_err(|e| e.to_string())?;
     }
     store
