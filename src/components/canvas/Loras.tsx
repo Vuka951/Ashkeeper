@@ -29,8 +29,9 @@ export default function Loras({
           suggest specific words to include in your prompt.
         </p>
         <p className="mt-2">
-          Canvas applies one LoRA at a time. Click × beside its name to turn it
-          off. The trash icon removes the download.
+          Use Generation settings to adjust strength or add a second compatible
+          LoRA. Click × beside the primary LoRA to turn both off. The trash icon
+          removes the download.
         </p>
       </details>
       <p className="text-sm text-muted">

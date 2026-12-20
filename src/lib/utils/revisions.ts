@@ -8,6 +8,13 @@ export function sceneLabel(r: Scene) {
     r.lora_name,
     "Seed " + r.seed,
     r.quick ? "Quick draft" : "",
+    r.controls?.landscape
+      ? "Landscape"
+      : r.controls?.portrait
+        ? "Portrait"
+        : "",
+    r.controls?.steps && r.controls.steps + " steps",
+    r.controls?.guidance && "CFG " + r.controls.guidance,
   ]
     .filter(Boolean)
     .join(" · ");

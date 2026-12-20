@@ -153,9 +153,35 @@ pub async fn download_image_model(
     install(&store.0.join("images"), variant, progress).await
 }
 
+#[derive(Deserialize, Serialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct Controls {
+    landscape: bool,
+    portrait: bool,
+    negative: String,
+    steps: Option<u8>,
+    guidance: Option<f32>,
+    strength: Option<f32>,
+    second: Option<String>,
+    second_strength: Option<f32>,
+}
+fn dimensions(xl: bool, c: &Controls) -> (u32, u32) {
+    let (short, long) = if xl { (832, 1216) } else { (512, 768) };
+    if c.landscape {
+        (long, short)
+    } else if c.portrait {
+        (short, long)
+    } else if xl {
+        (1024, 1024)
+    } else {
+        (512, 512)
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
+    #[serde(default)]
+    controls: Controls,
     description: Option<String>,
     preset: Option<String>,
     model_name: Option<String>,
@@ -183,11 +209,14 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     let mut reader = png::Decoder::new(Cursor::new(bytes))
         .read_info()
         .map_err(|_| bad)?;
-    let side = reader.info().width;
-    if !matches!(side, 512 | 1024) || reader.info().height != side {
+    let (w, h) = reader.info().size();
+    if !matches!(
+        (w, h),
+        (512, 512) | (512, 768) | (768, 512) | (1024, 1024) | (832, 1216) | (1216, 832)
+    ) {
         return Err(bad.into());
     }
-    let mut data = vec![0; (side * side * 4) as usize];
+    let mut data = vec![0; (w * h * 4) as usize];
     let frame = reader.next_frame(&mut data).map_err(|_| bad)?;
     if !matches!(frame.color_type, png::ColorType::Rgb | png::ColorType::Rgba)
         || frame.bit_depth != png::BitDepth::Eight
@@ -195,7 +224,7 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         return Err(bad.into());
     }
     let mut png = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png, side, side);
+    let mut encoder = png::Encoder::new(&mut png, w, h);
     encoder.set_color(frame.color_type);
     encoder
         .write_header()
@@ -220,6 +249,26 @@ fn validate(req: &Request) -> Result<&str, String> {
         .checkpoint
         .as_deref()
         .is_some_and(|id| id.starts_with("sdxl-"));
+    let c = &req.controls;
+    if (c.landscape && c.portrait)
+        || c.negative.contains(['<', '\0'])
+        || c.negative.len() > 4000
+        || c.steps.is_some_and(|v| !(1..=50).contains(&v))
+        || c.guidance.is_some_and(|v| !(1.0..=20.0).contains(&v))
+        || [c.strength, c.second_strength]
+            .into_iter()
+            .flatten()
+            .any(|v| !(0.1..=2.0).contains(&v))
+    {
+        return Err("Check image dimensions, negative prompt, steps and strengths.".into());
+    }
+    if c.second.as_ref().is_some_and(|id| {
+        req.community.is_none()
+            || Some(id) == req.community.as_ref()
+            || !id.starts_with(if xl { "xladdon-" } else { "addon-" })
+    }) {
+        return Err("Choose two different compatible LoRAs.".into());
+    }
     if req.checkpoint.as_ref().is_some_and(|id| {
         (!id.starts_with("sd15-") && !xl)
             || req.quick
@@ -267,15 +316,13 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     let mut prompt = validate(req)?.to_owned();
     let mut model = req.variant.model();
     let quick = req.quick && matches!(req.variant, Variant::Dreamshaper);
-    let side = if req
-        .checkpoint
-        .as_deref()
-        .is_some_and(|id| id.starts_with("sdxl-"))
-    {
-        "1024"
-    } else {
-        "512"
-    };
+    let c = &req.controls;
+    let (width, height) = dimensions(
+        req.checkpoint
+            .as_deref()
+            .is_some_and(|id| id.starts_with("sdxl-")),
+        c,
+    );
     let path = if let Some(id) = &req.checkpoint {
         model.sampler = "euler_a";
         model.cfg = "7.5";
@@ -288,15 +335,16 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
         return Err("Download this model first.".into());
     }
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
-    if let Some(id) = &req.community {
+    for (i, id) in req.community.iter().chain(c.second.iter()).enumerate() {
         let (path, sha) = crate::hub::find(dir, id)?;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut input = tokio::fs::File::open(path)
             .await
             .map_err(|e| e.to_string())?;
-        let mut out = tokio::fs::File::create_new(work.path().join("custom.safetensors"))
-            .await
-            .map_err(|e| e.to_string())?;
+        let mut out =
+            tokio::fs::File::create_new(work.path().join(format!("custom{i}.safetensors")))
+                .await
+                .map_err(|e| e.to_string())?;
         let mut hash = Sha256::new();
         let mut chunk = vec![0; 1024 * 1024];
         loop {
@@ -313,7 +361,13 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
         if format!("{:x}", hash.finalize()) != sha {
             return Err("LoRA verification failed.".into());
         }
-        prompt.push_str("<lora:custom:1.0>");
+        let scale = if i == 0 {
+            c.strength
+        } else {
+            c.second_strength
+        }
+        .unwrap_or(1.0);
+        prompt.push_str(&format!("<lora:custom{i}:{scale:.2}>"));
     }
     if let Some(id) = req.lora {
         prompt.push_str(&stage_lora(dir, work.path(), id).await?);
@@ -328,6 +382,14 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     if req.lora.is_some() || req.community.is_some() {
         cmd.arg("--lora-model-dir").arg(work.path());
     }
+    if !c.negative.trim().is_empty() {
+        tokio::fs::write(work.path().join("negative.txt"), &c.negative)
+            .await
+            .map_err(|e| e.to_string())?;
+        cmd.args(["--negative-prompt-file", "negative.txt"]);
+    }
+    let steps = c.steps.map(|n| n.to_string());
+    let cfg = c.guidance.map(|n| n.to_string());
     cmd.current_dir(work.path())
         .arg("-m")
         .arg(path)
@@ -338,15 +400,23 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
             "--sampling-method",
             model.sampler,
             "--steps",
-            if quick { "4" } else { model.steps },
+            if quick {
+                "4"
+            } else {
+                steps.as_deref().unwrap_or(model.steps)
+            },
             "--cfg-scale",
-            if quick { "1.0" } else { model.cfg },
+            if quick {
+                "1.0"
+            } else {
+                cfg.as_deref().unwrap_or(model.cfg)
+            },
             "-t",
             "4",
             "-W",
-            side,
+            &width.to_string(),
             "-H",
-            side,
+            &height.to_string(),
             "--seed",
             &req.seed.to_string(),
             "-o",
@@ -452,6 +522,7 @@ pub async fn example(
 ) -> Result<(), String> {
     let binary = executable("sd-cli").ok_or("Missing image engine.")?;
     let req = Request {
+        controls: Controls::default(),
         variant,
         quick: checkpoint.is_none(),
         checkpoint,
@@ -532,6 +603,20 @@ mod tests {
     }
 
     #[test]
+    fn generation_limits() {
+        for bad in [
+            serde_json::json!({"steps":51}),
+            serde_json::json!({"guidance":0}),
+            serde_json::json!({"strength":3}),
+            serde_json::json!({"negative":"<lora:other:1>"}),
+            serde_json::json!({"second":"addon-x"}),
+            serde_json::json!({"landscape":true,"portrait":true}),
+        ] {
+            let r:Request=serde_json::from_value(serde_json::json!({"variant":"dreamshaper","seed":1,"prompt":"bird","controls":bad})).unwrap();
+            assert!(validate(&r).is_err());
+        }
+    }
+    #[test]
     fn legacy_loras_only_appear_when_installed() {
         let root = tempfile::tempdir().unwrap();
         let store = Store(root.path().to_owned());
@@ -600,7 +685,7 @@ mod tests {
             install(dir.path(), download, Channel::new(|_| Ok(())))
                 .await
                 .unwrap();
-            let req = Request {description:None,preset:None,model_name:None,lora_name:None,
+            let req = Request {controls:Controls::default(),description:None,preset:None,model_name:None,lora_name:None,
                 variant: Variant::Dreamshaper,
                 checkpoint:None, community:None,lora: Some(serde_json::from_value(value).unwrap()),
                 prompt: description.into(),
@@ -645,6 +730,13 @@ mod tests {
     async fn local_canvas() {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
+            controls: Controls {
+                landscape: true,
+                negative: "blurry".into(),
+                steps: Some(5),
+                guidance: Some(2.0),
+                ..Default::default()
+            },
             description: None,
             preset: None,
             model_name: None,
@@ -668,6 +760,14 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(bytes.len() > 10000);
+        assert_eq!(
+            png::Decoder::new(Cursor::new(&bytes))
+                .read_info()
+                .unwrap()
+                .info()
+                .size(),
+            (768, 512)
+        );
         let tmp = tempfile::tempdir().unwrap();
         let db = Store(tmp.path().to_owned());
         db.init().unwrap();

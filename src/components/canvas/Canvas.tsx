@@ -1,3 +1,4 @@
+import Generation, { dimensions } from "./Generation";
 import { Favourite } from "../shared/HistoryControls";
 import Gallery, { type ChatTransfer } from "./Gallery";
 import QuickDraft from "./QuickDraft";
@@ -69,6 +70,8 @@ export default function Canvas({
     close();
   }
   function tryExample() {
+    canvas.configure({});
+    canvas.setCount(1);
     canvas.selectPreset("Fantasy illustration");
     canvas.setDescription(example.prompt);
     canvas.setSeed(String(example.seed));
@@ -157,7 +160,16 @@ export default function Canvas({
                     role="status"
                     className="absolute inset-0 grid place-items-center rounded-xl bg-black/65 text-sm font-medium"
                   >
-                    <Timer />
+                    <div>
+                      {canvas.count > 1 && (
+                        <p>
+                          Variation{" "}
+                          {Math.min(canvas.count, canvas.batch.length + 1)} of{" "}
+                          {canvas.count}
+                        </p>
+                      )}
+                      <Timer />
+                    </div>
                   </div>
                 )}
               </div>
@@ -210,6 +222,26 @@ export default function Canvas({
                   </>
                 )}
               </figcaption>
+              {canvas.batch.length > 1 && (
+                <div className="mt-3 grid grid-cols-4 gap-2">
+                  {canvas.batch.map((item, i) => (
+                    <button
+                      key={item.seed}
+                      disabled={generating}
+                      aria-label={"Show variation " + (i + 1)}
+                      aria-pressed={result?.seed === item.seed}
+                      className={BUTTON + " aria-pressed:ring-2 ring-ember"}
+                      onClick={() => canvas.show(item)}
+                    >
+                      <img
+                        className="aspect-square w-full object-contain"
+                        src={"data:image/png;base64," + item.png}
+                        alt={String(item.seed)}
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </figure>
             <section className="min-w-0">
               {!ready && (
@@ -318,6 +350,7 @@ export default function Canvas({
                         change={canvas.setQuick}
                       />
                     )}
+                  {ready && <Generation canvas={canvas} />}
                 </fieldset>
                 {!canvas.validSeed && (
                   <p role="alert" className="mt-2 text-danger">
@@ -368,8 +401,7 @@ export default function Canvas({
                         ? canvas.settings.has(result.id)
                           ? "Saved in Favourites."
                           : "Saved in History. Star this image to keep it."
-                        : (canvas.xl ? "1024 × 1024" : "512 × 512") +
-                          " PNG · Runs on this device"}
+                        : dimensions(canvas) + " PNG · Runs on this device"}
                     </p>
                   </div>
                 )}

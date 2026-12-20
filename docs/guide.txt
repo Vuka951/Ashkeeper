@@ -54,3 +54,15 @@ Star an image or recording to keep it outside the recent history limit. Use the 
 
 Privacy and deletion
 Chats, memories and Library text live in a local unencrypted database. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
+
+Data and storage
+Use Settings → Data and storage for a backup, restore, disk usage and retention. Keep the passphrase for an encrypted backup. Keep original files and models separately. Automatic backups and the live database are unencrypted. Use Temporary chat to skip chat history, drafts and saved memories.
+
+Folder imports and sources
+Choose a folder in Library to review new and changed files before indexing. Leave Library open for periodic checks. Reconnect after closing. Import DOCX, PPTX, XLSX, ODT, EPUB, CSV or HTML files too. Open a cited passage to read nearby indexed text.
+
+Project workspace
+Click the project name above chat to browse conversations, documents, project memories and linked media. Edit workspace to set a preferred model, notes and reusable prompts. Insert notes or prompts to append them to your draft.
+
+Canvas generation settings
+Open Generation settings to choose square, landscape or portrait. Set steps and guidance, describe details to avoid in Negative prompt or combine two compatible community LoRAs. Quick draft fixes steps and guidance. Choose up to four variations to render consecutive seeds. Find completed images in History.

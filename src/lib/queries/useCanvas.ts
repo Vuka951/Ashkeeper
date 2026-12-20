@@ -2,7 +2,7 @@ import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   canvasPrompt,
   cleanRewrite,
@@ -31,7 +31,18 @@ export type Artwork = {
   thumbnail: string;
   request: Scene;
 };
+export type Controls = {
+  landscape?: boolean;
+  portrait?: boolean;
+  negative?: string;
+  steps?: number;
+  guidance?: number;
+  strength?: number;
+  second?: string;
+  second_strength?: number;
+};
 export type Scene = {
+  controls?: Controls;
   lora?: "rousk" | "pira";
   description: string;
   preset: string;
@@ -61,6 +72,10 @@ export function useCanvas(enabled: boolean) {
   const [selected, setSelected] = useState<ImageModel>();
   const [description, updateDescription] = useState("");
   const [presetName, setPresetName] = useState(plain);
+  const [controls, configure] = useState<Controls>({});
+  const [count, setCount] = useState(1);
+  const [batch, setBatch] = useState<(Preview & Scene)[]>([]);
+  const cancelled = useRef(false);
   const [quick, setQuick] = useState(false);
   const [seed, setSeed] = useState("");
   const [result, setResult] = useState<Preview & Scene>();
@@ -93,6 +108,13 @@ export function useCanvas(enabled: boolean) {
     setQuick(false);
   }
   function chooseCommunity(id: string) {
+    if (id !== extra)
+      configure({
+        ...controls,
+        strength: undefined,
+        second: undefined,
+        second_strength: undefined,
+      });
     if (variant === "turbo") selectAsset("dreamshaper");
     else if (!checkpoint) setSelected("dreamshaper");
     setQuick(false);
@@ -149,6 +171,9 @@ export function useCanvas(enabled: boolean) {
       original && canvasPrompt(r.description, original) === r.prompt;
     setDescription(exact ? r.description : r.prompt);
     setSeed(String(r.seed));
+    setBatch([]);
+    setCount(1);
+    configure(all ? (r.controls ?? {}) : {});
     setPresetName(all && exact ? original.name : plain);
     setSelected(all ? r.variant : variant);
     setCheckpointId(all ? (r.checkpoint ?? undefined) : checkpoint?.id);
@@ -160,6 +185,7 @@ export function useCanvas(enabled: boolean) {
     improve.reset();
   }
   function forget(id: number) {
+    setBatch((items) => items.filter((i) => i.id !== id));
     if (result?.id === id) {
       setResult(undefined);
       save.reset();
@@ -168,28 +194,36 @@ export function useCanvas(enabled: boolean) {
   }
 
   const generate = useMutation({
-    mutationFn: async (request: Scene) => {
-      const preview = await renderImage(request);
-      if (preview) {
-        setResult({ ...request, ...preview });
-        save.reset();
-        try {
-          localStorage.setItem(
-            "canvas.time." + (request.checkpoint ?? request.variant),
-            JSON.stringify({
-              seconds: preview.seconds,
-              steps: request.checkpoint
-                ? 16
-                : request.quick || request.variant === "turbo"
-                  ? 4
-                  : 6,
-            }),
-          );
-        } catch {
-          /* Timing history is optional. */
+    mutationFn: async (base: Scene) => {
+      for (let i = 0; i < count; i++) {
+        if (cancelled.current) return false;
+        const request = { ...base, seed: (base.seed + i) >>> 0 };
+        const preview = await renderImage(request);
+        if (preview) {
+          setBatch((items) => [...items, { ...request, ...preview }]);
+          setResult({ ...request, ...preview });
+          save.reset();
+          try {
+            localStorage.setItem(
+              "canvas.time." + (request.checkpoint ?? request.variant),
+              JSON.stringify({
+                seconds: preview.seconds,
+                steps:
+                  request.controls?.steps ??
+                  (request.checkpoint
+                    ? 16
+                    : request.quick || request.variant === "turbo"
+                      ? 4
+                      : 6),
+              }),
+            );
+          } catch {
+            /* Timing history is optional. */
+          }
         }
+        if (!preview) return false;
       }
-      return !!preview;
+      return true;
     },
     onSettled: () => {
       setStopping(false);
@@ -238,20 +272,45 @@ export function useCanvas(enabled: boolean) {
       ? Number(seed)
       : crypto.getRandomValues(new Uint32Array(1))[0];
     const prompt = canvasPrompt(description, preset);
+    cancelled.current = false;
+    setBatch([]);
+    const draft =
+      !checkpoint && !community && variant === "dreamshaper" && quick;
+    const second =
+      community &&
+      compatible.find((a) => a.id !== community.id && a.id === controls.second);
+    const options: Controls = {
+      landscape: controls.landscape || undefined,
+      portrait: controls.portrait || undefined,
+      negative: controls.negative?.trim() || undefined,
+      steps: draft ? undefined : (controls.steps ?? undefined),
+      guidance: draft ? undefined : (controls.guidance ?? undefined),
+      strength: community ? (controls.strength ?? undefined) : undefined,
+      second: second?.id,
+      second_strength: second
+        ? (controls.second_strength ?? undefined)
+        : undefined,
+    };
     generate.mutate({
+      controls: Object.values(options).some((v) => v != null)
+        ? options
+        : undefined,
       description,
       preset: preset.name,
       model_name: checkpoint?.title ?? model.name,
-      lora_name: community?.title,
+      lora_name: second
+        ? community?.title + " + " + second.title
+        : community?.title,
       prompt,
       variant,
       checkpoint: checkpoint?.id,
       community: community?.id,
       seed: value,
-      quick: !checkpoint && !community && variant === "dreamshaper" && quick,
+      quick: draft,
     });
   }
   async function cancel() {
+    cancelled.current = true;
     setStopping(true);
     try {
       await stop();
@@ -260,6 +319,15 @@ export function useCanvas(enabled: boolean) {
     }
   }
   return {
+    controls,
+    configure,
+    count,
+    setCount,
+    batch,
+    show: (item: Preview & Scene) => {
+      setResult(item);
+      save.reset();
+    },
     status,
     settings,
     restore,

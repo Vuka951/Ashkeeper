@@ -24,15 +24,18 @@ pub(crate) fn thumbnail(png: &[u8]) -> Result<Vec<u8>, String> {
     let channels = frame.color_type.samples();
     const SIDE: usize = 160;
     let mut small = Vec::with_capacity(SIDE * SIDE * channels);
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let offset = (y * frame.height as usize / SIDE) * frame.line_size
-                + (x * frame.width as usize / SIDE) * channels;
+    let scale = frame.width.max(frame.height) as usize;
+    let w = (SIDE * frame.width as usize / scale).max(1);
+    let h = (SIDE * frame.height as usize / scale).max(1);
+    for y in 0..h {
+        for x in 0..w {
+            let offset = (y * frame.height as usize / h) * frame.line_size
+                + (x * frame.width as usize / w) * channels;
             small.extend_from_slice(&pixels[offset..offset + channels]);
         }
     }
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, SIDE as u32, SIDE as u32);
+    let mut encoder = png::Encoder::new(&mut bytes, w as u32, h as u32);
     encoder.set_color(frame.color_type);
     encoder
         .write_header()

@@ -76,7 +76,7 @@ export default function QuickDraft({
             </strong>
             Each step refines the image. Quick draft takes fewer steps and
             follows the prompt more loosely. Use it to try a layout, then turn
-            it off for finer detail. Either way, you get a 512 × 512 image.
+            it off for finer detail.
           </div>
         )}
       </div>

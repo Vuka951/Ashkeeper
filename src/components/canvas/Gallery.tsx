@@ -185,7 +185,7 @@ export default function Gallery({
                   decoding="async"
                   src={uri(entry.thumbnail)}
                   alt=""
-                  className="aspect-square w-full rounded-lg object-cover group-hover:brightness-110"
+                  className="aspect-square w-full rounded-lg object-contain group-hover:brightness-110"
                 />
                 <span className="mt-2 block truncate text-sm group-hover:text-ember">
                   {entry.request.description}
@@ -318,13 +318,16 @@ function Detail({
     r.community &&
       !status?.community?.some((a) => a.id === r.community) &&
       r.lora_name,
+    r.controls?.second &&
+      !status?.community?.some((a) => a.id === r.controls?.second) &&
+      "Second LoRA",
   ].filter(Boolean);
   const busy = deleting || save.isPending || sending;
   const error = image.error || save.error;
   return (
     <div className="grid gap-5 sm:grid-cols-2 min-[500px]:grid-cols-2">
       <img
-        className="aspect-square w-full rounded-xl"
+        className="aspect-square w-full object-contain rounded-xl"
         src={uri(image.data ?? entry.thumbnail)}
         alt={r.description}
       />
@@ -365,6 +368,16 @@ function Detail({
           Seed {r.seed}
           {r.preset && " · " + r.preset}
           {r.quick && " · Quick draft"}
+          {r.controls?.landscape && " · Landscape"}
+          {r.controls?.portrait && " · Portrait"}
+          {r.controls?.steps && " · " + r.controls.steps + " steps"}
+          {r.controls?.guidance && " · CFG " + r.controls.guidance}
+          {r.controls?.strength && " · LoRA × " + r.controls.strength}
+          {r.controls?.second &&
+            " · Second × " + (r.controls.second_strength ?? 1)}
+        </p>
+        <p className="wrap-anywhere">
+          {r.controls?.negative && "Negative prompt · " + r.controls.negative}
         </p>
         {r.prompt !== r.description.trim() && (
           <details className="mt-3">

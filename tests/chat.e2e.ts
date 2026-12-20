@@ -365,11 +365,22 @@ test.beforeEach(async ({ page }) => {
                   : localStorage.getItem("oak")
                     ? [{ title: "Oak", id: "sd15-oak", bytes: 2132000000 }]
                     : [],
-                community: localStorage.getItem("stone")
-                  ? [{ title: "Stone", id: "xladdon-stone", bytes: 400000000 }]
-                  : localStorage.getItem("ink")
-                    ? [{ title: "Ink", id: "addon-ink", bytes: 4500000 }]
-                    : [],
+                community: localStorage.getItem("twoAdapters")
+                  ? [
+                      { title: "Ink", id: "addon-ink", bytes: 4500000 },
+                      { title: "Chalk", id: "addon-chalk", bytes: 5600000 },
+                    ]
+                  : localStorage.getItem("stone")
+                    ? [
+                        {
+                          title: "Stone",
+                          id: "xladdon-stone",
+                          bytes: 400000000,
+                        },
+                      ]
+                    : localStorage.getItem("ink")
+                      ? [{ title: "Ink", id: "addon-ink", bytes: 4500000 }]
+                      : [],
                 ready: !localStorage.getItem("noEngine"),
                 installed: JSON.parse(localStorage.getItem("art") ?? "[]"),
                 loras: JSON.parse(localStorage.getItem("loras") ?? "[]"),
@@ -3988,3 +3999,71 @@ test("Office attachments share a question", async ({ page }) => {
   expect(request).toContain("Blue kettle");
   expect(request).toContain("37082");
 });
+for (const width of [580, 1440])
+  test(
+    "Canvas variations and generation controls at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+      await page.evaluate(() => localStorage.setItem("twoAdapters", "yes"));
+      await page.reload();
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByRole("button", { name: "Canvas", exact: true }).click();
+      const d = page.getByRole("dialog");
+      await d.getByRole("button", { name: "LoRAs", exact: true }).click();
+      await page.getByRole("button", { name: /Ink.*Use/ }).click();
+      await d.getByText(/Generation settings ·/).click();
+      await checkFormControls(d);
+      for (const label of [
+        "Aspect ratio",
+        "Variations",
+        "Steps",
+        "Guidance (CFG)",
+        "Negative prompt",
+      ]) {
+        await d
+          .getByRole(
+            label === "Aspect ratio" || label === "Variations"
+              ? "combobox"
+              : label === "Negative prompt"
+                ? "textbox"
+                : "spinbutton",
+            { name: label, exact: true },
+          )
+          .focus();
+        await checkFormControls(d);
+      }
+      await d.getByLabel("LoRA strength").fill("0.8");
+      await checkFormControls(d);
+      await d.getByLabel("Second LoRA").selectOption("addon-chalk");
+      await checkFormControls(d);
+      await d.getByLabel("Second strength").fill("0.6");
+      await checkFormControls(d);
+      await d.getByLabel("Aspect ratio").selectOption("portrait");
+      await d.getByLabel("Variations").selectOption("3");
+      await d.getByLabel("Steps", { exact: true }).fill("9");
+      await d.getByLabel("Guidance (CFG)").fill("3.5");
+      await d.getByLabel("Negative prompt", { exact: true }).fill("blur");
+      await d.getByLabel("Prompt", { exact: true }).fill("forest");
+      await d.getByLabel("Seed", { exact: true }).fill("4294967295");
+      await d.getByRole("button", { name: "Generate image" }).click();
+      await d.getByLabel("Show variation 1").click();
+      await expect(d.getByText("Seed 4294967295")).toBeVisible();
+      expect(
+        await page.evaluate(() => JSON.parse(localStorage.getItem("render")!)),
+      ).toMatchObject({
+        seed: 1,
+        community: "addon-ink",
+        controls: {
+          strength: 0.8,
+          second: "addon-chalk",
+          second_strength: 0.6,
+          portrait: true,
+          negative: "blur",
+          steps: 9,
+          guidance: 3.5,
+        },
+      });
+    },
+  );
