@@ -1,3 +1,4 @@
+import type { BatchItem } from "../../lib/utils/modelBatch";
 import { useState, type ReactNode } from "react";
 import { SlidersHorizontal, RotateCcw } from "lucide-react";
 import { FIELD, BUTTON } from "../../lib/constants/styles";
@@ -12,18 +13,13 @@ const types = [
   "Voice",
   "Studio",
 ] as const;
-export type Entry = {
-  id: string;
+export type Entry = BatchItem & {
   type: (typeof types)[number];
-  name: string;
   keywords: string;
-  bytes: number;
-  installed: boolean;
-  blocked?: string;
   row: ReactNode;
 };
 export const defaults = { query: "", status: "", type: "", sort: "" };
-type Filters = typeof defaults;
+export type Filters = typeof defaults;
 export function statusOf(item: Entry) {
   return item.installed
     ? "Installed"
@@ -54,10 +50,12 @@ export default function LibraryFilters({
   value,
   change,
   count,
+  hideStatus = false,
 }: {
   value: Filters;
   change: (v: Filters) => void;
   count?: number;
+  hideStatus?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const chosen = [value.status, value.type, value.sort].filter(Boolean).length;
@@ -85,20 +83,24 @@ export default function LibraryFilters({
         <div
           className={
             (expanded ? "grid" : "hidden") +
-            " w-full grid-cols-3 gap-2 md:grid md:w-[58%]"
+            (hideStatus
+              ? " w-full grid-cols-2 gap-2 md:grid md:w-[42%]"
+              : " w-full grid-cols-3 gap-2 md:grid md:w-[58%]")
           }
         >
-          <select
-            className={FIELD}
-            aria-label="Model status"
-            value={value.status}
-            onChange={(e) => change({ ...value, status: e.target.value })}
-          >
-            <option value="">All statuses</option>
-            <option>Installed</option>
-            <option>Missing</option>
-            <option>Unavailable</option>
-          </select>
+          {!hideStatus && (
+            <select
+              className={FIELD}
+              aria-label="Model status"
+              value={value.status}
+              onChange={(e) => change({ ...value, status: e.target.value })}
+            >
+              <option value="">All statuses</option>
+              <option>Installed</option>
+              <option>Missing</option>
+              <option>Unavailable</option>
+            </select>
+          )}
           <select
             className={FIELD}
             aria-label="Model type"

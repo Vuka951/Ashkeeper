@@ -11,6 +11,7 @@ import type { Inventory, Step } from "../utils/setup";
 import { label } from "../utils/models";
 
 type Files = {
+  linked: string[];
   sizes: Record<string, number>;
   vision: { id: string; name: string; model: string | null; bytes: number }[];
 };
@@ -98,6 +99,10 @@ async function readAssets() {
   return {
     items,
     shared: sizes.shared,
+    linked: files.linked,
+    free: device.free,
+    sharedMissing: studio.shared ?? 0,
+    studioRuntime: studio.runtime,
     total: Object.values(sizes).reduce((a, b) => a + b, 0),
   };
 }

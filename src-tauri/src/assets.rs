@@ -72,7 +72,13 @@ fn inventory(store: &Store) -> Result<serde_json::Value, String> {
             }))
         })
         .collect::<Vec<_>>();
-    Ok(serde_json::json!({"sizes":sizes,"vision":vision}))
+    let folder = store.0.join("models");
+    let linked: Vec<_> = models
+        .iter()
+        .filter(|m| m.path.parent() != Some(folder.as_path()) || m.path.is_symlink())
+        .map(|m| &m.id)
+        .collect();
+    Ok(serde_json::json!({"sizes":sizes,"vision":vision,"linked":linked}))
 }
 
 #[tauri::command]
@@ -154,6 +160,26 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
+    }
+    #[test]
+    fn distinguishes_imports_from_managed_downloads() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store(root.path().to_owned());
+        store.init().unwrap();
+        let import = root.path().join("linked.gguf");
+        fs::write(&import, b"GGUF").unwrap();
+        fs::write(root.path().join("models/download.gguf"), b"GGUF").unwrap();
+        store
+            .open()
+            .unwrap()
+            .execute("INSERT INTO models VALUES (?1)", [import.to_string_lossy()])
+            .unwrap();
+        let models = models::inventory(&store).unwrap();
+        let linked = models.iter().find(|m| m.path == import).unwrap();
+        assert_eq!(
+            inventory(&store).unwrap()["linked"],
+            serde_json::json!([linked.id])
+        );
     }
     #[cfg(unix)]
     #[test]

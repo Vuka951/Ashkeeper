@@ -42,6 +42,7 @@ test.beforeEach(async ({ page }) => {
           switch (cmd) {
             case "model_assets":
               return {
+                linked: ["other"],
                 sizes: {
                   encoder: 639150592,
                   whisper: 147951465,
@@ -64,7 +65,7 @@ test.beforeEach(async ({ page }) => {
               return {
                 ocr: true,
                 ram: 8 * 2 ** 30,
-                free: 30e9,
+                free: localStorage.getItem("lowSpace") ? 1e8 : 30e9,
                 cpu: "Apple M1",
                 os: "macos",
                 arch: "aarch64",
@@ -429,6 +430,8 @@ test.beforeEach(async ({ page }) => {
                 },
               ];
             case "download_kokoro":
+              if (localStorage.getItem("voiceFail"))
+                throw Error("Voice download failed");
               localStorage.setItem("kokoro", "yes");
               return;
             case "voice_session":
@@ -3250,3 +3253,133 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440]) {
+  test(
+    "model batch downloads and removals at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Settings");
+      await click("Model library");
+      await click("Select models");
+      const d = page.getByRole("dialog", { name: "Select models" });
+      const search = d.getByRole("searchbox");
+      if (width === 580) await click("Filters");
+      await checkFormControls(d);
+      await search.focus();
+      await checkFormControls(d);
+      await search.fill("vision");
+      await click("Select all shown");
+      await search.fill("Emma");
+      await click("Select all shown");
+      await expect(
+        d.getByText(/2 selected · 1.04 GB to download/),
+      ).toBeVisible();
+      await expect(d.getByText(/Allow 2.54 GB/)).toBeVisible();
+      await search.fill("");
+      await page.screenshot({
+        path: info.outputPath("batch-" + width + ".png"),
+      });
+      await click("Review");
+      await expect(
+        page.getByText("Kokoro", { exact: false }).first(),
+      ).toBeVisible();
+      await click("Download 2 models");
+      await expect(page.getByText("2 of 2 models downloaded")).toBeVisible();
+      await click("Done");
+      await click("Select models");
+      await click("Remove");
+      await page.getByRole("checkbox", { name: "Other · Chat" }).check();
+      await expect(d.getByText(/Free up about 0 MB/)).toBeVisible();
+      await click("Clear");
+      await page
+        .getByRole("checkbox", { name: "Small-Music · Studio" })
+        .check();
+      await expect(d.getByText(/Free up about 0.92 GB/)).toBeVisible();
+      await page.getByRole("checkbox", { name: "Small-SFX · Studio" }).check();
+      await expect(d.getByText(/Free up about 2.62 GB/)).toBeVisible();
+      await click("Review");
+      await click("Back");
+      await click("Clear");
+      await search.fill("Kokoro");
+      await click("Select all shown");
+      await search.fill("vision");
+      await click("Select all shown");
+      await click("Review");
+      const calls = () =>
+        page.evaluate(
+          () => JSON.parse(sessionStorage.getItem("ipc")!) as string[],
+        );
+      expect(await calls()).not.toContain("remove_model");
+      await page.screenshot({
+        path: info.outputPath("review-" + width + ".png"),
+      });
+      await click("Remove 2 models");
+      await expect(page.getByText("2 of 2 models removed")).toBeVisible();
+      await click("Done");
+      expect((await calls()).filter((c) => c === "remove_model")).toHaveLength(
+        2,
+      );
+      await expect(
+        page.getByRole("button", { name: "Download Kokoro" }),
+      ).toBeVisible();
+    },
+  );
+}
+test("model batch blocks insufficient space and preserves completed downloads on failure", async ({
+  page,
+}) => {
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.evaluate(() => localStorage.setItem("lowSpace", "yes"));
+  await click("Settings");
+  await click("Model library");
+  await click("Select models");
+  await click("Select all shown");
+  await expect(page.getByText(/Not enough free space/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Review" })).toBeDisabled();
+  await page.evaluate(() => {
+    localStorage.removeItem("lowSpace");
+    localStorage.setItem("voiceFail", "yes");
+  });
+  await page.reload();
+  await click("Settings");
+  await click("Model library");
+  await click("Select models");
+  await page.getByRole("checkbox", { name: /Vision/ }).check();
+  await page.getByRole("checkbox", { name: /Kokoro/ }).check();
+  await click("Review");
+  await click("Download 2 models");
+  await expect(page.getByText("1 of 2 models downloaded")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Voice download failed");
+  await click("Done");
+  await expect(
+    page.getByRole("button", { name: /Remove Vision/ }),
+  ).toBeVisible();
+});
+test("model batch stops before the next item", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("pauseDownload", "yes"));
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Settings");
+  await click("Model library");
+  await click("Select models");
+  await page.getByRole("checkbox", { name: /Qwen.*Chat/ }).check();
+  await page.getByRole("checkbox", { name: /SD-Turbo/ }).check();
+  await click("Review");
+  await click("Download 2 models");
+  await expect(page.getByRole("status")).toContainText("Qwen");
+  await click("Stop after current item");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-download")));
+  await expect(
+    page.getByText("1 of 2 models downloaded · Stopped"),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(sessionStorage.getItem("ipc")!)),
+  ).not.toContain("download_image_model");
+});

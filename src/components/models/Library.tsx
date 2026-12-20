@@ -2,7 +2,8 @@ import { useState } from "react";
 import Catalog from "./Catalog";
 import FeatureModels, { FeatureRow } from "./FeatureModels";
 import { useAssets } from "../../lib/queries/useAssets";
-import { Search, HardDrive } from "lucide-react";
+import ModelBatch from "./ModelBatch";
+import { ListChecks, Search, HardDrive } from "lucide-react";
 import Remove from "./Remove";
 import QuickDownload from "./QuickDownload";
 import { ImageNotice, ImageDownloadError } from "../canvas/ImageDownloads";
@@ -10,7 +11,7 @@ import type { CanvasState } from "../../lib/queries/useCanvas";
 import { imageModels, type CanvasAsset } from "../../lib/constants/canvas";
 import { Check, FolderOpen } from "lucide-react";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
-import { ROW } from "../../lib/constants/styles";
+import { BUTTON, ROW } from "../../lib/constants/styles";
 import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import { label, size } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
@@ -45,6 +46,7 @@ export default function Library({
   openCanvas: (id: CanvasAsset) => void;
 }) {
   const assets = useAssets();
+  const [batch, setBatch] = useState(false);
   const busy = !!install.active || canvas.download.isPending || assets.busy;
   const [browse, setBrowse] = useState<"chat" | "images" | "loras">();
   const catalog = quickDownloads.map((item) => ({
@@ -75,6 +77,8 @@ export default function Library({
   const quick: Entry[] = catalog.map(
     ({ name, variant, description, bytes, local }) => ({
       id: variant,
+      removeId: local?.id,
+      installId: variant,
       type: "Chat",
       name,
       keywords: [description, local?.name, "GGUF"].join(" "),
@@ -105,6 +109,8 @@ export default function Library({
       const installed = images.installed.includes(m.id);
       quick.push({
         id: m.id,
+        removeId: m.id,
+        installId: m.id,
         type: "Images",
         name: m.name,
         keywords: "Canvas " + m.description,
@@ -138,6 +144,7 @@ export default function Library({
       : []),
   ].map((m) => ({
     id: m.id,
+    removeId: m.id,
     type: m.type === "LoRA" ? "LoRAs" : "Images",
     name: m.title,
     keywords: "Canvas " + m.type,
@@ -161,6 +168,7 @@ export default function Library({
   }));
   const imported: Entry[] = others.map((m) => ({
     id: m.id,
+    removeId: m.id,
     type: "Chat",
     name: label(m.name),
     keywords: "GGUF " + m.name,
@@ -187,6 +195,11 @@ export default function Library({
   const featureProps = { assets, busy, openDocuments };
   const features: Entry[] = (files?.items ?? []).map((item) => ({
     id: "asset:" + item.id,
+    removeId: "asset:" + item.id,
+    installId: item.kind,
+    model: item.model,
+    python: item.python,
+    disk: item.disk,
     name: item.name,
     type: (
       {
@@ -224,6 +237,15 @@ export default function Library({
     install.dismiss();
     close();
   }
+  if (batch && files)
+    return (
+      <ModelBatch
+        inventory={inventory}
+        files={files}
+        initial={filters}
+        close={() => setBatch(false)}
+      />
+    );
   return (
     <Sheet
       wide
@@ -251,6 +273,20 @@ export default function Library({
           installed={inventory.filter((i) => i.installed).length}
           missing={inventory.filter((i) => statusOf(i) === "Missing").length}
         />
+        <button
+          className={BUTTON + " text-ember min-h-control px-2 hover:bg-hover"}
+          disabled={
+            busy ||
+            !files ||
+            !images ||
+            assets.query.isError ||
+            canvas.status.isError
+          }
+          onClick={() => setBatch(true)}
+        >
+          <ListChecks size={17} />
+          Select models
+        </button>
       </div>
       <LibraryFilters
         value={filters}

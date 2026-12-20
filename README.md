@@ -74,6 +74,8 @@ On macOS you can see microphone permission before recording. Test **Microphone**
 
 Open **Settings → Model library** to see how much space your models use. The total includes linked files and counts shared Studio files once. It excludes runtimes, system voices and saved work. Missing models show their download size. A voice pack can take more space after unpacking.
 
+Choose **Select models** to download or remove several models together. **Select all shown** applies to the current results. Selections stay checked when you change filters. Review the full list and storage estimate before confirming. Linked files stay on disk. Setup space includes an allowance for temporary files and runtimes. Ashkeeper processes one model at a time and keeps completed changes if you stop or a step fails.
+
 Search the list by model name, feature or voice. Combine status and type filters to find, for example, missing vision adapters. On smaller screens, open **Filters** to see the menus. Sort by name or size across the whole list. Installed models use disk size and missing models use download size. **Reset** restores the grouped view.
 
 - Install a compatible chat model to see its vision adapter. If you remove the chat model, you can still remove its adapter separately.
