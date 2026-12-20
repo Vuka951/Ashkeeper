@@ -1,6 +1,6 @@
 import type { Attachment, Cinder, Message, Picture } from "../types/chat";
 import { location, type Passage } from "../queries/library";
-import { excerpt } from "./files";
+import { attachmentText } from "./files";
 // Keep each picture's position even when the selection includes uploaded files.
 function canvasContext(images: Picture[]) {
   const count = images.filter((p) => p.canvas).length;
@@ -102,7 +102,7 @@ export function prompt(
         ? "File excerpt from " +
           file.name +
           "\n<source>\n" +
-          excerpt(file.text, text) +
+          attachmentText(file, text) +
           "\n</source>\nQuestion: " +
           text
         : file?.images

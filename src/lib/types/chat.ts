@@ -65,6 +65,7 @@ export type Attachment = {
   name: string;
   text: string;
   images?: Picture[];
+  documents?: { name: string; text: string }[];
   coverage?: string;
   asText?: boolean;
 };

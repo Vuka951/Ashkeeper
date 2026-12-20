@@ -1,6 +1,6 @@
 {
   "name": "ashkeeper",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -23,6 +23,7 @@
     "@radix-ui/react-switch": "^1.4.4",
     "@tanstack/react-query": "^5.108.7",
     "@tauri-apps/api": "^2.13.0",
+    "fflate": "^0.8.4",
     "lucide-react": "^1.91.0",
     "motion": "^15.0.2",
     "pdfjs-dist": "^6.5.438",

@@ -67,7 +67,12 @@ export async function readAttachment(
   let text = "";
   let scans = 0;
   let coverage;
-  if (file.name.toLowerCase().endsWith(".pdf")) {
+  if (/\.(docx|xlsx|pptx|odt|epub|html?)$/i.test(file.name)) {
+    const parts = await (await import("./documents")).sections(file);
+    parts.forEach((value, i) => pages?.push({ page: i + 1, text: value }));
+    text = parts.map((v, i) => "[Section " + (i + 1) + "] " + v).join("\n");
+    coverage = parts.length + " sections. ";
+  } else if (file.name.toLowerCase().endsWith(".pdf")) {
     const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
     pdf.GlobalWorkerOptions.workerSrc = (
       await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")
@@ -140,7 +145,7 @@ export async function readAttachment(
     asText: scans > 0,
   };
 }
-export function excerpt(source: string, question: string) {
+export function excerpt(source: string, question: string, limit = 4) {
   const words = new Set(
     question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
   );
@@ -155,8 +160,21 @@ export function excerpt(source: string, question: string) {
   );
   return chunks
     .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
+    .slice(0, limit)
     .sort((a, b) => a.i - b.i)
     .map((x) => x.text)
     .join("\n");
+}
+
+export function attachmentText(file: Attachment, question: string) {
+  if (!file.documents) return excerpt(file.text, question);
+  return file.documents
+    .map(
+      (d) =>
+        "File: " +
+        d.name +
+        "\n" +
+        excerpt(d.text, question, Math.floor(4 / file.documents!.length)),
+    )
+    .join("\n\n");
 }

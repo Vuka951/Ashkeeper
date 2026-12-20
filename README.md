@@ -123,7 +123,9 @@ Give the Keeper a rulebook, a handful of notes or the source files for a project
 4. Choose **Use in chat** to attach the selection. Each question retrieves up to four excerpts from those documents. Click a numbered source under the answer to read the saved passage and see the PDF page or text passage number. Check the quotes yourself. A model can miss an answer or cite the wrong number.
 5. The chat remembers its selection when you reopen it. Click the **×** beside Library to disconnect it before attaching other files. Start a new chat for a clean slate.
 
-Library accepts PDFs and UTF-8 files including Markdown and code. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
+Choose a folder to review changes and index new or modified files. Library checks it every minute while open. Reopening requires choosing the folder again. Missing originals leave their saved copies intact. Open a cited passage to see nearby indexed text.
+
+Library and chat attachments accept PDF, DOCX, PPTX, XLSX, ODT, EPUB, HTML and UTF-8 files including CSV, Markdown and code. Chat accepts up to four documents at once. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
 
 Imports are snapshots. Use **Replace** beside a document to select a newer file with the same name. The old index stays available until the new passages are ready. Linked chats keep the document ID. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. The database is unencrypted. After setup, searches and answers work offline.
 

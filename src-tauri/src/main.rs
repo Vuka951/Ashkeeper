@@ -5,6 +5,7 @@ mod data;
 mod diagnostics;
 mod engine;
 mod examples;
+mod folders;
 mod hub;
 mod library;
 mod memory;
@@ -30,6 +31,7 @@ fn main() {
                 eprintln!("Storage maintenance failed: {e}");
             }
             app.manage(db);
+            app.manage(folders::Folder::default());
 
             app.manage(hub::Hub::default());
 
@@ -51,6 +53,10 @@ fn main() {
             diagnostics::offline_example,
             voice::offline_mic,
             setup::install_python,
+            folders::scan_folder,
+            folders::folder_file,
+            folders::forget_folder,
+            library::read_passages,
             library::shelves,
             library::install_encoder,
             library::import_document,

@@ -17,6 +17,7 @@ pub struct Book {
     name: String,
     shelf: String,
     parts: usize,
+    digest: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Shelves {
@@ -25,6 +26,7 @@ pub struct Shelves {
 }
 #[derive(Serialize)]
 pub struct Hit {
+    book: i64,
     name: String,
     shelf: String,
     part: usize,
@@ -80,7 +82,7 @@ fn path(s: &Store) -> std::path::PathBuf {
 #[tauri::command]
 pub fn shelves(store: State<Store>) -> Result<Shelves, String> {
     let db = store.open()?;
-    let mut q=db.prepare("SELECT b.id,b.name,b.shelf,count(*) FROM books b JOIN passages p ON p.book=b.id GROUP BY b.id ORDER BY b.shelf,b.name").map_err(err)?;
+    let mut q=db.prepare("SELECT b.id,b.name,b.shelf,count(*),f.digest FROM books b JOIN passages p ON p.book=b.id LEFT JOIN fingerprints f ON f.book=b.id GROUP BY b.id ORDER BY b.shelf,b.name").map_err(err)?;
     let books = q
         .query_map([], |r| {
             Ok(Book {
@@ -88,6 +90,7 @@ pub fn shelves(store: State<Store>) -> Result<Shelves, String> {
                 name: r.get(1)?,
                 shelf: r.get(2)?,
                 parts: r.get(3)?,
+                digest: r.get(4)?,
             })
         })
         .map_err(err)?
@@ -138,6 +141,7 @@ async fn index(
     shelf: &str,
     pages: Vec<Page>,
     replace: Option<i64>,
+    digest: Option<String>,
     progress: impl Fn(usize, usize),
 ) -> Result<i64, String> {
     if name.trim().is_empty() || shelf.trim().is_empty() {
@@ -195,6 +199,16 @@ async fn index(
         .map_err(err)?;
         tx.last_insert_rowid()
     };
+    if let Some(hash) = digest {
+        tx.execute(
+            "INSERT OR REPLACE INTO fingerprints VALUES(?1,?2)",
+            params![id, hash],
+        )
+        .map_err(err)?;
+    } else {
+        tx.execute("DELETE FROM fingerprints WHERE book=?1", [id])
+            .map_err(err)?;
+    }
     for (i, (c, v)) in chunks.into_iter().zip(vectors).enumerate() {
         tx.execute(
             "INSERT INTO passages(book,part,page,content,vector) VALUES(?1,?2,?3,?4,?5)",
@@ -206,6 +220,7 @@ async fn index(
     Ok(id)
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn import_document(
     store: State<'_, Store>,
     engine: State<'_, Engine>,
@@ -213,14 +228,43 @@ pub async fn import_document(
     shelf: String,
     pages: Vec<Page>,
     replace: Option<i64>,
+    digest: Option<String>,
     progress: Channel<(usize, usize)>,
 ) -> Result<i64, String> {
     engine
-        .with_canvas(index(&store, &name, &shelf, pages, replace, |n, total| {
-            let _ = progress.send((n, total));
-        }))
+        .with_canvas(index(
+            &store,
+            &name,
+            &shelf,
+            pages,
+            replace,
+            digest,
+            |n, total| {
+                let _ = progress.send((n, total));
+            },
+        ))
         .await?
         .ok_or("Import stopped.".into())
+}
+#[tauri::command]
+pub fn read_passages(store: State<Store>, book: i64) -> Result<Vec<Hit>, String> {
+    let db = store.open()?;
+    let mut q=db.prepare("SELECT b.name,b.shelf,p.part,p.page,p.content FROM books b JOIN passages p ON p.book=b.id WHERE b.id=?1 ORDER BY p.part").map_err(err)?;
+    let items = q
+        .query_map([book], |r| {
+            Ok(Hit {
+                book,
+                name: r.get(0)?,
+                shelf: r.get(1)?,
+                part: r.get(2)?,
+                page: r.get(3)?,
+                text: r.get(4)?,
+            })
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    Ok(items)
 }
 fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, String> {
     let db = s.open()?;
@@ -255,6 +299,7 @@ fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, Stri
                 best.push((
                     score,
                     Hit {
+                        book: *id,
                         name: row.get(0).map_err(err)?,
                         shelf: row.get(1).map_err(err)?,
                         part: row.get(2).map_err(err)?,
@@ -363,6 +408,7 @@ mod tests {
                 page(9, &"Potion brewing costs silver. ".repeat(30)),
             ],
             None,
+            None,
             |_, _| {},
         )
         .await
@@ -372,6 +418,7 @@ mod tests {
             "guide.pdf",
             "Other",
             vec![page(2, "How do I heal overnight?")],
+            None,
             None,
             |_, _| {},
         )
@@ -393,6 +440,7 @@ mod tests {
             "Rules",
             vec![page(8, "Resting restores ten hit points.")],
             Some(id),
+            None,
             |_, _| {},
         )
         .await

@@ -1,4 +1,5 @@
-import { location } from "../../lib/queries/library";
+import Reader from "../library/Reader";
+import { location, type Passage } from "../../lib/queries/library";
 import { memo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -109,6 +110,7 @@ export default function MessageList({
   fork: (index: number) => void;
 }) {
   const [editing, edit] = useState<{ index: number; text: string }>();
+  const [citation, read] = useState<Passage>();
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
@@ -138,6 +140,13 @@ export default function MessageList({
           el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
     >
+      {citation?.book && (
+        <Reader
+          book={citation.book}
+          citation={citation}
+          close={() => read(undefined)}
+        />
+      )}
       {editing && (
         <Sheet
           title="Edit message"
@@ -283,6 +292,14 @@ export default function MessageList({
                         <p className="my-2 whitespace-pre-wrap wrap-anywhere">
                           {h.text}
                         </p>
+                        {h.book && (
+                          <button
+                            className={BUTTON + " text-ember min-h-control"}
+                            onClick={() => read(h)}
+                          >
+                            Open cited passage
+                          </button>
+                        )}
                       </details>
                     ))}
                   </section>

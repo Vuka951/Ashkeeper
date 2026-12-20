@@ -15,7 +15,7 @@ import {
 import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
-import { excerpt, readAttachment } from "../../lib/utils/files";
+import { attachmentText, readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
   voice: Voice;
@@ -67,8 +67,26 @@ export default function Composer({
       const adding = sources.every(
         (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name),
       );
-      if (!adding && sources.length > 1)
-        throw Error("Choose up to four images or one document.");
+      if (!adding && sources.length > 1) {
+        if (sources.length > 4 || sources.some((f) => /^image\//.test(f.type)))
+          throw Error(
+            "Choose up to four images or up to four documents separately.",
+          );
+        const documents = [];
+        for (const f of sources) {
+          const doc = await readAttachment(f);
+          if (doc.images) throw Error("Choose images separately.");
+          documents.push({ name: f.name, text: doc.text });
+        }
+        return {
+          name: documents.map((d) => d.name).join(", "),
+          text: documents.map((d) => d.text).join("\n"),
+          documents,
+          coverage:
+            documents.length +
+            " documents · excerpts from each. Reattach for follow-ups.",
+        };
+      }
       const images = file?.asText ? [] : [...(file?.images ?? [])];
       if (adding && images.length + sources.length > 4)
         throw Error(
@@ -194,7 +212,7 @@ export default function Composer({
           </summary>
           {preview && (
             <p className="my-2 max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere">
-              {excerpt(file.text, text.trim())}
+              {attachmentText(file, text.trim())}
             </p>
           )}
         </details>
@@ -282,7 +300,7 @@ export default function Composer({
           className={ICON}
           disabled={busy || read.isPending}
           onClick={() => upload.current?.click()}
-          title="Attach up to four images, a PDF, text or code file"
+          title="Attach up to four images or four documents"
           aria-label="Attach file"
         >
           <Paperclip size={19} />

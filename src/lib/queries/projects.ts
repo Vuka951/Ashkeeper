@@ -20,7 +20,13 @@ export const bookOptions = queryOptions({
   queryFn: () =>
     invoke<{
       installed: boolean;
-      books: { id: number; name: string; shelf: string; parts: number }[];
+      books: {
+        id: number;
+        name: string;
+        shelf: string;
+        parts: number;
+        digest?: string;
+      }[];
     }>("shelves"),
 });
 export function linkedBooks(

@@ -1,5 +1,6 @@
 import { enqueue } from "../../lib/queries/downloads";
-import { useState, useRef } from "react";
+import Reader from "./Reader";
+import { useState, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import {
@@ -82,6 +83,112 @@ export default function Library({
       (n) => status("Downloading " + Math.round(n / 1e6) + " of 639 MB"),
     );
   }
+  type Item = { name: string; digest: string };
+  const [folder, link] = useState<{
+    shelf: string;
+    items: Item[];
+    watch: boolean;
+  }>();
+  const [reader, read] = useState<number>();
+  const [notice, report] = useState("");
+  const cancelled = useRef(false);
+  const oldBook = (item: Item) =>
+    books.find((b) => b.shelf === folder?.shelf && b.name === item.name);
+  const changed =
+    folder?.items.filter((f) => oldBook(f)?.digest !== f.digest) ?? [];
+  async function scan(choose: boolean) {
+    const items = await invoke<Item[] | null>("scan_folder", { choose });
+    if (!items) return;
+    hasFolder.current = true;
+    link({
+      shelf: choose ? collection.trim() : folder!.shelf,
+      items,
+      watch: choose ? true : folder!.watch,
+    });
+  }
+  useEffect(() => {
+    if (!folder?.watch || busy) return;
+    const timer = setTimeout(() => {
+      void scan(false).catch((e) => {
+        fail(String(e));
+        link({ ...folder, watch: false });
+      });
+    }, 60000);
+    return () => clearTimeout(timer);
+  }, [folder, busy]);
+  useEffect(
+    () => () => {
+      if (hasFolder.current) void invoke("forget_folder").catch(() => {});
+    },
+    [],
+  );
+  const hasFolder = useRef(false);
+  async function sync() {
+    if (!folder) return;
+    cancelled.current = false;
+    const selected: number[] = [];
+    const skipped: string[] = [];
+    const hashes = new Set(
+      books
+        .filter((b) => b.shelf === folder.shelf)
+        .map((b) => b.digest)
+        .filter(Boolean),
+    );
+    for (const [i, item] of changed.entries()) {
+      if (cancelled.current) break;
+      const prev = oldBook(item);
+      if (!prev && hashes.has(item.digest)) {
+        skipped.push(item.name);
+        continue;
+      }
+      const buffer = await invoke<ArrayBuffer>("folder_file", item);
+      const file = new File([buffer], item.name);
+      const id = await indexFile(
+        file,
+        folder.shelf,
+        prev?.id,
+        item.digest,
+        i + 1 + " / " + changed.length + " · ",
+      );
+      hashes.add(item.digest);
+      selected.push(id);
+    }
+    if (selected.length) {
+      setShelf(folder.shelf);
+      select(selected);
+      add(false);
+    }
+    report(
+      selected.length +
+        " indexed. " +
+        (skipped.length
+          ? "Duplicate content skipped: " + skipped.join(", ")
+          : ""),
+    );
+  }
+  async function indexFile(
+    file: File,
+    group: string,
+    replace?: number,
+    digest?: string,
+    prefix = "",
+  ) {
+    status(prefix + "Reading " + file.name);
+    const pages: { page: number; text: string }[] = [];
+    const a = await readAttachment(file, pages);
+    if (!a.text) throw Error("Choose a supported document.");
+    const progress = new Channel<[number, number]>();
+    progress.onmessage = ([n, total]) =>
+      status(prefix + file.name + " · " + n + " of " + total + " passages");
+    return invoke<number>("import_document", {
+      name: file.name,
+      replace,
+      digest,
+      shelf: group,
+      pages: pages.length ? pages : [{ text: a.text }],
+      progress,
+    });
+  }
   async function ingest(
     list: File[],
     replace?: { name: string; shelf: string; id: number },
@@ -94,23 +201,37 @@ export default function Library({
       throw Error(
         "Choose a newer copy of " + replace.name + " with the same filename.",
       );
+    cancelled.current = false;
+    const hashes = new Set(
+      books
+        .filter((b) => b.shelf === group)
+        .map((b) => b.digest)
+        .filter(Boolean),
+    );
+    const duplicates = [];
     for (const file of list) {
-      status("Reading " + file.name);
-      const pages: { page: number; text: string }[] = [];
-      const a = await readAttachment(file, pages);
-      if (!a.text) throw Error("Choose a PDF, text or code file.");
-      const progress = new Channel<[number, number]>();
-      progress.onmessage = ([n, total]) =>
-        status(file.name + " · " + n + " of " + total + " passages");
-      const id = await invoke<number>("import_document", {
-        name: file.name,
-        replace: replace?.id,
-        shelf: group,
-        pages: pages.length ? pages : [{ text: a.text }],
-        progress,
-      });
+      if (cancelled.current) break;
+      if (file.size > 20_000_000)
+        throw Error("Choose a file smaller than 20 MB.");
+      const digest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
+        ),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+      if (!replace && hashes.has(digest)) {
+        duplicates.push(file.name);
+        continue;
+      }
+      const id = await indexFile(file, group, replace?.id, digest);
+      hashes.add(digest);
       if (!replace) select((old) => [...old, id]);
     }
+    report(
+      duplicates.length
+        ? "Duplicate content skipped: " + duplicates.join(", ")
+        : "",
+    );
     add(false);
   }
   return (
@@ -129,6 +250,62 @@ export default function Library({
         <BookOpen size={16} />
         Read Ashkeeper guide
       </button>
+      {reader != null && <Reader book={reader} close={() => read(undefined)} />}
+      {notice && (
+        <p role="status" className="mb-2 text-sm text-muted">
+          {notice}
+        </p>
+      )}
+      {folder && (
+        <div className="mb-3 rounded-lg bg-sidebar p-3 text-sm">
+          <p>
+            {folder.shelf} · {folder.items.length} files · {changed.length} new
+            or changed
+          </p>
+          <details>
+            <summary className="cursor-pointer text-muted">
+              Review changes
+            </summary>
+            <ul className="max-h-28 overflow-auto">
+              {changed.map((f) => (
+                <li key={f.name} className="wrap-anywhere">
+                  {oldBook(f) ? "Replace" : "Add"} · {f.name}
+                </li>
+              ))}
+            </ul>
+          </details>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button
+              className={ACTION}
+              disabled={!!busy || !changed.length}
+              onClick={() => run("Indexing…", sync)}
+            >
+              Index changes
+            </button>
+            <button
+              className={BUTTON}
+              disabled={!!busy}
+              onClick={() => run("Checking…", () => scan(false))}
+            >
+              Refresh folder
+            </button>
+            <button
+              className={BUTTON}
+              disabled={!!busy}
+              onClick={() => {
+                link(undefined);
+                void invoke("forget_folder");
+              }}
+            >
+              Disconnect
+            </button>
+          </div>
+          <p className="mt-2 text-caption text-muted">
+            Checks once a minute while Library is open. Removed files keep their
+            indexed copy.
+          </p>
+        </div>
+      )}
       {guide && <Guide close={() => readGuide(false)} />}
       {(failure || error) && (
         <p role="alert" className="mb-3 text-sm text-danger">
@@ -142,7 +319,13 @@ export default function Library({
         >
           <span className="wrap-anywhere">{busy}</span>
           {(busy.includes("passages") || busy === "Searching…") && (
-            <button className={BUTTON} onClick={() => void stop()}>
+            <button
+              className={BUTTON}
+              onClick={() => {
+                cancelled.current = true;
+                void stop();
+              }}
+            >
               Stop
             </button>
           )}
@@ -186,9 +369,10 @@ export default function Library({
                 ))}
               </datalist>
               <p className="my-3 text-sm text-muted">
-                Choose PDFs, Markdown, code or plain text. Up to 20 MB per file
-                and 100 pages per PDF, including 10 scanned pages. Library keeps
-                a local copy of the text.
+                Choose PDFs, DOCX, EPUB, XLSX, PPTX, ODT, HTML, CSV, Markdown,
+                code or plain text. Up to 20 MB per file and 100 pages per PDF,
+                including 10 scanned pages. Library keeps a local copy of the
+                text.
               </p>
               <input
                 hidden
@@ -202,7 +386,7 @@ export default function Library({
                   if (list.length) void run("Reading…", () => ingest(list));
                 }}
               />
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 <button
                   className={ACTION}
                   disabled={!collection.trim()}
@@ -210,6 +394,13 @@ export default function Library({
                 >
                   <Plus size={16} />
                   Choose files
+                </button>
+                <button
+                  className={BUTTON + " min-h-control"}
+                  disabled={!collection.trim()}
+                  onClick={() => run("Checking folder…", () => scan(true))}
+                >
+                  Choose folder
                 </button>
                 {!!books.length && (
                   <button className={BUTTON} onClick={() => add(false)}>
@@ -292,6 +483,32 @@ export default function Library({
                     : "Use all " + scope.length + " in chat"}
                 </button>
               </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted">
+                  Study selected sources
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {[
+                    "Summarise the main points",
+                    "Create five question and answer flashcards",
+                    "Write a short quiz with an answer key",
+                  ].map((task) => (
+                    <button
+                      key={task}
+                      className={BUTTON + " min-h-control text-ember"}
+                      onClick={() =>
+                        apply(
+                          scope,
+                          task +
+                            " using the retrieved passages. Cite each source.",
+                        )
+                      }
+                    >
+                      {task}
+                    </button>
+                  ))}
+                </div>
+              </details>
               {hits ? (
                 <>
                   <button
@@ -305,6 +522,14 @@ export default function Library({
                       <div key={i} className="py-3 text-sm wrap-anywhere">
                         <p className="mb-1 text-lilac">{location(h)}</p>
                         {h.text}
+                        {h.book && (
+                          <button
+                            className={BUTTON + " ml-2 text-ember"}
+                            onClick={() => read(h.book)}
+                          >
+                            Read source
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -322,8 +547,8 @@ export default function Library({
                             onChange={(e) =>
                               select(
                                 e.target.checked
-                                  ? [...ids, b.id]
-                                  : ids.filter((i) => i !== b.id),
+                                  ? [...selection, b.id]
+                                  : selection.filter((i) => i !== b.id),
                               )
                             }
                           />
@@ -335,6 +560,13 @@ export default function Library({
                             </span>
                           </span>
                         </label>
+                        <button
+                          className={ICON}
+                          aria-label={"Read " + b.name}
+                          onClick={() => read(b.id)}
+                        >
+                          <BookOpen size={16} />
+                        </button>
                         <label
                           className={ICON}
                           title={"Replace " + b.name + " with an updated copy"}

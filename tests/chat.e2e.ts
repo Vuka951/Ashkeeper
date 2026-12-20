@@ -1,3 +1,4 @@
+import { zipSync, strToU8 } from "fflate";
 import { test, expect, type Locator } from "@playwright/test";
 import type { Chat } from "../src/lib/types/chat";
 
@@ -151,6 +152,21 @@ test.beforeEach(async ({ page }) => {
                 installed: true,
                 books: JSON.parse(localStorage.getItem("testBooks") ?? "[]"),
               };
+            case "scan_folder":
+              return [{ name: "Folder/notes.md", digest: "hash" }];
+            case "folder_file":
+              return new TextEncoder().encode("From the folder").buffer;
+            case "forget_folder":
+              return;
+            case "read_passages":
+              return [
+                {
+                  book: 12,
+                  name: "guide.md",
+                  part: 1,
+                  text: localStorage.getItem("excerpt"),
+                },
+              ];
             case "import_document": {
               if ("replace" in args && args.replace)
                 localStorage.setItem("replaced", String(args.replace));
@@ -161,7 +177,15 @@ test.beforeEach(async ({ page }) => {
               };
               localStorage.setItem(
                 "testBooks",
-                JSON.stringify([{ name, shelf, parts: 1, id: 12 }]),
+                JSON.stringify([
+                  {
+                    name,
+                    shelf,
+                    parts: 1,
+                    id: 12,
+                    digest: "digest" in args ? args.digest : null,
+                  },
+                ]),
               );
               localStorage.setItem("excerpt", pages[0].text);
               return 12;
@@ -170,6 +194,7 @@ test.beforeEach(async ({ page }) => {
               return [
                 {
                   name: "guide.md",
+                  book: 12,
                   shelf: "Campaign",
                   part: 1,
                   page: null,
@@ -2682,6 +2707,9 @@ for (const width of [1440, 580]) {
       .click();
     await page.getByText(/Campaign .*guide.md/).click();
     await expect(page.getByText("The bell opens the crypt.")).toBeVisible();
+    await click("Open cited passage");
+    await expect(d.getByText("1 / 1")).toBeVisible();
+    await page.keyboard.press("Escape");
     await click("Library · 1 document");
     await click("Remove guide.md");
     await click("Remove document");
@@ -3899,4 +3927,51 @@ test("data ownership keeps temporary drafts and replies out of storage and expor
   await page.getByLabel("Data and storage").click();
   await page.getByText("Save backup").click();
   await expect(page.getByText("Saved /backup.ashkeeper")).toBeVisible();
+});
+
+test("Library folder skips unchanged files", async ({ page }) => {
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Collection").fill("Campaign");
+  await d.getByText("Choose folder").click();
+  await d.getByText("Index changes").click();
+  await expect(d.getByText(/0 new or changed/)).toBeVisible();
+  await expect(d.getByText("Index changes")).toBeDisabled();
+});
+test("Office attachments share a question", async ({ page }) => {
+  await page
+    .locator("input[type=file]")
+    .first()
+    .setInputFiles([
+      {
+        name: "letter.docx",
+        mimeType: "application/zip",
+        buffer: Buffer.from(
+          zipSync({
+            "word/document.xml": strToU8("<root><p>Blue kettle</p></root>"),
+          }),
+        ),
+      },
+      {
+        name: "items.xlsx",
+        mimeType: "application/zip",
+        buffer: Buffer.from(
+          zipSync({
+            "xl/worksheets/sheet1.xml": strToU8(
+              "<sheet><row><c><v>37082</v></c></row></sheet>",
+            ),
+          }),
+        ),
+      },
+    ]);
+  await expect(page.getByText(/letter.docx/).first()).toBeVisible();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Find the kettle");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  const request = await page.evaluate(() =>
+    localStorage.getItem("lastRequest"),
+  );
+  expect(request).toContain("Blue kettle");
+  expect(request).toContain("37082");
 });
