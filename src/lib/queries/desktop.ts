@@ -3,11 +3,11 @@ import { quickDownloads } from "../constants/downloads";
 import type { Variant } from "../constants/downloads";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
-import type { Chat, Model } from "../types/chat";
+import type { Chat, ChatSummary, Model } from "../types/chat";
 import type { prompt } from "../utils/prompt";
 export const historyOptions = queryOptions({
   queryKey: ["history"],
-  queryFn: () => invoke<Chat[]>("history"),
+  queryFn: () => invoke<ChatSummary[]>("history"),
 });
 export const modelOptions = queryOptions({
   queryKey: ["models"],

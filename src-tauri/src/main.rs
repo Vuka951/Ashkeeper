@@ -96,6 +96,9 @@ fn main() {
             store::load_cinders,
             store::save_cinders,
             store::history,
+            store::load_chat,
+            store::organize_chat,
+            store::undo_delete,
             store::chat_image,
             store::save_chat,
             store::delete_chat

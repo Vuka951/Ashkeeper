@@ -2,13 +2,21 @@ import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
 import { memories, memoryContext } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
+import { invoke } from "@tauri-apps/api/core";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
 import { imageInputs } from "../utils/files";
 import { prompt } from "../utils/prompt";
 import { label } from "../utils/models";
-import type { Chat, Message, Model, Attachment, Cinder } from "../types/chat";
+import type {
+  Chat,
+  ChatSummary,
+  Message,
+  Model,
+  Attachment,
+  Cinder,
+} from "../types/chat";
 function recent(chat?: Chat) {
   return (
     chat?.messages.findLast((m) => m.role === "user" && m.images !== undefined)
@@ -42,11 +50,50 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const history = useQuery(historyOptions);
   const update = () =>
     client.invalidateQueries({ queryKey: historyOptions.queryKey });
+  const [deleted, setDeleted] = useState<string[]>([]);
+  const [jump, setJump] = useState<{ index: number }>();
+  const load = useMutation({
+    mutationFn: (item: ChatSummary) =>
+      invoke<Chat>("load_chat", { id: item.id }),
+    onSuccess: (chat, item) => {
+      select(chat);
+      if (item.hit != null) setJump({ index: item.hit });
+    },
+    onError: (e) => setError(String(e)),
+  });
+  const organize = useMutation({
+    mutationFn: ({
+      id,
+      title,
+      pinned = false,
+      archived = false,
+    }: ChatSummary) => invoke("organize_chat", { id, title, pinned, archived }),
+    onSuccess: async (_, { id, title, pinned, archived }) => {
+      if (active?.id === id) {
+        if (archived && !active.archived) select();
+        else setActive({ ...active, title, pinned, archived });
+      }
+      await update();
+    },
+  });
+  const undo = useMutation({
+    mutationFn: (id: string) => invoke("undo_delete", { id }),
+    onSuccess: async (_, id) => {
+      setDeleted((ids) => ids.filter((i) => i !== id));
+      await update();
+    },
+    onError: (e) => setError(String(e)),
+  });
   const erase = useMutation({
     mutationFn: remove,
     onSuccess: async (_, id) => {
       if (active?.id === id) select(undefined, project?.id, false);
       drafts.forget(id);
+      setDeleted((ids) => [...ids, id]);
+      window.setTimeout(
+        () => setDeleted((ids) => ids.filter((i) => i !== id)),
+        10000,
+      );
       await update();
     },
   });
@@ -113,6 +160,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : undefined,
       };
       const chat = {
+        pinned: active?.pinned,
+        archived: active?.archived,
         project: project?.id,
         id: active?.id ?? crypto.randomUUID(),
         title: active?.title ?? body.split("\n")[0].slice(0, 65),
@@ -218,6 +267,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     const last = chat?.messages.findLast((m) => m.role === "user");
     setInherit(saved?.inherit ?? last?.projectSources ?? !last?.books?.length);
     setBooks(saved?.books ?? last?.books ?? []);
+    setJump(undefined);
     setActive(chat);
     setDraftId((n) => n + 1);
     setFile(saved ? saved.file : attachment(chat));
@@ -280,6 +330,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
     cinder,
     setCinder,
     history,
+    load,
+    organize,
+    deleted,
+    undo,
+    jump,
     erase,
     send,
     select,

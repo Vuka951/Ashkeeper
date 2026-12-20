@@ -53,6 +53,7 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
         "INSERT INTO chats VALUES(?1,?2,0)",
         params![id, chat.to_string()],
     )?;
+    tx.execute("INSERT INTO chat_search SELECT ?1,key,lower(value->>'content') FROM json_each(?2,'$.messages')",params![id,chat.to_string()])?;
     if tx.execute(
         "INSERT OR IGNORE INTO books(name,shelf) VALUES('Ashkeeper guide','Getting started')",
         [],

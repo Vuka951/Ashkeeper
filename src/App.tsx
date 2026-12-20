@@ -23,7 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
-import type { Chat, Panel } from "./lib/types/chat";
+import type { ChatSummary, Panel } from "./lib/types/chat";
 import { ACTION, BUTTON, ICON } from "./lib/constants/styles";
 import Sidebar from "./components/chat/Sidebar";
 import Composer from "./components/chat/Composer";
@@ -73,7 +73,7 @@ export default function App() {
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
   );
-  const [deleting, setDeleting] = useState<Chat>();
+  const [deleting, setDeleting] = useState<ChatSummary>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
   const [modelId, setModelId] = useState(() => localStorage.getItem("model"));
   const [thinking, setThinking] = useState(false);
@@ -82,6 +82,9 @@ export default function App() {
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
   const blocked =
+    chat.load.isPending ||
+    chat.organize.isPending ||
+    chat.erase.isPending ||
     !!chat.unsaved ||
     busy ||
     voice.dictate.isPending ||
@@ -130,11 +133,12 @@ export default function App() {
     setModelId(id);
     setThinking(false);
   }
-  function choose(c?: Chat) {
+  function choose(c?: ChatSummary) {
     if (blocked) return;
     if (voice.speak.isPending) voice.cancel();
     voice.clear();
-    chat.select(c);
+    if (c) chat.load.mutate(c);
+    else chat.select();
     if (window.innerWidth < 768) setOpen(false);
     input.current?.focus();
   }
@@ -151,7 +155,13 @@ export default function App() {
   });
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (panel) return;
+      if (
+        panel ||
+        e.defaultPrevented ||
+        (e.target instanceof Element &&
+          e.target.closest('[role="dialog"], [role="menu"]'))
+      )
+        return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !blocked) {
         e.preventDefault();
         choose();
@@ -199,6 +209,8 @@ export default function App() {
           collapse={() => setOpen(false)}
           chats={chat.history.data.filter((c) => c.project === project?.id)}
           projectName={project?.name}
+          projectId={project?.id}
+          organize={chat.organize.mutateAsync}
           active={chat.active?.id}
           busy={blocked}
           panel={(next) => {
@@ -269,6 +281,7 @@ export default function App() {
                 setMemoryDraft(value);
                 setPanel("memories");
               }}
+              jump={chat.jump}
               chatId={chat.active.id}
               voice={voice}
               reuse={(images) => {
@@ -573,13 +586,28 @@ export default function App() {
             }}
           />
         )}
+        {chat.deleted.length > 0 && (
+          <div
+            role="status"
+            className="fixed bottom-4 left-4 z-30 flex items-center gap-3 rounded-xl border border-edge bg-raised px-4 shadow-xl"
+          >
+            Chat deleted
+            <button
+              className={BUTTON + " min-h-control text-ember"}
+              disabled={chat.undo.isPending}
+              onClick={() => chat.undo.mutate(chat.deleted.at(-1)!)}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         {panel === "delete" && deleting && (
           <Sheet
             title="Delete chat?"
             description={
               "This removes “" +
               deleting.title +
-              "”, its messages and its saved images from your history."
+              "”, its messages and its saved images from your history. Undo within 10 seconds before quitting."
             }
             close={close}
           >

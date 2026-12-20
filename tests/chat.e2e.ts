@@ -5,7 +5,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("firstRun"))
       localStorage.setItem("setup.complete", "yes");
-    let chats: Chat[] = [];
+    let chats: Chat[] = JSON.parse(localStorage.getItem("priorChats") ?? "[]");
+    const trash = new Map<string, Chat>();
     let done: ((cancel: boolean) => void) | undefined;
     Object.assign(window, {
       __TAURI_INTERNALS__: {
@@ -13,6 +14,10 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            query?: string;
+            title?: string;
+            pinned?: boolean;
+            archived?: boolean;
             action?: string;
             library: string;
             change: {
@@ -523,10 +528,45 @@ test.beforeEach(async ({ page }) => {
             case "save_cinders":
               localStorage.setItem("cinders", JSON.stringify(args.items));
               return;
-            case "history":
-              return chats.length
-                ? chats
-                : JSON.parse(localStorage.getItem("priorChats") ?? "[]");
+            case "history": {
+              const query = args?.query?.toLowerCase() ?? "";
+              return chats
+                .flatMap(({ messages, ...rest }) => {
+                  const hit = query
+                    ? messages.findIndex((m) =>
+                        m.content.toLowerCase().includes(query),
+                      )
+                    : -1;
+                  return hit < 0 && !rest.title.toLowerCase().includes(query)
+                    ? []
+                    : [
+                        {
+                          ...rest,
+                          hit: hit < 0 ? null : hit,
+                          preview: messages[hit]?.content,
+                        },
+                      ];
+                })
+                .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+            }
+            case "load_chat":
+              return chats.find((c) => c.id === args.id);
+            case "organize_chat":
+              chats = chats.map((c) =>
+                c.id === args.id
+                  ? {
+                      ...c,
+                      title: args.title!,
+                      pinned: args.pinned,
+                      archived: args.archived,
+                    }
+                  : c,
+              );
+              return;
+            case "undo_delete":
+              chats.push(trash.get(args.id)!);
+              trash.delete(args.id);
+              return;
             case "reply":
               if (localStorage.getItem("interrupt")) {
                 args.tokens.onmessage("Partial response");
@@ -589,6 +629,10 @@ test.beforeEach(async ({ page }) => {
               chats = [args.chat, ...chats.filter((c) => c.id !== savedId)];
               return true;
             case "delete_chat":
+              trash.set(
+                args.id,
+                chats.find((c) => c.id === args.id)!,
+              );
               chats = chats.filter((c) => c.id !== args.id);
               return true;
             default:
@@ -627,7 +671,8 @@ test("model picker, attached code, saved chat and deletion", async ({
     .getByText(/Review this/)
     .click();
   await expect(page.getByText("Example reply")).toBeVisible();
-  await page.getByRole("button", { name: /^Delete Review/ }).click();
+  await page.getByRole("button", { name: /^Options for Review/ }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete chat", exact: true }).click();
   await expect(page.getByText("No matching chats.")).toBeVisible();
 });
@@ -859,6 +904,18 @@ for (const width of [1440, 580]) {
       await expect(dialog).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
     }
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Rename example");
+    await input.press("Enter");
+    await expect(page.getByText("Example reply")).toBeVisible();
+    if (width === 580) await page.getByLabel("Show sidebar").click();
+    await page.getByLabel("Options for Rename example").click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Chat title").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
+    if (width === 580) await page.getByLabel("Hide sidebar").click();
     await open("Studio");
     await checkFormControls(dialog);
     await dialog.getByLabel("Audio model").focus();
@@ -3581,4 +3638,34 @@ test("chat reliability recovers failed saves after reload and reports limits", a
   await page.getByText("Retry save").click();
   await page.getByRole("navigation").getByText("Question to recover").click();
   await expect(page.getByText("Incomplete")).toBeVisible();
+});
+test("manage chats with pin, archive, undo and message search", async ({
+  page,
+}) => {
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Untitled");
+  await field.press("Enter");
+  async function action(title: string, name: string) {
+    await page.getByLabel("Options for " + title).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+  await action("Untitled", "Rename");
+  await page.getByLabel("Chat title").fill("Campfire");
+  await page.getByText("Save title").click();
+  await action("Campfire", "Pin");
+  await action("Campfire", "Unpin");
+  await action("Campfire", "Archive");
+  await expect(page.getByLabel("Options for Campfire")).toHaveCount(0);
+  await page.getByLabel("Show archived chats").click();
+  await action("Campfire", "Unarchive");
+  await page.getByLabel("Show recent chats").click();
+  await page.getByRole("searchbox").fill("example");
+  await expect(
+    page.getByRole("navigation").getByText("Example reply"),
+  ).toBeVisible();
+  await action("Campfire", "Delete");
+  await page.getByRole("button", { name: "Delete chat" }).click();
+  await page.getByText("Undo", { exact: true }).click();
+  await page.getByRole("navigation").getByText("Campfire").click();
+  await expect(page.getByRole("article")).toContainText("Example reply");
 });

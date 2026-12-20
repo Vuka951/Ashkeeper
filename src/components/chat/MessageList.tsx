@@ -58,6 +58,7 @@ export default function MessageList({
   messages,
   busy,
   streaming,
+  jump,
 }: {
   chatId: string;
   remember: (value: string) => void;
@@ -68,6 +69,7 @@ export default function MessageList({
   messages: Message[];
   busy: boolean;
   streaming: boolean;
+  jump?: { index: number };
 }) {
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
@@ -77,6 +79,12 @@ export default function MessageList({
     const el = region.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+  useLayoutEffect(() => {
+    if (jump)
+      region.current
+        ?.querySelector('[data-message="' + jump.index + '"]')
+        ?.scrollIntoView({ block: "center" });
+  }, [jump]);
   let group: Picture[] = [];
   const sources = messages.map((m) => {
     if (m.role === "user" && m.images) group = m.images;
@@ -95,7 +103,11 @@ export default function MessageList({
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
         {messages.map((m, i) =>
           m.role === "user" ? (
-            <div key={i} className="group flex items-center justify-end gap-1">
+            <div
+              data-message={i}
+              key={i}
+              className="group flex items-center justify-end gap-1"
+            >
               <button
                 type="button"
                 className={
@@ -162,7 +174,7 @@ export default function MessageList({
               </div>
             </div>
           ) : (
-            <article key={i}>
+            <article key={i} data-message={i}>
               <div className="mb-2 flex items-center gap-2">
                 <img className="size-7" src="/keeper.png" alt="" />
                 <strong className="font-semibold">Ashkeeper</strong>

@@ -212,6 +212,8 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 ## Chat tips
 
+Use **…** beside a conversation to rename, pin, archive or delete it. The archive icon switches between recent and archived chats. Search matches titles and messages in the current project and view. Choose a message preview to jump to the match. After deleting a chat, choose **Undo** within ten seconds. Closing Ashkeeper ends the undo period. Saved media follows the chat. Unsent drafts are cleared when you delete the chat.
+
 Unsent text is kept locally per conversation, with a separate new-chat draft for each project. Unsent attachments stay in memory until you quit. When an answer is interrupted, the partial reply stays visible and your next draft stays in the composer. If saving fails, Ashkeeper retries once. Use **Retry save** to recover the conversation. Text drafts and failed saves use unencrypted webview storage. If recovery storage is full, keep the app open until the save succeeds.
 
 **Reasoning** appears when a GGUF chat template exposes `enable_thinking`, regardless of the model name. Models with fixed reasoning or a different switch may have no toggle.

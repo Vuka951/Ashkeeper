@@ -22,7 +22,7 @@ import {
   projectOptions,
   type Project,
 } from "../../lib/queries/projects";
-import type { Chat } from "../../lib/types/chat";
+import type { Chat, ChatSummary } from "../../lib/types/chat";
 import { useHistorySettings } from "../../lib/queries/useHistorySettings";
 import { historyOptions } from "../../lib/queries/desktop";
 export default function Projects({
@@ -37,7 +37,7 @@ export default function Projects({
 }: {
   all: Project[];
   current?: Project;
-  chats: Chat[];
+  chats: ChatSummary[];
   chat?: Chat;
   open: (id?: string) => void;
   move: (id?: string) => Promise<void>;

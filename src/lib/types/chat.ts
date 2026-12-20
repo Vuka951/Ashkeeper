@@ -42,10 +42,16 @@ export type Message = {
   /** Historical action results stay visible but are excluded from model context. */
   tool?: boolean;
 };
-export type Chat = {
+export type ChatSummary = {
+  pinned?: boolean;
+  archived?: boolean;
+  hit?: number | null;
+  preview?: string | null;
   project?: string;
   id: string;
   title: string;
+};
+export type Chat = ChatSummary & {
   messages: Message[];
 };
 export type Attachment = {
