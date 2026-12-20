@@ -74,7 +74,11 @@ export function useDrafts() {
   }
   return { text, change, switchTo, begin, forget, warning };
 }
-export type Recovery = { chat: Chat; uploads: { id: string; png: string }[] };
+export type Recovery = {
+  source?: string;
+  chat: Chat;
+  uploads: { id: string; png: string }[];
+};
 export const recoveryKey = "ashkeeper.unsaved";
 export function recover(): Recovery | undefined {
   try {

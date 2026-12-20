@@ -908,6 +908,11 @@ for (const width of [1440, 580]) {
     await input.fill("Rename example");
     await input.press("Enter");
     await expect(page.getByText("Example reply")).toBeVisible();
+    await page.getByLabel("Edit message").click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Your message").focus();
+    await checkFormControls(dialog);
+    await page.keyboard.press("Escape");
     if (width === 580) await page.getByLabel("Show sidebar").click();
     await page.getByLabel("Options for Rename example").click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
@@ -3668,4 +3673,50 @@ test("manage chats with pin, archive, undo and message search", async ({
   await page.getByText("Undo", { exact: true }).click();
   await page.getByRole("navigation").getByText("Campfire").click();
   await expect(page.getByRole("article")).toContainText("Example reply");
+});
+
+test("chat revisions branch without losing the original, continue in place and highlight code", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Original");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  await input.fill("Unsent follow-up");
+  await page.getByLabel("Edit message").click();
+  await page.getByLabel("Your message").fill("Rewritten");
+  await page.getByText("Send edit").click();
+  await expect(page.locator("main").getByText("Rewritten")).toBeVisible();
+  await expect(input).toHaveValue("");
+  await page
+    .getByRole("navigation")
+    .getByText("Original", { exact: true })
+    .click();
+  await expect(input).toHaveValue("Unsent follow-up");
+  await page.evaluate(() => localStorage.setItem("sampleReply", " and more"));
+  await page.getByLabel("Continue generating").click();
+  await expect(page.getByRole("article")).toContainText(
+    "Example reply and more",
+  );
+  await expect(input).toHaveValue("Unsent follow-up");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "sampleReply",
+      "\x60\x60\x60js\nconst x = 1;\n\x60\x60\x60",
+    ),
+  );
+  await page.getByLabel("Regenerate response").click();
+  await expect(page.locator(".hljs-keyword")).toHaveText("const");
+  await expect(page.getByText("Copy code")).toBeVisible();
+  await page.getByLabel("Branch from here").click();
+  await expect(
+    page.getByRole("navigation").getByText("Branch · Branch · Original"),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation")
+    .getByText("Original", { exact: true })
+    .click();
+  await expect(page.getByRole("article")).toContainText(
+    "Example reply and more",
+  );
 });

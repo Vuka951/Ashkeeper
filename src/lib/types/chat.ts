@@ -42,6 +42,11 @@ export type Message = {
   /** Historical action results stay visible but are excluded from model context. */
   tool?: boolean;
 };
+export type RevisionRequest = {
+  index: number;
+  text?: string;
+  extend?: boolean;
+};
 export type ChatSummary = {
   pinned?: boolean;
   archived?: boolean;

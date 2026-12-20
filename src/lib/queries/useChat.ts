@@ -12,6 +12,7 @@ import { label } from "../utils/models";
 import type {
   Chat,
   ChatSummary,
+  RevisionRequest,
   Message,
   Model,
   Attachment,
@@ -100,7 +101,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const persist = useMutation({
     retry: 1,
     retryDelay: 500,
-    mutationFn: ({ chat, uploads }: Recovery) => save(chat, uploads),
+    mutationFn: ({ chat, uploads, source }: Recovery) =>
+      save(chat, uploads, source),
     onSuccess: async () => {
       localStorage.removeItem(recoveryKey);
       keep(undefined);
@@ -118,38 +120,112 @@ export function useChat(project?: Project, defaults: number[] = []) {
       reportSave(message);
     },
   });
+  const fork = useMutation({
+    mutationFn: async (index: number) => {
+      if (!active || active.messages[index]?.role !== "assistant")
+        throw Error("Select an answer.");
+      const branch: Chat = {
+        id: crypto.randomUUID(),
+        title: "Branch · " + active.title,
+        project: active.project,
+        messages: active.messages.slice(0, index + 1),
+      };
+      await save(branch, [], active.id);
+      return branch;
+    },
+    onSuccess: async (branch) => {
+      select(branch);
+      await update();
+    },
+    onError: (e) => setError(String(e)),
+  });
   const send = useMutation({
     mutationFn: async ({
       model,
       thinking,
       spoken,
       onToken,
+      revision,
     }: {
+      revision?: RevisionRequest;
       model: Model;
       spoken?: string;
       onToken?: (chunk: string) => void;
       thinking: boolean;
     }) => {
-      if (lock.current || unsaved || !(spoken ?? text).trim()) return;
+      const original = revision && active?.messages[revision.index];
+      const answer = revision && active?.messages[revision.index + 1];
+      const body = (
+        revision?.text ??
+        original?.content ??
+        spoken ??
+        text
+      ).trim();
+      if (lock.current || unsaved || !body) return;
+      if (
+        revision &&
+        (!active ||
+          original?.role !== "user" ||
+          answer?.role !== "assistant" ||
+          answer.tool)
+      )
+        return;
+      const extending = !!revision?.extend;
+      const branching = !!revision && !extending;
+      const prior = active?.messages.slice(0, revision?.index) ?? [];
+      const source = branching ? active?.id : undefined;
+      const selected =
+        original && active
+          ? attachment({ ...active, messages: [...prior, original] })
+          : file;
+      if (original?.file && (file?.name !== original.file || !file.text)) {
+        setError(
+          "Reattach " +
+            original.file +
+            " to retry this question. Only its name was saved.",
+        );
+        return;
+      }
+      const media = original?.file ? file : selected;
+      const selectedBooks = original?.books ?? (original ? [] : books);
+      const inheritSources = original ? !!original.projectSources : inherit;
+      const search = original
+        ? inheritSources && !media
+          ? defaults
+          : selectedBooks
+        : effective;
+      if (
+        original &&
+        inheritSources &&
+        project?.shelves.length &&
+        !media &&
+        !search.length &&
+        !answer?.passages?.length
+      ) {
+        setError("Check your project documents in Library first.");
+        return;
+      }
       lock.current = true;
       cancelled.current = false;
       setError("");
       retryQuestion("");
-      const prior = active?.messages ?? [];
-      const body = (spoken ?? text).trim();
-      const photos = file?.asText ? [] : (file?.images ?? []);
-      const previous = recent(active);
+      const photos = media?.asText ? [] : (media?.images ?? []);
+      const previous =
+        original && active
+          ? recent({ ...active, messages: prior })
+          : recent(active);
       const changed =
         previous.length !== photos.length ||
         photos.some((p, i) => p.id !== previous[i]?.id);
-      let passages: Passage[] | undefined;
+      let passages: Passage[] | undefined =
+        revision && !revision.text ? answer?.passages : undefined;
       const question: Message = {
-        books: books.length ? books : undefined,
-        projectSources: project ? inherit : undefined,
+        books: selectedBooks.length ? selectedBooks : undefined,
+        projectSources: project ? inheritSources : undefined,
         role: "user",
         content: body,
-        audio: file?.audio,
-        file: photos.length || file?.audio ? undefined : file?.name,
+        audio: media?.audio,
+        file: photos.length || media?.audio ? undefined : media?.name,
         images: changed
           ? photos.map(({ id, name, thumb, canvas }) => ({
               id,
@@ -160,14 +236,19 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : undefined,
       };
       const chat = {
-        pinned: active?.pinned,
-        archived: active?.archived,
+        pinned: !branching && active?.pinned,
+        archived: !branching && active?.archived,
         project: project?.id,
-        id: active?.id ?? crypto.randomUUID(),
-        title: active?.title ?? body.split("\n")[0].slice(0, 65),
+        id: source ? crypto.randomUUID() : (active?.id ?? crypto.randomUUID()),
+        title: source
+          ? "Branch · " + active!.title
+          : (active?.title ?? body.split("\n")[0].slice(0, 65)),
         messages: [...prior, question],
       };
-      const finishDraft = drafts.begin(chat.id);
+      if (branching)
+        drafts.switchTo(chat.id, project?.id, { file, cinder, books, inherit });
+      const finishDraft = revision ? undefined : drafts.begin(chat.id);
+      const prefix = extending ? answer!.content : "";
       let content = "";
       let truncated = false;
       let interrupted = false;
@@ -178,7 +259,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           {
             role: "assistant",
             passages,
-            content,
+            content: prefix + content,
             model: label(model.name),
             cinder: cinder?.name,
             stopped,
@@ -188,20 +269,26 @@ export function useChat(project?: Project, defaults: number[] = []) {
         ],
       });
       async function finish(complete: boolean) {
-        finishDraft(!!content);
+        finishDraft?.(!!content);
         if (!content) {
+          if (branching) drafts.switchTo(active?.id, project?.id);
           setActive(active);
           retryQuestion(body);
           return;
         }
         const result = render(!complete);
         setActive(result);
-        setFile(attachment(result));
+        if (!extending) setFile(attachment(result));
+        if (branching) {
+          setBooks(selectedBooks);
+          setInherit(inheritSources);
+          setDraftId((n) => n + 1);
+        }
         const uploads = photos.flatMap(({ id, png }) =>
           png ? [{ id, png }] : [],
         );
         try {
-          await persist.mutateAsync({ chat: result, uploads });
+          await persist.mutateAsync({ chat: result, uploads, source });
         } catch {
           return;
         }
@@ -210,17 +297,17 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setActive(render());
         const context = memoryContext(await memories(project?.id), project?.id);
-        if (effective.length && !cancelled.current) {
-          if (file)
+        if (!passages && search.length && !cancelled.current) {
+          if (media)
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
             );
-          passages = (await searchLibrary(effective, body)).slice(0, 4);
+          passages = (await searchLibrary(search, body)).slice(0, 4);
           if (!passages.length)
             throw Error("No passages found. Check your Library selection.");
         }
         const images = photos.length
-          ? await imageInputs(photos, chat.id)
+          ? await imageInputs(photos, source ?? chat.id)
           : undefined;
         if (cancelled.current) return await finish(false);
         const complete = await reply({
@@ -230,9 +317,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
           library: passages ? true : undefined,
           messages: prompt(
             prior,
-            body,
+            extending
+              ? body +
+                  "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
+                  prefix.slice(-2500)
+              : body,
             cinder,
-            file,
+            media,
             passages,
             project?.instructions,
             context +
@@ -330,6 +421,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     cinder,
     setCinder,
     history,
+    fork,
     load,
     organize,
     deleted,

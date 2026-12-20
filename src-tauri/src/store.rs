@@ -230,13 +230,30 @@ pub fn chat_image(store: State<Store>, chat: String, id: String) -> Result<Strin
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+#[cfg(test)]
 fn save(store: &Store, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
+    write_chat(store, chat, uploads, None)
+}
+fn write_chat(
+    store: &Store,
+    chat: Chat,
+    uploads: Vec<Upload>,
+    source: Option<&str>,
+) -> Result<(), String> {
     let data = serde_json::to_string(&chat).map_err(|e| e.to_string())?;
     if uploads.len() > 4 {
         return Err("Choose up to four images.".into());
     }
     let mut db = store.open()?;
     let tx = db.transaction().map_err(|e| e.to_string())?;
+    if let Some(source) = source {
+        // Only copy media referenced by the retained prefix. A branch owns its copies.
+        for (field, table) in [("images", "chat_images"), ("audio", "chat_audio")] {
+            let sql=format!("INSERT OR IGNORE INTO {table} SELECT ?1,id,{} FROM {table} WHERE chat=?2 AND id IN (SELECT item.value->>'id' FROM json_each(?3,'$.messages') m, json_each(m.value,?4) item)",if field=="images"{"png"}else{"wav"});
+            tx.execute(&sql, params![chat.id, source, data, format!("$.{field}")])
+                .map_err(err)?;
+        }
+    }
     for id in chat
         .messages
         .iter()
@@ -281,8 +298,13 @@ fn save(store: &Store, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
     tx.commit().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn save_chat(store: State<Store>, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
-    save(&store, chat, uploads)
+pub fn save_chat(
+    store: State<Store>,
+    chat: Chat,
+    uploads: Vec<Upload>,
+    source: Option<String>,
+) -> Result<(), String> {
+    write_chat(&store, chat, uploads, source.as_deref())
 }
 #[tauri::command]
 pub async fn delete_chat(store: State<'_, Store>, id: String) -> Result<(), String> {
@@ -466,7 +488,13 @@ mod tests {
             .unwrap()
         };
         assert_eq!(count(), 2);
+        let mut branch = chat();
+        branch.id = "fork".into();
+        branch.messages[0]["audio"] = serde_json::json!([{"id":1}]);
+        write_chat(&db, branch, vec![], Some("a")).unwrap();
         erase(&db, "a").unwrap();
+        assert_eq!(count(), 1);
+        erase(&db, "fork").unwrap();
         assert_eq!(count(), 0);
     }
     #[test]

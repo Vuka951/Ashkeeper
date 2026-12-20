@@ -63,3 +63,30 @@
     }
   }
 }
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--color-muted);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-tag,
+.hljs-literal {
+  color: var(--color-lilac);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--color-success);
+}
+.hljs-title,
+.hljs-number,
+.hljs-built_in,
+.hljs-attr {
+  color: var(--color-ember);
+}
+.hljs-deletion,
+.hljs-variable,
+.hljs-type {
+  color: var(--color-danger);
+}

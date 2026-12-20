@@ -82,6 +82,7 @@ export default function App() {
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
   const blocked =
+    chat.fork.isPending ||
     chat.load.isPending ||
     chat.organize.isPending ||
     chat.erase.isPending ||
@@ -280,6 +281,18 @@ export default function App() {
               remember={(value) => {
                 setMemoryDraft(value);
                 setPanel("memories");
+              }}
+              fork={(index) => {
+                if (voice.speak.isPending) voice.cancel();
+                chat.fork.mutate(index);
+              }}
+              rerun={(revision) => {
+                if (!model || !ready.data) {
+                  manage();
+                  return;
+                }
+                if (voice.speak.isPending) voice.cancel();
+                chat.send.mutate({ model, thinking, revision });
               }}
               jump={chat.jump}
               chatId={chat.active.id}

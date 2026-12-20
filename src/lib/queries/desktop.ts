@@ -17,8 +17,12 @@ export const readyOptions = queryOptions({
   queryKey: ["ready"],
   queryFn: () => invoke<boolean>("ready"),
 });
-export function save(chat: Chat, uploads: { id: string; png: string }[]) {
-  return invoke<void>("save_chat", { chat, uploads });
+export function save(
+  chat: Chat,
+  uploads: { id: string; png: string }[],
+  source?: string,
+) {
+  return invoke<void>("save_chat", { chat, uploads, source });
 }
 export function remove(id: string) {
   return invoke<void>("delete_chat", { id });
