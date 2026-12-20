@@ -1,20 +1,11 @@
-import QuickDownload from "../models/QuickDownload";
 import { Download } from "lucide-react";
-import { imageModels, type ImageModel } from "../../lib/constants/canvas";
+import { imageModels } from "../../lib/constants/canvas";
 import { ACTION, ROW } from "../../lib/constants/styles";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import { size } from "../../lib/utils/models";
 
-export default function ImageDownloads({
-  canvas,
-  open,
-  busy,
-}: {
-  canvas: CanvasState;
-  open?: (id: ImageModel) => void;
-  busy: boolean;
-}) {
-  const { status, download } = canvas;
+export function ImageNotice({ canvas }: { canvas: CanvasState }) {
+  const { status } = canvas;
   if (status.isError)
     return (
       <p role="alert" className="text-sm text-danger">
@@ -32,30 +23,23 @@ export default function ImageDownloads({
         sd-cli to your PATH and restart.
       </p>
     );
+  return null;
+}
+export default function ImageDownloads({
+  canvas,
+  busy,
+}: {
+  canvas: CanvasState;
+  busy: boolean;
+}) {
+  const { status, download } = canvas;
+  if (status.isError || !status.data?.ready)
+    return <ImageNotice canvas={canvas} />;
   return (
     <>
-      {!open && (
-        <h3 className="text-caption font-medium text-muted">Quick downloads</h3>
-      )}
+      <h3 className="text-caption font-medium text-muted">Quick downloads</h3>
       {imageModels.map(({ id, name, bytes, description }) => {
         const active = download.isPending && download.variables === id;
-        const installed = status.data.installed.includes(id);
-        if (open)
-          return (
-            <QuickDownload
-              key={id}
-              kind="Canvas"
-              removeId={id}
-              name={name}
-              bytes={bytes}
-              installed={installed}
-              description={description}
-              disabled={busy || download.isPending}
-              progress={active ? canvas.progress : undefined}
-              onSelect={() => open(id)}
-              onDownload={() => download.mutate(id)}
-            />
-          );
         return (
           <div key={id} className="border-b border-line py-3 last:border-0">
             <div className="flex items-center justify-between gap-3">
@@ -77,6 +61,14 @@ export default function ImageDownloads({
           </div>
         );
       })}
+      <ImageDownloadError canvas={canvas} />
+    </>
+  );
+}
+export function ImageDownloadError({ canvas }: { canvas: CanvasState }) {
+  const { download } = canvas;
+  return (
+    <>
       {download.error &&
         imageModels.some((m) => m.id === download.variables) && (
           <p role="alert" className="mt-2 text-sm text-danger">

@@ -74,6 +74,8 @@ On macOS you can see microphone permission before recording. Test **Microphone**
 
 Open **Settings → Model library** to see how much space your models use. The total includes linked files and counts shared Studio files once. It excludes runtimes, system voices and saved work. Missing models show their download size. A voice pack can take more space after unpacking.
 
+Search the list by model name, feature or voice. Combine status and type filters to find, for example, missing vision adapters. On smaller screens, open **Filters** to see the menus. Sort by name or size across the whole list. Installed models use disk size and missing models use download size. **Reset** restores the grouped view.
+
 - Install a compatible chat model to see its vision adapter. If you remove the chat model, you can still remove its adapter separately.
 - Whisper handles dictation. Emma and Michael share one Kokoro download. Removing it switches playback to the system voice where available.
 - Studio keeps its shared files until you remove the last audio model. Removing a model leaves saved takes, images, documents and chats in place.

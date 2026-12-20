@@ -3166,3 +3166,87 @@ for (const width of [580, 1440]) {
     await page.getByLabel("Model family").selectOption("SDXL");
   });
 }
+
+for (const width of [580, 1440]) {
+  test(
+    "model filters and global size order at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        localStorage.setItem("ink", "yes");
+        localStorage.setItem("oak", "yes");
+      });
+      await page.reload();
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Settings");
+      await click("Model library");
+      const d = page.getByRole("dialog", { name: "Model library" });
+      await expect(d.getByText("8.83 GB on disk")).toBeVisible();
+      if (width === 580) await click("Filters");
+      await checkFormControls(d);
+      const search = d.getByRole("searchbox", { name: "Search models" });
+      const status = d.getByLabel("Model status");
+      const type = d.getByLabel("Model type");
+      const sort = d.getByLabel("Sort models");
+      for (const field of [search, status, type, sort]) {
+        await field.focus();
+        await checkFormControls(d);
+      }
+      const rows = d
+        .getByRole("list", { name: "Matching models" })
+        .getByRole("listitem");
+      await sort.selectOption("large");
+      await expect(rows.first()).toContainText("Qwen 3.5 4B");
+      await expect(rows.nth(1)).toContainText("Oak");
+      await expect(rows.last()).toContainText("Ink");
+      await status.selectOption("Installed");
+      await expect(rows.first()).toContainText("Oak");
+      await expect(rows.nth(1)).toContainText("Other");
+      await sort.selectOption("small");
+      await expect(rows.first()).toContainText("Ink");
+      await expect(rows.nth(1)).toContainText("Whisper Base");
+      await page.screenshot({
+        path: info.outputPath("filters-" + width + ".png"),
+      });
+      await type.selectOption("Studio");
+      await expect(rows).toHaveCount(2);
+      await search.fill("  EFFects   stable ");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("Small-SFX");
+      await status.selectOption("Missing");
+      await expect(d.getByText("No matching models")).toBeVisible();
+      await click("Reset");
+      await expect(search).toHaveValue("");
+      await expect(
+        d.getByRole("list", { name: "Quick downloads" }),
+      ).toBeVisible();
+      await sort.selectOption("name");
+      await expect(rows.first()).toContainText("DreamShaper");
+      await type.selectOption("LoRAs");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("Ink");
+      await click("Reset");
+      await search.fill("Emma");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText("Kokoro");
+      await search.fill("");
+      await type.selectOption("Vision");
+      await status.selectOption("Missing");
+      await click("Download Vision for Qwen 3.5 2B");
+      await expect(rows).toHaveCount(0);
+      await status.selectOption("Installed");
+      await expect(rows).toHaveCount(1);
+      await expect(
+        rows
+          .first()
+          .getByRole("button", { name: "Remove Vision for Qwen 3.5 2B" }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => JSON.parse(sessionStorage.getItem("ipc")!)),
+      ).not.toContain("hub_search");
+    },
+  );
+}

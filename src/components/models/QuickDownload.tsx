@@ -41,10 +41,7 @@ export default function QuickDownload({
       ? "Use " + name
       : "Open " + name + " in Canvas";
   return (
-    <div
-      role="listitem"
-      className="border-b border-line py-3 [@media(max-height:600px)]:py-2"
-    >
+    <div className="border-b border-line py-3 [@media(max-height:600px)]:py-2">
       <div className="flex items-center gap-3">
         <InstallStatus
           state={installed ? "Installed" : active ? "Downloading" : "Missing"}

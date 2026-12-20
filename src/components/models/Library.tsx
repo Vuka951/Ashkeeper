@@ -1,11 +1,11 @@
 import { useState } from "react";
 import Catalog from "./Catalog";
-import FeatureModels from "./FeatureModels";
+import FeatureModels, { FeatureRow } from "./FeatureModels";
 import { useAssets } from "../../lib/queries/useAssets";
 import { Search, HardDrive } from "lucide-react";
 import Remove from "./Remove";
 import QuickDownload from "./QuickDownload";
-import ImageDownloads from "../canvas/ImageDownloads";
+import { ImageNotice, ImageDownloadError } from "../canvas/ImageDownloads";
 import type { CanvasState } from "../../lib/queries/useCanvas";
 import { imageModels, type CanvasAsset } from "../../lib/constants/canvas";
 import { Check, FolderOpen } from "lucide-react";
@@ -15,6 +15,12 @@ import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import { label, size } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
 import InstallStatus, { InstallSummary } from "../shared/InstallStatus";
+import LibraryFilters, {
+  defaults,
+  findModels,
+  statusOf,
+  type Entry,
+} from "./LibraryFilters";
 import Sheet from "../shared/Sheet";
 
 export default function Library({
@@ -59,15 +65,157 @@ export default function Library({
     models.reduce((a, m) => a + m.size, 0) +
     [...included, ...extras].reduce((a, m) => a + m.bytes, 0) +
     (files?.total ?? 0);
-  const inventory = [
-    ...catalog.map((item) => !!item.local),
-    ...(images?.ready
-      ? imageModels.map((item) => images.installed.includes(item.id))
-      : included.map(() => true)),
-    ...(files?.items ?? [])
-      .filter((i) => i.installed || !i.blocked)
-      .map((i) => i.installed),
-  ];
+  const [filters, setFilters] = useState(defaults);
+  const filtering = !!(
+    filters.query.trim() ||
+    filters.type ||
+    filters.status ||
+    filters.sort
+  );
+  const quick: Entry[] = catalog.map(
+    ({ name, variant, description, bytes, local }) => ({
+      id: variant,
+      type: "Chat",
+      name,
+      keywords: [description, local?.name, "GGUF"].join(" "),
+      bytes: local?.size ?? bytes,
+      installed: !!local,
+      row: (
+        <QuickDownload
+          key={variant}
+          kind="Chat"
+          removeId={local?.id}
+          name={name}
+          description={description}
+          bytes={local?.size ?? bytes}
+          installed={!!local}
+          selected={!!local && local.id === selected?.id}
+          disabled={busy}
+          progress={install.active === variant ? install.progress : undefined}
+          onSelect={() => {
+            if (local) choose(local.id);
+          }}
+          onDownload={() => install.start(variant)}
+        />
+      ),
+    }),
+  );
+  if (images?.ready)
+    for (const m of imageModels) {
+      const installed = images.installed.includes(m.id);
+      quick.push({
+        id: m.id,
+        type: "Images",
+        name: m.name,
+        keywords: "Canvas " + m.description,
+        bytes: m.bytes,
+        installed,
+        row: (
+          <QuickDownload
+            key={m.id}
+            kind="Canvas"
+            removeId={m.id}
+            name={m.name}
+            bytes={m.bytes}
+            installed={installed}
+            description={m.description}
+            disabled={busy}
+            progress={
+              canvas.download.isPending && canvas.download.variables === m.id
+                ? canvas.progress
+                : undefined
+            }
+            onSelect={() => openCanvas(m.id)}
+            onDownload={() => canvas.download.mutate(m.id)}
+          />
+        ),
+      });
+    }
+  const art: Entry[] = [
+    ...extras,
+    ...(!images?.ready
+      ? included.map((m) => ({ ...m, title: m.name, type: "Image model" }))
+      : []),
+  ].map((m) => ({
+    id: m.id,
+    type: m.type === "LoRA" ? "LoRAs" : "Images",
+    name: m.title,
+    keywords: "Canvas " + m.type,
+    bytes: m.bytes,
+    installed: true,
+    row: (
+      <div
+        key={m.id}
+        className="flex items-center gap-3 border-b border-line py-2"
+      >
+        <InstallStatus state="Installed" />
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          {m.title}
+          <p className="text-caption text-muted">
+            {m.type} · {size(m.bytes)}
+          </p>
+        </div>
+        <Remove disabled={busy} id={m.id} name={m.title} />
+      </div>
+    ),
+  }));
+  const imported: Entry[] = others.map((m) => ({
+    id: m.id,
+    type: "Chat",
+    name: label(m.name),
+    keywords: "GGUF " + m.name,
+    bytes: m.size,
+    installed: true,
+    row: (
+      <div key={m.id} className="flex items-center">
+        <button
+          title={m.name}
+          onClick={() => choose(m.id)}
+          className={ROW + " min-w-0 mb-1 py-2"}
+        >
+          <InstallStatus state="Installed" />
+          <span className="truncate">{label(m.name)}</span>
+          <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
+            Chat · {size(m.size)}
+          </span>
+          {selected?.id === m.id && <Check size={16} className="text-ember" />}
+        </button>
+        <Remove disabled={busy} id={m.id} name={m.name} />
+      </div>
+    ),
+  }));
+  const featureProps = { assets, busy, openDocuments };
+  const features: Entry[] = (files?.items ?? []).map((item) => ({
+    id: "asset:" + item.id,
+    name: item.name,
+    type: (
+      {
+        vision: "Vision",
+        encoder: "Library search",
+        whisper: "Dictation",
+        kokoro: "Voice",
+        music: "Studio",
+        sfx: "Studio",
+      } as const
+    )[item.kind],
+    keywords: [
+      item.feature,
+      item.kind,
+      item.kind === "music" || item.kind === "sfx"
+        ? "Stable Audio 3"
+        : item.kind === "whisper"
+          ? "Voice speech to text"
+          : item.kind === "kokoro"
+            ? "text to speech"
+            : "",
+    ].join(" "),
+    bytes: item.installed ? item.disk : item.download,
+    installed: item.installed,
+    blocked: item.blocked,
+    row: <FeatureRow item={item} key={item.id} {...featureProps} />,
+  }));
+  const inventory = [...quick, ...art, ...imported, ...features];
+  const results = findModels(inventory, filters);
   function choose(id: string) {
     select(id);
     dismiss();
@@ -80,7 +228,7 @@ export default function Library({
     <Sheet
       wide
       title="Model library"
-      description="Model sizes include linked files and exclude runtimes and saved work."
+      description="Sizes include linked files and exclude runtimes and saved work."
       close={dismiss}
     >
       {!ready && (
@@ -98,90 +246,61 @@ export default function Library({
         </div>
         <InstallSummary
           unavailable={
-            files?.items.filter((i) => !i.installed && i.blocked).length
+            inventory.filter((i) => statusOf(i) === "Unavailable").length
           }
-          installed={
-            inventory.filter(Boolean).length + others.length + extras.length
-          }
-          missing={inventory.filter((v) => !v).length}
+          installed={inventory.filter((i) => i.installed).length}
+          missing={inventory.filter((i) => statusOf(i) === "Missing").length}
         />
       </div>
-      <div className="grid gap-x-8 md:grid-cols-2">
+      <LibraryFilters
+        value={filters}
+        change={setFilters}
+        count={filtering ? results.length : undefined}
+      />
+      <ImageNotice canvas={canvas} />
+      <ImageDownloadError canvas={canvas} />
+      {assets.query.isError ? (
+        <p role="alert">
+          Couldn’t check feature models.{" "}
+          <button className={ROW} onClick={() => void assets.query.refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        !files && <p className="text-sm text-muted">Checking feature models…</p>
+      )}
+      {filtering && (
+        <div role="list" aria-label="Matching models">
+          {results.map((entry) => (
+            <div role="listitem" key={entry.id}>
+              {entry.row}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={filtering ? "" : "grid gap-x-8 md:grid-cols-2"}>
         <div className="min-w-0">
-          <h3 className="mt-4 text-caption font-medium text-muted">
-            Quick downloads · Tested with 8 GB RAM
-          </h3>
-          <div role="list" aria-label="Quick downloads">
-            {catalog.map(({ name, variant, description, bytes, local }) => (
-              <QuickDownload
-                key={variant}
-                kind="Chat"
-                removeId={local?.id}
-                name={name}
-                description={description}
-                bytes={local?.size ?? bytes}
-                installed={!!local}
-                selected={!!local && local.id === selected?.id}
-                disabled={busy}
-                progress={
-                  install.active === variant ? install.progress : undefined
-                }
-                onSelect={() => {
-                  if (local) choose(local.id);
-                }}
-                onDownload={() => install.start(variant)}
-              />
-            ))}
-            <ImageDownloads canvas={canvas} open={openCanvas} busy={busy} />
-          </div>
-          {[
-            ...extras,
-            ...(!images?.ready
-              ? included.map((m) => ({
-                  ...m,
-                  title: m.name,
-                  type: "Image model",
-                }))
-              : []),
-          ].map((m) => (
-            <div
-              key={m.id}
-              className="flex items-center gap-3 border-b border-line py-2"
-            >
-              <InstallStatus state="Installed" />
-              <div className="min-w-0 flex-1 wrap-anywhere">
-                {m.title}
-                <p className="text-caption text-muted">
-                  {m.type} · {size(m.bytes)}
-                </p>
+          {!filtering && (
+            <>
+              <h3 className="mt-4 text-caption font-medium text-muted">
+                Quick downloads · Tested with 8 GB RAM
+              </h3>
+              <div role="list" aria-label="Quick downloads">
+                {quick.map((entry) => (
+                  <div role="listitem" key={entry.id}>
+                    {entry.row}
+                  </div>
+                ))}
               </div>
-              <Remove disabled={busy} id={m.id} name={m.title} />
-            </div>
-          ))}
-          {!!others.length && (
-            <h3 className="mt-4 mb-1 text-caption font-medium text-muted">
-              Other models
-            </h3>
+              {art.map((entry) => entry.row)}
+              {!!others.length && (
+                <h3 className="mt-4 mb-1 text-caption font-medium text-muted">
+                  Other models
+                </h3>
+              )}
+              {imported.map((entry) => entry.row)}
+            </>
           )}
-          {others.map((m) => (
-            <div key={m.id} className="flex items-center">
-              <button
-                title={m.name}
-                onClick={() => choose(m.id)}
-                className={ROW + " min-w-0 mb-1 py-2"}
-              >
-                <InstallStatus state="Installed" />
-                <span className="truncate">{label(m.name)}</span>
-                <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
-                  {size(m.size)}
-                </span>
-                {selected?.id === m.id && (
-                  <Check size={16} className="text-ember" />
-                )}
-              </button>
-              <Remove disabled={busy} id={m.id} name={m.name} />
-            </div>
-          ))}
           <button
             disabled={busy}
             onClick={() => install.start("add")}
@@ -240,13 +359,11 @@ export default function Library({
             </p>
           )}
         </div>
-        <div className="min-w-0">
-          <FeatureModels
-            assets={assets}
-            busy={busy}
-            openDocuments={openDocuments}
-          />
-        </div>
+        {!filtering && (
+          <div className="min-w-0">
+            <FeatureModels {...featureProps} />
+          </div>
+        )}
       </div>
     </Sheet>
   );
