@@ -210,7 +210,10 @@ export default function Projects({
       <fieldset disabled={busy} className="min-w-0 text-sm">
         {target !== undefined ? (
           <div>
-            <p>Switching will clear your draft and any unsent attachments.</p>
+            <p>
+              Your draft will be here when you return. Unsent attachments stay
+              available until you quit.
+            </p>
             <div className="mt-4 flex gap-4">
               <button
                 className={ACTION}

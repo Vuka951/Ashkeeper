@@ -37,6 +37,8 @@ export type Message = {
   images?: Picture[];
   cinder?: string;
   stopped?: boolean;
+  truncated?: boolean;
+  interrupted?: boolean;
   /** Historical action results stay visible but are excluded from model context. */
   tool?: boolean;
 };
@@ -51,6 +53,7 @@ export type Attachment = {
   name: string;
   text: string;
   images?: Picture[];
+  coverage?: string;
   asText?: boolean;
 };
 export type Cinder = { name: string; instruction: string; id?: string };

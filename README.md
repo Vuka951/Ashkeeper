@@ -212,6 +212,8 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 ## Chat tips
 
+Unsent text is kept locally per conversation, with a separate new-chat draft for each project. Unsent attachments stay in memory until you quit. When an answer is interrupted, the partial reply stays visible and your next draft stays in the composer. If saving fails, Ashkeeper retries once. Use **Retry save** to recover the conversation. Text drafts and failed saves use unencrypted webview storage. If recovery storage is full, keep the app open until the save succeeds.
+
 **Reasoning** appears when a GGUF chat template exposes `enable_thinking`, regardless of the model name. Models with fixed reasoning or a different switch may have no toggle.
 
 ### Bring an image or a document

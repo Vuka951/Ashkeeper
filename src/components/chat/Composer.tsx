@@ -183,6 +183,9 @@ export default function Composer({
           )}
         </div>
       )}
+      {file?.coverage && (
+        <p className="text-caption text-muted">{file.coverage}</p>
+      )}
       {read.isError && (
         <p
           role="alert"

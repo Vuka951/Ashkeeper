@@ -61,7 +61,7 @@ export async function reply({
 }) {
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
-  return invoke<boolean>("reply", {
+  return invoke<{ truncated: boolean } | null>("reply", {
     request: {
       model,
       thinking,

@@ -57,6 +57,7 @@ export default function MessageList({
   remix,
   messages,
   busy,
+  streaming,
 }: {
   chatId: string;
   remember: (value: string) => void;
@@ -66,6 +67,7 @@ export default function MessageList({
   revise: (images: Picture[], reply: string) => void;
   messages: Message[];
   busy: boolean;
+  streaming: boolean;
 }) {
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
@@ -200,7 +202,7 @@ export default function MessageList({
                   </section>
                 )}
               </div>
-              {busy && i === messages.length - 1 ? (
+              {streaming && i === messages.length - 1 ? (
                 !m.content && (
                   <p
                     role="status"
@@ -226,7 +228,11 @@ export default function MessageList({
                         Send to Studio
                       </button>
                     )}
-                  {m.stopped && "Stopped"}
+                  {m.truncated
+                    ? "Reply limit reached"
+                    : m.interrupted
+                      ? "Interrupted"
+                      : m.stopped && "Stopped"}
                   {m.content && (
                     <button
                       className={ICON}

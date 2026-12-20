@@ -82,6 +82,7 @@ export default function App() {
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
   const blocked =
+    !!chat.unsaved ||
     busy ||
     voice.dictate.isPending ||
     studio.render.isPending ||
@@ -286,6 +287,7 @@ export default function App() {
               }}
               messages={chat.active.messages}
               key={chat.active.id}
+              streaming={busy}
               busy={blocked}
             />
           )}
@@ -306,6 +308,44 @@ export default function App() {
               }
             >
               {!chat.active && !visual && <Welcome />}
+              {chat.unsaved && (
+                <div role="alert" className="mb-3 text-sm text-danger">
+                  {chat.saveError ||
+                    "An unsaved chat is waiting for recovery. Retry to restore it to history."}
+                  <button
+                    className={BUTTON + " ml-2 text-ember"}
+                    disabled={chat.retrying}
+                    onClick={chat.retrySave}
+                  >
+                    Retry save
+                  </button>
+                  <details>
+                    <summary className="cursor-pointer">
+                      Review unsaved messages
+                    </summary>
+                    {chat.unsaved.chat.messages.slice(-2).map((m, i) => (
+                      <p key={i} className="whitespace-pre-wrap break-words">
+                        {m.content}
+                      </p>
+                    ))}
+                    <button
+                      className={BUTTON}
+                      disabled={chat.retrying}
+                      onClick={chat.discard}
+                    >
+                      Discard unsaved changes
+                    </button>
+                  </details>
+                </div>
+              )}
+              {chat.warning && <p role="alert">{chat.warning}</p>}
+              {chat.failedQuestion &&
+                chat.failedQuestion !== chat.text.trim() && (
+                  <details className="mb-2 text-sm">
+                    <summary>Unanswered question</summary>
+                    <p className="whitespace-pre-wrap">{chat.failedQuestion}</p>
+                  </details>
+                )}
               {chat.error && (
                 <p role="alert" className="mb-3 text-sm text-danger">
                   {chat.error}
@@ -342,28 +382,30 @@ export default function App() {
                   </button>
                 </div>
               )}
-              <Composer
-                key={chat.draftId}
-                voice={voice}
-                talk={() => setPanel("conversation")}
-                setup={() => setPanel("voice")}
-                text={chat.text}
-                change={chat.setText}
-                input={input}
-                busy={busy}
-                chatId={chat.active?.id ?? ""}
-                file={chat.file}
-                attach={chat.setFile}
-                cinder={chat.cinder}
-                clear={() => chat.setCinder(null)}
-                model={model}
-                ready={ready.data}
-                manage={manage}
-                thinking={thinking}
-                think={setThinking}
-                stop={chat.stop}
-                send={send}
-              />
+              {!chat.unsaved && (
+                <Composer
+                  key={chat.draftId}
+                  voice={voice}
+                  talk={() => setPanel("conversation")}
+                  setup={() => setPanel("voice")}
+                  text={chat.text}
+                  change={chat.setText}
+                  input={input}
+                  busy={busy}
+                  chatId={chat.active?.id ?? ""}
+                  file={chat.file}
+                  attach={chat.setFile}
+                  cinder={chat.cinder}
+                  clear={() => chat.setCinder(null)}
+                  model={model}
+                  ready={ready.data}
+                  manage={manage}
+                  thinking={thinking}
+                  think={setThinking}
+                  stop={chat.stop}
+                  send={send}
+                />
+              )}
               {!chat.active && !visual && !blocked && (
                 <Starters
                   select={(c) => {
@@ -423,7 +465,7 @@ export default function App() {
             close={close}
             open={(id) => {
               activate(id);
-              choose();
+              chat.select(undefined, id ?? "general");
               close();
             }}
             move={async (id) => {

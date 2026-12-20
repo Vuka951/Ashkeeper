@@ -528,6 +528,20 @@ test.beforeEach(async ({ page }) => {
                 ? chats
                 : JSON.parse(localStorage.getItem("priorChats") ?? "[]");
             case "reply":
+              if (localStorage.getItem("interrupt")) {
+                args.tokens.onmessage("Partial response");
+                return new Promise((_, reject) =>
+                  window.addEventListener(
+                    "interrupt",
+                    () => reject("Connection lost"),
+                    { once: true },
+                  ),
+                );
+              }
+              if (localStorage.getItem("limited")) {
+                args.tokens.onmessage("Incomplete");
+                return { truncated: true };
+              }
               localStorage.setItem("lastRequest", JSON.stringify(args.request));
               if (args.request.canvas_prompt) {
                 if (localStorage.getItem("waitRewrite"))
@@ -565,6 +579,8 @@ test.beforeEach(async ({ page }) => {
             case "chat_image":
               return localStorage.getItem(args.chat + "-" + args.id);
             case "save_chat":
+              if (localStorage.getItem("saveFailure"))
+                throw Error("Disk unavailable");
               if (typeof args.chat === "string") throw Error("Expected chat");
               const savedId = args.chat.id;
               for (const image of args.uploads)
@@ -3517,4 +3533,52 @@ test("reopening restores the queue, respects pauses and forgets cancellations", 
   );
   expect(calls.filter((c) => c === "download")).toHaveLength(2);
   expect(calls).not.toContain("download_image_model");
+});
+
+test("chat reliability preserves interrupted replies and both drafts", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await page.evaluate(() => localStorage.setItem("interrupt", "1"));
+  await input.fill("First question");
+  await input.press("Enter");
+  await expect(page.getByText("Partial response")).toBeVisible();
+  await input.fill("Follow-up");
+  await page.evaluate(() => window.dispatchEvent(new Event("interrupt")));
+  await expect(page.getByText("Interrupted", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("Follow-up");
+  await page.getByText("New chat").click();
+  await input.fill("Unrelated draft");
+  await page.getByRole("navigation").getByText("First question").click();
+  await expect(input).toHaveValue("Follow-up");
+  await expect(page.getByText("Partial response")).toBeVisible();
+  await page.reload();
+  await expect(input).toHaveValue("Unrelated draft");
+});
+
+test("chat reliability recovers failed saves after reload and reports limits", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("saveFailure", "1");
+    localStorage.setItem("limited", "1");
+  });
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Question to recover");
+  await input.press("Enter");
+  await expect(page.getByText("Reply limit reached")).toBeVisible();
+  await expect(page.getByText("Retry save")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("ipc")!).filter(
+          (v: string) => v === "save_chat",
+        ).length,
+    ),
+  ).toBe(2);
+  await page.evaluate(() => localStorage.removeItem("saveFailure"));
+  await page.reload();
+  await page.getByText("Retry save").click();
+  await page.getByRole("navigation").getByText("Question to recover").click();
+  await expect(page.getByText("Incomplete")).toBeVisible();
 });

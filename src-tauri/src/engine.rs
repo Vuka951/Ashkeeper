@@ -263,7 +263,7 @@ enum Role {
     Assistant,
 }
 
-fn delta(line: &[u8]) -> Result<Option<String>, String> {
+fn delta(line: &[u8], truncated: &mut bool) -> Result<Option<String>, String> {
     let raw = std::str::from_utf8(line).map_err(|e| e.to_string())?.trim();
     let Some(data) = raw.strip_prefix("data:") else {
         return Ok(Some(String::new()));
@@ -275,6 +275,7 @@ fn delta(line: &[u8]) -> Result<Option<String>, String> {
     if packet.get("error").is_some() {
         return Err("Model stream failed. Try a shorter prompt.".into());
     }
+    *truncated |= packet["choices"][0]["finish_reason"] == "length";
     Ok(Some(
         packet["choices"][0]["delta"]["content"]
             .as_str()
@@ -282,12 +283,16 @@ fn delta(line: &[u8]) -> Result<Option<String>, String> {
             .into(),
     ))
 }
+#[derive(serde::Serialize)]
+pub struct Completion {
+    pub truncated: bool,
+}
 async fn generate(
     server: &Server,
     req: Request,
     thinking: bool,
     mut emit: impl FnMut(String),
-) -> Result<bool, String> {
+) -> Result<Completion, String> {
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"max_tokens":1536,"temperature":0.65});
     if !req.images.is_empty() {
         body["temperature"] = json!(0.0);
@@ -333,6 +338,7 @@ async fn generate(
         ));
     }
     let mut buffer = Vec::new();
+    let mut truncated = false;
     let mut printed = false;
     while let Some(bytes) = response
         .chunk()
@@ -342,8 +348,8 @@ async fn generate(
         buffer.extend_from_slice(&bytes);
         while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
             let line: Vec<u8> = buffer.drain(..=end).collect();
-            match delta(&line)? {
-                None if printed => return Ok(true),
+            match delta(&line, &mut truncated)? {
+                None if printed => return Ok(Completion { truncated }),
                 None => {
                     return Err(
                         "No answer returned. Try turning off reasoning or shortening the message."
@@ -367,7 +373,7 @@ pub async fn reply(
     store: State<'_, Store>,
     request: Request,
     tokens: Channel<String>,
-) -> Result<bool, String> {
+) -> Result<Option<Completion>, String> {
     let mut cancel = engine.stop.subscribe();
     let mut guard = engine.server.try_lock().map_err(|_| "Already replying.")?;
     let model = inventory(&store)?
@@ -386,7 +392,7 @@ pub async fn reply(
         None
     };
     tokio::select! {
-        _=cancel.changed()=>{guard.take();Ok(false)}
+        _=cancel.changed()=>{guard.take();Ok(None)}
         res=async {
             let restart=match guard.as_mut(){
                 Some(s)=>s.id!=model.id||s.vision!=projector.is_some()||!matches!(s.child.try_wait(),Ok(None)),
@@ -396,7 +402,7 @@ pub async fn reply(
                 if let Some(mut old)=guard.take(){let _=old.child.kill().await;}
                 *guard=Some(start(&model,projector.as_deref()).await?);
             }
-            generate(guard.as_ref().unwrap(),request,model.thinking,|s|{let _=tokens.send(s);}).await
+            generate(guard.as_ref().unwrap(),request,model.thinking,|s|{let _=tokens.send(s);}).await.map(Some)
         }=>res
     }
 }
@@ -459,16 +465,32 @@ mod tests {
     }
     #[test]
     fn only_visible_answer_reaches_chat() {
+        let mut limited = false;
+        delta(
+            br#"data: {"choices":[{"finish_reason":"length","delta":{}}]}"#,
+            &mut limited,
+        )
+        .unwrap();
+        delta(b"data: [DONE]", &mut limited).unwrap();
+        assert!(limited);
         assert_eq!(
-            delta(br#"data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}"#).unwrap(),
+            delta(
+                br#"data: {"choices":[{"delta":{"reasoning_content":"hidden"}}]}"#,
+                &mut false
+            )
+            .unwrap(),
             Some(String::new())
         );
         assert_eq!(
-            delta(br#"data: {"choices":[{"delta":{"content":"hi"}}]}"#).unwrap(),
+            delta(
+                br#"data: {"choices":[{"delta":{"content":"hi"}}]}"#,
+                &mut false
+            )
+            .unwrap(),
             Some("hi".into())
         );
-        assert!(delta(b"data: [DONE]").unwrap().is_none());
-        assert!(delta(b"data: invalid").is_err());
+        assert!(delta(b"data: [DONE]", &mut false).unwrap().is_none());
+        assert!(delta(b"data: invalid", &mut false).is_err());
     }
     #[test]
     fn accepts_only_chat_messages() {
@@ -480,7 +502,7 @@ mod tests {
         req.as_object_mut().unwrap().remove("tools");
         req["messages"][0]["role"] = json!("tool");
         assert!(serde_json::from_value::<Request>(req).is_err());
-        assert_eq!(delta(br#"data: {"choices":[{"delta":{"tool_calls":[{"function":{"name":"list_files"}}]}}]}"#).unwrap(),Some(String::new()));
+        assert_eq!(delta(br#"data: {"choices":[{"delta":{"tool_calls":[{"function":{"name":"list_files"}}]}}]}"#, &mut false).unwrap(),Some(String::new()));
     }
     #[tokio::test]
     #[ignore = "requires installed Qwen adapters, models and a sample document"]
@@ -546,11 +568,15 @@ mod tests {
                 .await
                 .unwrap();
                 println!("{size} comparison {comparison}");
-                assert!(done && comparison.contains("KJ-70429") && comparison.contains("TS2322"));
+                assert!(
+                    !done.truncated
+                        && comparison.contains("KJ-70429")
+                        && comparison.contains("TS2322")
+                );
             }
             server.child.kill().await.unwrap();
             println!("{size} {answer}");
-            assert!(complete && answer.contains("KJ-70429"));
+            assert!(!complete.truncated && answer.contains("KJ-70429"));
         }
     }
     #[tokio::test]
@@ -585,7 +611,7 @@ mod tests {
         .await
         .unwrap();
         server.child.kill().await.unwrap();
-        assert!(complete);
+        assert!(!complete.truncated);
         assert!(answer.contains("31"), "{answer}");
     }
 }
