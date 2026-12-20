@@ -1,0 +1,209 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { bookOptions, type Project } from "../../lib/queries/projects";
+import type { ChatSummary, Panel } from "../../lib/types/chat";
+import { useHistorySettings } from "../../lib/queries/useHistorySettings";
+import type { Artwork } from "../../lib/queries/useCanvas";
+import type { RecordTake } from "../../lib/queries/useStudio";
+import { memories } from "../../lib/queries/memory";
+import { ROW, BUTTON } from "../../lib/constants/styles";
+import Sheet from "../shared/Sheet";
+import Reader from "../library/Reader";
+
+function Recording({ take }: { take: RecordTake }) {
+  const [play, start] = useState(false);
+  const audio = useQuery({
+    queryKey: ["workspace-audio", take.id],
+    enabled: play,
+    gcTime: 0,
+    queryFn: () => invoke<ArrayBuffer>("studio_audio", { id: take.id }),
+  });
+  const [url, set] = useState("");
+  useEffect(() => {
+    if (!audio.data) return;
+    const u = URL.createObjectURL(
+      new Blob([audio.data], { type: "audio/wav" }),
+    );
+    set(u);
+    return () => URL.revokeObjectURL(u);
+  }, [audio.data]);
+  return (
+    <div>
+      <button className={ROW + " w-full text-left"} onClick={() => start(true)}>
+        Preview · {take.prompt}
+      </button>
+      {audio.error && <p role="alert">{String(audio.error)}</p>}
+      {url && <audio className="w-full" controls src={url} />}
+    </div>
+  );
+}
+export default function Workspace({
+  project: p,
+  chats,
+  open,
+  load,
+  insert,
+  close,
+}: {
+  project: Project;
+  chats: ChatSummary[];
+  open: (panel: Panel) => void;
+  load: (c: ChatSummary) => void;
+  insert: (s: string) => void;
+  close: () => void;
+}) {
+  const [book, read] = useState<number>();
+  const library = useQuery(bookOptions);
+  const docs =
+    library.data?.books.filter((b) => p.shelves.includes(b.shelf)) ?? [];
+  const memory = useQuery({
+    queryKey: ["workspace-memory", p.id],
+    queryFn: () => memories(p.id),
+    staleTime: 0,
+  });
+  const canvas = useHistorySettings("canvas", !!p.canvas),
+    studio = useHistorySettings("studio", !!p.studio);
+  const images = useQuery({
+    queryKey: ["workspace-images"],
+    enabled: !!p.canvas,
+    staleTime: 0,
+    queryFn: () => invoke<Artwork[]>("canvas_history"),
+  });
+  const audio = useQuery({
+    queryKey: ["studio-history"],
+    enabled: !!p.studio,
+    staleTime: 0,
+    queryFn: () => invoke<RecordTake[]>("studio_history"),
+  });
+  const error =
+    library.error ||
+    memory.error ||
+    canvas.error ||
+    studio.error ||
+    images.error ||
+    audio.error;
+  return (
+    <Sheet title={p.name} description="Project workspace" wide close={close}>
+      {book != null && <Reader book={book} close={() => read(undefined)} />}
+      <div className="flex flex-wrap gap-4 text-ember">
+        <button className={BUTTON} onClick={() => open("edit-project")}>
+          Edit workspace
+        </button>
+        <button className={BUTTON} onClick={() => open("projects")}>
+          Switch project
+        </button>
+        <button className={BUTTON} onClick={() => open("memories")}>
+          Manage memories
+        </button>
+      </div>
+      {error && <p role="alert">{String(error)}</p>}
+      <div className="mt-4 grid gap-5 text-sm wrap-anywhere sm:grid-cols-2 [&_h3]:mb-2 [&_h3]:font-semibold [&_section]:min-w-0 [&_section]:border-t [&_section]:border-line [&_section]:pt-3">
+        <section>
+          <h3>Notes & prompts</h3>
+          {p.notes ? (
+            <>
+              <p className="max-h-44 overflow-auto whitespace-pre-wrap">
+                {p.notes}
+              </p>
+              <button
+                className={BUTTON + " text-ember"}
+                onClick={() => insert(p.notes!)}
+              >
+                Insert notes
+              </button>
+            </>
+          ) : (
+            <p className="text-muted">Add notes in Edit workspace.</p>
+          )}
+          {p.prompts?.split("\n").map(
+            (s, i) =>
+              s.trim() && (
+                <button
+                  key={i}
+                  className={ROW + " w-full text-left"}
+                  onClick={() => insert(s)}
+                >
+                  {s}
+                </button>
+              ),
+          )}
+        </section>
+        <section>
+          <h3>Conversations · {chats.length}</h3>
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              className={ROW + " w-full text-left"}
+              onClick={() => load(c)}
+            >
+              {c.title}
+            </button>
+          ))}
+        </section>
+        <section>
+          <h3>Documents · {docs.length}</h3>
+          {docs.map((d) => (
+            <button
+              key={d.id}
+              className={ROW + " w-full text-left"}
+              onClick={() => read(d.id)}
+            >
+              {d.name}
+            </button>
+          ))}
+          <button
+            className={BUTTON + " text-ember"}
+            onClick={() => open("library")}
+          >
+            Open Library
+          </button>
+        </section>
+        <section>
+          <h3>Project memory</h3>
+          {memory.data
+            ?.filter((m) => m.project === p.id)
+            .map((m) => (
+              <p key={m.id}>{m.text}</p>
+            ))}
+        </section>
+        <section>
+          <h3>Canvas · {p.canvas || "No collection linked"}</h3>
+          {p.canvas &&
+            images.data
+              ?.filter((i) => canvas.groups[i.id]?.includes(p.canvas))
+              .map((i) => (
+                <details key={i.id}>
+                  <summary className="cursor-pointer">
+                    {i.request.description}
+                  </summary>
+                  <img
+                    src={"data:image/png;base64," + i.thumbnail}
+                    alt={i.request.description}
+                  />
+                </details>
+              ))}
+          <button
+            className={BUTTON + " text-ember"}
+            onClick={() => open("canvas")}
+          >
+            Open Canvas
+          </button>
+        </section>
+        <section>
+          <h3>Studio · {p.studio || "No collection linked"}</h3>
+          {p.studio &&
+            audio.data
+              ?.filter((i) => studio.groups[i.id]?.includes(p.studio))
+              .map((t) => <Recording key={t.id} take={t} />)}
+          <button
+            className={BUTTON + " text-ember"}
+            onClick={() => open("studio")}
+          >
+            Open Studio
+          </button>
+        </section>
+      </div>
+    </Sheet>
+  );
+}

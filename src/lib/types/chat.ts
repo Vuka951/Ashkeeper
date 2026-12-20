@@ -79,6 +79,8 @@ export type Panel =
   | "guide"
   | "conversation"
   | "memories"
+  | "edit-project"
+  | "workspace"
   | "projects"
   | "library"
   | "audio-revision"

@@ -369,6 +369,12 @@ pub struct Project {
     shelves: Vec<String>,
     canvas: String,
     studio: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    notes: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    prompts: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    model: String,
 }
 fn projects(s: &Store) -> Result<Vec<Project>, String> {
     let db = s.open()?;
@@ -449,6 +455,15 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&projects(&s).unwrap()[0]).unwrap(),
             data
+        );
+        let mut updated = data.clone();
+        updated["notes"] = "North".into();
+        updated["prompts"] = "Draw a map".into();
+        updated["model"] = "local".into();
+        put(&s, serde_json::from_value(updated.clone()).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&projects(&s).unwrap()[0]).unwrap(),
+            updated
         );
         for id in ["p", "other"] {
             save(

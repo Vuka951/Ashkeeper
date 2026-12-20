@@ -2768,6 +2768,12 @@ for (const width of [1440, 580]) {
       await checkFormControls(d);
       await d.getByLabel("Project name").fill("Ember Coast");
       await d.getByLabel("Shared instructions").fill("Write in Old Norse.");
+      await d.getByLabel("Workspace notes").fill("North shore");
+      await checkFormControls(d);
+      await d.getByLabel("Project model").focus();
+      await checkFormControls(d);
+      await d.getByLabel(/Saved prompts/).fill("Describe the coast");
+      await checkFormControls(d);
       await d.getByLabel("Campaign").check();
       await d.getByLabel("Canvas collection").selectOption("Maps");
       await d.getByLabel("Studio collection").selectOption("Music");
@@ -2776,6 +2782,13 @@ for (const width of [1440, 580]) {
         path: info.outputPath("project-" + width + ".png"),
       });
       await click("Create project");
+      await page.getByTitle("Project workspace").click();
+      await expect(d.getByText("North shore")).toBeVisible();
+      await expect(d.getByText("guide.md")).toBeVisible();
+      await d.getByText("Describe the coast").click();
+      await expect(page.getByLabel("Message Ashkeeper")).toHaveValue(
+        "Describe the coast",
+      );
       await expect(page.getByText("Library · 1 document")).toBeVisible();
       const ask = async (text: string) => {
         const field = page.getByRole("textbox", { name: "Message Ashkeeper" });

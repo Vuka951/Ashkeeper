@@ -8,6 +8,9 @@ export type Project = {
   shelves: string[];
   canvas: string;
   studio: string;
+  notes?: string;
+  prompts?: string;
+  model?: string;
 };
 export const ProjectContext = createContext<Project | undefined>(undefined);
 export const projectOptions = queryOptions({

@@ -24,8 +24,9 @@ import {
 } from "../../lib/queries/projects";
 import type { Chat, ChatSummary } from "../../lib/types/chat";
 import { useHistorySettings } from "../../lib/queries/useHistorySettings";
-import { historyOptions } from "../../lib/queries/desktop";
+import { modelOptions, historyOptions } from "../../lib/queries/desktop";
 export default function Projects({
+  edit,
   all,
   current,
   chats,
@@ -35,6 +36,7 @@ export default function Projects({
   close,
   draft,
 }: {
+  edit?: boolean;
   all: Project[];
   current?: Project;
   chats: ChatSummary[];
@@ -45,7 +47,8 @@ export default function Projects({
   draft: boolean;
 }) {
   const client = useQueryClient();
-  const [form, set] = useState<Project>();
+  const [form, set] = useState<Project | undefined>(edit ? current : undefined);
+  const models = useQuery(modelOptions);
   const [removing, confirm] = useState(false);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -255,6 +258,49 @@ export default function Projects({
                 placeholder="Keep the story consistent with my campaign notes."
               />
             </label>
+            <label className="block">
+              Project model
+              <select
+                className={LABELED_FIELD}
+                value={form.model ?? ""}
+                onChange={(e) => set({ ...form, model: e.target.value })}
+              >
+                <option value="">Use general selection</option>
+                {form.model &&
+                  !models.data?.some((m) => m.id === form.model) && (
+                    <option value={form.model}>
+                      Unavailable · using general selection
+                    </option>
+                  )}
+                {models.data?.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              Workspace notes
+              <textarea
+                className={LABELED_FIELD}
+                value={form.notes ?? ""}
+                maxLength={12000}
+                onChange={(e) => set({ ...form, notes: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              Saved prompts (one per line)
+              <textarea
+                className={LABELED_FIELD}
+                maxLength={6000}
+                value={form.prompts ?? ""}
+                onChange={(e) => set({ ...form, prompts: e.target.value })}
+              />
+            </label>
+            <p className="text-caption text-muted">
+              Notes and prompts stay in the workspace until you insert them into
+              chat.
+            </p>
             <fieldset>
               <legend>Library collections</legend>
               {groups.length ? (
@@ -301,7 +347,8 @@ export default function Projects({
               <div>
                 <p>
                   Move these chats to General chats and delete this project’s
-                  memories? Documents, images and recordings stay in place.
+                  notes, prompts and memories? Documents, images and recordings
+                  stay in place.
                 </p>
                 <div className="mt-3 flex gap-4">
                   <button

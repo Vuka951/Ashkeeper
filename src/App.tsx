@@ -35,6 +35,7 @@ import MessageList from "./components/chat/MessageList";
 import ModelMenu from "./components/models/ModelMenu";
 import Memories from "./components/chat/Memories";
 import Library from "./components/models/Library";
+import Workspace from "./components/projects/Workspace";
 import Projects from "./components/projects/Projects";
 import {
   ProjectContext,
@@ -80,9 +81,20 @@ export default function App() {
   );
   const [deleting, setDeleting] = useState<ChatSummary>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
-  const [modelId, setModelId] = useState(() => localStorage.getItem("model"));
+  const [override, overrideModel] = useState<string>();
+  useEffect(() => {
+    overrideModel(undefined);
+    setThinking(false);
+  }, [project?.id, project?.model]);
+  const [generalModel, setModelId] = useState(() =>
+    localStorage.getItem("model"),
+  );
   const [thinking, setThinking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const modelId =
+    override ??
+    models.data?.find((m) => m.id === project?.model)?.id ??
+    generalModel;
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
@@ -135,6 +147,11 @@ export default function App() {
     );
   }
   function select(id: string) {
+    if (project?.model) {
+      overrideModel(id);
+      setThinking(false);
+      return;
+    }
     localStorage.setItem("model", id);
     setModelId(id);
     setThinking(false);
@@ -276,7 +293,8 @@ export default function App() {
               <button
                 disabled={blocked}
                 className={BUTTON + " min-w-0 text-ember"}
-                onClick={() => setPanel("projects")}
+                title="Project workspace"
+                onClick={() => setPanel("workspace")}
               >
                 <span className="truncate">{project.name}</span>
               </button>
@@ -522,8 +540,25 @@ export default function App() {
             close={close}
           />
         )}
-        {panel === "projects" && (
+        {panel === "workspace" && project && (
+          <Workspace
+            project={project}
+            chats={chat.history.data.filter((c) => c.project === project.id)}
+            close={close}
+            open={setPanel}
+            load={(c) => {
+              close();
+              choose(c);
+            }}
+            insert={(value) => {
+              chat.setText([chat.text, value].filter(Boolean).join("\n"));
+              close();
+            }}
+          />
+        )}
+        {(panel === "projects" || panel === "edit-project") && (
           <Projects
+            edit={panel === "edit-project"}
             all={projects.data}
             current={project}
             chats={chat.history.data}

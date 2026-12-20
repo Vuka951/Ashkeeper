@@ -294,3 +294,7 @@ The chat engine listens on a random loopback port with a per-process token. The 
 See [Contributing](CONTRIBUTING.md) for the architecture, tests and checks.
 
 [MIT license](LICENSE). Model weights have their own licenses and stay outside this repository.
+
+### Project workspace
+
+Click the active project name above chat to browse its conversations, linked Library documents, memories and linked Canvas and Studio favourites. **Edit workspace** sets the default chat model, instructions, collections, private notes and reusable prompts. Insert notes or prompts to append them to your draft. Switching models temporarily overrides a project default until you switch projects.
