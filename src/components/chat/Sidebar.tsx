@@ -66,7 +66,8 @@ export default function Sidebar({
     gcTime: 0,
     staleTime: 0,
   });
-  const list = (query ? (hits.data ?? []) : chats).filter(
+  const pending = query !== search.trim() || (!!query && hits.isPending);
+  const list = (pending ? [] : query ? (hits.data ?? []) : chats).filter(
     (c) => c.project === projectId && !!c.archived === archived,
   );
   async function change(item: Chat) {
@@ -173,7 +174,12 @@ export default function Sidebar({
           </p>
         )}
         <nav className="min-h-control flex-1 overflow-y-auto">
-          {list.length === 0 && !hits.isFetching && (
+          {pending && (
+            <p role="status" className="px-3 text-sm text-muted">
+              Searching…
+            </p>
+          )}
+          {!pending && list.length === 0 && !hits.isFetching && (
             <p className="px-3 py-1 text-sm text-muted">
               {search
                 ? "No matching chats."

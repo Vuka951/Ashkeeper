@@ -137,19 +137,21 @@ async fn index(
     name: &str,
     shelf: &str,
     pages: Vec<Page>,
+    replace: Option<i64>,
     progress: impl Fn(usize, usize),
 ) -> Result<i64, String> {
     if name.trim().is_empty() || shelf.trim().is_empty() {
         return Err("Choose a collection and file name.".into());
     }
-    let duplicate="This collection already has a file with that name. Remove it first or choose another collection.";
-    if s.open()?
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM books WHERE name=?1 AND shelf=?2)",
-            params![name, shelf],
-            |r| r.get::<_, bool>(0),
-        )
-        .map_err(err)?
+    let duplicate="This collection already has a file with that name. Use Replace on the existing document or choose another collection.";
+    if replace.is_none()
+        && s.open()?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM books WHERE name=?1 AND shelf=?2)",
+                params![name, shelf],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(err)?
     {
         return Err(duplicate.into());
     }
@@ -168,12 +170,31 @@ async fn index(
     }
     let mut db = s.open()?;
     let tx = db.transaction().map_err(err)?;
-    tx.execute(
-        "INSERT INTO books(name,shelf) VALUES(?1,?2)",
-        params![name, shelf],
-    )
-    .map_err(err)?;
-    let id = tx.last_insert_rowid();
+    // Keep the old index available until all replacement vectors are ready.
+    let id = if let Some(id) = replace {
+        if !tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM books WHERE id=?1 AND name=?2 AND shelf=?3)",
+                params![id, name, shelf],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(err)?
+        {
+            return Err(
+                "Select the updated file with the same name as the original document.".into(),
+            );
+        }
+        tx.execute("DELETE FROM passages WHERE book=?1", [id])
+            .map_err(err)?;
+        id
+    } else {
+        tx.execute(
+            "INSERT INTO books(name,shelf) VALUES(?1,?2)",
+            params![name, shelf],
+        )
+        .map_err(err)?;
+        tx.last_insert_rowid()
+    };
     for (i, (c, v)) in chunks.into_iter().zip(vectors).enumerate() {
         tx.execute(
             "INSERT INTO passages(book,part,page,content,vector) VALUES(?1,?2,?3,?4,?5)",
@@ -191,10 +212,11 @@ pub async fn import_document(
     name: String,
     shelf: String,
     pages: Vec<Page>,
+    replace: Option<i64>,
     progress: Channel<(usize, usize)>,
 ) -> Result<i64, String> {
     engine
-        .with_canvas(index(&store, &name, &shelf, pages, |n, total| {
+        .with_canvas(index(&store, &name, &shelf, pages, replace, |n, total| {
             let _ = progress.send((n, total));
         }))
         .await?
@@ -340,6 +362,7 @@ mod tests {
                 page(6, "Resting at an inn restores six hit points at dawn."),
                 page(9, &"Potion brewing costs silver. ".repeat(30)),
             ],
+            None,
             |_, _| {},
         )
         .await
@@ -349,6 +372,7 @@ mod tests {
             "guide.pdf",
             "Other",
             vec![page(2, "How do I heal overnight?")],
+            None,
             |_, _| {},
         )
         .await
@@ -363,6 +387,18 @@ mod tests {
                 .page,
             Some(2)
         );
+        let replacement = index(
+            &s,
+            "guide.pdf",
+            "Rules",
+            vec![page(8, "Resting restores ten hit points.")],
+            Some(id),
+            |_, _| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(id, replacement);
+        assert_eq!(search(&s, &[id], "Resting").await.unwrap()[0].page, Some(8));
         remove(&s, id).unwrap();
         assert!(rank(&s, &[id], &[], "test").is_err());
     }

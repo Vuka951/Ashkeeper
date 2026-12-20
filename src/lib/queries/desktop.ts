@@ -1,3 +1,4 @@
+import type { Stats, Inference } from "../utils/inference";
 import { enqueue } from "./downloads";
 import { quickDownloads } from "../constants/downloads";
 import type { Variant } from "../constants/downloads";
@@ -48,6 +49,7 @@ export function stop() {
 }
 export async function reply({
   images,
+  settings,
   canvasPrompt,
   library,
   model,
@@ -56,6 +58,7 @@ export async function reply({
   emit,
 }: {
   images?: string[];
+  settings?: Inference;
   canvasPrompt?: boolean;
   library?: boolean;
   model: string;
@@ -65,9 +68,10 @@ export async function reply({
 }) {
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
-  return invoke<{ truncated: boolean } | null>("reply", {
+  return invoke<(Stats & { truncated: boolean }) | null>("reply", {
     request: {
       model,
+      settings,
       thinking,
       messages,
       images,

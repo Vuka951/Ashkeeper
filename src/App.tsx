@@ -1,3 +1,4 @@
+import ModelControls from "./components/models/ModelControls";
 import Downloads from "./components/models/Downloads";
 import { speechFlow } from "./lib/utils/speechFlow";
 import Documents from "./components/library/Library";
@@ -446,6 +447,9 @@ export default function App() {
         </main>
         {(panel === "setup" || panel === "offline") && (
           <Setup offline={panel === "offline"} select={select} close={close} />
+        )}
+        {panel === "controls" && (
+          <ModelControls model={model} manage={manage} close={close} />
         )}
         {panel === "settings" && <Settings close={close} open={setPanel} />}
         {panel === "guide" && <Guide close={close} />}

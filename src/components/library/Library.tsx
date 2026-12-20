@@ -2,7 +2,14 @@ import { enqueue } from "../../lib/queries/downloads";
 import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { BookOpen, Plus, Search, Trash2, Download } from "lucide-react";
+import {
+  BookOpen,
+  Plus,
+  Search,
+  Trash2,
+  Download,
+  RefreshCw,
+} from "lucide-react";
 import Guide from "./Guide";
 import Sheet from "../shared/Sheet";
 import {
@@ -75,10 +82,18 @@ export default function Library({
       (n) => status("Downloading " + Math.round(n / 1e6) + " of 639 MB"),
     );
   }
-  async function ingest(list: File[]) {
-    const group = collection.trim();
-    setShelf("");
-    select([]);
+  async function ingest(
+    list: File[],
+    replace?: { name: string; shelf: string; id: number },
+  ) {
+    const group = replace?.shelf ?? collection.trim();
+    if (!replace) {
+      setShelf("");
+      select([]);
+    } else if (list[0]?.name !== replace.name)
+      throw Error(
+        "Choose a newer copy of " + replace.name + " with the same filename.",
+      );
     for (const file of list) {
       status("Reading " + file.name);
       const pages: { page: number; text: string }[] = [];
@@ -89,11 +104,12 @@ export default function Library({
         status(file.name + " · " + n + " of " + total + " passages");
       const id = await invoke<number>("import_document", {
         name: file.name,
+        replace: replace?.id,
         shelf: group,
         pages: pages.length ? pages : [{ text: a.text }],
         progress,
       });
-      select((old) => [...old, id]);
+      if (!replace) select((old) => [...old, id]);
     }
     add(false);
   }
@@ -318,6 +334,26 @@ export default function Library({
                               {b.parts === 1 ? "passage" : "passages"}
                             </span>
                           </span>
+                        </label>
+                        <label
+                          className={ICON}
+                          title={"Replace " + b.name + " with an updated copy"}
+                        >
+                          <input
+                            type="file"
+                            className="sr-only peer"
+                            aria-label={"Replace " + b.name}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file)
+                                void run("Reading…", () => ingest([file], b));
+                            }}
+                          />
+                          <RefreshCw
+                            size={16}
+                            className="peer-focus-visible:outline-2 peer-focus-visible:outline-ember"
+                          />
                         </label>
                         <button
                           className={ICON}

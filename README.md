@@ -125,7 +125,7 @@ Give the Keeper a rulebook, a handful of notes or the source files for a project
 
 Library accepts PDFs and UTF-8 files including Markdown and code. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
 
-Imports are snapshots. To update a file, remove it from Library and import it again. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. The database is unencrypted. After setup, searches and answers work offline.
+Imports are snapshots. Use **Replace** beside a document to select a newer file with the same name. The old index stays available until the new passages are ready. Linked chats keep the document ID. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. The database is unencrypted. After setup, searches and answers work offline.
 
 ## Paint by the fire
 
@@ -212,6 +212,10 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 ## Chat tips
 
+**Settings → Model controls** stores a profile for the selected chat model on this device. Choose a context from 2,048 to 32,768 tokens and leave room for both the question and reply. Check your model’s supported context and available memory. **Sampling and performance** includes temperature, top P, top K, repeat penalty, seed, CPU threads, GPU layers and sleep time. Blank GPU layers uses the engine default. Library and vision requests still use zero temperature. Changes to context, threads, GPU or sleep time reload the engine on the next request.
+
+Expand the timing below an answer for context usage, omitted turns and time to first output. Figures describe the last generation and exclude model startup. Some engines omit speed or token counts.
+
 **Edit message** and **Regenerate response** use the selected model and start a separate branch, preserving the original and its draft. **Branch from here** copies everything through that answer including its saved media. **Continue generating** appends to the last answer. For text files, reattach the document before retrying. The chat only stores the filename. Fenced code blocks have individual copy buttons and syntax highlighting for supported language labels.
 
 Use **…** beside a conversation to rename, pin, archive or delete it. The archive icon switches between recent and archived chats. Search matches titles and messages in the current project and view. Choose a message preview to jump to the match. After deleting a chat, choose **Undo** within ten seconds. Closing Ashkeeper ends the undo period. Saved media follows the chat. Unsent drafts are cleared when you delete the chat.
@@ -273,7 +277,7 @@ Ashkeeper uses the system application data directory under `io.github.vuka951.as
 
 The unencrypted `ashkeeper.sqlite` stores chats, custom Cinders, attachment names, registered model paths and Canvas images and Studio recordings, including prompts and settings. Replies may quote private file content. Upgrading from an earlier build leaves old automation records in the database. Ashkeeper no longer loads them. Old file results stay visible in chat history and are omitted from new prompts. The Library search model lives in `library/`. Chat and speech weights go in `models/`. Vision adapters go in `vision/`. Chat history saves local PNG copies of images sent to vision and small previews. Deleting the chat removes its image records. Sending only extracted text leaves the image out of storage. Images from before 0.21 need to be attached again once. Canvas keeps its base models in `images/` and community checkpoints in `images/checkpoints/` and add-ons in `images/loras/`. It uses a temporary folder for the prompt and render, then removes that folder after the engine finishes. Exported images live wherever you saved them. To back up, close Ashkeeper and copy this directory. Back up model files added from other folders separately. Moving them requires adding them again.
 
-The chat engine listens on a random loopback port with a per-process token. The app starts one model at a time with a 4,096-token context. It sends recent turns that fit a character estimate. Long prompts may still exceed the model's context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Studio keeps its Python environment, engine and weights in `studio/`. Reinstall the environment on a new computer. Chats, attachments, Canvas prompts and Studio prompts stay local.
+The chat engine listens on a random loopback port with a per-process token. The app starts one chat model at a time with a default 4,096-token context. It estimates the space for recent turns and checks text requests with the model’s tokenizer when available. Image requests and older servers rely on estimates, so long prompts can still exceed the available context. Only catalog searches and downloads need internet access after installation. Submitting a search shares your query with Hugging Face or Civitai. Studio keeps its Python environment, engine and weights in `studio/`. Reinstall the environment on a new computer. Chats, attachments, Canvas prompts and Studio prompts stay local.
 
 ## Development
 

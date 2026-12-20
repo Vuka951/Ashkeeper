@@ -37,6 +37,7 @@ export type Message = {
   images?: Picture[];
   cinder?: string;
   stopped?: boolean;
+  stats?: import("../utils/inference").Stats;
   truncated?: boolean;
   interrupted?: boolean;
   /** Historical action results stay visible but are excluded from model context. */
@@ -72,6 +73,7 @@ export type Panel =
   | "offline"
   | "setup"
   | "settings"
+  | "controls"
   | "guide"
   | "conversation"
   | "memories"

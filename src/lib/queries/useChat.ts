@@ -7,6 +7,7 @@ import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
 import { imageInputs } from "../utils/files";
+import { readProfile, type Stats } from "../utils/inference";
 import { prompt } from "../utils/prompt";
 import { label } from "../utils/models";
 import type {
@@ -200,7 +201,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         project?.shelves.length &&
         !media &&
         !search.length &&
-        !answer?.passages?.length
+        (revision?.text || !answer?.passages?.length)
       ) {
         setError("Check your project documents in Library first.");
         return;
@@ -250,6 +251,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       const finishDraft = revision ? undefined : drafts.begin(chat.id);
       const prefix = extending ? answer!.content : "";
       let content = "";
+      let stats: Stats | undefined;
       let truncated = false;
       let interrupted = false;
       const render = (stopped = false): Chat => ({
@@ -263,6 +265,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
             model: label(model.name),
             cinder: cinder?.name,
             stopped,
+            stats,
             truncated,
             interrupted,
           },
@@ -310,35 +313,49 @@ export function useChat(project?: Project, defaults: number[] = []) {
           ? await imageInputs(photos, source ?? chat.id)
           : undefined;
         if (cancelled.current) return await finish(false);
+        const { instructions, ...settings } = readProfile(model.id);
+        const messages = prompt(
+          prior,
+          extending
+            ? body +
+                "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
+                prefix.slice(-2500)
+            : body,
+          cinder,
+          media,
+          passages,
+          project?.instructions,
+          context +
+            (spoken
+              ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
+              : "") +
+            (instructions.trim()
+              ? "\nModel instructions: " + instructions.trim()
+              : ""),
+          settings,
+        );
         const complete = await reply({
           model: model.id,
+          settings,
           thinking: model.thinking && thinking,
           images,
           library: passages ? true : undefined,
-          messages: prompt(
-            prior,
-            extending
-              ? body +
-                  "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
-                  prefix.slice(-2500)
-              : body,
-            cinder,
-            media,
-            passages,
-            project?.instructions,
-            context +
-              (spoken
-                ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
-                : ""),
-          ),
+          messages,
           emit: (chunk) => {
             content += chunk;
             if (!cancelled.current) onToken?.(chunk);
             setActive(render());
           },
         });
+        if (complete?.context)
+          stats = {
+            ...complete,
+            dropped:
+              complete.dropped +
+              Math.max(0, Math.floor((prior.length - messages.length + 2) / 2)),
+          };
         truncated = !!complete?.truncated;
-        return await finish(!!complete);
+        return await finish(!!complete && !cancelled.current);
       } catch (e) {
         interrupted = !cancelled.current;
         if (interrupted) setError(String(e));

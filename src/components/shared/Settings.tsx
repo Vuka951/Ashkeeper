@@ -1,5 +1,6 @@
 import {
   CloudOff,
+  Gauge,
   SlidersHorizontal,
   AudioLines,
   Bookmark,
@@ -37,6 +38,12 @@ export default function Settings({
             Boxes,
             "Model library",
             "Download and manage local models",
+          ],
+          [
+            "controls",
+            Gauge,
+            "Model controls",
+            "Context, reply length and performance",
           ],
           [
             "voice",

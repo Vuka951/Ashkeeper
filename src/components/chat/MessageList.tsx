@@ -1,5 +1,5 @@
 import { location } from "../../lib/queries/library";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import type { Voice } from "../../lib/queries/useVoice";
@@ -32,6 +32,23 @@ import type {
   Message,
   AudioTake,
 } from "../../lib/types/chat";
+// Streaming a token or editing the draft should not re-highlight every earlier answer.
+const Answer = memo(function Answer({ content }: { content: string }) {
+  return (
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[highlight]}
+      skipHtml
+      components={{
+        pre: CodeBlock,
+        img: () => null,
+        a: ({ children }) => <span>{children}</span>,
+      }}
+    >
+      {content}
+    </Markdown>
+  );
+});
 function Recording({ id, chat }: { id: number; chat: string }) {
   const audio = useQuery({
     queryKey: ["chat-audio", chat, id],
@@ -245,18 +262,7 @@ export default function MessageList({
                 </span>
               </div>
               <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
-                <Markdown
-                  remarkPlugins={[remarkGfm]}
-                  rehypePlugins={[highlight]}
-                  skipHtml
-                  components={{
-                    pre: CodeBlock,
-                    img: () => null,
-                    a: ({ children }) => <span>{children}</span>,
-                  }}
-                >
-                  {m.content}
-                </Markdown>
+                <Answer content={m.content} />
                 {!!m.passages?.length && (
                   <section
                     aria-label="Library passages"
@@ -278,6 +284,45 @@ export default function MessageList({
                   </section>
                 )}
               </div>
+              {m.stats && (
+                <details className="mt-2 text-caption text-muted">
+                  <summary className="cursor-pointer">
+                    {m.stats.completion_tokens != null &&
+                      m.stats.completion_tokens + " tokens · "}
+                    {(m.stats.elapsed_ms / 1000).toFixed(2)} s
+                    {m.stats.tokens_per_second != null &&
+                      " · " +
+                        m.stats.tokens_per_second.toFixed(1) +
+                        " tokens/s"}
+                    {m.stats.dropped > 0 && " · Earlier turns omitted"}
+                  </summary>
+                  <p className="mt-1">
+                    Last generation · {m.stats.context.toLocaleString()} token
+                    context
+                  </p>
+                  {m.stats.prompt_tokens != null && (
+                    <p>
+                      {m.stats.prompt_tokens} prompt tokens ·{" "}
+                      {Math.round(
+                        (100 *
+                          (m.stats.prompt_tokens +
+                            (m.stats.completion_tokens ?? 0))) /
+                          m.stats.context,
+                      )}
+                      % context used
+                    </p>
+                  )}
+                  {m.stats.first_ms != null && (
+                    <p>
+                      First output in {(m.stats.first_ms / 1000).toFixed(2)} s
+                      after model load
+                    </p>
+                  )}
+                  {m.stats.dropped > 0 && (
+                    <p>Omitted turns: {m.stats.dropped}</p>
+                  )}
+                </details>
+              )}
               {streaming && i === messages.length - 1 ? (
                 !m.content && (
                   <p

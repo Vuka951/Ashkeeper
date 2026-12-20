@@ -137,6 +137,8 @@ test.beforeEach(async ({ page }) => {
                 books: JSON.parse(localStorage.getItem("testBooks") ?? "[]"),
               };
             case "import_document": {
+              if ("replace" in args && args.replace)
+                localStorage.setItem("replaced", String(args.replace));
               const { name, shelf, pages } = args as unknown as {
                 name: string;
                 shelf: string;
@@ -568,6 +570,10 @@ test.beforeEach(async ({ page }) => {
               trash.delete(args.id);
               return;
             case "reply":
+              if (localStorage.getItem("beforeFirst"))
+                return new Promise((resolve) => {
+                  done = () => resolve(null);
+                });
               if (localStorage.getItem("interrupt")) {
                 args.tokens.onmessage("Partial response");
                 return new Promise((_, reject) =>
@@ -615,6 +621,17 @@ test.beforeEach(async ({ page }) => {
               }
               args.tokens.onmessage("Example ");
               args.tokens.onmessage("reply");
+              if (localStorage.getItem("stats"))
+                return {
+                  context: 8192,
+                  elapsed_ms: 1250,
+                  first_ms: 300,
+                  prompt_tokens: 123,
+                  completion_tokens: 25,
+                  tokens_per_second: 20,
+                  dropped: 2,
+                  truncated: false,
+                };
               return true;
             case "chat_image":
               return localStorage.getItem(args.chat + "-" + args.id);
@@ -659,6 +676,8 @@ test("model picker, attached code, saved chat and deletion", async ({
     buffer: Buffer.from("let hello = true"),
   });
   await expect(page.getByText("hello.ts")).toBeVisible();
+  await page.getByText(/Preview excerpts/).click();
+  await expect(page.getByText("let hello = true")).toBeVisible();
   await field.press("Enter");
   await expect(page.getByText("Example reply")).toBeVisible();
   await page.getByText("New chat").click();
@@ -670,7 +689,9 @@ test("model picker, attached code, saved chat and deletion", async ({
     .getByRole("navigation")
     .getByText(/Review this/)
     .click();
-  await expect(page.getByText("Example reply")).toBeVisible();
+  await expect(
+    page.getByRole("article").getByText("Example reply"),
+  ).toBeVisible();
   await page.getByRole("button", { name: /^Options for Review/ }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete chat", exact: true }).click();
@@ -857,7 +878,7 @@ test("a failed download can retry in the background without switching models", a
 });
 async function checkFormControls(scope: Locator) {
   const fields = scope.locator(
-    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, textarea:visible',
+    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, textarea:visible',
   );
   await expect(fields.first()).toBeVisible();
   const sizes = await fields.evaluateAll((nodes) =>
@@ -898,7 +919,9 @@ for (const width of [1440, 580]) {
     async function open(name: string) {
       if (width === 580)
         await page.getByRole("button", { name: "Show sidebar" }).click();
-      if (["Voice", "Cinders", "Model library"].includes(name))
+      if (
+        ["Voice", "Cinders", "Model library", "Model controls"].includes(name)
+      )
         await page.getByRole("button", { name: "Settings" }).click();
       await page.getByRole("button", { name, exact: true }).click();
       await expect(dialog).toBeVisible();
@@ -976,6 +999,15 @@ for (const width of [1440, 580]) {
     await dialog.getByLabel("Image model").focus();
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
+    await open("Model controls");
+    await checkFormControls(dialog);
+    await dialog.getByText("Sampling and performance").click();
+    await checkFormControls(dialog);
+    for (const field of await dialog.locator("select,input,textarea").all()) {
+      await field.focus();
+      await checkFormControls(dialog);
+    }
+    await page.keyboard.press("Escape");
     await open("Voice");
     const language = dialog.getByLabel("Dictation language");
     await language.focus();
@@ -1018,6 +1050,7 @@ test("file requests are chat messages and only selected attachments supply conte
   expect(Object.keys(request).sort()).toEqual([
     "messages",
     "model",
+    "settings",
     "thinking",
   ]);
   expect(request.thinking).toBe(true);
@@ -3719,4 +3752,97 @@ test("chat revisions branch without losing the original, continue in place and h
   await expect(page.getByRole("article")).toContainText(
     "Example reply and more",
   );
+});
+test("model controls persist by model, validate context and show reply statistics", async ({
+  page,
+}) => {
+  const open = async () => {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByLabel("Model controls").click();
+  };
+  await open();
+  await page.getByLabel("Context size").selectOption("2048");
+  await page.getByLabel("Maximum reply tokens").fill("2000");
+  await expect(page.getByText("Save settings")).toBeDisabled();
+  await page.getByLabel("Context size").selectOption("8192");
+  await page.getByText("Sampling and performance").click();
+  await page.getByLabel("Temperature").fill("0.3");
+  await page.getByLabel("CPU threads").fill("2");
+  await page.getByLabel("GPU layers").fill("0");
+  await page.getByLabel("Model instructions").fill("Use metric units.");
+  await page.getByText("Save settings").click();
+  await page.evaluate(() => localStorage.setItem("stats", "1"));
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Test settings");
+  await input.press("Enter");
+  await page.getByText(/20.0 tokens\/s/).click();
+  await expect(page.getByText(/123 prompt tokens/)).toBeVisible();
+  await expect(page.getByText("Omitted turns: 2")).toBeVisible();
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lastRequest")!),
+  );
+  expect(request.settings).toMatchObject({
+    temperature: 0.3,
+    max_tokens: 2000,
+    runtime: { threads: 2, gpu_layers: 0, context: 8192 },
+  });
+  expect(request.messages[0].content).toContain("Use metric units.");
+  await page.getByText("Qwen 3.5 2B", { exact: true }).first().click();
+  await page.getByRole("menuitem", { name: "Other", exact: true }).click();
+  await open();
+  await expect(page.getByLabel("Context size")).toHaveValue("4096");
+  await expect(page.getByLabel("Model instructions")).toHaveValue("");
+});
+test("replace a Library document in place and keep its chat selection", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "testBooks",
+      JSON.stringify([
+        { id: 12, name: "guide.md", shelf: "Campaign", parts: 1 },
+      ]),
+    ),
+  );
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByRole("checkbox").check();
+  const replace = d.getByLabel("Replace guide.md");
+  await replace.setInputFiles({
+    name: "different.md",
+    mimeType: "text/plain",
+    buffer: Buffer.from("other"),
+  });
+  await expect(d.getByRole("alert")).toContainText("same filename");
+  await replace.setInputFiles({
+    name: "guide.md",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Updated notes"),
+  });
+  await d.getByText("Use in chat").click();
+  expect(await page.evaluate(() => localStorage.getItem("replaced"))).toBe(
+    "12",
+  );
+  await page.getByLabel("Message Ashkeeper").fill("What changed?");
+  await page.getByLabel("Message Ashkeeper").press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).toContain("Updated notes");
+});
+test("chat reliability keeps a new draft when stopped before the first token", async ({
+  page,
+}) => {
+  const field = page.getByLabel("Message Ashkeeper");
+  await page.evaluate(() => localStorage.setItem("beforeFirst", "1"));
+  await field.fill("Slow question");
+  await field.press("Enter");
+  await expect(page.getByText("Preparing a reply…")).toBeVisible();
+  await field.fill("What about this?");
+  await page.getByLabel("Stop reply").click();
+  await expect(page.getByText("Unanswered question")).toBeVisible();
+  await expect(field).toHaveValue("What about this?");
+  await page.reload();
+  await expect(field).toHaveValue("What about this?");
 });
