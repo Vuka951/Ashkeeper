@@ -37,13 +37,27 @@ export type Message = {
   images?: Picture[];
   cinder?: string;
   stopped?: boolean;
+  stats?: import("../utils/inference").Stats;
+  truncated?: boolean;
+  interrupted?: boolean;
   /** Historical action results stay visible but are excluded from model context. */
   tool?: boolean;
 };
-export type Chat = {
+export type RevisionRequest = {
+  index: number;
+  text?: string;
+  extend?: boolean;
+};
+export type ChatSummary = {
+  pinned?: boolean;
+  archived?: boolean;
+  hit?: number | null;
+  preview?: string | null;
   project?: string;
   id: string;
   title: string;
+};
+export type Chat = ChatSummary & {
   messages: Message[];
 };
 export type Attachment = {
@@ -51,6 +65,7 @@ export type Attachment = {
   name: string;
   text: string;
   images?: Picture[];
+  coverage?: string;
   asText?: boolean;
 };
 export type Cinder = { name: string; instruction: string; id?: string };
@@ -58,6 +73,7 @@ export type Panel =
   | "offline"
   | "setup"
   | "settings"
+  | "controls"
   | "guide"
   | "conversation"
   | "memories"

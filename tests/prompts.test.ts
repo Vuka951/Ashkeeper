@@ -220,3 +220,25 @@ test("voice waits for sentence boundaries and flushes once", () => {
   push("", true);
   expect(heard).toEqual(["Dr. Lee paid 3.14.", "More words!", "Last"]);
 });
+
+import { defaults, valid } from "../src/lib/utils/inference";
+test("model profiles reserve context and exclude entire earlier turns", () => {
+  const small = {
+    ...defaults,
+    runtime: { ...defaults.runtime, context: 2048 },
+  };
+  expect(valid(small)).toBe(true);
+  expect(valid({ ...small, max_tokens: 1800 })).toBe(false);
+  expect(valid({ ...small, temperature: NaN })).toBe(false);
+  expect(valid({ ...small, seed: -1 })).toBe(false);
+  const prior = [
+    { role: "user" as const, content: "notes ".repeat(600) },
+    { role: "assistant" as const, content: "ok" },
+  ];
+  expect(
+    prompt(prior, "next", null, null, undefined, undefined, "", small),
+  ).toHaveLength(2);
+  expect(
+    prompt(prior, "next", null, null, undefined, undefined, "", defaults),
+  ).toHaveLength(4);
+});

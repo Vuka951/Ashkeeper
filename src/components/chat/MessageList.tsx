@@ -1,9 +1,13 @@
 import { location } from "../../lib/queries/library";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useLayoutEffect, useState } from "react";
+import highlight from "rehype-highlight";
+import CodeBlock from "./CodeBlock";
+import Sheet from "../shared/Sheet";
+import { Pencil, RotateCcw, GitBranch, StepForward } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -16,8 +20,35 @@ import {
   Volume2,
   Square,
 } from "lucide-react";
-import { BUTTON, ICON } from "../../lib/constants/styles";
-import type { Picture, Message, AudioTake } from "../../lib/types/chat";
+import {
+  ACTION,
+  LABELED_FIELD,
+  BUTTON,
+  ICON,
+} from "../../lib/constants/styles";
+import type {
+  RevisionRequest,
+  Picture,
+  Message,
+  AudioTake,
+} from "../../lib/types/chat";
+// Streaming a token or editing the draft should not re-highlight every earlier answer.
+const Answer = memo(function Answer({ content }: { content: string }) {
+  return (
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[highlight]}
+      skipHtml
+      components={{
+        pre: CodeBlock,
+        img: () => null,
+        a: ({ children }) => <span>{children}</span>,
+      }}
+    >
+      {content}
+    </Markdown>
+  );
+});
 function Recording({ id, chat }: { id: number; chat: string }) {
   const audio = useQuery({
     queryKey: ["chat-audio", chat, id],
@@ -57,6 +88,10 @@ export default function MessageList({
   remix,
   messages,
   busy,
+  streaming,
+  jump,
+  rerun,
+  fork,
 }: {
   chatId: string;
   remember: (value: string) => void;
@@ -66,7 +101,12 @@ export default function MessageList({
   revise: (images: Picture[], reply: string) => void;
   messages: Message[];
   busy: boolean;
+  streaming: boolean;
+  jump?: { index: number };
+  rerun: (request: RevisionRequest) => void;
+  fork: (index: number) => void;
 }) {
+  const [editing, edit] = useState<{ index: number; text: string }>();
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
@@ -75,6 +115,12 @@ export default function MessageList({
     const el = region.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+  useLayoutEffect(() => {
+    if (jump)
+      region.current
+        ?.querySelector('[data-message="' + jump.index + '"]')
+        ?.scrollIntoView({ block: "center" });
+  }, [jump]);
   let group: Picture[] = [];
   const sources = messages.map((m) => {
     if (m.role === "user" && m.images) group = m.images;
@@ -90,10 +136,57 @@ export default function MessageList({
           el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
     >
+      {editing && (
+        <Sheet
+          title="Edit message"
+          description="Send your edit in a new branch. The original conversation stays intact."
+          close={() => edit(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!editing.text.trim()) return;
+              rerun(editing);
+              edit(undefined);
+            }}
+          >
+            <label className="block text-sm">
+              Your message
+              <textarea
+                className={LABELED_FIELD}
+                value={editing.text}
+                onChange={(e) => edit({ ...editing, text: e.target.value })}
+              />
+            </label>
+            <button
+              className={ACTION + " mt-4"}
+              disabled={busy || !editing.text.trim()}
+            >
+              Send edit
+            </button>
+          </form>
+        </Sheet>
+      )}
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
         {messages.map((m, i) =>
           m.role === "user" ? (
-            <div key={i} className="group flex items-center justify-end gap-1">
+            <div
+              data-message={i}
+              key={i}
+              className="group flex items-center justify-end gap-1"
+            >
+              {messages[i + 1]?.role === "assistant" &&
+                !messages[i + 1].tool && (
+                  <button
+                    className={ICON}
+                    title="Edit message"
+                    aria-label="Edit message"
+                    disabled={busy}
+                    onClick={() => edit({ index: i, text: m.content })}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                )}
               <button
                 type="button"
                 className={
@@ -160,7 +253,7 @@ export default function MessageList({
               </div>
             </div>
           ) : (
-            <article key={i}>
+            <article key={i} data-message={i}>
               <div className="mb-2 flex items-center gap-2">
                 <img className="size-7" src="/keeper.png" alt="" />
                 <strong className="font-semibold">Ashkeeper</strong>
@@ -169,16 +262,7 @@ export default function MessageList({
                 </span>
               </div>
               <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
-                <Markdown
-                  remarkPlugins={[remarkGfm]}
-                  skipHtml
-                  components={{
-                    img: () => null,
-                    a: ({ children }) => <span>{children}</span>,
-                  }}
-                >
-                  {m.content}
-                </Markdown>
+                <Answer content={m.content} />
                 {!!m.passages?.length && (
                   <section
                     aria-label="Library passages"
@@ -200,7 +284,46 @@ export default function MessageList({
                   </section>
                 )}
               </div>
-              {busy && i === messages.length - 1 ? (
+              {m.stats && (
+                <details className="mt-2 text-caption text-muted">
+                  <summary className="cursor-pointer">
+                    {m.stats.completion_tokens != null &&
+                      m.stats.completion_tokens + " tokens · "}
+                    {(m.stats.elapsed_ms / 1000).toFixed(2)} s
+                    {m.stats.tokens_per_second != null &&
+                      " · " +
+                        m.stats.tokens_per_second.toFixed(1) +
+                        " tokens/s"}
+                    {m.stats.dropped > 0 && " · Earlier turns omitted"}
+                  </summary>
+                  <p className="mt-1">
+                    Last generation · {m.stats.context.toLocaleString()} token
+                    context
+                  </p>
+                  {m.stats.prompt_tokens != null && (
+                    <p>
+                      {m.stats.prompt_tokens} prompt tokens ·{" "}
+                      {Math.round(
+                        (100 *
+                          (m.stats.prompt_tokens +
+                            (m.stats.completion_tokens ?? 0))) /
+                          m.stats.context,
+                      )}
+                      % context used
+                    </p>
+                  )}
+                  {m.stats.first_ms != null && (
+                    <p>
+                      First output in {(m.stats.first_ms / 1000).toFixed(2)} s
+                      after model load
+                    </p>
+                  )}
+                  {m.stats.dropped > 0 && (
+                    <p>Omitted turns: {m.stats.dropped}</p>
+                  )}
+                </details>
+              )}
+              {streaming && i === messages.length - 1 ? (
                 !m.content && (
                   <p
                     role="status"
@@ -210,7 +333,7 @@ export default function MessageList({
                   </p>
                 )
               ) : (
-                <div className="mt-1 flex items-center gap-2 text-sm text-muted">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                   {!!m.content &&
                     !m.tool &&
                     !!messages[i - 1]?.audio?.length && (
@@ -226,7 +349,51 @@ export default function MessageList({
                         Send to Studio
                       </button>
                     )}
-                  {m.stopped && "Stopped"}
+                  {!m.tool && messages[i - 1]?.role === "user" && (
+                    <>
+                      <button
+                        className={ICON}
+                        disabled={busy}
+                        title="Regenerate in a new branch"
+                        aria-label="Regenerate response"
+                        onClick={() => rerun({ index: i - 1 })}
+                      >
+                        <RotateCcw size={16} />
+                      </button>
+                      <button
+                        className={ICON}
+                        disabled={busy}
+                        title="Branch from here"
+                        aria-label="Branch from here"
+                        onClick={() => fork(i)}
+                      >
+                        <GitBranch size={16} />
+                      </button>
+                      {i === messages.length - 1 && (
+                        <button
+                          className={
+                            m.truncated || m.stopped
+                              ? BUTTON + " min-h-control text-ember"
+                              : ICON
+                          }
+                          title="Continue generating"
+                          aria-label="Continue generating"
+                          disabled={busy}
+                          onClick={() => rerun({ index: i - 1, extend: true })}
+                        >
+                          <StepForward size={16} />
+                          {(m.truncated || m.stopped) && "Continue"}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <span>
+                    {m.truncated
+                      ? "Reply limit reached"
+                      : m.interrupted
+                        ? "Interrupted"
+                        : m.stopped && "Stopped"}
+                  </span>
                   {m.content && (
                     <button
                       className={ICON}

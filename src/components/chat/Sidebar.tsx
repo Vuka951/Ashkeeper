@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useQuery } from "@tanstack/react-query";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import Sheet from "../shared/Sheet";
+import { useEffect, useState } from "react";
 import {
   Settings,
   FolderKanban,
@@ -10,12 +14,17 @@ import {
   PanelLeft,
   MessageSquare,
   Trash2,
+  Pin,
+  Ellipsis,
+  Archive,
 } from "lucide-react";
-import { ICON, ROW } from "../../lib/constants/styles";
-import type { Chat, Panel } from "../../lib/types/chat";
+import { ACTION, LABELED_FIELD, ICON, ROW } from "../../lib/constants/styles";
+import type { ChatSummary as Chat, Panel } from "../../lib/types/chat";
 export default function Sidebar({
   chats,
   projectName,
+  projectId,
+  organize,
   active,
   open,
   panel,
@@ -26,6 +35,8 @@ export default function Sidebar({
 }: {
   chats: Chat[];
   projectName?: string;
+  projectId?: string;
+  organize: (chat: Chat) => Promise<unknown>;
   active?: string;
   open: boolean;
   panel: (p: Panel) => void;
@@ -35,12 +46,39 @@ export default function Sidebar({
   remove: (chat: Chat) => void;
 }) {
   const [search, setSearch] = useState("");
-  const list = chats.filter((chat) =>
-    [chat.title, ...chat.messages.map((m) => m.content)]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
+  const [archived, archive] = useState(false);
+  const [renaming, rename] = useState<Chat>();
+  const [error, fail] = useState("");
+  const [query, request] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => request(search.trim()), 150);
+    return () => clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
+    setSearch("");
+    request("");
+    archive(false);
+  }, [projectId]);
+  const hits = useQuery({
+    queryKey: ["history", "search", query],
+    enabled: !!query && open,
+    queryFn: () => invoke<Chat[]>("history", { query }),
+    gcTime: 0,
+    staleTime: 0,
+  });
+  const pending = query !== search.trim() || (!!query && hits.isPending);
+  const list = (pending ? [] : query ? (hits.data ?? []) : chats).filter(
+    (c) => c.project === projectId && !!c.archived === archived,
   );
+  async function change(item: Chat) {
+    fail("");
+    try {
+      await organize(item);
+      rename(undefined);
+    } catch (e) {
+      fail(String(e));
+    }
+  }
   if (!open) return null;
   return (
     <>
@@ -67,6 +105,7 @@ export default function Sidebar({
         <button
           disabled={busy}
           onClick={() => {
+            archive(false);
             setSearch("");
             select();
           }}
@@ -114,15 +153,39 @@ export default function Sidebar({
             placeholder="Search chats"
           />
         </label>
-        <h2 className="mt-7 mb-2 [@media(max-height:620px)]:mt-2 px-3 text-caption font-medium text-muted">
-          {search ? "Results" : "Recent chats"}
-        </h2>
+        <div className="mt-2 flex items-center justify-between pl-3">
+          <h2 className="text-caption font-medium text-muted">
+            {archived ? "Archived chats" : search ? "Results" : "Recent chats"}
+          </h2>
+          <button
+            disabled={busy}
+            className={ICON}
+            title={archived ? "Show recent chats" : "Show archived chats"}
+            aria-label={archived ? "Show recent chats" : "Show archived chats"}
+            aria-pressed={archived}
+            onClick={() => archive(!archived)}
+          >
+            <Archive size={16} />
+          </button>
+        </div>
+        {(hits.error || (error && !renaming)) && (
+          <p role="alert" className="text-sm text-danger">
+            {String(hits.error ?? error)}
+          </p>
+        )}
         <nav className="min-h-control flex-1 overflow-y-auto">
-          {list.length === 0 && (
+          {pending && (
+            <p role="status" className="px-3 text-sm text-muted">
+              Searching…
+            </p>
+          )}
+          {!pending && list.length === 0 && !hits.isFetching && (
             <p className="px-3 py-1 text-sm text-muted">
               {search
                 ? "No matching chats."
-                : "Your first chat will appear here."}
+                : archived
+                  ? "No archived chats."
+                  : "Your first chat will appear here."}
             </p>
           )}
           {list.map((c) => (
@@ -139,21 +202,64 @@ export default function Sidebar({
                 aria-current={active === c.id}
                 onClick={() => select(c)}
               >
-                <MessageSquare size={15} className="shrink-0 text-muted" />
-                <span className="truncate">{c.title}</span>
+                {c.pinned ? (
+                  <Pin size={15} className="shrink-0 text-ember" />
+                ) : (
+                  <MessageSquare size={15} className="shrink-0 text-muted" />
+                )}
+                <span className="min-w-0 text-left">
+                  <span className="block truncate">{c.title}</span>
+                  {c.preview && (
+                    <span className="block truncate text-caption text-muted">
+                      {c.preview}
+                    </span>
+                  )}
+                </span>
               </button>
-              <button
-                className={
-                  ICON +
-                  " opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-danger!"
-                }
-                disabled={busy}
-                title="Delete chat"
-                aria-label={"Delete " + c.title}
-                onClick={() => remove(c)}
-              >
-                <Trash2 size={15} />
-              </button>
+              <Menu.Root>
+                <Menu.Trigger
+                  disabled={busy}
+                  aria-label={"Options for " + c.title}
+                  className={ICON}
+                >
+                  <Ellipsis size={16} />
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content
+                    sideOffset={4}
+                    className="z-30 w-44 rounded-xl border border-edge bg-raised p-1 shadow-xl"
+                  >
+                    <Menu.Item
+                      className={ROW}
+                      onSelect={() => {
+                        fail("");
+                        rename(c);
+                      }}
+                    >
+                      Rename
+                    </Menu.Item>
+                    <Menu.Item
+                      className={ROW}
+                      onSelect={() => change({ ...c, pinned: !c.pinned })}
+                    >
+                      {c.pinned ? "Unpin" : "Pin"}
+                    </Menu.Item>
+                    <Menu.Item
+                      className={ROW}
+                      onSelect={() => change({ ...c, archived: !c.archived })}
+                    >
+                      {c.archived ? "Unarchive" : "Archive"}
+                    </Menu.Item>
+                    <Menu.Item
+                      className={ROW + " text-danger!"}
+                      onSelect={() => remove(c)}
+                    >
+                      <Trash2 size={15} />
+                      Delete
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
             </div>
           ))}
         </nav>
@@ -168,6 +274,38 @@ export default function Sidebar({
           </button>
         </div>
       </aside>
+      {renaming && (
+        <Sheet
+          title="Rename chat"
+          description="Choose a title for this conversation."
+          close={() => rename(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (renaming.title.trim())
+                void change({ ...renaming, title: renaming.title.trim() });
+            }}
+          >
+            <label className="block text-sm">
+              Chat title
+              <input
+                className={LABELED_FIELD}
+                maxLength={160}
+                value={renaming.title}
+                onChange={(e) => rename({ ...renaming, title: e.target.value })}
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button
+              className={ACTION + " mt-4"}
+              disabled={busy || !renaming.title.trim()}
+            >
+              Save title
+            </button>
+          </form>
+        </Sheet>
+      )}
     </>
   );
 }

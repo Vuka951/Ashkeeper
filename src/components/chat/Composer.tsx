@@ -15,7 +15,7 @@ import {
 import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
-import { readAttachment } from "../../lib/utils/files";
+import { excerpt, readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder } from "../../lib/types/chat";
 interface Props {
   voice: Voice;
@@ -60,6 +60,7 @@ export default function Composer({
   ready,
 }: Props) {
   const upload = useRef<HTMLInputElement>(null);
+  const [preview, expand] = useState(false);
   const [composing, setComposing] = useState(false);
   const read = useMutation({
     mutationFn: async (sources: File[]) => {
@@ -182,6 +183,21 @@ export default function Composer({
             </span>
           )}
         </div>
+      )}
+      {file?.coverage && (
+        <details
+          className="text-caption text-muted"
+          onToggle={(e) => expand(e.currentTarget.open)}
+        >
+          <summary className="cursor-pointer">
+            Preview excerpts · {file.coverage}
+          </summary>
+          {preview && (
+            <p className="my-2 max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere">
+              {excerpt(file.text, text.trim())}
+            </p>
+          )}
+        </details>
       )}
       {read.isError && (
         <p

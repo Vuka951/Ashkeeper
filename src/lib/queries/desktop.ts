@@ -1,13 +1,14 @@
+import type { Stats, Inference } from "../utils/inference";
 import { enqueue } from "./downloads";
 import { quickDownloads } from "../constants/downloads";
 import type { Variant } from "../constants/downloads";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
-import type { Chat, Model } from "../types/chat";
+import type { Chat, ChatSummary, Model } from "../types/chat";
 import type { prompt } from "../utils/prompt";
 export const historyOptions = queryOptions({
   queryKey: ["history"],
-  queryFn: () => invoke<Chat[]>("history"),
+  queryFn: () => invoke<ChatSummary[]>("history"),
 });
 export const modelOptions = queryOptions({
   queryKey: ["models"],
@@ -17,8 +18,12 @@ export const readyOptions = queryOptions({
   queryKey: ["ready"],
   queryFn: () => invoke<boolean>("ready"),
 });
-export function save(chat: Chat, uploads: { id: string; png: string }[]) {
-  return invoke<void>("save_chat", { chat, uploads });
+export function save(
+  chat: Chat,
+  uploads: { id: string; png: string }[],
+  source?: string,
+) {
+  return invoke<void>("save_chat", { chat, uploads, source });
 }
 export function remove(id: string) {
   return invoke<void>("delete_chat", { id });
@@ -44,6 +49,7 @@ export function stop() {
 }
 export async function reply({
   images,
+  settings,
   canvasPrompt,
   library,
   model,
@@ -52,6 +58,7 @@ export async function reply({
   emit,
 }: {
   images?: string[];
+  settings?: Inference;
   canvasPrompt?: boolean;
   library?: boolean;
   model: string;
@@ -61,9 +68,10 @@ export async function reply({
 }) {
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
-  return invoke<boolean>("reply", {
+  return invoke<(Stats & { truncated: boolean }) | null>("reply", {
     request: {
       model,
+      settings,
       thinking,
       messages,
       images,

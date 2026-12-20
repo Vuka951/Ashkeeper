@@ -1,3 +1,4 @@
+import ModelControls from "./components/models/ModelControls";
 import Downloads from "./components/models/Downloads";
 import { speechFlow } from "./lib/utils/speechFlow";
 import Documents from "./components/library/Library";
@@ -23,7 +24,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
-import type { Chat, Panel } from "./lib/types/chat";
+import type { ChatSummary, Panel } from "./lib/types/chat";
 import { ACTION, BUTTON, ICON } from "./lib/constants/styles";
 import Sidebar from "./components/chat/Sidebar";
 import Composer from "./components/chat/Composer";
@@ -73,7 +74,7 @@ export default function App() {
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
   );
-  const [deleting, setDeleting] = useState<Chat>();
+  const [deleting, setDeleting] = useState<ChatSummary>();
   const [open, setOpen] = useState(() => window.innerWidth >= 768);
   const [modelId, setModelId] = useState(() => localStorage.getItem("model"));
   const [thinking, setThinking] = useState(false);
@@ -82,6 +83,11 @@ export default function App() {
   const voice = useVoice(input, chat.setText);
   const busy = chat.send.isPending;
   const blocked =
+    chat.fork.isPending ||
+    chat.load.isPending ||
+    chat.organize.isPending ||
+    chat.erase.isPending ||
+    !!chat.unsaved ||
     busy ||
     voice.dictate.isPending ||
     studio.render.isPending ||
@@ -129,11 +135,12 @@ export default function App() {
     setModelId(id);
     setThinking(false);
   }
-  function choose(c?: Chat) {
+  function choose(c?: ChatSummary) {
     if (blocked) return;
     if (voice.speak.isPending) voice.cancel();
     voice.clear();
-    chat.select(c);
+    if (c) chat.load.mutate(c);
+    else chat.select();
     if (window.innerWidth < 768) setOpen(false);
     input.current?.focus();
   }
@@ -150,7 +157,13 @@ export default function App() {
   });
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (panel) return;
+      if (
+        panel ||
+        e.defaultPrevented ||
+        (e.target instanceof Element &&
+          e.target.closest('[role="dialog"], [role="menu"]'))
+      )
+        return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !blocked) {
         e.preventDefault();
         choose();
@@ -198,6 +211,8 @@ export default function App() {
           collapse={() => setOpen(false)}
           chats={chat.history.data.filter((c) => c.project === project?.id)}
           projectName={project?.name}
+          projectId={project?.id}
+          organize={chat.organize.mutateAsync}
           active={chat.active?.id}
           busy={blocked}
           panel={(next) => {
@@ -268,6 +283,19 @@ export default function App() {
                 setMemoryDraft(value);
                 setPanel("memories");
               }}
+              fork={(index) => {
+                if (voice.speak.isPending) voice.cancel();
+                chat.fork.mutate(index);
+              }}
+              rerun={(revision) => {
+                if (!model || !ready.data) {
+                  manage();
+                  return;
+                }
+                if (voice.speak.isPending) voice.cancel();
+                chat.send.mutate({ model, thinking, revision });
+              }}
+              jump={chat.jump}
               chatId={chat.active.id}
               voice={voice}
               reuse={(images) => {
@@ -286,6 +314,7 @@ export default function App() {
               }}
               messages={chat.active.messages}
               key={chat.active.id}
+              streaming={busy}
               busy={blocked}
             />
           )}
@@ -306,6 +335,44 @@ export default function App() {
               }
             >
               {!chat.active && !visual && <Welcome />}
+              {chat.unsaved && (
+                <div role="alert" className="mb-3 text-sm text-danger">
+                  {chat.saveError ||
+                    "An unsaved chat is waiting for recovery. Retry to restore it to history."}
+                  <button
+                    className={BUTTON + " ml-2 text-ember"}
+                    disabled={chat.retrying}
+                    onClick={chat.retrySave}
+                  >
+                    Retry save
+                  </button>
+                  <details>
+                    <summary className="cursor-pointer">
+                      Review unsaved messages
+                    </summary>
+                    {chat.unsaved.chat.messages.slice(-2).map((m, i) => (
+                      <p key={i} className="whitespace-pre-wrap break-words">
+                        {m.content}
+                      </p>
+                    ))}
+                    <button
+                      className={BUTTON}
+                      disabled={chat.retrying}
+                      onClick={chat.discard}
+                    >
+                      Discard unsaved changes
+                    </button>
+                  </details>
+                </div>
+              )}
+              {chat.warning && <p role="alert">{chat.warning}</p>}
+              {chat.failedQuestion &&
+                chat.failedQuestion !== chat.text.trim() && (
+                  <details className="mb-2 text-sm">
+                    <summary>Unanswered question</summary>
+                    <p className="whitespace-pre-wrap">{chat.failedQuestion}</p>
+                  </details>
+                )}
               {chat.error && (
                 <p role="alert" className="mb-3 text-sm text-danger">
                   {chat.error}
@@ -342,28 +409,30 @@ export default function App() {
                   </button>
                 </div>
               )}
-              <Composer
-                key={chat.draftId}
-                voice={voice}
-                talk={() => setPanel("conversation")}
-                setup={() => setPanel("voice")}
-                text={chat.text}
-                change={chat.setText}
-                input={input}
-                busy={busy}
-                chatId={chat.active?.id ?? ""}
-                file={chat.file}
-                attach={chat.setFile}
-                cinder={chat.cinder}
-                clear={() => chat.setCinder(null)}
-                model={model}
-                ready={ready.data}
-                manage={manage}
-                thinking={thinking}
-                think={setThinking}
-                stop={chat.stop}
-                send={send}
-              />
+              {!chat.unsaved && (
+                <Composer
+                  key={chat.draftId}
+                  voice={voice}
+                  talk={() => setPanel("conversation")}
+                  setup={() => setPanel("voice")}
+                  text={chat.text}
+                  change={chat.setText}
+                  input={input}
+                  busy={busy}
+                  chatId={chat.active?.id ?? ""}
+                  file={chat.file}
+                  attach={chat.setFile}
+                  cinder={chat.cinder}
+                  clear={() => chat.setCinder(null)}
+                  model={model}
+                  ready={ready.data}
+                  manage={manage}
+                  thinking={thinking}
+                  think={setThinking}
+                  stop={chat.stop}
+                  send={send}
+                />
+              )}
               {!chat.active && !visual && !blocked && (
                 <Starters
                   select={(c) => {
@@ -378,6 +447,9 @@ export default function App() {
         </main>
         {(panel === "setup" || panel === "offline") && (
           <Setup offline={panel === "offline"} select={select} close={close} />
+        )}
+        {panel === "controls" && (
+          <ModelControls model={model} manage={manage} close={close} />
         )}
         {panel === "settings" && <Settings close={close} open={setPanel} />}
         {panel === "guide" && <Guide close={close} />}
@@ -423,7 +495,7 @@ export default function App() {
             close={close}
             open={(id) => {
               activate(id);
-              choose();
+              chat.select(undefined, id ?? "general");
               close();
             }}
             move={async (id) => {
@@ -531,13 +603,28 @@ export default function App() {
             }}
           />
         )}
+        {chat.deleted.length > 0 && (
+          <div
+            role="status"
+            className="fixed bottom-4 left-4 z-30 flex items-center gap-3 rounded-xl border border-edge bg-raised px-4 shadow-xl"
+          >
+            Chat deleted
+            <button
+              className={BUTTON + " min-h-control text-ember"}
+              disabled={chat.undo.isPending}
+              onClick={() => chat.undo.mutate(chat.deleted.at(-1)!)}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         {panel === "delete" && deleting && (
           <Sheet
             title="Delete chat?"
             description={
               "This removes “" +
               deleting.title +
-              "”, its messages and its saved images from your history."
+              "”, its messages and its saved images from your history. Undo within 10 seconds before quitting."
             }
             close={close}
           >

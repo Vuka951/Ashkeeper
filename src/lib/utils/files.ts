@@ -66,6 +66,7 @@ export async function readAttachment(
     return { name: file.name, text: "", images: [await picture(file)] };
   let text = "";
   let scans = 0;
+  let coverage;
   if (file.name.toLowerCase().endsWith(".pdf")) {
     const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
     pdf.GlobalWorkerOptions.workerSrc = (
@@ -77,6 +78,12 @@ export async function readAttachment(
     });
     try {
       const doc = await task.promise;
+      coverage =
+        "Checked " +
+        Math.min(100, doc.numPages) +
+        " of " +
+        doc.numPages +
+        " pages. ";
       if (pages && doc.numPages > 100)
         throw Error("Split this PDF into files of 100 pages or fewer.");
       for (let i = 1; i <= Math.min(doc.numPages, 100); i++) {
@@ -123,7 +130,15 @@ export async function readAttachment(
   }
   if (!text.trim() || text.includes("\0"))
     throw Error("No readable text found. Try a clearer scan.");
-  return { name: file.name, text, asText: scans > 0 };
+  return {
+    name: file.name,
+    text,
+    coverage:
+      (coverage ?? "") +
+      (scans > 10 ? "Extra scanned pages skipped after ten. " : "") +
+      "This question uses up to four excerpts. Reattach for follow-ups.",
+    asText: scans > 0,
+  };
 }
 export function excerpt(source: string, question: string) {
   const words = new Set(

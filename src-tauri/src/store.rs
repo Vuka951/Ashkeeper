@@ -13,6 +13,16 @@ impl Store {
         let mut db = self.open()?;
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS chat_trash(id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS chat_search(chat TEXT NOT NULL,position INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(chat,position));
+            CREATE TABLE IF NOT EXISTS chat_list(id TEXT PRIMARY KEY,title TEXT NOT NULL,project TEXT,pinned INTEGER NOT NULL,archived INTEGER NOT NULL,updated INTEGER NOT NULL);
+            CREATE TRIGGER IF NOT EXISTS chat_cleanup AFTER DELETE ON chats BEGIN
+                DELETE FROM chat_audio WHERE chat=old.id;
+                DELETE FROM chat_images WHERE chat=old.id;
+                DELETE FROM chat_search WHERE chat=old.id;
+                DELETE FROM chat_list WHERE id=old.id;
+                DELETE FROM chat_trash WHERE id=old.id;
+            END;
             CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,text TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, shelf TEXT NOT NULL, UNIQUE(shelf,name));
@@ -24,6 +34,31 @@ impl Store {
             CREATE TABLE IF NOT EXISTS takes(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, elapsed REAL NOT NULL, settings TEXT NOT NULL, wav BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS models (path TEXT PRIMARY KEY);"
         ).map_err(|e|e.to_string())?;
+        db.execute(
+            "DELETE FROM chats WHERE id IN (SELECT id FROM chat_trash)",
+            [],
+        )
+        .map_err(err)?;
+        let tx = db.transaction().map_err(err)?;
+        for event in ["INSERT", "UPDATE"] {
+            tx.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS chat_list_{event} AFTER {event} ON chats BEGIN
+             DELETE FROM chat_list WHERE id=new.id; INSERT INTO chat_list VALUES(new.id,new.data->>'title',new.data->>'project',coalesce(new.data->>'pinned',0),coalesce(new.data->>'archived',0),new.updated);
+             END;")).map_err(err)?;
+        }
+        let missing = tx
+            .prepare("SELECT id FROM chats WHERE id NOT IN (SELECT id FROM chat_list)")
+            .map_err(err)?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        for id in missing {
+            let chat = load(&tx, &id)?;
+            index_text(&tx, &chat)?;
+            tx.execute("UPDATE chats SET updated=updated WHERE id=?1", [chat.id])
+                .map_err(err)?;
+        }
+        tx.commit().map_err(err)?;
         crate::retention::init(&mut db).map_err(|e| e.to_string())
     }
 }
@@ -33,12 +68,135 @@ pub struct Chat {
     title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     project: Option<String>,
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
+    archived: bool,
     messages: Vec<serde_json::Value>,
 }
-#[tauri::command]
-pub fn history(store: State<Store>) -> Result<Vec<Chat>, String> {
-    list(&store)
+#[derive(Serialize, Debug)]
+pub struct Summary {
+    id: String,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
+    pinned: bool,
+    archived: bool,
+    preview: Option<String>,
+    hit: Option<usize>,
 }
+fn index_text(db: &Connection, chat: &Chat) -> Result<(), String> {
+    db.execute("DELETE FROM chat_search WHERE chat=?1", [&chat.id])
+        .map_err(err)?;
+    let mut insert = db
+        .prepare("INSERT INTO chat_search(chat,position,body) VALUES(?1,?2,?3)")
+        .map_err(err)?;
+    for (i, m) in chat.messages.iter().enumerate() {
+        if let Some(text) = m["content"].as_str() {
+            insert
+                .execute(params![chat.id, i, text.to_lowercase()])
+                .map_err(err)?;
+        }
+    }
+    Ok(())
+}
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+fn summaries(store: &Store, query: &str) -> Result<Vec<Summary>, String> {
+    let db = store.open()?;
+    let needle = query.trim().to_lowercase();
+    let mut matches = std::collections::HashMap::new();
+    if !needle.is_empty() {
+        let mut stmt=db.prepare("SELECT chat,position,substr(body,max(1,instr(body,?1)-30),100) FROM chat_search WHERE instr(body,?1)>0 ORDER BY chat,position").map_err(err)?;
+        let mut rows = stmt.query([&needle]).map_err(err)?;
+        while let Some(row) = rows.next().map_err(err)? {
+            matches
+                .entry(row.get::<_, String>(0).map_err(err)?)
+                .or_insert((
+                    row.get::<_, usize>(1).map_err(err)?,
+                    row.get::<_, String>(2).map_err(err)?,
+                ));
+        }
+    }
+    let mut stmt=db.prepare("SELECT c.id,c.title,c.project,c.pinned,c.archived FROM chat_list c WHERE c.id NOT IN (SELECT id FROM chat_trash) ORDER BY pinned DESC,updated DESC").map_err(err)?;
+    let mut rows = stmt.query([]).map_err(err)?;
+    let mut result = vec![];
+    while let Some(row) = rows.next().map_err(err)? {
+        let id: String = row.get(0).map_err(err)?;
+        let title: String = row.get(1).map_err(err)?;
+        let (hit, preview) = matches.remove(&id).unzip();
+        if hit.is_none() && !title.to_lowercase().contains(&needle) {
+            continue;
+        }
+        result.push(Summary {
+            id,
+            title,
+            project: row.get(2).map_err(err)?,
+            pinned: row.get(3).map_err(err)?,
+            archived: row.get(4).map_err(err)?,
+            preview,
+            hit,
+        });
+    }
+    Ok(result)
+}
+#[tauri::command]
+pub async fn history(
+    store: State<'_, Store>,
+    query: Option<String>,
+) -> Result<Vec<Summary>, String> {
+    summaries(&store, &query.unwrap_or_default())
+}
+fn load(db: &Connection, id: &str) -> Result<Chat, String> {
+    let data: String = db
+        .query_row(
+            "SELECT data FROM chats WHERE id=?1 AND id NOT IN (SELECT id FROM chat_trash)",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    serde_json::from_str(&data).map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn load_chat(store: State<'_, Store>, id: String) -> Result<Chat, String> {
+    load(&store.open()?, &id)
+}
+#[tauri::command]
+pub fn organize_chat(
+    store: State<Store>,
+    id: String,
+    title: String,
+    pinned: bool,
+    archived: bool,
+) -> Result<(), String> {
+    if title.trim().is_empty() {
+        return Err("Enter a chat title.".into());
+    }
+    let updated=store.open()?.execute("UPDATE chats SET data=json_set(data,'$.title',?2,'$.pinned',json(?3),'$.archived',json(?4)) WHERE id=?1",params![id,title.trim(),pinned.to_string(),archived.to_string()]).map_err(err)?;
+    if updated == 0 {
+        return Err("Chat unavailable.".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn undo_delete(store: State<Store>, id: String) -> Result<(), String> {
+    let restored = store
+        .open()?
+        .execute("DELETE FROM chat_trash WHERE id=?1", [id])
+        .map_err(err)?;
+    if restored == 0 {
+        return Err("The undo period has ended.".into());
+    }
+    Ok(())
+}
+fn purge(db: &Connection) -> Result<(), String> {
+    db.execute_batch(
+        "DELETE FROM chats WHERE id IN (SELECT id FROM chat_trash WHERE expires<=unixepoch())",
+    )
+    .map_err(err)
+}
+#[cfg(test)]
 fn list(store: &Store) -> Result<Vec<Chat>, String> {
     let db = store.open()?;
     let mut query = db
@@ -72,13 +230,30 @@ pub fn chat_image(store: State<Store>, chat: String, id: String) -> Result<Strin
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+#[cfg(test)]
 fn save(store: &Store, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
+    write_chat(store, chat, uploads, None)
+}
+fn write_chat(
+    store: &Store,
+    chat: Chat,
+    uploads: Vec<Upload>,
+    source: Option<&str>,
+) -> Result<(), String> {
     let data = serde_json::to_string(&chat).map_err(|e| e.to_string())?;
     if uploads.len() > 4 {
         return Err("Choose up to four images.".into());
     }
     let mut db = store.open()?;
     let tx = db.transaction().map_err(|e| e.to_string())?;
+    if let Some(source) = source {
+        // Only copy media referenced by the retained prefix. A branch owns its copies.
+        for (field, table) in [("images", "chat_images"), ("audio", "chat_audio")] {
+            let sql=format!("INSERT OR IGNORE INTO {table} SELECT ?1,id,{} FROM {table} WHERE chat=?2 AND id IN (SELECT item.value->>'id' FROM json_each(?3,'$.messages') m, json_each(m.value,?4) item)",if field=="images"{"png"}else{"wav"});
+            tx.execute(&sql, params![chat.id, source, data, format!("$.{field}")])
+                .map_err(err)?;
+        }
+    }
     for id in chat
         .messages
         .iter()
@@ -114,31 +289,45 @@ fn save(store: &Store, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
     }
+    index_text(&tx, &chat)?;
     tx.execute(
-        "INSERT OR REPLACE INTO chats VALUES (?1,?2,unixepoch('subsec')*1000)",
+        "INSERT INTO chats VALUES (?1,?2,unixepoch('subsec')*1000) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=excluded.updated",
         params![chat.id, data],
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn save_chat(store: State<Store>, chat: Chat, uploads: Vec<Upload>) -> Result<(), String> {
-    save(&store, chat, uploads)
+pub fn save_chat(
+    store: State<Store>,
+    chat: Chat,
+    uploads: Vec<Upload>,
+    source: Option<String>,
+) -> Result<(), String> {
+    write_chat(&store, chat, uploads, source.as_deref())
 }
 #[tauri::command]
-pub fn delete_chat(store: State<Store>, id: String) -> Result<(), String> {
-    erase(&store, &id)
+pub async fn delete_chat(store: State<'_, Store>, id: String) -> Result<(), String> {
+    let path = store.0.clone();
+    store
+        .open()?
+        .execute("INSERT INTO chat_trash VALUES(?1,unixepoch()+12)", [id])
+        .map_err(err)?;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(13)).await;
+        if let Ok(db) = Store(path).open() {
+            let _ = purge(&db);
+        }
+    });
+    Ok(())
 }
+#[cfg(test)]
 fn erase(store: &Store, id: &str) -> Result<(), String> {
-    let mut db = store.open()?;
-    let tx = db.transaction().map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chat_audio WHERE chat=?1", [id])
-        .map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chat_images WHERE chat=?1", [id])
-        .map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM chats WHERE id=?1", [id])
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    store
+        .open()?
+        .execute("DELETE FROM chats WHERE id=?1", [id])
+        .map_err(err)?;
+    Ok(())
 }
 #[tauri::command]
 pub fn load_cinders(store: State<Store>) -> Result<Vec<serde_json::Value>, String> {
@@ -241,6 +430,8 @@ mod tests {
                     id: id.into(),
                     project: Some(id.into()),
                     title: "chat".into(),
+                    pinned: false,
+                    archived: false,
                     messages: vec![],
                 },
                 vec![],
@@ -283,6 +474,8 @@ mod tests {
             id: "a".into(),
             title: "test".into(),
             project: None,
+            pinned: false,
+            archived: false,
             messages: vec![serde_json::json!({"audio":[{"id":1},{"id":2}]})],
         };
         save(&db, chat(), vec![]).unwrap();
@@ -295,7 +488,13 @@ mod tests {
             .unwrap()
         };
         assert_eq!(count(), 2);
+        let mut branch = chat();
+        branch.id = "fork".into();
+        branch.messages[0]["audio"] = serde_json::json!([{"id":1}]);
+        write_chat(&db, branch, vec![], Some("a")).unwrap();
         erase(&db, "a").unwrap();
+        assert_eq!(count(), 1);
+        erase(&db, "fork").unwrap();
         assert_eq!(count(), 0);
     }
     #[test]
@@ -307,6 +506,8 @@ mod tests {
             id: id.into(),
             title: "test".into(),
             project: None,
+            pinned: false,
+            archived: false,
             messages: vec![],
         };
         let upload = || Upload {
@@ -346,6 +547,34 @@ mod tests {
         std::fs::remove_dir_all(store.0).unwrap();
     }
     #[test]
+    fn upgrades_legacy_chats_without_losing_media_or_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store(dir.path().into());
+        let db = store.open().unwrap();
+        db.execute_batch(
+            "CREATE TABLE chats(id TEXT PRIMARY KEY,data TEXT NOT NULL,updated INTEGER NOT NULL)",
+        )
+        .unwrap();
+        let legacy = serde_json::json!({"id":"old","title":"Legacy","messages":[{"role":"user","content":"Étoile"}]});
+        db.execute(
+            "INSERT INTO chats VALUES('old',?1,10)",
+            [legacy.to_string()],
+        )
+        .unwrap();
+        store.init().unwrap();
+        db.execute("INSERT INTO chat_images VALUES('old','img',X'00')", [])
+            .unwrap();
+        store.init().unwrap();
+        assert_eq!(summaries(&store, "étoile").unwrap()[0].title, "Legacy");
+        assert!(!load(&db, "old").unwrap().archived);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM chat_images", [], |row| row
+                .get::<_, usize>(0))
+                .unwrap(),
+            1
+        );
+    }
+    #[test]
     fn updates_same_chat_without_duplicates() {
         let store = Store(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
         store.init().unwrap();
@@ -356,6 +585,8 @@ mod tests {
                     id: "a".into(),
                     title: title.into(),
                     project: None,
+                    pinned: false,
+                    archived: false,
                     messages: vec![],
                 },
                 vec![],
@@ -365,6 +596,24 @@ mod tests {
         let chats = list(&store).unwrap();
         assert_eq!(chats.len(), 1);
         assert_eq!(chats[0].title, "second");
+        let mut chat = load(&store.open().unwrap(), "a").unwrap();
+        chat.messages
+            .push(serde_json::json!({"content":"Straße TEST"}));
+        chat.pinned = true;
+        save(&store, chat, vec![]).unwrap();
+        let hits = summaries(&store, "TeSt").unwrap();
+        assert_eq!(hits[0].hit, Some(0));
+        assert!(hits[0].pinned);
+        let db = store.open().unwrap();
+        db.execute_batch("INSERT INTO chat_trash VALUES ('a',0)")
+            .unwrap();
+        assert!(summaries(&store, "").unwrap().is_empty());
+        db.execute_batch("DELETE FROM chat_trash").unwrap();
+        assert_eq!(summaries(&store, "").unwrap().len(), 1);
+        db.execute_batch("INSERT INTO chat_trash VALUES ('a',0)")
+            .unwrap();
+        purge(&db).unwrap();
+        assert!(list(&store).unwrap().is_empty());
         std::fs::remove_dir_all(store.0).unwrap();
     }
 }

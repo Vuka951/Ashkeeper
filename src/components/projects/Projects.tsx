@@ -22,7 +22,7 @@ import {
   projectOptions,
   type Project,
 } from "../../lib/queries/projects";
-import type { Chat } from "../../lib/types/chat";
+import type { Chat, ChatSummary } from "../../lib/types/chat";
 import { useHistorySettings } from "../../lib/queries/useHistorySettings";
 import { historyOptions } from "../../lib/queries/desktop";
 export default function Projects({
@@ -37,7 +37,7 @@ export default function Projects({
 }: {
   all: Project[];
   current?: Project;
-  chats: Chat[];
+  chats: ChatSummary[];
   chat?: Chat;
   open: (id?: string) => void;
   move: (id?: string) => Promise<void>;
@@ -210,7 +210,10 @@ export default function Projects({
       <fieldset disabled={busy} className="min-w-0 text-sm">
         {target !== undefined ? (
           <div>
-            <p>Switching will clear your draft and any unsent attachments.</p>
+            <p>
+              Your draft will be here when you return. Unsent attachments stay
+              available until you quit.
+            </p>
             <div className="mt-4 flex gap-4">
               <button
                 className={ACTION}

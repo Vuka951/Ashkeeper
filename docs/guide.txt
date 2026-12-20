@@ -1,6 +1,21 @@
 Getting started offline
 Open Settings → Setup to choose what you want to do. Review the recommended downloads or skip setup. Model library also offers Qwen 3.5 2B for short answers or 4B for more detail. Pick a model above the chat. The first reply can take longer while the model loads. Try asking “What should I pack for a rainy day hike?” Once a model is on this computer you can use it without the internet.
 
+Drafts and interrupted replies
+Each conversation remembers unsent text on this device. Unsent attachments last until you quit. If a reply stops early, choose Continue to append to it or Regenerate response to try another answer. If saving fails, use Retry save. Keep Ashkeeper open if local storage is full.
+
+Finding and organising chats
+Search chats matches titles and messages in the current project. Select a preview to jump to a match. Open the menu beside a chat to rename, pin, archive or delete it. Use the archive icon to see archived chats. Undo a deletion within ten seconds before quitting.
+
+Editing and branching
+Use the pencil beside your question to edit and resend it. Edits and regenerated answers start separate conversations. Branch from here copies a chat through the chosen reply, including saved pictures and audio. For an attached text document, reattach the same file before retrying. Copy code copies just one code block.
+
+Choosing model settings
+Pick a model, then open Settings → Model controls. Adjust context size, maximum reply tokens and instructions for that model. Larger contexts need more memory. Expand Sampling and performance to change temperature, seed, threads, GPU layers or sleep time. Restore defaults and save if a change causes trouble.
+
+Reading reply statistics
+Expand the timing below a reply to see prompt tokens and context use when the engine reports them. Time to first output starts after the model loads. A long conversation can leave earlier turns out of the prompt. After continuing a reply the figures describe the latest generation.
+
 What needs the internet?
 Model searches, downloads and the first Studio setup need a connection. Install what you want before travelling. Local chats, document searches, dictation and generation work offline once their tools and models are ready. Downloading a chat model does not install every other tool.
 
@@ -20,7 +35,7 @@ Library and semantic search
 Library keeps a searchable copy of imported text. Download Qwen3 Embedding 0.6B to find passages by meaning. It finds sources while your chat model writes the answer. Select this guide and search for “How do I talk instead of typing?” Choose Use in chat to ask a follow-up. Expand a numbered passage to check a citation.
 
 Adding your own books
-Open Library → Add files. Name a collection and choose PDFs or text files. Split files over 20 MB or 100 PDF pages, including more than ten scanned pages. Link a collection in Projects to search it by default. Removing a book leaves the original file and excerpts in existing chats intact.
+Open Library → Add files. Name a collection and choose PDFs or text files. Split files over 20 MB or 100 PDF pages, including more than ten scanned pages. Link a collection in Projects to search it by default. Use Replace to update a book from a file of the same name without losing chat links. Removing a book leaves the original file and excerpts in existing chats intact.
 
 Voice conversation and dictation
 In Settings → Voice, download Whisper and search Dictation language. Search Offline voice by name or filter by language. Emma and Michael share a Kokoro download. Try Preview voice. In Voice chat, pause to send. The Keeper reads the first sentence while writing the rest. With headphones, enable Talk over replies to interrupt by speaking. Escape ends the session and unloads Kokoro.

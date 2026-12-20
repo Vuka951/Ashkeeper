@@ -1,13 +1,24 @@
+import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
 import { memories, memoryContext } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
+import { invoke } from "@tauri-apps/api/core";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
 import { imageInputs } from "../utils/files";
+import { readProfile, type Stats } from "../utils/inference";
 import { prompt } from "../utils/prompt";
 import { label } from "../utils/models";
-import type { Chat, Message, Model, Attachment, Cinder } from "../types/chat";
+import type {
+  Chat,
+  ChatSummary,
+  RevisionRequest,
+  Message,
+  Model,
+  Attachment,
+  Cinder,
+} from "../types/chat";
 function recent(chat?: Chat) {
   return (
     chat?.messages.findLast((m) => m.role === "user" && m.images !== undefined)
@@ -25,24 +36,109 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const [books, setBooks] = useState<number[]>([]);
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
-  const [text, setText] = useState("");
+  const drafts = useDrafts();
+  const { text, change: setText } = drafts;
+  const [unsaved, keep] = useState(recover);
+  const [failedQuestion, retryQuestion] = useState("");
+  const [saveError, reportSave] = useState("");
   const [draftId, setDraftId] = useState(0);
   const [file, setFile] = useState<Attachment | null>(null);
   const [cinder, setCinder] = useState<Cinder | null>(null);
   const effective = inherit && project && !file ? defaults : books;
-  const pending = useRef(new Map<string, string>());
+
   const cancelled = useRef(false);
   const lock = useRef(false);
   const client = useQueryClient();
   const history = useQuery(historyOptions);
   const update = () =>
     client.invalidateQueries({ queryKey: historyOptions.queryKey });
+  const [deleted, setDeleted] = useState<string[]>([]);
+  const [jump, setJump] = useState<{ index: number }>();
+  const load = useMutation({
+    mutationFn: (item: ChatSummary) =>
+      invoke<Chat>("load_chat", { id: item.id }),
+    onSuccess: (chat, item) => {
+      select(chat);
+      if (item.hit != null) setJump({ index: item.hit });
+    },
+    onError: (e) => setError(String(e)),
+  });
+  const organize = useMutation({
+    mutationFn: ({
+      id,
+      title,
+      pinned = false,
+      archived = false,
+    }: ChatSummary) => invoke("organize_chat", { id, title, pinned, archived }),
+    onSuccess: async (_, { id, title, pinned, archived }) => {
+      if (active?.id === id) {
+        if (archived && !active.archived) select();
+        else setActive({ ...active, title, pinned, archived });
+      }
+      await update();
+    },
+  });
+  const undo = useMutation({
+    mutationFn: (id: string) => invoke("undo_delete", { id }),
+    onSuccess: async (_, id) => {
+      setDeleted((ids) => ids.filter((i) => i !== id));
+      await update();
+    },
+    onError: (e) => setError(String(e)),
+  });
   const erase = useMutation({
     mutationFn: remove,
     onSuccess: async (_, id) => {
-      if (active?.id === id) select();
+      if (active?.id === id) select(undefined, project?.id, false);
+      drafts.forget(id);
+      setDeleted((ids) => [...ids, id]);
+      window.setTimeout(
+        () => setDeleted((ids) => ids.filter((i) => i !== id)),
+        10000,
+      );
       await update();
     },
+  });
+  const persist = useMutation({
+    retry: 1,
+    retryDelay: 500,
+    mutationFn: ({ chat, uploads, source }: Recovery) =>
+      save(chat, uploads, source),
+    onSuccess: async () => {
+      localStorage.removeItem(recoveryKey);
+      keep(undefined);
+      reportSave("");
+      await update();
+    },
+    onError: (e, record) => {
+      keep(record);
+      let message = "Could not save “" + record.chat.title + "”. " + String(e);
+      try {
+        localStorage.setItem(recoveryKey, JSON.stringify(record));
+      } catch {
+        message += " Keep the window open until the save succeeds.";
+      }
+      reportSave(message);
+    },
+  });
+  const fork = useMutation({
+    mutationFn: async (index: number) => {
+      if (!active || active.messages[index]?.role !== "assistant")
+        throw Error("Select an answer.");
+      const branch: Chat = {
+        id: crypto.randomUUID(),
+        title: "Branch · " + active.title,
+        project: active.project,
+        messages: active.messages.slice(0, index + 1),
+      };
+      await save(branch, [], active.id);
+      return branch;
+    },
+    onSuccess: async (branch) => {
+      select(branch);
+      await update();
+    },
+    onError: (e) => setError(String(e)),
   });
   const send = useMutation({
     mutationFn: async ({
@@ -50,31 +146,87 @@ export function useChat(project?: Project, defaults: number[] = []) {
       thinking,
       spoken,
       onToken,
+      revision,
     }: {
+      revision?: RevisionRequest;
       model: Model;
       spoken?: string;
       onToken?: (chunk: string) => void;
       thinking: boolean;
     }) => {
-      if (lock.current || !(spoken ?? text).trim()) return;
+      const original = revision && active?.messages[revision.index];
+      const answer = revision && active?.messages[revision.index + 1];
+      const body = (
+        revision?.text ??
+        original?.content ??
+        spoken ??
+        text
+      ).trim();
+      if (lock.current || unsaved || !body) return;
+      if (
+        revision &&
+        (!active ||
+          original?.role !== "user" ||
+          answer?.role !== "assistant" ||
+          answer.tool)
+      )
+        return;
+      const extending = !!revision?.extend;
+      const branching = !!revision && !extending;
+      const prior = active?.messages.slice(0, revision?.index) ?? [];
+      const source = branching ? active?.id : undefined;
+      const selected =
+        original && active
+          ? attachment({ ...active, messages: [...prior, original] })
+          : file;
+      if (original?.file && (file?.name !== original.file || !file.text)) {
+        setError(
+          "Reattach " +
+            original.file +
+            " to retry this question. Only its name was saved.",
+        );
+        return;
+      }
+      const media = original?.file ? file : selected;
+      const selectedBooks = original?.books ?? (original ? [] : books);
+      const inheritSources = original ? !!original.projectSources : inherit;
+      const search = original
+        ? inheritSources && !media
+          ? defaults
+          : selectedBooks
+        : effective;
+      if (
+        original &&
+        inheritSources &&
+        project?.shelves.length &&
+        !media &&
+        !search.length &&
+        (revision?.text || !answer?.passages?.length)
+      ) {
+        setError("Check your project documents in Library first.");
+        return;
+      }
       lock.current = true;
       cancelled.current = false;
       setError("");
-      const prior = active?.messages ?? [];
-      const body = (spoken ?? text).trim();
-      const photos = file?.asText ? [] : (file?.images ?? []);
-      const previous = recent(active);
+      retryQuestion("");
+      const photos = media?.asText ? [] : (media?.images ?? []);
+      const previous =
+        original && active
+          ? recent({ ...active, messages: prior })
+          : recent(active);
       const changed =
         previous.length !== photos.length ||
         photos.some((p, i) => p.id !== previous[i]?.id);
-      let passages: Passage[] | undefined;
+      let passages: Passage[] | undefined =
+        revision && !revision.text ? answer?.passages : undefined;
       const question: Message = {
-        books: books.length ? books : undefined,
-        projectSources: project ? inherit : undefined,
+        books: selectedBooks.length ? selectedBooks : undefined,
+        projectSources: project ? inheritSources : undefined,
         role: "user",
         content: body,
-        audio: file?.audio,
-        file: photos.length || file?.audio ? undefined : file?.name,
+        audio: media?.audio,
+        file: photos.length || media?.audio ? undefined : media?.name,
         images: changed
           ? photos.map(({ id, name, thumb, canvas }) => ({
               id,
@@ -85,12 +237,23 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : undefined,
       };
       const chat = {
+        pinned: !branching && active?.pinned,
+        archived: !branching && active?.archived,
         project: project?.id,
-        id: active?.id ?? crypto.randomUUID(),
-        title: active?.title ?? body.split("\n")[0].slice(0, 65),
+        id: source ? crypto.randomUUID() : (active?.id ?? crypto.randomUUID()),
+        title: source
+          ? "Branch · " + active!.title
+          : (active?.title ?? body.split("\n")[0].slice(0, 65)),
         messages: [...prior, question],
       };
+      if (branching)
+        drafts.switchTo(chat.id, project?.id, { file, cinder, books, inherit });
+      const finishDraft = revision ? undefined : drafts.begin(chat.id);
+      const prefix = extending ? answer!.content : "";
       let content = "";
+      let stats: Stats | undefined;
+      let truncated = false;
+      let interrupted = false;
       const render = (stopped = false): Chat => ({
         ...chat,
         messages: [
@@ -98,112 +261,151 @@ export function useChat(project?: Project, defaults: number[] = []) {
           {
             role: "assistant",
             passages,
-            content,
+            content: prefix + content,
             model: label(model.name),
             cinder: cinder?.name,
             stopped,
+            stats,
+            truncated,
+            interrupted,
           },
         ],
       });
+      async function finish(complete: boolean) {
+        finishDraft?.(!!content);
+        if (!content) {
+          if (branching) drafts.switchTo(active?.id, project?.id);
+          setActive(active);
+          retryQuestion(body);
+          return;
+        }
+        const result = render(!complete);
+        setActive(result);
+        if (!extending) setFile(attachment(result));
+        if (branching) {
+          setBooks(selectedBooks);
+          setInherit(inheritSources);
+          setDraftId((n) => n + 1);
+        }
+        const uploads = photos.flatMap(({ id, png }) =>
+          png ? [{ id, png }] : [],
+        );
+        try {
+          await persist.mutateAsync({ chat: result, uploads, source });
+        } catch {
+          return;
+        }
+        return complete ? result : undefined;
+      }
       try {
-        setText("");
         setActive(render());
         const context = memoryContext(await memories(project?.id), project?.id);
-        if (effective.length && !cancelled.current) {
-          if (file)
+        if (!passages && search.length && !cancelled.current) {
+          if (media)
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
             );
-          passages = (await searchLibrary(effective, body)).slice(0, 4);
+          passages = (await searchLibrary(search, body)).slice(0, 4);
           if (!passages.length)
             throw Error("No passages found. Check your Library selection.");
         }
         const images = photos.length
-          ? await imageInputs(
-              photos.map((p) => ({
-                ...p,
-                png: p.png ?? pending.current.get(p.id),
-              })),
-              chat.id,
-            )
+          ? await imageInputs(photos, source ?? chat.id)
           : undefined;
-        if (cancelled.current) {
-          setActive(active);
-          setText(text);
-          return;
-        }
+        if (cancelled.current) return await finish(false);
+        const { instructions, ...settings } = readProfile(model.id);
+        const messages = prompt(
+          prior,
+          extending
+            ? body +
+                "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
+                prefix.slice(-2500)
+            : body,
+          cinder,
+          media,
+          passages,
+          project?.instructions,
+          context +
+            (spoken
+              ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
+              : "") +
+            (instructions.trim()
+              ? "\nModel instructions: " + instructions.trim()
+              : ""),
+          settings,
+        );
         const complete = await reply({
           model: model.id,
+          settings,
           thinking: model.thinking && thinking,
           images,
           library: passages ? true : undefined,
-          messages: prompt(
-            prior,
-            body,
-            cinder,
-            file,
-            passages,
-            project?.instructions,
-            context +
-              (spoken
-                ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
-                : ""),
-          ),
+          messages,
           emit: (chunk) => {
             content += chunk;
             if (!cancelled.current) onToken?.(chunk);
             setActive(render());
           },
         });
-        if (!complete && !content) {
-          setActive(active);
-          setText(text);
-          return;
-        }
-        const result = render(!complete);
-        setActive(result);
-        for (const p of photos) if (p.png) pending.current.set(p.id, p.png);
-        setFile(attachment(result));
-        try {
-          await save(
-            result,
-            Array.from(pending.current, ([id, png]) => ({ id, png })),
-          );
-          pending.current.clear();
-          await update();
-        } catch (e) {
-          setError(
-            "Could not save this reply. Copy it before switching chats. " +
-              String(e),
-          );
-        }
-        return complete ? result : undefined;
+        if (complete?.context)
+          stats = {
+            ...complete,
+            dropped:
+              complete.dropped +
+              Math.max(0, Math.floor((prior.length - messages.length + 2) / 2)),
+          };
+        truncated = !!complete?.truncated;
+        return await finish(!!complete && !cancelled.current);
       } catch (e) {
-        setText(text);
-        setActive(active);
-        if (!cancelled.current) setError(String(e));
+        interrupted = !cancelled.current;
+        if (interrupted) setError(String(e));
+        return await finish(false);
       } finally {
         lock.current = false;
       }
     },
   });
-  function select(chat?: Chat) {
-    if (lock.current) return;
-    setInherit(
-      chat?.messages.findLast((m) => m.role === "user")?.projectSources ??
-        !chat?.messages.findLast((m) => m.role === "user")?.books?.length,
+  function select(chat?: Chat, scope = project?.id, remember = true) {
+    if (lock.current || unsaved) return;
+    const saved = drafts.switchTo(
+      chat?.id,
+      scope,
+      remember ? { file, cinder, books, inherit } : undefined,
     );
-    setBooks(chat?.messages.findLast((m) => m.role === "user")?.books ?? []);
+    const last = chat?.messages.findLast((m) => m.role === "user");
+    setInherit(saved?.inherit ?? last?.projectSources ?? !last?.books?.length);
+    setBooks(saved?.books ?? last?.books ?? []);
+    setJump(undefined);
     setActive(chat);
     setDraftId((n) => n + 1);
-    setText("");
-    pending.current.clear();
-    setFile(attachment(chat));
-    setCinder(null);
+    setFile(saved ? saved.file : attachment(chat));
+    setCinder(saved?.cinder ?? null);
+    retryQuestion("");
     setError("");
   }
   return {
     active,
+    unsaved,
+    saveError,
+    retrying: persist.isPending,
+    discard: () => {
+      localStorage.removeItem(recoveryKey);
+      keep(undefined);
+      reportSave("");
+      if (active?.id === unsaved?.chat.id && active) {
+        drafts.switchTo(undefined, project?.id);
+        setActive(undefined);
+        setFile(null);
+        setCinder(null);
+        setInherit(true);
+        setBooks([]);
+      }
+    },
+    retrySave: () => {
+      if (unsaved) persist.mutate(unsaved);
+    },
+    failedQuestion,
+    warning: drafts.warning,
     books: effective,
     inherit,
     setBooks: (value: number[]) => {
@@ -236,6 +438,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
     cinder,
     setCinder,
     history,
+    fork,
+    load,
+    organize,
+    deleted,
+    undo,
+    jump,
     erase,
     send,
     select,
