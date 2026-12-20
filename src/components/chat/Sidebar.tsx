@@ -1,3 +1,4 @@
+import { version } from "../../../package.json";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -285,7 +286,7 @@ export default function Sidebar({
             </div>
           ))}
         </nav>
-        <div className="mt-3 border-t border-line pt-3">
+        <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
           <button
             className={ROW}
             disabled={busy}
@@ -294,6 +295,12 @@ export default function Sidebar({
             <Settings size={18} className="text-muted" />
             Settings
           </button>
+          <span
+            className="pr-2 text-caption text-muted tabular-nums"
+            title="Ashkeeper version"
+          >
+            v{version}
+          </span>
         </div>
       </aside>
       {exporting && (

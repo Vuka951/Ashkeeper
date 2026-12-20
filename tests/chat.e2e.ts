@@ -1,3 +1,4 @@
+import app from "../src-tauri/tauri.conf.json" with { type: "json" };
 import { zipSync, strToU8 } from "fflate";
 import { test, expect, type Locator } from "@playwright/test";
 import type { Chat } from "../src/lib/types/chat";
@@ -760,6 +761,9 @@ for (const width of [1440, 580]) {
     ).toBe(width);
     if (width === 580)
       await page.getByRole("button", { name: "Show sidebar" }).click();
+    const label = page.getByTitle("Ashkeeper version");
+    await expect(label).toHaveText("v" + app.version);
+    await expect(label).toBeInViewport({ ratio: 1 });
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Cinders", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
