@@ -9,7 +9,6 @@ import tempfile
 import venv
 
 CODE = "https://raw.githubusercontent.com/Stability-AI/stable-audio-3/4007b6f2987bcb760626c2b4ae3e3541753984e9/"
-WEIGHTS = "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/MLX/"
 ROOT = Path("mlx")
 PYTHON = Path("runtime/bin/python")
 # Pinned upstream code and weights. Only text-to-audio inference is needed.
@@ -72,7 +71,8 @@ def install(kind):
                     "import mlx.core, numpy, sentencepiece"], check=True)
     Path("ready-v1").touch()
     for name in ("t5gemma_f16.npz", "same_s_decoder_f32.npz", f"dit_sm-{kind}_f16.npz"):
-        fetch(WEIGHTS + name, ROOT / "models/mlx" / name, MODEL_HASHES[name])
+        if checksum(ROOT / "models/mlx" / name) != MODEL_HASHES[name]:
+            raise ValueError("Invalid Studio model")
 
 
 def render(output):

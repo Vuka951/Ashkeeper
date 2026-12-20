@@ -1,3 +1,4 @@
+import { enqueue } from "../../lib/queries/downloads";
 import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -66,10 +67,13 @@ export default function Library({
     }
   }
   function install() {
-    const progress = new Channel<number>();
-    progress.onmessage = (n) =>
-      status("Downloading " + Math.round(n / 1e6) + " of 639 MB");
-    return invoke<void>("install_encoder", { progress });
+    return enqueue(
+      "install_encoder",
+      {},
+      "Qwen3 Embedding 0.6B",
+      639150592,
+      (n) => status("Downloading " + Math.round(n / 1e6) + " of 639 MB"),
+    );
   }
   async function ingest(list: File[]) {
     const group = collection.trim();

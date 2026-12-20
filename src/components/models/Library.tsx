@@ -1,3 +1,7 @@
+import { useDownloads, pending } from "../../lib/queries/downloads";
+import { useQueryClient } from "@tanstack/react-query";
+import { installStep } from "../../lib/queries/setup";
+import { assetKeys } from "../../lib/queries/useAssets";
 import { useState } from "react";
 import Catalog from "./Catalog";
 import FeatureModels, { FeatureRow } from "./FeatureModels";
@@ -46,8 +50,37 @@ export default function Library({
   openCanvas: (id: CanvasAsset) => void;
 }) {
   const assets = useAssets();
+  const client = useQueryClient();
+  const jobs = useDownloads().filter(pending);
+  function transfer(id: string) {
+    return jobs.find((j) => j.key.endsWith(JSON.stringify({ variant: id })));
+  }
+  async function addQuick(
+    id: "2B" | "4B" | CanvasAsset,
+    name: string,
+    bytes: number,
+  ) {
+    try {
+      await installStep(
+        { id, name, bytes, installed: false },
+        undefined,
+        () => {},
+      );
+    } catch {
+      return;
+    } // The queue keeps the error alongside the model.
+    await Promise.all(
+      ["models", "canvas", ...assetKeys].map((key) =>
+        client.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+  }
   const [batch, setBatch] = useState(false);
-  const busy = !!install.active || canvas.download.isPending || assets.busy;
+  const busy =
+    !!install.active ||
+    canvas.download.isPending ||
+    assets.busy ||
+    jobs.length > 0;
   const [browse, setBrowse] = useState<"chat" | "images" | "loras">();
   const catalog = quickDownloads.map((item) => ({
     ...item,
@@ -94,12 +127,17 @@ export default function Library({
           bytes={local?.size ?? bytes}
           installed={!!local}
           selected={!!local && local.id === selected?.id}
-          disabled={busy}
-          progress={install.active === variant ? install.progress : undefined}
+          disabled={local ? busy : !!transfer(variant)}
+          progress={transfer(variant)?.bytes}
+          state={transfer(variant)?.state}
           onSelect={() => {
             if (local) choose(local.id);
           }}
-          onDownload={() => install.start(variant)}
+          onDownload={() =>
+            busy || jobs.length
+              ? void addQuick(variant, name, bytes)
+              : install.start(variant)
+          }
         />
       ),
     }),
@@ -125,14 +163,15 @@ export default function Library({
             bytes={m.bytes}
             installed={installed}
             description={m.description}
-            disabled={busy}
-            progress={
-              canvas.download.isPending && canvas.download.variables === m.id
-                ? canvas.progress
-                : undefined
-            }
+            disabled={installed ? busy : !!transfer(m.id)}
+            progress={transfer(m.id)?.bytes}
+            state={transfer(m.id)?.state}
             onSelect={() => openCanvas(m.id)}
-            onDownload={() => canvas.download.mutate(m.id)}
+            onDownload={() =>
+              busy || jobs.length
+                ? void addQuick(m.id, m.name, m.bytes)
+                : canvas.download.mutate(m.id)
+            }
           />
         ),
       });
@@ -276,11 +315,7 @@ export default function Library({
         <button
           className={BUTTON + " text-ember min-h-control px-2 hover:bg-hover"}
           disabled={
-            busy ||
-            !files ||
-            !images ||
-            assets.query.isError ||
-            canvas.status.isError
+            !files || !images || assets.query.isError || canvas.status.isError
           }
           onClick={() => setBatch(true)}
         >
@@ -347,7 +382,6 @@ export default function Library({
           {(["chat", "images", "loras"] as const).map((kind) => (
             <button
               key={kind}
-              disabled={busy}
               className={ROW + " text-ember!"}
               onClick={() => setBrowse(kind)}
             >

@@ -1,3 +1,5 @@
+import { enqueue } from "./downloads";
+import { quickDownloads } from "../constants/downloads";
 import type { Variant } from "../constants/downloads";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
@@ -28,9 +30,14 @@ export function download(
   variant: Variant,
   onProgress: (bytes: number) => void,
 ) {
-  const progress = new Channel<number>();
-  progress.onmessage = onProgress;
-  return invoke<string>("download", { variant, progress });
+  const item = quickDownloads.find((m) => m.variant === variant)!;
+  return enqueue<string>(
+    "download",
+    { variant },
+    item.name,
+    item.bytes,
+    onProgress,
+  );
 }
 export function stop() {
   return invoke<void>("stop");

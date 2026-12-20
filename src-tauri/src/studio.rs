@@ -53,7 +53,11 @@ pub fn studio_status(store: State<Store>) -> serde_json::Value {
     serde_json::json!({"shared":missing_parts(&dir,Kind::Music,true),"supported":cfg!(all(target_os="macos",target_arch="aarch64")),"runtime":ready(&dir),"music":missing(&dir,Kind::Music),"sfx":missing(&dir,Kind::Sfx)})
 }
 #[tauri::command]
-pub async fn studio_install(store: State<'_, Store>, kind: Kind) -> Result<(), String> {
+pub async fn studio_install(
+    store: State<'_, Store>,
+    kind: Kind,
+    progress: tauri::ipc::Channel<u64>,
+) -> Result<(), String> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err("Studio currently requires Apple silicon.".into());
     }
@@ -76,6 +80,34 @@ pub async fn studio_install(store: State<'_, Store>, kind: Kind) -> Result<(), S
         .ok_or("Install Python 3.11 or 3.12 from python.org to set up Studio.")?
         .into()
     };
+    let folder = dir.join("mlx/models/mlx");
+    let mut offset = 0;
+    for (file, size) in parts(kind).into_iter().rev() {
+        if folder
+            .join(file)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == size)
+        {
+            continue;
+        }
+        let hash = match file {
+            "dit_sm-music_f16.npz" => {
+                "8ed3f38e2597f361ee675051f1265d9aa2ae2fffce1c61acd2e9fe31e1db1cbc"
+            }
+            "dit_sm-sfx_f16.npz" => {
+                "7e702d2640699a57fe436ca975fda16832040ba568c1e092c2ae826987558118"
+            }
+            "same_s_decoder_f32.npz" => {
+                "909928a8e6937c1ebe6ac4b729f0462bd3773704a11ea18278e42671dc69bfe4"
+            }
+            "t5gemma_f16.npz" => "8deb20489f36d9aec539f26c9c67321f99bc5fe300d470435ed6e76be4f16bbd",
+            _ => return Err("Unknown Studio model.".into()),
+        };
+        let url=format!("https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/30cb2644da54bfa63275d1bc7f1fa67fc718680f/MLX/{file}");
+        crate::transfer::download(folder.clone(), file, &url, hash, size, &progress, offset)
+            .await?;
+        offset += size;
+    }
     let name = match kind {
         Kind::Music => "music",
         Kind::Sfx => "sfx",

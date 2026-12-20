@@ -1,5 +1,6 @@
+import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -123,9 +124,14 @@ export function useCanvas(enabled: boolean) {
   const download = useMutation({
     mutationFn: async (variant: CanvasAsset) => {
       setProgress(0);
-      const channel = new Channel<number>();
-      channel.onmessage = setProgress;
-      await invoke("download_image_model", { variant, progress: channel });
+      const m = imageModels.find((m) => m.id === variant)!;
+      await enqueue(
+        "download_image_model",
+        { variant },
+        m.name,
+        m.bytes,
+        setProgress,
+      );
     },
     onSuccess: async (_, id) => {
       if (id === "dreamshaper" || id === "turbo")

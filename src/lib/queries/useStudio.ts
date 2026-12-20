@@ -1,3 +1,4 @@
+import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -65,7 +66,14 @@ export function useStudio(enabled: boolean) {
     [clip],
   );
   const install = useMutation({
-    mutationFn: (kind: Kind) => invoke("studio_install", { kind }),
+    mutationFn: (kind: Kind) =>
+      enqueue(
+        "studio_install",
+        { kind },
+        kind === "music" ? "Studio · Music" : "Studio · Sound effects",
+        status.data?.[kind] ?? 0,
+        () => {},
+      ),
     onSettled: async () => {
       await status.refetch();
     },

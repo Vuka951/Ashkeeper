@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
         invoke: async (
           cmd: string,
           args: {
+            action?: string;
             library: string;
             change: {
               type: string;
@@ -387,7 +388,15 @@ test.beforeEach(async ({ page }) => {
             case "export_png":
               localStorage.setItem("exportId", String(args.id));
               return true;
+            case "transfer_control":
+              if (args.action === "cancel")
+                window.dispatchEvent(new Event("cancel-download"));
+              return;
             case "download": {
+              if (localStorage.getItem("queueTest")) {
+                args.progress.onmessage(0);
+                await new Promise((resolve) => setTimeout(resolve, 480));
+              }
               if (localStorage.getItem("downloadFail"))
                 throw Error("Download interrupted. Try again.");
               const size = args.variant === "2B" ? 1280835840 : 2740937888;
@@ -768,7 +777,7 @@ test("a failed download can retry in the background without switching models", a
   await expect(page.getByRole("progressbar")).toHaveJSProperty("position", 0.5);
   await expect(
     page.getByRole("button", { name: /^Download Qwen 3.5 4B/ }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await page.keyboard.press("Escape");
   await current.click();
   await expect(
@@ -3382,4 +3391,78 @@ test("model batch stops before the next item", async ({ page }) => {
   expect(
     await page.evaluate(() => JSON.parse(sessionStorage.getItem("ipc")!)),
   ).not.toContain("download_image_model");
+});
+
+for (const width of [580, 1440]) {
+  test("download queue across panels at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      localStorage.setItem("queueTest", "yes");
+      localStorage.setItem("pauseDownload", "yes");
+      localStorage.setItem("testLibrary", "[]");
+    });
+    await page.reload();
+    const click = async (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    if (width === 580) await click("Show sidebar");
+    await click("Settings");
+    await click("Model library");
+    await click("Select models");
+    for (const name of [/Qwen.*2B.*Chat/, /Qwen.*4B/, /SD-Turbo/])
+      await page.getByRole("checkbox", { name }).check();
+    await click("Review");
+    await click("Download 3 models");
+    await click("Run in background");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("textbox", { name: "Message Ashkeeper" })
+      .fill("An unsent draft");
+    await click("Downloads");
+    const d = page.getByRole("dialog", { name: "Downloads" });
+    await expect(d.getByText(/MB\/s.*left/)).toBeVisible();
+    await expect(d.getByText("Queued")).toHaveCount(2);
+    await click("Pause Qwen 3.5 4B · Chat");
+    await page.screenshot({ path: info.outputPath("queue-" + width + ".png") });
+    await click("Cancel SD-Turbo · Images");
+    await click("Pause Qwen 3.5 2B · Chat");
+    await expect(d.getByText("Paused")).toHaveCount(2);
+    await click("Resume Qwen 3.5 2B · Chat");
+    await click("Cancel Qwen 3.5 4B · Chat");
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("finish-download")),
+    );
+    await expect(d.getByText("Complete", { exact: true })).toBeVisible();
+    await expect(d.getByText("Cancelled")).toHaveCount(2);
+    await click("Clear finished");
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("textbox", { name: "Message Ashkeeper" }),
+    ).toHaveValue("An unsent draft");
+    const calls: string[] = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("ipc")!),
+    );
+    expect(calls.filter((c) => c === "download")).toHaveLength(1);
+    expect(calls).not.toContain("download_image_model");
+  });
+}
+test("download queue skips paused transfers and cancels active ones", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("pauseDownload", "yes");
+    localStorage.setItem("testLibrary", "[]");
+  });
+  await page.reload();
+  const click = async (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Settings");
+  await click("Model library");
+  await page.getByRole("button", { name: /^Download Qwen 3.5 2B/ }).click();
+  await page.getByRole("button", { name: /^Download SD-Turbo/ }).click();
+  await click("Downloads");
+  await click("Pause Qwen 3.5 2B");
+  await expect(page.getByText("Complete", { exact: true })).toBeVisible();
+  await click("Cancel Qwen 3.5 2B");
+  await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
 });

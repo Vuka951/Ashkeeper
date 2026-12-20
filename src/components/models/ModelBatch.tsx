@@ -1,3 +1,4 @@
+import { stopGroup } from "../../lib/queries/downloads";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -41,6 +42,7 @@ export default function ModelBatch({
   const [failure, setFailure] = useState("");
   const [done, setDone] = useState(false);
   const stop = useRef(false);
+  const [group] = useState(() => crypto.randomUUID());
   const [stopping, setStopping] = useState(false);
   const [bytes, report] = useState(0);
   const [free, setFree] = useState(files.free);
@@ -93,25 +95,51 @@ export default function ModelBatch({
           );
         }
       }
+      if (!remove) {
+        if (stop.current) return;
+        const outcomes = await Promise.allSettled(
+          picked.map(async (item, index) => {
+            if (!item.installId)
+              throw Error("This model is no longer available.");
+            const title = item.name + " · " + item.type;
+            if (index === 0) setCurrent(title);
+            await installStep(
+              {
+                id: item.installId,
+                name: title,
+                bytes: item.bytes,
+                installed: false,
+              },
+              item.model,
+              (n) => {
+                setCurrent(title);
+                report(n);
+              },
+              group,
+            );
+            setCompleted((n) => n + 1);
+            await Promise.all(
+              ["models", "canvas", ...assetKeys].map((key) =>
+                client.invalidateQueries({ queryKey: [key] }),
+              ),
+            );
+          }),
+        );
+        const errors = outcomes.flatMap((result, i) =>
+          result.status === "rejected" &&
+          String(result.reason) !== "Download cancelled."
+            ? [picked[i].name + " — " + String(result.reason)]
+            : [],
+        );
+        setFailure(errors.join(" · "));
+        return;
+      }
       for (const item of picked) {
         if (stop.current) break;
         active = item.name + " · " + item.type;
         setCurrent(active);
-        report(0);
-        if (remove && item.removeId) {
-          await invoke("remove_model", { id: item.removeId });
-        } else if (!remove && item.installId) {
-          await installStep(
-            {
-              id: item.installId,
-              name: item.name,
-              bytes: item.bytes,
-              installed: false,
-            },
-            item.model,
-            report,
-          );
-        } else throw Error("This model is no longer available.");
+        if (!item.removeId) throw Error("This model is no longer available.");
+        await invoke("remove_model", { id: item.removeId });
         setCompleted((n) => n + 1);
       }
     } catch (error) {
@@ -150,7 +178,7 @@ export default function ModelBatch({
               : "Selections stay checked when you change filters."
       }
       close={() => {
-        if (!running) close();
+        if (!running || !remove) close();
       }}
     >
       {done ? (
@@ -180,11 +208,17 @@ export default function ModelBatch({
             max={count}
             value={completed}
           />
+          {!remove && (
+            <button className={ACTION} onClick={close}>
+              Run in background
+            </button>
+          )}
           <button
             className={button}
             disabled={stopping}
             onClick={() => {
               stop.current = true;
+              stopGroup(group);
               setStopping(true);
             }}
           >

@@ -1,3 +1,4 @@
+import { useDownloads, pending } from "../../lib/queries/downloads";
 import { BookOpen, ScanEye, Mic, AudioLines, Music, Zap } from "lucide-react";
 import { ROW } from "../../lib/constants/styles";
 import type { useAssets, Asset } from "../../lib/queries/useAssets";
@@ -40,7 +41,20 @@ export function FeatureRow({
 
   const { id, name, kind, installed, blocked, disk } = item;
   const Icon = icons[kind];
-  const active = install.isPending && install.variables.id === id;
+  const queued = useDownloads().find(
+    (job) =>
+      pending(job) &&
+      job.key ===
+        {
+          encoder: "install_encoder:{}",
+          whisper: "download_whisper:{}",
+          kokoro: "download_kokoro:{}",
+          vision: "install_vision:" + JSON.stringify({ id: item.model }),
+          music: 'studio_install:{"kind":"music"}',
+          sfx: 'studio_install:{"kind":"sfx"}',
+        }[kind],
+  );
+  const active = !!queued || (install.isPending && install.variables.id === id);
   const title = kind === "vision" ? "Vision for " + name : name;
   const audio = kind === "music" || kind === "sfx";
   const last =
@@ -101,10 +115,10 @@ export function FeatureRow({
           <button
             className={ROW + " w-auto! shrink-0 text-ember!"}
             aria-label={"Download " + title}
-            disabled={busy}
+            disabled={active}
             onClick={() => install.mutate(item)}
           >
-            {active ? "Installing…" : "Download"}
+            {queued?.state ?? (active ? "Installing…" : "Download")}
           </button>
         )}
         {disk > 0 && (
@@ -128,7 +142,7 @@ export function FeatureRow({
         <progress
           className="mt-2 block h-1.5 w-full accent-ember"
           aria-label={title + " download"}
-          value={progress || undefined}
+          value={(queued?.bytes ?? progress) || undefined}
           max={item.download || 1}
         />
       )}

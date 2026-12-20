@@ -4,16 +4,13 @@ use sha2::{Digest, Sha256};
 use std::{
     io::Read,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::{ipc::Channel, State};
-use tokio::io::AsyncWriteExt;
 
 const FILE: &str = "Qwen3.5-2B-Q4_K_M.gguf";
 const SHA: &str = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
 const URL: &str =
     "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf";
-static DOWNLOADING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize)]
 pub struct Model {
@@ -118,95 +115,7 @@ pub async fn download_file(
     max: u64,
     progress: Channel<u64>,
 ) -> Result<PathBuf, String> {
-    tokio::fs::create_dir_all(&dir)
-        .await
-        .map_err(|e| e.to_string())?;
-    if DOWNLOADING.swap(true, Ordering::SeqCst) {
-        return Err("A download is already running.".into());
-    }
-
-    let part = dir.join(format!("{}.part", uuid::Uuid::new_v4()));
-    let target = dir.join(filename);
-    let result = fetch(&part, &target, url, sha, max, progress).await;
-    if result.is_err() {
-        let _ = tokio::fs::remove_file(part).await;
-    }
-    DOWNLOADING.store(false, Ordering::SeqCst);
-    result.map(|_| target)
-}
-async fn fetch(
-    part: &Path,
-    target: &Path,
-    url: &str,
-    sha: &str,
-    max: u64,
-    progress: Channel<u64>,
-) -> Result<(), String> {
-    if target.exists() {
-        return Err("A file with this name already exists in the models folder.".into());
-    }
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .user_agent(concat!("Ashkeeper/", env!("CARGO_PKG_VERSION")))
-        .read_timeout(std::time::Duration::from_secs(90))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let provider = if url.starts_with("https://github.com/") {
-        "GitHub"
-    } else if url.starts_with("https://civitai.com/") {
-        "Civitai"
-    } else {
-        "Hugging Face"
-    };
-    let request = || async {
-        client
-            .get(url)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-    };
-    let response = match request().await {
-        Err(err) if err.status().is_none_or(|status| status.is_server_error()) => {
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-            request().await
-        }
-        other => other,
-    };
-    let mut response = response.map_err(|err| match err.status() {
-        Some(status) => format!("{provider} returned {status}. Try again later."),
-        None => format!("Couldn't reach {provider}. Check your connection and try again."),
-    })?;
-    let mut output = tokio::fs::File::create_new(part)
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut total = 0u64;
-    let mut sent = 0;
-    let mut hash = Sha256::new();
-    while let Some(bytes) = response
-        .chunk()
-        .await
-        .map_err(|_| "Download interrupted. Try again.")?
-    {
-        total += bytes.len() as u64;
-        if total > max {
-            return Err("Unexpected model size.".into());
-        }
-        output.write_all(&bytes).await.map_err(|e| e.to_string())?;
-        hash.update(&bytes);
-        if total - sent > 2_000_000 {
-            progress.send(total).map_err(|e| e.to_string())?;
-            sent = total;
-        }
-    }
-    output.flush().await.map_err(|e| e.to_string())?;
-    drop(output);
-    if format!("{:x}", hash.finalize()) != sha {
-        return Err("The model failed verification. Try downloading it again.".into());
-    }
-    tokio::fs::rename(part, target)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    crate::transfer::download(dir, filename, url, sha, max, &progress, 0).await
 }
 
 fn forget(store: &Store, id: &str) -> Result<(), String> {

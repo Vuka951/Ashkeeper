@@ -1,3 +1,4 @@
+import Downloads from "../models/Downloads";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -44,9 +45,12 @@ export default function Sheet({
               <Dialog.Title className="font-display text-2xl font-semibold">
                 {title}
               </Dialog.Title>
-              <Dialog.Close className={ICON} aria-label="Close" title="Close">
-                <X size={18} />
-              </Dialog.Close>
+              <div className="flex items-center gap-1">
+                {title !== "Downloads" && <Downloads />}
+                <Dialog.Close className={ICON} aria-label="Close" title="Close">
+                  <X size={18} />
+                </Dialog.Close>
+              </div>
             </div>
             <Dialog.Description className="mt-1 mb-5 text-sm text-muted [@media(max-height:600px)]:mb-3">
               {description}

@@ -13,6 +13,7 @@ type Props = {
   installed: boolean;
   selected?: boolean;
   progress?: number;
+  state?: string;
   disabled: boolean;
   onSelect: () => void;
   onDownload: () => void;
@@ -27,6 +28,7 @@ export default function QuickDownload({
   installed,
   selected,
   progress,
+  state,
   disabled,
   onSelect,
   onDownload,
@@ -79,7 +81,7 @@ export default function QuickDownload({
             aria-label={"Download " + name + " · " + size(bytes)}
             onClick={onDownload}
           >
-            {active ? "Downloading…" : "Download"}
+            {active ? (state ?? "Downloading…") : "Download"}
           </button>
         )}
         {installed && removeId && (

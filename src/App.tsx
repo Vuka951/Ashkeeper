@@ -1,3 +1,4 @@
+import Downloads from "./components/models/Downloads";
 import { speechFlow } from "./lib/utils/speechFlow";
 import Documents from "./components/library/Library";
 
@@ -256,7 +257,10 @@ export default function App() {
                 <span className="truncate">{project.name}</span>
               </button>
             )}
-            <LocalStatus />
+            <div className="ml-auto flex items-center">
+              <Downloads always />
+              <LocalStatus />
+            </div>
           </header>
           {chat.active && (
             <MessageList

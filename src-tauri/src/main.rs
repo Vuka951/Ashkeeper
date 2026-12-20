@@ -14,6 +14,7 @@ mod sound;
 mod store;
 mod studio;
 mod template;
+mod transfer;
 mod vision;
 mod voice;
 use tauri::Manager;
@@ -35,6 +36,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             setup::setup_device,
             assets::model_assets,
+            transfer::transfer_control,
             diagnostics::offline_example,
             voice::offline_mic,
             setup::install_python,

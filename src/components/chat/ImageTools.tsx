@@ -1,4 +1,5 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { enqueue } from "../../lib/queries/downloads";
+import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ScanText, Download, X } from "lucide-react";
@@ -21,9 +22,13 @@ export function useVision(id: string | undefined, enabled: boolean) {
   const install = useMutation({
     mutationFn: async (model: string) => {
       setProgress(0);
-      const channel = new Channel<number>();
-      channel.onmessage = setProgress;
-      await invoke("install_vision", { id: model, progress: channel });
+      await enqueue(
+        "install_vision",
+        { id: model },
+        "Vision adapter",
+        status.data?.bytes ?? 0,
+        setProgress,
+      );
       await client.invalidateQueries({ queryKey: ["vision", model] });
     },
   });

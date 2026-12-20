@@ -71,6 +71,7 @@ export default function Setup({
   const [message, tell] = useState("");
   const [finished, finish] = useState(false);
   const stopping = useRef(false);
+  const background = useRef(false);
   const s = inventory.data;
   const rows =
     s && offline
@@ -128,7 +129,8 @@ export default function Setup({
         mark((list) => [...list, completed]);
       }
       completedAll = true;
-      if (model && (!offline || !plan.chosen)) select(model);
+      if (!background.current && model && (!offline || !plan.chosen))
+        select(model);
       if (stopping.current) tell("Paused. Completed downloads are saved.");
     } catch (e) {
       tell((step?.name ?? "Setup") + " · " + String(e));
@@ -451,6 +453,18 @@ export default function Setup({
                   }}
                 >
                   Test all
+                </button>
+              )}
+              {active && (
+                <button
+                  className={ACTION}
+                  onClick={() => {
+                    background.current = true;
+                    if (!offline) localStorage.setItem("setup.complete", "yes");
+                    close();
+                  }}
+                >
+                  Run in background
                 </button>
               )}
               {((!offline && !finished) || (offline && active)) && (

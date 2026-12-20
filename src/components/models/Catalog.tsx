@@ -1,5 +1,6 @@
+import { enqueue } from "../../lib/queries/downloads";
 import { referenceTime } from "../../lib/constants/imageBenchmarks";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download, ChevronRight } from "lucide-react";
@@ -46,9 +47,14 @@ export default function Catalog({
   const download = useMutation({
     mutationFn: async (id: string) => {
       setProgress(0);
-      const channel = new Channel<number>();
-      channel.onmessage = setProgress;
-      await invoke("hub_download", { id, progress: channel });
+      const item = results.data?.find((m) => m.id === id);
+      await enqueue(
+        "hub_download",
+        { id },
+        item?.title ?? "Community model",
+        item?.bytes ?? 0,
+        setProgress,
+      );
     },
     onSuccess: () =>
       Promise.all([

@@ -76,6 +76,10 @@ Open **Settings → Model library** to see how much space your models use. The t
 
 Choose **Select models** to download or remove several models together. **Select all shown** applies to the current results. Selections stay checked when you change filters. Review the full list and storage estimate before confirming. Linked files stay on disk. Setup space includes an allowance for temporary files and runtimes. Ashkeeper processes one model at a time and keeps completed changes if you stop or a step fails.
 
+Choose **Run in background** to keep chatting during a batch. Open **Downloads** from the chat header to see progress, transfer speed and estimated time left. Pause a file to let the next available download start. Resume puts it back in line. If the server ignores the request to continue, Ashkeeper restarts that file and verifies the finished download. Cancelling discards the partial file.
+
+Keep Ashkeeper open. The queue lasts for this session, and pause and cancel apply to file transfers. Some setup steps, such as installing a runtime, need to finish once started.
+
 Search the list by model name, feature or voice. Combine status and type filters to find, for example, missing vision adapters. On smaller screens, open **Filters** to see the menus. Sort by name or size across the whole list. Installed models use disk size and missing models use download size. **Reset** restores the grouped view.
 
 - Install a compatible chat model to see its vision adapter. If you remove the chat model, you can still remove its adapter separately.

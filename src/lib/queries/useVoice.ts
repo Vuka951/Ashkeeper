@@ -1,3 +1,4 @@
+import { enqueue } from "./downloads";
 import { useRef, useState, type RefObject } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke, Channel } from "@tauri-apps/api/core";
@@ -44,8 +45,13 @@ export function useVoice(
   const download = useMutation({
     mutationFn: async () => {
       setProgress(0);
-      const channel = new Channel<number>(setProgress);
-      await invoke("download_whisper", { progress: channel });
+      await enqueue(
+        "download_whisper",
+        {},
+        "Whisper Base",
+        147951465,
+        setProgress,
+      );
       await status.refetch();
     },
   });
@@ -53,8 +59,7 @@ export function useVoice(
   const kokoro = useMutation({
     mutationFn: async () => {
       setVoiceBytes(0);
-      const progress = new Channel<number>(setVoiceBytes);
-      await invoke("download_kokoro", { progress });
+      await enqueue("download_kokoro", {}, "Kokoro", 349886476, setVoiceBytes);
       await status.refetch();
     },
   });
