@@ -350,3 +350,9 @@ In a saved chat open Explore → Context to review the last assembled request, s
 Open a project and expand **Scene Builder and world**. Add scenes, characters, locations, factions, items, events, templates and maps. Connect entries to other entries, notes, documents or project media. To create a pin, select its destination and click the artwork. Public descriptions and dialogue appear during presentation. The display control moves the app to a connected display. Imported artwork is resampled to JPEG up to 1800 pixels. Keep your originals. Portable projects include linked media, scenes, graphs, editable sketches and saved mixes. Track references outside the exported project are omitted. Use a full backup to transfer every source take.
 
 Studio → Timeline saves named arrangements per project. Up to 16 tracks can play at different times with volume, pan, pitch, speed, fades and repeats. Split single clips, move clips in their own rows and export stems or a WAV up to six minutes. Save a mix up to two minutes back to Studio. Star important source recordings before using history limits. Record microphone uses the existing local capture path and saves a stereo copy of a mono recording. It only starts when you select Record microphone. Pitch and time changes use short overlapping samples and may introduce artifacts.
+
+### Make a cave map
+
+Open Canvas → Paint reference → Top-down map. Use T junction and Basalt cave, then Create map layer. Export a PNG from Sketchbook and export for exact geometry. For custom layouts choose Edit floor layout and paint the connected walkable floor white on black, then create the map layer. For an AI variation select Set map prompt, Use reference and Generate. Redraw strength controls how far the model can depart from the map.
+
+![Basalt cave junction made with the local map tool](docs/cave-junction.png)

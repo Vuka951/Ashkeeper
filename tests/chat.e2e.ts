@@ -4275,6 +4275,45 @@ for (const width of [580, 1440])
     await checkFormControls(d);
     await d.getByText("Paint reference", { exact: true }).click();
     await checkFormControls(d);
+    await d.getByText("Top-down map", { exact: true }).click();
+    await d.getByLabel("Map terrain").focus();
+    await checkFormControls(d);
+    await d.getByRole("button", { name: "Create map layer" }).click();
+    const preview = await d
+      .locator("canvas")
+      .first()
+      .evaluate((el: HTMLCanvasElement) => {
+        const c = el.getContext("2d")!,
+          w = el.width,
+          h = el.height;
+        const at = (x: number, y: number) =>
+          c.getImageData(x * w, y * h, 1, 1).data[0];
+        return {
+          center: at(0.5, 0.5),
+          south: at(0.5, 0.8),
+          west: at(0.1, 0.5),
+          rock: at(0.15, 0.16),
+          png: el.toDataURL(),
+        };
+      });
+    expect(preview.center).toBeGreaterThan(preview.rock);
+    expect(preview.south).toBeGreaterThan(preview.rock);
+    expect(preview.west).toBeGreaterThan(preview.rock);
+    if (process.env.ASH_MAP_SAMPLE && width === 1440)
+      await (
+        await import("node:fs/promises")
+      ).writeFile(
+        process.env.ASH_MAP_SAMPLE,
+        Buffer.from(preview.png.split(",")[1], "base64"),
+      );
+    await d.getByRole("button", { name: "Set map prompt" }).click();
+    // Undo the generated layer before testing a separate freehand reference.
+    await d.getByRole("button", { name: "Undo", exact: true }).click();
+    await d.getByText("Top-down map", { exact: true }).click();
+    await d.getByText(/Regional prompts ·/).click();
+    await d.getByLabel("Region description").fill("Torchlight");
+    await checkFormControls(d);
+    await d.getByText(/Regional prompts ·/).click();
     for (const title of [
       "Brush and guides",
       "Layers and selection",
@@ -4319,7 +4358,7 @@ for (const width of [580, 1440])
     await d.getByText("Redo", { exact: true }).click();
     await d.getByText("Mask", { exact: true }).click();
     await d.getByLabel("Drawing surface").click();
-    await d.getByText("Use reference").click();
+    await d.getByRole("button", { name: "Use reference", exact: true }).click();
     await d.getByLabel("Masked area prompt").fill("A cobbled track");
     await checkFormControls(d);
     await d.getByLabel("Reference method").selectOption("depth");

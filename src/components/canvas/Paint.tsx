@@ -1,3 +1,4 @@
+import BattleMap from "./BattleMap";
 import Restore from "../shared/Restore";
 import { Choice, N, Guide, adjust, surface, flood } from "./Drawing";
 import { useRecord } from "../../lib/queries/work";
@@ -28,6 +29,11 @@ const palette = [
 ];
 const tools = [
   "Brush",
+  "Gradient",
+  "Smudge",
+  "Blur brush",
+  "Wand mask",
+  "Lasso mask",
   "Line",
   "Rectangle",
   "Erase",
@@ -45,6 +51,7 @@ const tools = [
   "Depth",
 ];
 type Layer = {
+  blend?: GlobalCompositeOperation;
   name: string;
   opacity: number;
   visible: boolean;
@@ -53,6 +60,7 @@ type Layer = {
 type SavedLayer = Omit<Layer, "canvas"> & { canvas: string };
 type Draft = {
   base: string;
+  regions?: { mask: string; prompt: string }[];
   mask: string;
   strength: number;
   layers?: SavedLayer[];
@@ -145,9 +153,11 @@ export default function Paint({
     ctx.clearRect(0, 0, w, h);
     for (const l of layers.current)
       if (l.visible) {
+        ctx.globalCompositeOperation = l.blend ?? "source-over";
         ctx.globalAlpha = l.opacity / 100;
         ctx.drawImage(l.canvas, 0, 0);
       }
+    ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
   }
   function changed() {
@@ -177,6 +187,7 @@ export default function Paint({
         ctx = out.getContext("2d")!;
       for (const part of [dest, l])
         if (part.visible) {
+          ctx.globalCompositeOperation = part.blend ?? "source-over";
           ctx.globalAlpha = part.opacity / 100;
           ctx.drawImage(part.canvas, 0, 0);
         }
@@ -251,7 +262,8 @@ export default function Paint({
   function draft(): Draft {
     return {
       active,
-      base: base.current!.toDataURL(),
+      base: "",
+      regions,
       mask: mask.current!.toDataURL(),
       strength,
       layers: layers.current.map((l) => ({
@@ -276,6 +288,7 @@ export default function Paint({
     layers.current = list;
     pick(Math.min(list.length - 1, d.active ?? 0));
     change(d.strength);
+    regionsSet(d.regions ?? []);
     fill(mask.current, "transparent");
     mask.current.getContext("2d")!.drawImage(overlay, 0, 0, w, h);
     compose();
@@ -448,7 +461,22 @@ export default function Paint({
       ((e.clientY - r.top) * h) / r.height,
     ];
   }
-  const masking = tool === "Mask" || tool === "Unmask";
+  const [regions, regionsSet] = useState(a.reference?.regions ?? []),
+    [region, regionSet] = useState("");
+  const points = useRef<Point[]>([]);
+  function pushLayer(canvas: HTMLCanvasElement, name: string) {
+    if (layers.current.length >= 16) {
+      fail("Merge layers before adding another.");
+      return;
+    }
+    const step = structure();
+    history((p) => [...p.slice(-23), step]);
+    redo([]);
+    layers.current.push(make(name, canvas));
+    pick(layers.current.length - 1);
+    changed();
+  }
+  const masking = ["Mask", "Unmask", "Wand mask", "Lasso mask"].includes(tool);
   function paint(e: PointerEvent<HTMLCanvasElement>) {
     if (pan.current && viewport.current) {
       const [x, y, left, top] = pan.current;
@@ -471,6 +499,63 @@ export default function Paint({
           Math.abs(dy),
         ].map(Math.round),
       );
+      return;
+    }
+    if (tool === "Wand mask") {
+      const data = base
+          .current!.getContext("2d")!
+          .getImageData(0, 0, w, h).data,
+        at = (Math.floor(y) * w + Math.floor(x)) * 4,
+        out = c.getImageData(0, 0, w, h);
+      for (let i = 0; i < data.length; i += 4)
+        if (
+          Math.abs(data[i] - data[at]) +
+            Math.abs(data[i + 1] - data[at + 1]) +
+            Math.abs(data[i + 2] - data[at + 2]) <
+          75
+        )
+          out.data.set([255, 60, 20, 255], i);
+      c.putImageData(out, 0, 0);
+      drag.current = null;
+      autosave();
+      return;
+    }
+    if (tool === "Lasso mask") {
+      points.current.push([x, y]);
+      c.putImageData(before.pixels, 0, 0);
+      c.beginPath();
+      c.moveTo(...start);
+      for (const q of points.current) c.lineTo(...q);
+      c.closePath();
+      c.fillStyle = "#ff3c14";
+      c.fill();
+      return;
+    }
+    if (tool === "Gradient") {
+      const g = c.createLinearGradient(...start, x, y);
+      g.addColorStop(0, color);
+      g.addColorStop(1, "transparent");
+      c.putImageData(before.pixels, 0, 0);
+      c.fillStyle = g;
+      c.fillRect(0, 0, w, h);
+      compose();
+      return;
+    }
+    if (tool === "Smudge" || tool === "Blur brush") {
+      c.save();
+      c.beginPath();
+      c.arc(x, y, size / 2, 0, Math.PI * 2);
+      c.clip();
+      c.globalAlpha = 0.5;
+      c.filter = "blur(" + (tool === "Smudge" ? 1 : 4) + "px)";
+      c.drawImage(
+        before.layer,
+        tool === "Smudge" ? x - last[0] : 0,
+        tool === "Smudge" ? y - last[1] : 0,
+      );
+      c.restore();
+      stroke.last = [x, y];
+      compose();
       return;
     }
     if (tool === "Fill") {
@@ -500,7 +585,11 @@ export default function Paint({
         c.scale(-1, 1);
       }
       c.lineCap = c.lineJoin = "round";
-      c.lineWidth = size;
+      c.lineWidth =
+        size *
+        (e.pointerType === "pen" && e.pressure
+          ? Math.max(0.15, e.pressure)
+          : 1);
       c.globalAlpha = masking ? 1 : opacity / 100;
       if (hard < 100 && free && !masking)
         c.filter = "blur(" + ((100 - hard) * size) / 300 + "px)";
@@ -559,7 +648,7 @@ export default function Paint({
     stroke.last = [x, y];
     compose();
   }
-  function apply() {
+  function stencilData() {
     const stencil = snapshot(mask.current!).pixels;
     let hasMask = false;
     for (let i = 0; i < stencil.data.length; i += 4) {
@@ -572,13 +661,17 @@ export default function Paint({
     layer.width = w;
     layer.height = h;
     layer.getContext("2d")!.putImageData(stencil, 0, 0);
+    return hasMask ? layer.toDataURL().split(",")[1] : undefined;
+  }
+  function apply() {
     autosave();
     const flattened = surface(w, h);
     fill(flattened, palette[0]);
     flattened.getContext("2d")!.drawImage(base.current!, 0, 0);
     a.setReference({
       reference: flattened.toDataURL().split(",")[1],
-      mask: hasMask ? layer.toDataURL().split(",")[1] : undefined,
+      mask: stencilData(),
+      regions,
       denoise: strength,
       width: w,
       height: h,
@@ -674,6 +767,7 @@ export default function Paint({
                     return;
                   }
                   fail("");
+                  points.current = [];
                   drag.current = {
                     start,
                     last: start,
@@ -748,6 +842,92 @@ export default function Paint({
           </p>
         </div>
         <fieldset disabled={busy} className="min-w-0 space-y-3">
+          <BattleMap
+            source={() => base.current!}
+            add={pushLayer}
+            paint={() => {
+              tint("#ffffff");
+              resize(48);
+              choose("Brush");
+            }}
+            describe={(s) => {
+              a.setDescription(s);
+              a.setQuick(false);
+              change(0.55);
+            }}
+          />
+          <details className="space-y-3">
+            <summary className="cursor-pointer text-ember">
+              Regional prompts · {regions.length}
+            </summary>
+            <p>
+              Paint a mask for each prompt. Each region adds one generation in
+              order after the main image. History keeps each pass.
+            </p>
+            <label className="block">
+              Region description
+              <input
+                className={LABELED_FIELD}
+                value={region}
+                maxLength={300}
+                onChange={(e) => regionSet(e.target.value)}
+              />
+            </label>
+            <button
+              className={BUTTON}
+              disabled={!region.trim() || regions.length >= 5}
+              onClick={() => {
+                const data = stencilData();
+                if (!data) {
+                  fail("Paint a mask first.");
+                  return;
+                }
+                regionsSet([...regions, { prompt: region, mask: data }]);
+                regionSet("");
+                fill(mask.current!, "transparent");
+                autosave();
+                fail("");
+              }}
+            >
+              Add masked region
+            </button>
+            {regions.map((r, i) => (
+              <button
+                key={i}
+                className={ROW}
+                onClick={() => regionsSet(regions.filter((_, j) => i !== j))}
+              >
+                Remove {i + 1} · {r.prompt}
+              </button>
+            ))}
+          </details>
+          <Choice
+            label="Brush preset"
+            value="Custom"
+            options={[
+              "Custom",
+              "Pencil",
+              "Ink",
+              "Charcoal",
+              "Airbrush",
+              "Soft paint",
+            ]}
+            onChange={(v) => {
+              const i = [
+                "Pencil",
+                "Ink",
+                "Charcoal",
+                "Airbrush",
+                "Soft paint",
+              ].indexOf(v);
+              if (i < 0) return;
+              choose("Brush");
+              resize([3, 8, 16, 48, 24][i]);
+              alpha([75, 100, 50, 25, 75][i]);
+              hardness([100, 100, 75, 25, 50][i]);
+              smoothing(i === 1 ? 40 : 0);
+            }}
+          />
           <div className="flex flex-wrap gap-3">
             {tools.map((t) => (
               <button
@@ -921,7 +1101,7 @@ export default function Paint({
                     (["Down", "Merge down"].includes(op) && active === 0) ||
                     (op === "Remove" && layers.current.length === 1) ||
                     (["Add", "Duplicate"].includes(op) &&
-                      layers.current.length >= 8)
+                      layers.current.length >= 16)
                   }
                   onClick={() => editLayer(op)}
                 >
@@ -929,6 +1109,27 @@ export default function Paint({
                 </button>
               ))}
             </div>
+            <Choice
+              label="Layer blend"
+              value={layers.current[active]?.blend ?? "source-over"}
+              options={[
+                "source-over",
+                "multiply",
+                "screen",
+                "overlay",
+                "darken",
+                "lighten",
+                "soft-light",
+                "difference",
+              ]}
+              onChange={(v) => {
+                const step = structure();
+                history((p) => [...p.slice(-23), step]);
+                redo([]);
+                layers.current[active].blend = v as GlobalCompositeOperation;
+                changed();
+              }}
+            />
             <N
               label="Layer opacity %"
               value={layers.current[active]?.opacity ?? 100}

@@ -39,6 +39,7 @@ export type Artwork = {
   request: Scene;
 };
 export type Reference = {
+  regions?: { mask: string; prompt: string }[];
   reference: string;
   mask?: string;
   denoise: number;
@@ -360,6 +361,23 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
                 }
               : request,
           );
+          for (const [index, region] of (original?.regions ?? []).entries()) {
+            if (!preview || cancelled.current) break;
+            const pass = await renderImage({
+              ...request,
+              description: region.prompt,
+              prompt: region.prompt,
+              seed: (request.seed + index + 1) >>> 0,
+              controls: {
+                ...request.controls,
+                guide: undefined,
+                control: undefined,
+                reference: preview.png,
+                mask: region.mask,
+              } as Controls,
+            });
+            preview = pass;
+          }
         } catch (e) {
           failures((list) => [...list, { request, error: String(e) }]);
           continue;
