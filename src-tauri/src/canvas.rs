@@ -198,6 +198,7 @@ pub struct Request {
 
 #[derive(Serialize)]
 pub struct Preview {
+    thumbnail: String,
     id: i64,
     png: String,
     seconds: f64,
@@ -457,6 +458,7 @@ pub async fn render_image(
     let seconds = start.elapsed().as_secs_f64();
     let id = gallery::save(&store, &request, seconds, &bytes)?;
     Ok(Some(Preview {
+        thumbnail: STANDARD.encode(gallery::thumbnail(&bytes)?),
         id,
         png: STANDARD.encode(&bytes),
         seconds,

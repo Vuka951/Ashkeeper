@@ -23,7 +23,12 @@ type Status = {
   checkpoints?: { id: string; title: string; bytes: number }[];
   community?: { id: string; title: string; bytes: number }[];
 };
-export type Preview = { id: number; png: string; seconds: number };
+export type Preview = {
+  thumbnail?: string;
+  id: number;
+  png: string;
+  seconds: number;
+};
 export type Artwork = {
   id: number;
   created: number;
@@ -184,6 +189,18 @@ export function useCanvas(enabled: boolean) {
     generate.reset();
     improve.reset();
   }
+  const openVariation = useMutation({
+    mutationFn: async (item: Preview & Scene) => ({
+      ...item,
+      png: item.thumbnail
+        ? await invoke<string>("canvas_image", { id: item.id })
+        : item.png,
+    }),
+    onSuccess: (item) => {
+      setResult(item);
+      save.reset();
+    },
+  });
   function forget(id: number) {
     setBatch((items) => items.filter((i) => i.id !== id));
     if (result?.id === id) {
@@ -200,7 +217,10 @@ export function useCanvas(enabled: boolean) {
         const request = { ...base, seed: (base.seed + i) >>> 0 };
         const preview = await renderImage(request);
         if (preview) {
-          setBatch((items) => [...items, { ...request, ...preview }]);
+          setBatch((items) => [
+            ...items,
+            { ...request, ...preview, png: preview.thumbnail ?? preview.png },
+          ]);
           setResult({ ...request, ...preview });
           save.reset();
           try {
@@ -324,10 +344,8 @@ export function useCanvas(enabled: boolean) {
     count,
     setCount,
     batch,
-    show: (item: Preview & Scene) => {
-      setResult(item);
-      save.reset();
-    },
+    show: openVariation.mutate,
+    openVariation,
     status,
     settings,
     restore,

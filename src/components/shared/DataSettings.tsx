@@ -1,3 +1,4 @@
+import { Protection } from "./Vault";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -6,6 +7,12 @@ import Sheet from "./Sheet";
 import { useDownloads, pending } from "../../lib/queries/downloads";
 type Info = {
   database: number;
+  trash: number;
+  keep: number;
+  protected: boolean;
+  free?: number;
+  deleted?: { id: string; title: string; expires: number }[];
+  backups?: { name: string; time: number; size: number }[];
   sizes: Record<string, number>;
   root: string;
   folder: string;
@@ -45,10 +52,11 @@ export default function DataSettings({ close }: { close: () => void }) {
       wait(false);
     }
   }
-  async function backup(restoreFile: boolean) {
+  async function backup(restoreFile: boolean, automatic?: string) {
     const file = await invoke<string | null>("backup_data", {
       pass,
       restoreFile,
+      automatic,
     });
     ask(false);
     if (!file) return;
@@ -122,9 +130,10 @@ export default function DataSettings({ close }: { close: () => void }) {
             {confirm && (
               <div className="space-y-2 rounded-lg border border-edge p-3">
                 <p>
-                  Restore replaces saved work and clears unsent drafts. An
-                  unencrypted copy of current saved work stays in your app
-                  folder. Ashkeeper will reload. Only open backups you trust.
+                  Restore replaces saved work and clears unsent drafts. A{" "}
+                  {data.protected ? "password-protected" : "plain"} copy of
+                  current saved work stays in your app folder. Ashkeeper will
+                  reload. Only open backups you trust.
                 </p>
                 <button
                   className={ACTION}
@@ -144,6 +153,8 @@ export default function DataSettings({ close }: { close: () => void }) {
                   await invoke("storage_policy", {
                     days: Number(f.get("days")),
                     interval: Number(f.get("interval")),
+                    trash: Number(f.get("trash")),
+                    keep: Number(f.get("keep")),
                   });
                   show("Storage policy saved.");
                 });
@@ -177,15 +188,108 @@ export default function DataSettings({ close }: { close: () => void }) {
                   ))}
                 </select>
               </label>
+              <label className="block">
+                Automatic backups to keep
+                <select
+                  className={LABELED_FIELD}
+                  name="keep"
+                  defaultValue={data.keep ?? 0}
+                >
+                  {[0, 3, 7, 14, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n || "All"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                Keep newly deleted chats in trash
+                <select
+                  name="trash"
+                  className={LABELED_FIELD}
+                  defaultValue={data.trash ?? 30}
+                >
+                  {[1, 7, 30, 90].map((n) => (
+                    <option key={n} value={n}>
+                      {n} days
+                    </option>
+                  ))}
+                </select>
+              </label>
               <p className="text-muted">
-                At startup, due backups go to the backups folder unencrypted.
-                Older unpinned, unarchived chats are permanently removed if you
-                chose a time limit.
+                At startup, expired unpinned and unarchived chats move to trash.
+                New automatic backups are{" "}
+                {data.protected
+                  ? "encrypted with your app password"
+                  : "unencrypted"}
+                . Older backups above your limit are removed after the next
+                successful automatic backup.
               </p>
               <button className={ACTION}>Save storage policy</button>
             </form>
           </section>
           <section className="min-w-0 space-y-3">
+            <Protection enabled={!!data.protected} run={run} />
+            <details>
+              <summary className="cursor-pointer text-ember">
+                Trash · {data.deleted?.length ?? 0}
+              </summary>
+              {data.deleted?.map((c) => (
+                <div key={c.id} className="border-b border-line py-2">
+                  <p className="wrap-anywhere">{c.title}</p>
+                  <p className="text-caption text-muted">
+                    Expires {new Date(c.expires * 1000).toLocaleString()}
+                  </p>
+                  <div className="flex gap-4">
+                    {[false, true].map((erase) => (
+                      <button
+                        key={String(erase)}
+                        className={BUTTON}
+                        onClick={() => {
+                          if (
+                            erase &&
+                            !window.confirm("Permanently erase this chat?")
+                          )
+                            return;
+                          run(async () => {
+                            await invoke("trash_action", { id: c.id, erase });
+                            await client.invalidateQueries({
+                              queryKey: ["history"],
+                            });
+                            show(
+                              erase
+                                ? "Permanently deleted."
+                                : "Conversation restored.",
+                            );
+                          });
+                        }}
+                      >
+                        {erase ? "Delete forever" : "Restore chat"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </details>
+            <details>
+              <summary className="cursor-pointer text-ember">
+                Automatic backup history · {data.backups?.length ?? 0}
+              </summary>
+              {data.backups?.map((b) => (
+                <div key={b.name} className="py-2">
+                  <p>{b.name}</p>
+                  {new Date(b.time * 1000).toLocaleString()} · {bytes(b.size)}{" "}
+                  <button
+                    disabled={downloading}
+                    className={BUTTON + " text-ember"}
+                    onClick={() => run(() => backup(true, b.name))}
+                  >
+                    Review and restore
+                  </button>
+                </div>
+              ))}
+            </details>
+            {data.free != null && <p>{bytes(data.free)} available</p>}
             <h3 className="font-semibold">Database · {bytes(data.database)}</h3>
             <p className="break-all text-caption text-muted">{data.root}</p>
             <dl>

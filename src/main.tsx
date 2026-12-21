@@ -1,3 +1,4 @@
+import { Vault } from "./components/shared/Vault";
 import { restoreDownloads } from "./lib/queries/downloads";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,7 +25,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
-        <App />
+        <Vault>
+          <App />
+        </Vault>
       </MotionConfig>
     </QueryClientProvider>
   </StrictMode>,

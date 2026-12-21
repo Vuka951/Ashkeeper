@@ -1,3 +1,6 @@
+import { version } from "../../../package.json";
+import { invoke } from "@tauri-apps/api/core";
+import { useQuery } from "@tanstack/react-query";
 import {
   CloudOff,
   Database,
@@ -20,6 +23,13 @@ export default function Settings({
   open: (p: Panel) => void;
   close: () => void;
 }) {
+  const device = useQuery({
+    queryKey: ["about-device"],
+    queryFn: () =>
+      invoke<{ os: string; cpu: string; ram: number; arch: string }>(
+        "setup_device",
+      ),
+  });
   return (
     <Sheet
       title="Settings"
@@ -83,6 +93,21 @@ export default function Settings({
           <ChevronRight size={16} className="text-muted" />
         </button>
       ))}
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer text-muted">
+          About Ashkeeper · v{version}
+        </summary>
+        {device.data && (
+          <p>
+            {device.data.os} {device.data.arch} · {device.data.cpu} ·{" "}
+            {Math.round(device.data.ram / 2 ** 30)} GB RAM
+          </p>
+        )}
+        <p>MIT licence · llama.cpp · whisper.cpp · stable-diffusion.cpp</p>
+        <button className={ROW} onClick={() => open("offline")}>
+          Check installed engines
+        </button>
+      </details>
     </Sheet>
   );
 }

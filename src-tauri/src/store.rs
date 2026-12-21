@@ -6,13 +6,13 @@ use tauri::State;
 pub struct Store(pub PathBuf);
 impl Store {
     pub fn open(&self) -> Result<Connection, String> {
-        Connection::open(self.0.join("ashkeeper.sqlite")).map_err(|e| e.to_string())
+        crate::privacy::open(self)
     }
     pub fn init(&self) -> Result<(), String> {
         std::fs::create_dir_all(self.0.join("models")).map_err(|e| e.to_string())?;
         let mut db = self.open()?;
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
+            "CREATE TABLE IF NOT EXISTS cleanup(id INTEGER PRIMARY KEY,trash INTEGER,keep INTEGER);INSERT OR IGNORE INTO cleanup VALUES(1,30,0);CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS chat_trash(id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS chat_search(chat TEXT NOT NULL,position INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(chat,position));
             CREATE TABLE IF NOT EXISTS chat_list(id TEXT PRIMARY KEY,title TEXT NOT NULL,project TEXT,pinned INTEGER NOT NULL,archived INTEGER NOT NULL,updated INTEGER NOT NULL);
@@ -36,11 +36,7 @@ impl Store {
             CREATE TABLE IF NOT EXISTS takes(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, elapsed REAL NOT NULL, settings TEXT NOT NULL, wav BLOB NOT NULL);
             CREATE TABLE IF NOT EXISTS models (path TEXT PRIMARY KEY);"
         ).map_err(|e|e.to_string())?;
-        db.execute(
-            "DELETE FROM chats WHERE id IN (SELECT id FROM chat_trash)",
-            [],
-        )
-        .map_err(err)?;
+        purge(&db)?;
         let tx = db.transaction().map_err(err)?;
         for event in ["INSERT", "UPDATE"] {
             tx.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS chat_list_{event} AFTER {event} ON chats BEGIN
@@ -310,17 +306,7 @@ pub fn save_chat(
 }
 #[tauri::command]
 pub async fn delete_chat(store: State<'_, Store>, id: String) -> Result<(), String> {
-    let path = store.0.clone();
-    store
-        .open()?
-        .execute("INSERT INTO chat_trash VALUES(?1,unixepoch()+12)", [id])
-        .map_err(err)?;
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(13)).await;
-        if let Ok(db) = Store(path).open() {
-            let _ = purge(&db);
-        }
-    });
+    store.open()?.execute("INSERT INTO chat_trash SELECT id,unixepoch()+86400*(SELECT trash FROM cleanup WHERE id=1) FROM chats WHERE id=?1",[id]).map_err(err)?;
     Ok(())
 }
 #[cfg(test)]

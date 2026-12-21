@@ -30,7 +30,7 @@ fn path(p: &Path) -> Result<&str, String> {
 }
 fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
     let mut db = store.open()?;
-    db.execute("ATTACH ?1 AS copy", [path(dest)?])
+    db.execute("ATTACH ?1 AS copy KEY ''", [path(dest)?])
         .map_err(err)?;
     let tx = db.transaction().map_err(err)?;
     tx.execute_batch("CREATE TABLE copy.ashkeeper_backup(version INTEGER);INSERT INTO copy.ashkeeper_backup VALUES(1);").map_err(err)?;
@@ -45,7 +45,17 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
         ))
         .map_err(err)?;
     }
-    tx.commit().map_err(err)
+    tx.execute_batch("CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
+        .map_err(err)?;
+    tx.commit().map_err(err)?;
+    if db
+        .query_row("PRAGMA copy.integrity_check", [], |r| r.get::<_, String>(0))
+        .map_err(err)?
+        != "ok"
+    {
+        return Err("Backup verification failed.".into());
+    }
+    Ok(())
 }
 fn backup(store: &Store, dest: &Path, pass: String) -> Result<(), String> {
     let dir = dest.parent().ok_or("Choose a backup folder.")?;
@@ -81,7 +91,7 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     temp.flush().map_err(err)?;
     let mut db = store.open()?;
     db.execute_batch("PRAGMA trusted_schema=OFF").map_err(err)?;
-    db.execute("ATTACH ?1 AS copy", [path(temp.path())?])
+    db.execute("ATTACH ?1 AS copy KEY ''", [path(temp.path())?])
         .map_err(|_| "Choose a valid backup and supply its passphrase if encrypted.")?;
     let ok=db.query_row("SELECT count(*) FROM copy.sqlite_master WHERE type!='table' OR upper(sql) LIKE 'CREATE VIRTUAL%'",[],|r|r.get::<_,usize>(0)).map_err(err)?==0
         && db.query_row("SELECT version FROM copy.ashkeeper_backup",[],|r|r.get::<_,u32>(0)).ok()==Some(1)
@@ -89,16 +99,37 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     if !ok {
         return Err("Invalid or incompatible Ashkeeper backup.".into());
     }
+    #[cfg(not(test))]
+    {
+        let details=format!("{}\n{} chats · {} projects · {} documents · {} images · {} recordings\nReplace current saved work and clear drafts?",src.display(),measure(&db,"SELECT count(*) FROM copy.chats")?,measure(&db,"SELECT count(*) FROM copy.projects")?,measure(&db,"SELECT count(*) FROM copy.books")?,measure(&db,"SELECT count(*) FROM copy.canvas_images")?,measure(&db,"SELECT count(*) FROM copy.takes")?);
+        if rfd::MessageDialog::new()
+            .set_title("Review backup")
+            .set_description(details)
+            .set_buttons(rfd::MessageButtons::OkCancel)
+            .show()
+            != rfd::MessageDialogResult::Ok
+        {
+            return Err("Restore cancelled. No data changed.".into());
+        }
+    }
     let recovery = store
         .0
         .join(format!("before-restore-{}.ashkeeper", uuid::Uuid::new_v4()));
-    backup(store, &recovery, String::new())?;
+    backup(store, &recovery, crate::privacy::password(store))?;
     let tx = db.transaction().map_err(err)?;
     for table in TABLES {
         tx.execute_batch(&format!(
             "DELETE FROM main.{table}; INSERT INTO main.{table} SELECT * FROM copy.{table};"
         ))
         .map_err(err)?;
+    }
+    if measure(
+        &tx,
+        "SELECT count(*) FROM copy.sqlite_master WHERE name='fingerprints'",
+    )? > 0
+    {
+        tx.execute_batch("INSERT INTO main.fingerprints SELECT book,digest FROM copy.fingerprints")
+            .map_err(err)?;
     }
     {
         let mut stmt = tx.prepare("SELECT data FROM main.chats").map_err(err)?;
@@ -122,7 +153,20 @@ pub async fn backup_data(
     store: State<'_, Store>,
     pass: String,
     restore_file: bool,
+    automatic: Option<String>,
 ) -> Result<Option<String>, String> {
+    if let Some(name) = automatic {
+        if !restore_file || !backups(&store)?.iter().any(|b| b["name"] == name) {
+            return Err("Backup unavailable.".into());
+        }
+        let root = Store(store.0.clone());
+        let target = root.0.join("backups").join(name);
+        return tauri::async_runtime::spawn_blocking(move || {
+            restore(&root, &target, pass).map(|p| Some(p.display().to_string()))
+        })
+        .await
+        .map_err(err)?;
+    }
     let picker = rfd::AsyncFileDialog::new().add_filter("Ashkeeper backup", &["ashkeeper"]);
     let selected = if restore_file {
         picker.pick_file().await
@@ -209,16 +253,77 @@ pub async fn storage_info(store: State<'_, Store>) -> Result<Value, String> {
         .sum::<u64>();
     sizes.insert("Chat models".into(), json!(models));
     Ok(
-        json!({"sizes":sizes,"root":store.0,"folder":crate::models::folder(&store),"database":fs::metadata(store.0.join("ashkeeper.sqlite")).map_err(err)?.len(),"days":measure(&db,"SELECT coalesce((SELECT days FROM storage_policy WHERE id=1),0)")?,"interval":measure(&db,"SELECT coalesce((SELECT interval FROM storage_policy WHERE id=1),0)")?}),
+        json!({"trash":measure(&db,"SELECT trash FROM cleanup")?,"keep":measure(&db,"SELECT keep FROM cleanup")?,"deleted":deleted(&db)?,"backups":backups(&store)?,"free":fs2::available_space(&store.0).ok(),"protected":!crate::privacy::password(&store).is_empty(),"sizes":sizes,"root":store.0,"folder":crate::models::folder(&store),"database":fs::metadata(store.0.join("ashkeeper.sqlite")).map_err(err)?.len(),"days":measure(&db,"SELECT coalesce((SELECT days FROM storage_policy WHERE id=1),0)")?,"interval":measure(&db,"SELECT coalesce((SELECT interval FROM storage_policy WHERE id=1),0)")?}),
     )
 }
 #[tauri::command]
-pub fn storage_policy(store: State<Store>, days: u32, interval: u32) -> Result<(), String> {
-    if ![0, 30, 90, 365].contains(&days) || ![0, 1, 7, 30].contains(&interval) {
+pub fn storage_policy(
+    store: State<Store>,
+    days: u32,
+    interval: u32,
+    trash: u32,
+    keep: u32,
+) -> Result<(), String> {
+    if ![1, 7, 30, 90].contains(&trash)
+        || ![0, 3, 7, 14, 30].contains(&keep)
+        || ![0, 30, 90, 365].contains(&days)
+        || ![0, 1, 7, 30].contains(&interval)
+    {
         return Err("Invalid retention period.".into());
     }
-    store.open()?.execute("INSERT INTO storage_policy(id,days,interval) VALUES(1,?1,?2) ON CONFLICT(id) DO UPDATE SET days=?1,interval=?2",rusqlite::params![days,interval]).map_err(err)?;
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(err)?;
+    tx.execute("UPDATE cleanup SET trash=?1,keep=?2", [trash, keep])
+        .map_err(err)?;
+    tx.execute("INSERT INTO storage_policy(id,days,interval) VALUES(1,?1,?2) ON CONFLICT(id) DO UPDATE SET days=?1,interval=?2",rusqlite::params![days,interval]).map_err(err)?;
+    tx.commit().map_err(err)
+}
+fn deleted(db: &Connection) -> Result<Vec<Value>, String> {
+    let mut st=db.prepare("SELECT t.id,c.title,t.expires FROM chat_trash t JOIN chat_list c ON t.id=c.id ORDER BY t.expires DESC").map_err(err)?;
+    let rows=st.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"expires":r.get::<_,i64>(2)?}))).map_err(err)?;
+    rows.collect::<Result<_, _>>().map_err(err)
+}
+#[tauri::command]
+pub fn trash_action(store: State<Store>, id: String, erase: bool) -> Result<(), String> {
+    let db = store.open()?;
+    if erase {
+        db.execute(
+            "DELETE FROM chats WHERE id=?1 AND id IN (SELECT id FROM chat_trash)",
+            [id],
+        )
+        .map_err(err)?;
+    } else {
+        let mut db = db;
+        let tx = db.transaction().map_err(err)?;
+        tx.execute("UPDATE chats SET updated=unixepoch()*1000 WHERE id=?1 AND id IN (SELECT id FROM chat_trash)",[&id]).map_err(err)?;
+        tx.execute("DELETE FROM chat_trash WHERE id=?1", [id])
+            .map_err(err)?;
+        tx.commit().map_err(err)?;
+    }
     Ok(())
+}
+fn backups(s: &Store) -> Result<Vec<Value>, String> {
+    let dir = s.0.join("backups");
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+    let mut files = vec![];
+    for item in fs::read_dir(dir).map_err(err)? {
+        let file = item.map_err(err)?;
+        if !file.file_type().map_err(err)?.is_file() {
+            continue;
+        }
+        let name = file.file_name().to_string_lossy().to_string();
+        if let Some(time) = name
+            .strip_prefix("auto-")
+            .and_then(|n| n.strip_suffix(".ashkeeper"))
+            .and_then(|n| n.parse::<u64>().ok())
+        {
+            files.push(json!({"name":name,"time":time,"size":file.metadata().map_err(err)?.len()}));
+        }
+    }
+    files.sort_by_key(|r| std::cmp::Reverse(r["time"].as_u64()));
+    Ok(files)
 }
 pub fn maintain(store: &Store) -> Result<(), String> {
     let db = store.open()?;
@@ -234,17 +339,45 @@ pub fn maintain(store: &Store) -> Result<(), String> {
         backup(
             store,
             &dir.join(format!("auto-{stamp}.ashkeeper")),
-            String::new(),
+            crate::privacy::password(store),
         )?;
+        let keep = measure(&db, "SELECT keep FROM cleanup")? as usize;
+        if keep > 0 {
+            for old in backups(store)?.iter().skip(keep) {
+                fs::remove_file(dir.join(old["name"].as_str().ok_or("Invalid backup")?))
+                    .map_err(err)?;
+            }
+        }
         db.execute("UPDATE storage_policy SET last=?1", [stamp])
             .map_err(err)?;
     }
-    db.execute("DELETE FROM chats WHERE id IN (SELECT id FROM chat_list WHERE pinned=0 AND archived=0 AND updated>0 AND updated < (unixepoch()-86400*(SELECT days FROM storage_policy WHERE days>0))*1000)",[]).map_err(err)?;
+    db.execute("INSERT OR IGNORE INTO chat_trash SELECT id,unixepoch()+86400*(SELECT trash FROM cleanup) FROM chat_list WHERE pinned=0 AND archived=0 AND updated>0 AND updated < (unixepoch()-86400*(SELECT days FROM storage_policy WHERE days>0))*1000",[]).map_err(err)?;
     Ok(())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn protected_snapshot_and_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store(dir.path().into());
+        s.init().unwrap();
+        maintain(&s).unwrap();
+        s.open().unwrap().execute_batch(r#"INSERT INTO storage_policy VALUES(1,30,1,0); INSERT INTO chats VALUES('old','{"id":"old","title":"A","messages":[]}',1000);INSERT INTO books VALUES(1,'a','b');INSERT INTO fingerprints VALUES(1,'abc');"#).unwrap();
+        crate::privacy::convert(&s, "", "example secure pass").unwrap();
+        maintain(&s).unwrap();
+        s.init().unwrap();
+        assert_eq!(deleted(&s.open().unwrap()).unwrap().len(), 1);
+        let files = backups(&s).unwrap();
+        let file = s.0.join("backups").join(files[0]["name"].as_str().unwrap());
+        restore(&s, &file, "example secure pass".into()).unwrap();
+        let db = s.open().unwrap();
+        assert_eq!(
+            measure(&db, "SELECT count(*) FROM fingerprints").unwrap(),
+            1
+        );
+        assert!(deleted(&db).unwrap().is_empty());
+    }
     #[test]
     fn encrypted_roundtrip_and_rollback() {
         let dir = tempfile::tempdir().unwrap();

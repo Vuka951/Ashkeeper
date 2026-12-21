@@ -222,12 +222,15 @@ export default function Canvas({
                   </>
                 )}
               </figcaption>
+              {canvas.openVariation.error && (
+                <p role="alert">{String(canvas.openVariation.error)}</p>
+              )}
               {canvas.batch.length > 1 && (
                 <div className="mt-3 grid grid-cols-4 gap-2">
                   {canvas.batch.map((item, i) => (
                     <button
                       key={item.seed}
-                      disabled={generating}
+                      disabled={generating || canvas.openVariation.isPending}
                       aria-label={"Show variation " + (i + 1)}
                       aria-pressed={result?.seed === item.seed}
                       className={BUTTON + " aria-pressed:ring-2 ring-ember"}

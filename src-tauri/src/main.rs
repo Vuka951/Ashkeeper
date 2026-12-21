@@ -10,6 +10,7 @@ mod hub;
 mod library;
 mod memory;
 mod models;
+mod privacy;
 mod retention;
 mod setup;
 mod sound;
@@ -24,12 +25,21 @@ use tauri::Manager;
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let db = store::Store(app.path().app_data_dir()?);
-            db.init().map_err(std::io::Error::other)?;
-            examples::install(&db)?;
-            if let Err(e) = data::maintain(&db) {
-                eprintln!("Storage maintenance failed: {e}");
-            }
+            let root = match std::env::var_os("ASHKEEPER_DATA_DIR") {
+                Some(path) => {
+                    let root = std::path::PathBuf::from(path);
+                    if !root.is_absolute() || !root.is_dir() {
+                        return Err(std::io::Error::other(
+                            "ASHKEEPER_DATA_DIR must be an existing absolute directory",
+                        )
+                        .into());
+                    }
+                    root
+                }
+                None => app.path().app_data_dir()?,
+            };
+            let db = store::Store(root);
+            privacy::start(&db).map_err(std::io::Error::other)?;
             app.manage(db);
             app.manage(folders::Folder::default());
 
@@ -40,6 +50,11 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            privacy::lock_screen,
+            privacy::unlock,
+            privacy::protect,
+            privacy::vault_status,
+            data::trash_action,
             data::storage_info,
             data::storage_policy,
             data::backup_data,

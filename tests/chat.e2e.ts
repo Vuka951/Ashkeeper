@@ -48,6 +48,17 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "vault_status":
+              return {
+                protected: !!sessionStorage.getItem("protected"),
+                locked: !!sessionStorage.getItem("locked"),
+              };
+            case "unlock":
+              sessionStorage.removeItem("locked");
+              return;
+            case "lock_screen":
+              sessionStorage.setItem("locked", "1");
+              return;
             case "storage_info":
               return {
                 database: 1024,
@@ -1061,6 +1072,7 @@ for (const width of [1440, 580]) {
     await checkFormControls(dialog);
     await page.keyboard.press("Escape");
     await open("Data and storage");
+    await dialog.getByText(/Password and encryption/).click();
     await checkFormControls(dialog);
     for (const field of await dialog.locator("select,input").all()) {
       await field.focus();
@@ -4071,3 +4083,22 @@ for (const width of [580, 1440])
       });
     },
   );
+
+for (const width of [580, 1440])
+  test("Optional app lock at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("protected", "1");
+      sessionStorage.setItem("locked", "1");
+    });
+    await page.reload();
+    const d = page.getByRole("dialog");
+    await expect(d.getByText("Unlock Ashkeeper")).toBeVisible();
+    await checkFormControls(d);
+    await d.getByLabel("Password").fill("example");
+    await checkFormControls(d);
+    await page.keyboard.press("Escape");
+    await expect(d).toBeVisible();
+    await d.getByText("Unlock", { exact: true }).click();
+    await expect(page.getByLabel("Message Ashkeeper")).toBeVisible();
+  });
