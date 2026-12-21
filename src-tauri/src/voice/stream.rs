@@ -106,7 +106,11 @@ pub async fn play(
         }
         return Ok(());
     };
-    if !matches!(name, "Emma" | "Michael") || !(100..=260).contains(&speed) {
+    if !matches!(
+        name,
+        "Emma" | "Michael" | "Voice01" | "Voice02" | "Voice03" | "Voice04"
+    ) || !(100..=260).contains(&speed)
+    {
         return Err("Invalid voice or speed.".into());
     }
     // An interrupted turn drops its child immediately, including buffered sound.

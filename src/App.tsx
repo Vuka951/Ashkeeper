@@ -113,7 +113,7 @@ export default function App() {
     models.data?.find((m) => m.id === project?.model)?.id ??
     generalModel;
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
-  const voice = useVoice(input, chat.setText);
+  const voice = useVoice(input, chat.setText, project?.id);
   const busy = chat.send.isPending;
   const blocked =
     chat.fork.isPending ||
@@ -144,6 +144,43 @@ export default function App() {
     queueText(rest);
     chat.send.mutate({ model: model!, thinking, queued: next });
   }, [blocked, chat.active, queue, chat.text]);
+  const holding = useRef(false);
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      if (
+        e.code !== "Space" ||
+        !e.altKey ||
+        e.repeat ||
+        panel ||
+        blocked ||
+        !voice.status.data?.model
+      )
+        return;
+      e.preventDefault();
+      holding.current = true;
+      voice.dictate.mutate();
+    }
+    function up(e: KeyboardEvent) {
+      if (e.code === "Space" && holding.current) {
+        holding.current = false;
+        voice.finish();
+      }
+    }
+    function blur() {
+      if (holding.current) {
+        holding.current = false;
+        voice.cancel();
+      }
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, [panel, blocked, voice]);
   function send() {
     if (blocked || !model || !ready.data) return;
     if (

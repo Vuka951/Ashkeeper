@@ -110,7 +110,11 @@ pub fn command(dir: &Path, name: &str, speed: u16) -> Result<Command, String> {
     if !ready(dir) {
         return Err("Download the Kokoro voices in Settings first.".into());
     }
-    if !matches!(name, "Emma" | "Michael") || !(100..=260).contains(&speed) {
+    if !matches!(
+        name,
+        "Emma" | "Michael" | "Voice01" | "Voice02" | "Voice03" | "Voice04"
+    ) || !(100..=260).contains(&speed)
+    {
         return Err("Invalid voice or speed.".into());
     }
     let mut cmd = python(&dir.join(PY), dir);
@@ -118,6 +122,49 @@ pub fn command(dir: &Path, name: &str, speed: u16) -> Result<Command, String> {
     Ok(cmd)
 }
 
+#[tauri::command]
+pub async fn export_speech(
+    store: State<'_, Store>,
+    speaker: String,
+    speed: u16,
+    text: String,
+) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let dir = store.0.join("kokoro");
+    command(&dir, &speaker, speed)?;
+    if text.is_empty() || text.len() > 32000 {
+        return Err("Select a shorter reply.".into());
+    }
+    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let wav = tmp.path().join("speech.wav");
+    let mut child = python(&dir.join(PY), &dir)
+        .args(["export", &speaker, &speed.to_string()])
+        .arg(&wav)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    child
+        .stdin
+        .take()
+        .ok_or("Voice input unavailable.")?
+        .write_all(text.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    if !child.wait().await.map_err(|e| e.to_string())?.success() {
+        return Err("Speech rendering failed.".into());
+    }
+    if let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name("Speech.wav")
+        .add_filter("WAV", &["wav"])
+        .save_file()
+        .await
+    {
+        file.write(&tokio::fs::read(wav).await.map_err(|e| e.to_string())?)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

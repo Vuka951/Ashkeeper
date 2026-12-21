@@ -1,3 +1,4 @@
+import Board from "./Board";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -97,6 +98,67 @@ export default function Workspace({
           Manage memories
         </button>
       </div>
+      <Board
+        project={p}
+        cards={[
+          ...(p.notes ? [{ id: "notes", kind: "Notes", title: p.notes }] : []),
+          ...(p.prompts ?? "")
+            .split("\n")
+            .filter(Boolean)
+            .map((t) => ({
+              id: "prompt:" + t,
+              kind: "Prompt",
+              title: t,
+              body: (
+                <button className={BUTTON} onClick={() => insert(t)}>
+                  Insert
+                </button>
+              ),
+            })),
+          ...docs.map((d) => ({
+            id: "doc:" + d.id,
+            title: d.name,
+            kind: "Document",
+            body: (
+              <button className={BUTTON} onClick={() => read(d.id)}>
+                Read
+              </button>
+            ),
+          })),
+          ...chats.map((c) => ({
+            id: "chat:" + c.id,
+            title: c.title,
+            kind: "Chat",
+            body: (
+              <button className={BUTTON} onClick={() => load(c)}>
+                Open chat
+              </button>
+            ),
+          })),
+          ...(images.data ?? [])
+            .filter((i) => canvas.groups[i.id]?.includes(p.canvas))
+            .map((i) => ({
+              id: "image:" + i.id,
+              kind: "Canvas",
+              title: i.request.description,
+              body: (
+                <img
+                  className="w-full"
+                  src={"data:image/png;base64," + i.thumbnail}
+                  alt="Board image"
+                />
+              ),
+            })),
+          ...(audio.data ?? [])
+            .filter((t) => studio.groups[t.id]?.includes(p.studio))
+            .map((t) => ({
+              id: "audio:" + t.id,
+              kind: "Studio",
+              title: t.prompt,
+              body: <Recording take={t} />,
+            })),
+        ]}
+      />
       {error && <p role="alert">{String(error)}</p>}
       <div className="mt-4 grid gap-5 text-sm wrap-anywhere sm:grid-cols-2 [&_h3]:mb-2 [&_h3]:font-semibold [&_section]:min-w-0 [&_section]:border-t [&_section]:border-line [&_section]:pt-3">
         <section>

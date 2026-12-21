@@ -11,6 +11,7 @@ export type Project = {
   notes?: string;
   prompts?: string;
   model?: string;
+  board?: string[];
 };
 export const ProjectContext = createContext<Project | undefined>(undefined);
 export const projectOptions = queryOptions({

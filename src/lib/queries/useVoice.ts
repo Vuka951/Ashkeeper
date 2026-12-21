@@ -1,5 +1,5 @@
 import { enqueue } from "./downloads";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { insertSpeech, spokenText } from "../utils/speech";
@@ -16,13 +16,24 @@ type Phase = "starting" | "recording" | "transcribing";
 export function useVoice(
   input: RefObject<HTMLTextAreaElement | null>,
   change: (value: string) => void,
+  project?: string,
 ) {
   const status = useQuery({
     queryKey: ["voice"],
     queryFn: () => invoke<Status>("voice_status"),
   });
+  const voiceKey = project ? "voice.speaker." + project : "voice.speaker";
   const [preferred, pick] = useState(
     localStorage.getItem("voice.speaker") ?? "",
+  );
+  useEffect(
+    () =>
+      pick(
+        localStorage.getItem(voiceKey) ??
+          localStorage.getItem("voice.speaker") ??
+          "",
+      ),
+    [voiceKey],
   );
   const speaker =
     preferred.startsWith("kokoro:") && status.data?.kokoro === false
@@ -109,12 +120,23 @@ export function useVoice(
     onError: (e) => setError(String(e)),
     onSettled: () => setPlaying(undefined),
   });
+  const exportSpeech = useMutation({
+    mutationFn: (text: string) =>
+      invoke("export_speech", {
+        text: spokenText(text),
+        speaker: speaker.slice(7),
+        speed,
+      }),
+    onError: (e) => setError(String(e)),
+  });
   const cancel = () => {
     aborted.current = true;
     control.mutate(true);
   };
   return {
     status,
+    exportSpeech,
+    project,
     download,
     kokoro,
     voiceBytes,
@@ -125,7 +147,7 @@ export function useVoice(
     speaker,
     setSpeaker: (v: string) => {
       pick(v);
-      localStorage.setItem("voice.speaker", v);
+      localStorage.setItem(voiceKey, v);
     },
     dictate,
     speak,

@@ -75,6 +75,10 @@ export default function VoiceSettings({
             )}
           </div>
         )}
+        <p className="text-caption text-muted">
+          Hold Alt or Option + Space in chat to dictate.{" "}
+          {voice.project ? "Voice selection applies to this project." : ""}
+        </p>
         <ChoiceSearch
           label="Dictation language"
           choices={Object.entries(languages).map(([value, name]) => ({
@@ -136,8 +140,8 @@ export default function VoiceSettings({
           {!status.data?.kokoro && (
             <div>
               <p className="text-muted mb-2">
-                Emma and Michael share one offline download. Setup also installs
-                the speech engine. Use Settings → Setup to get Python
+                All six Kokoro voices share one offline download. Setup also
+                installs the speech engine. Use Settings → Setup to get Python
                 automatically.
               </p>
               <button

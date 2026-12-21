@@ -2826,7 +2826,14 @@ for (const width of [1440, 580]) {
       await page.getByTitle("Project workspace").click();
       await expect(d.getByText("North shore")).toBeVisible();
       await expect(d.getByText("guide.md")).toBeVisible();
-      await d.getByText("Describe the coast").click();
+      await d.getByText(/Creative board ·/).click();
+      await d.getByText("Add to board").click();
+      await d.getByText("Notes · North shore").click();
+      await expect(d.getByText("Creative board · 1")).toBeVisible();
+      await d.getByText("Creative board · 1").click();
+      await d
+        .getByRole("button", { name: "Describe the coast", exact: true })
+        .click();
       await expect(page.getByLabel("Message Ashkeeper")).toHaveValue(
         "Describe the coast",
       );
@@ -4149,4 +4156,88 @@ for (const width of [580, 1440])
     await d.getByLabel(/A lantern nearby/).check();
     await d.getByText("Insert 1 into chat").click();
     await expect(input).toHaveValue(/A lantern nearby/);
+  });
+for (const width of [580, 1440])
+  test("Canvas painted path at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+    await page.reload();
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Canvas", exact: true }).click();
+    const d = page.getByRole("dialog").last();
+    await d.getByText("Generation settings ·", { exact: false }).click();
+    await d.getByLabel("Aspect ratio").selectOption("custom");
+    await d
+      .getByRole("combobox", { name: "Width", exact: true })
+      .selectOption("768");
+    await checkFormControls(d);
+    await d.getByLabel(/Additional prompts/).fill("a paved road");
+    await checkFormControls(d);
+    await d.getByText("Custom presets and exports").click();
+    await d.getByLabel("Save style as").fill("Path");
+    await checkFormControls(d);
+    await d.getByText("Paint reference", { exact: true }).click();
+    await checkFormControls(d);
+    await d.getByLabel("Brush width").selectOption("48");
+    await d.getByLabel("Redraw strength").selectOption("0.55");
+    await checkFormControls(d);
+    const box = (await d.getByLabel("Drawing surface").boundingBox())!;
+    async function draw() {
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.8, {
+        steps: 10,
+      });
+      await page.mouse.up();
+    }
+    await draw();
+    await d.getByText("Undo", { exact: true }).click();
+    await d.getByText("Redo", { exact: true }).click();
+    await d.getByText("Mask", { exact: true }).click();
+    await d.getByLabel("Drawing surface").click();
+    await d.getByText("Use reference").click();
+    await d.getByLabel("Prompt", { exact: true }).fill("a winding forest path");
+    await d.getByRole("button", { name: "Generate image" }).click();
+    await expect(d.getByLabel("Show variation 2")).toBeVisible();
+    const r = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("render")!),
+    );
+    expect(r.description).toBe("a paved road");
+    expect(r.controls).toMatchObject({
+      size: [768, 512],
+      denoise: 0.55,
+      reference: expect.stringMatching(/^iVBOR/),
+      mask: expect.stringMatching(/^iVBOR/),
+    });
+  });
+for (const width of [580, 1440])
+  test("Studio mixing form at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Studio", exact: true }).click();
+    const d = page.getByRole("dialog");
+    await d.getByText("Inventory chime").click();
+    await d.getByText("Batch and saved settings").click();
+    await checkFormControls(d);
+    await d.getByLabel("Takes with consecutive seeds").selectOption("2");
+    await checkFormControls(d);
+    await d.getByText("Generate audio").click();
+    await d.getByText("Trim, layer and export").click();
+    await d.getByText(/Playlist ·/).click();
+    await checkFormControls(d);
+    for (const field of await d
+      .locator("select:visible,input[type=number]:visible")
+      .all()) {
+      await field.focus();
+      await checkFormControls(d);
+    }
+    await d.getByLabel("Normalise").check();
+    await d.getByLabel("Start (s)").fill("0.1");
+    await d.getByText("Preview mix").click();
+    await expect(d.locator("audio")).toHaveCount(2);
   });

@@ -156,6 +156,12 @@ pub async fn download_image_model(
 #[derive(Deserialize, Serialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct Controls {
+    size: Option<[u32; 2]>,
+    denoise: Option<f32>,
+    #[serde(skip_serializing)]
+    reference: Option<String>,
+    #[serde(skip_serializing)]
+    mask: Option<String>,
     landscape: bool,
     portrait: bool,
     negative: String,
@@ -166,6 +172,9 @@ struct Controls {
     second_strength: Option<f32>,
 }
 fn dimensions(xl: bool, c: &Controls) -> (u32, u32) {
+    if let Some([w, h]) = c.size {
+        return (w, h);
+    }
     let (short, long) = if xl { (832, 1216) } else { (512, 768) };
     if c.landscape {
         (long, short)
@@ -211,10 +220,7 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
         .read_info()
         .map_err(|_| bad)?;
     let (w, h) = reader.info().size();
-    if !matches!(
-        (w, h),
-        (512, 512) | (512, 768) | (768, 512) | (1024, 1024) | (832, 1216) | (1216, 832)
-    ) {
+    if !valid_size(w, h) {
         return Err(bad.into());
     }
     let mut data = vec![0; (w * h * 4) as usize];
@@ -235,6 +241,29 @@ fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
+fn valid_size(w: u32, h: u32) -> bool {
+    [w, h]
+        .into_iter()
+        .all(|n| (256..=1536).contains(&n) && n.is_multiple_of(64))
+        && w * h <= 1_048_576
+}
+fn decode_reference(data: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let bad = "Use an image matching the selected Canvas dimensions.";
+    if data.len() > 8_000_000 {
+        return Err(bad.into());
+    }
+    let bytes = STANDARD.decode(data).map_err(|_| bad)?;
+    if png::Decoder::new(Cursor::new(&bytes))
+        .read_info()
+        .map_err(|_| bad)?
+        .info()
+        .size()
+        != (w, h)
+    {
+        return Err(bad.into());
+    }
+    pixels(bytes)
+}
 fn validate(req: &Request) -> Result<&str, String> {
     let prompt = req.prompt.trim();
     if prompt.is_empty() || prompt.len() > 4000 || prompt.contains('\0') {
@@ -251,7 +280,10 @@ fn validate(req: &Request) -> Result<&str, String> {
         .as_deref()
         .is_some_and(|id| id.starts_with("sdxl-"));
     let c = &req.controls;
-    if (c.landscape && c.portrait)
+    if c.size.is_some_and(|[w, h]| !valid_size(w, h))
+        || c.denoise.is_some_and(|v| !(0.1..=0.95).contains(&v))
+        || c.mask.is_some() && c.reference.is_none()
+        || (c.landscape && c.portrait)
         || c.negative.contains(['<', '\0'])
         || c.negative.len() > 4000
         || c.steps.is_some_and(|v| !(1..=50).contains(&v))
@@ -383,6 +415,27 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
     if req.lora.is_some() || req.community.is_some() {
         cmd.arg("--lora-model-dir").arg(work.path());
     }
+    if let Some(ref image) = c.reference {
+        let input = decode_reference(image, width, height)?;
+        tokio::fs::write(work.path().join("guide.png"), input)
+            .await
+            .map_err(|e| e.to_string())?;
+        cmd.args([
+            "-i",
+            "guide.png",
+            "--strength",
+            &c.denoise.unwrap_or(0.65).to_string(),
+        ]);
+        if let Some(ref mask) = c.mask {
+            tokio::fs::write(
+                work.path().join("mask.png"),
+                decode_reference(mask, width, height)?,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            cmd.args(["--mask", "mask.png"]);
+        }
+    }
     if !c.negative.trim().is_empty() {
         tokio::fs::write(work.path().join("negative.txt"), &c.negative)
             .await
@@ -465,6 +518,27 @@ pub async fn render_image(
     }))
 }
 
+#[tauri::command]
+pub async fn export_media(data: String, kind: String) -> Result<bool, String> {
+    if !matches!(kind.as_str(), "png" | "wav" | "aiff" | "json" | "txt") || data.len() > 100_000_000
+    {
+        return Err("Unsupported export or file too large.".into());
+    }
+    let bytes = STANDARD.decode(data).map_err(|_| "Invalid file data.")?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name(format!("Ashkeeper.{kind}"))
+        .add_filter(&kind, &[&kind])
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    if file.path().extension().is_none_or(|v| v != kind.as_str()) {
+        return Err(format!("Save with a .{kind} extension."));
+    }
+    file.write(&bytes).await.map_err(|e| e.to_string())?;
+    Ok(true)
+}
 #[tauri::command]
 pub async fn export_png(store: State<'_, Store>, id: i64) -> Result<bool, String> {
     let data = gallery::read(&store, id)?;
@@ -729,6 +803,37 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires sd-cli and the verified DreamShaper model"]
+    async fn local_painted_path() {
+        let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
+        let draw = |mask: bool| {
+            let mut buf = Vec::new();
+            let mut enc = png::Encoder::new(&mut buf, 512, 512);
+            enc.set_color(png::ColorType::Rgb);
+            let mut rgb = vec![];
+            for y in 0..512 {
+                for x in 0..512i32 {
+                    let path = (x - 256).abs() < y / 4 + 5;
+                    rgb.extend_from_slice(&if mask {
+                        [if path { 255 } else { 0 }; 3]
+                    } else if path {
+                        [202, 168, 113]
+                    } else {
+                        [42, 82, 56]
+                    });
+                }
+            }
+            enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+            STANDARD.encode(buf)
+        };
+        let r:Request=serde_json::from_value(serde_json::json!({"variant":"dreamshaper","prompt":"forest path between tall pines","seed":42,"controls":{"reference":draw(false),"mask":draw(true),"denoise":0.65}})).unwrap();
+        assert!(!serde_json::to_string(&r).unwrap().contains("reference"));
+        let png = render(&executable("sd-cli").unwrap(), Path::new(&dir), &r)
+            .await
+            .unwrap();
+        assert!(png.len() > 5000);
+    }
+    #[tokio::test]
+    #[ignore = "requires local model"]
     async fn local_canvas() {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {

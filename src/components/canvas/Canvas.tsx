@@ -1,3 +1,5 @@
+import Paint, { uri } from "./Paint";
+import Extras from "./Extras";
 import Generation, { dimensions } from "./Generation";
 import { Favourite } from "../shared/HistoryControls";
 import Gallery, { type ChatTransfer } from "./Gallery";
@@ -56,6 +58,7 @@ export default function Canvas({
   const { model, status, result, save, generate } = canvas;
   const [gallery, setGallery] = useState(false);
   const [library, setLibrary] = useState(false);
+  const [painting, paint] = useState(false);
   const [loras, setLoras] = useState(false);
   const generating = generate.isPending;
   const working = generating || canvas.improve.isPending;
@@ -141,16 +144,20 @@ export default function Canvas({
             Generate an image on this device and save it as a PNG.
           </Dialog.Description>
           <div className="mx-auto my-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_minmax(18rem,37%)] items-center gap-5 p-5 md:gap-10 md:p-8 lg:gap-16 lg:p-12">
+            {painting && <Paint canvas={canvas} close={() => paint(false)} />}
             <figure className="mx-auto w-full max-w-[min(32rem,calc(100dvh-12rem))]">
               <div className="relative aspect-square">
                 <img
                   src={
                     result
                       ? "data:image/png;base64," + result.png
-                      : "/lantern.png"
+                      : canvas.reference
+                        ? uri(canvas.reference.reference)
+                        : "/lantern.png"
                   }
                   alt={
                     result?.prompt ??
+                    (canvas.reference ? "Painted reference" : undefined) ??
                     "Example from DreamShaper. " + example.prompt
                   }
                   className="size-full rounded-xl object-contain"
@@ -161,11 +168,10 @@ export default function Canvas({
                     className="absolute inset-0 grid place-items-center rounded-xl bg-black/65 text-sm font-medium"
                   >
                     <div>
-                      {canvas.count > 1 && (
+                      {canvas.total > 1 && (
                         <p>
-                          Variation{" "}
-                          {Math.min(canvas.count, canvas.batch.length + 1)} of{" "}
-                          {canvas.count}
+                          Variation {canvas.position} of{" "}
+                          {generate.variables?.length}
                         </p>
                       )}
                       <Timer />
@@ -209,6 +215,11 @@ export default function Canvas({
                       </p>
                     )}
                   </>
+                ) : canvas.reference ? (
+                  <span>
+                    Reference ·{" "}
+                    {canvas.reference.mask ? "masked" : "full image"}
+                  </span>
                 ) : (
                   <>
                     <span>{"DreamShaper 8 LCM"} · Example</span>
@@ -222,6 +233,69 @@ export default function Canvas({
                   </>
                 )}
               </figcaption>
+              <div className="my-2 flex flex-wrap items-center gap-3 text-sm">
+                <button
+                  disabled={working}
+                  className={BUTTON + " text-ember min-h-control"}
+                  onClick={() => paint(true)}
+                >
+                  <Paintbrush size={16} />
+                  {canvas.reference ? "Edit reference" : "Paint reference"}
+                </button>
+                {canvas.reference && (
+                  <>
+                    <img
+                      className="size-10 rounded object-contain"
+                      src={uri(canvas.reference.reference)}
+                      alt="Active guide"
+                    />
+                    <button
+                      className={BUTTON}
+                      disabled={working}
+                      onClick={() => canvas.setReference(undefined)}
+                    >
+                      Remove reference
+                    </button>
+                  </>
+                )}
+              </div>
+              {canvas.changed && (
+                <p role="alert">
+                  Dimensions changed. Edit and reapply your reference to resize
+                  it.
+                </p>
+              )}
+              <Extras canvas={canvas} />
+              {canvas.failed.map(({ request, error }) => (
+                <p
+                  key={request.seed}
+                  role="alert"
+                  className="text-sm break-words"
+                >
+                  {error}{" "}
+                  <button
+                    className={BUTTON}
+                    disabled={working || !!canvas.changed}
+                    onClick={() => generate.mutate([request])}
+                  >
+                    Retry seed {request.seed}
+                  </button>
+                </p>
+              ))}
+              {generating &&
+                generate.variables?.slice(canvas.position).map((r, i) => (
+                  <button
+                    key={r.seed}
+                    type="button"
+                    className={BUTTON + " text-caption"}
+                    onClick={(e) => {
+                      canvas.skip(canvas.position + i);
+                      e.currentTarget.disabled = true;
+                    }}
+                  >
+                    Skip queued seed {r.seed}
+                  </button>
+                ))}
               {canvas.openVariation.error && (
                 <p role="alert">{String(canvas.openVariation.error)}</p>
               )}

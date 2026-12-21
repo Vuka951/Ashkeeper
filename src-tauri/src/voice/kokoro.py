@@ -50,7 +50,7 @@ def load_engine():
 
 def render(text, name, speed, engine):
     import numpy as np
-    voice = {"Emma": 21, "Michael": 16}[name]
+    voice = {"Emma": 21, "Michael": 16, "Voice01": 0, "Voice02": 1, "Voice03": 2, "Voice04": 3}[name]
     for sentence in sentences(text):
         audio = engine.generate(sentence, sid=voice, speed=speed/180)
         x = np.asarray(audio.samples, dtype=np.float32)
@@ -115,6 +115,15 @@ def serve():
 if __name__ == "__main__":
     if sys.argv[1] == "install":
         install(sys.argv[2])
+    elif sys.argv[1] == "export":
+        import wave
+        with wave.open(sys.argv[4], "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            for rate, samples in render(sys.stdin.buffer.read().decode("utf-8"), sys.argv[2], int(sys.argv[3]), load_engine()):
+                if not output.getnframes():
+                    output.setframerate(rate)
+                output.writeframesraw((samples * 32767).astype("<i2").tobytes())
     elif sys.argv[1] == "worker":
         serve()
     else:

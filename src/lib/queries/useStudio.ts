@@ -2,7 +2,7 @@ import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import { cleanRewrite } from "../constants/canvas";
 import type { Model } from "../types/chat";
 import { reply, stop } from "./desktop";
@@ -96,12 +96,30 @@ export function useStudio(enabled: boolean) {
     });
     save.reset();
   }
+  const [count, batch] = useState(1),
+    [position, advance] = useState(1);
+  const abort = useRef(false);
+  const [saved, store] = useState<Take[]>(() =>
+    JSON.parse(localStorage.getItem("studio.templates") ?? "[]"),
+  );
+  function templates(items: Take[]) {
+    store(items);
+    localStorage.setItem("studio.templates", JSON.stringify(items));
+  }
   const render = useMutation({
     mutationFn: async (request: Take) => {
-      const take = await renderTake(request);
-      if (!take) return false;
-      void history.refetch();
-      await load(take);
+      abort.current = false;
+      for (let i = 0; i < count; i++) {
+        if (abort.current) return false;
+        advance(i + 1);
+        const take = await renderTake({
+          ...request,
+          seed: (request.seed + i) % 2147483648,
+        });
+        if (!take) return false;
+        void history.refetch();
+        await load(take);
+      }
       return true;
     },
   });
@@ -214,7 +232,26 @@ export function useStudio(enabled: boolean) {
     busy,
     validDuration,
     validSeed,
-    cancel: stop,
+    cancel: () => {
+      abort.current = true;
+      return stop();
+    },
+    count,
+    batch,
+    position,
+    saved,
+    saveTemplate: () =>
+      templates([
+        ...saved,
+        { kind, prompt, seconds: +duration, seed: Number(seed || 0) },
+      ]),
+    removeTemplate: (i: number) => templates(saved.filter((_, j) => i !== j)),
+    useTemplate: (t: Take) => {
+      setKind(t.kind);
+      setPrompt(t.prompt);
+      setDuration(String(t.seconds));
+      setSeed(String(t.seed));
+    },
   };
 }
 export type StudioState = ReturnType<typeof useStudio>;

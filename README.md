@@ -312,3 +312,13 @@ For a separate local data directory, launch with ASHKEEPER_DATA_DIR set to an ex
 The magnifying glass in chat opens conversation search, bookmarks, branch comparisons and source search. Ask everything searches the selected categories across projects. Review the matching text before inserting it into a draft. Model comparison runs two independent text requests in sequence. Branch links apply to newly created branches. When many older exchanges exceed the context budget, the prompt can include a short extractive recap. The live token estimate excludes extra sources.
 
 Library combines matching terms and embedding similarity and favours different sources in close results. Set the passage count per conversation in Explore. To view an original PDF page, choose the source file from its citation. Highlighting needs an exact selectable text match.
+
+### Painting a reference
+
+In Canvas choose the aspect ratio or custom dimensions first, then **Paint reference**. Block in the scene with a brush, straight lines and rectangles. For a path, paint a dark background and a light trail widening toward the viewer. For a corridor, draw converging walls, a floor and a distant doorway. Choose **Use reference**, describe the scene and generate. Lower redraw strength preserves more of the sketch. Increase it to let the model change the composition. Results vary by model.
+
+Import a PNG or JPEG, use the latest result or extend its edges. Paint a red mask over areas to regenerate. The engine receives a temporary PNG and optional mask. References stay in the current Canvas session. Reusing an older result requires reattaching the guide. Additional prompts and consecutive seeds run in order, up to 12 images. Exports include a contact sheet, a resampled 2× PNG and a separate JSON settings file. Settings presets stay in browser storage.
+
+### Studio editing
+
+Open a take to trim by dragging on the waveform or entering seconds. Set fades, layer another recording, normalise and crossfade the loop boundary. Preview or export WAV or AIFF. The original stays unchanged. Playlists link to history, so star takes you want to keep. Project creative boards also use links. Pick a Kokoro voice to export replies as WAV, or hold Alt or Option + Space to dictate into chat.

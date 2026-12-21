@@ -2,6 +2,7 @@ import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
 import type { CanvasState, Controls } from "../../lib/queries/useCanvas";
 
 export function dimensions({ controls: c, xl }: CanvasState) {
+  if (c.size) return c.size.join(" × ");
   const [short, long] = xl ? [832, 1216] : [512, 768];
   return c.landscape
     ? long + " × " + short
@@ -57,10 +58,17 @@ export default function Generation({ canvas: a }: { canvas: CanvasState }) {
           <select
             className={LABELED_FIELD}
             value={
-              c.landscape ? "landscape" : c.portrait ? "portrait" : "square"
+              c.size
+                ? "custom"
+                : c.landscape
+                  ? "landscape"
+                  : c.portrait
+                    ? "portrait"
+                    : "square"
             }
             onChange={(e) =>
               set({
+                size: e.target.value === "custom" ? [512, 512] : undefined,
                 landscape: e.target.value === "landscape",
                 portrait: e.target.value === "portrait",
               })
@@ -69,6 +77,7 @@ export default function Generation({ canvas: a }: { canvas: CanvasState }) {
             <option value="square">Square</option>
             <option value="landscape">Landscape</option>
             <option value="portrait">Portrait</option>
+            <option value="custom">Custom</option>
           </select>
         </label>
         <label>
@@ -83,6 +92,29 @@ export default function Generation({ canvas: a }: { canvas: CanvasState }) {
             ))}
           </select>
         </label>
+        {c.size &&
+          ["Width", "Height"].map((name, i) => (
+            <label key={name}>
+              {name}
+              <select
+                className={LABELED_FIELD}
+                value={c.size![i]}
+                onChange={(e) =>
+                  set({
+                    size: i
+                      ? [c.size![0], Number(e.target.value)]
+                      : [Number(e.target.value), c.size![1]],
+                  })
+                }
+              >
+                {Array.from({ length: 21 }, (_, n) => 256 + 64 * n).map((n) => (
+                  <option disabled={n * c.size![1 - i] > 1048576} key={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
         <label className="col-span-2">
           Negative prompt
           <textarea
@@ -141,6 +173,15 @@ export default function Generation({ canvas: a }: { canvas: CanvasState }) {
               number("second_strength", "Second strength", 0.1, 2, 0.1, 1)}
           </>
         )}
+        <label className="col-span-2">
+          Additional prompts · one per line
+          <textarea
+            className={LABELED_FIELD}
+            value={a.queue}
+            onChange={(e) => a.queuePrompts(e.target.value)}
+          />
+        </label>
+        <p className="col-span-2">{a.total} images queued · maximum 12</p>
         <p className="col-span-2 text-caption text-muted">
           Variations use consecutive seeds. Negative prompts work best with
           guidance above 1.
@@ -151,6 +192,7 @@ export default function Generation({ canvas: a }: { canvas: CanvasState }) {
           onClick={() => {
             a.configure({});
             a.setCount(1);
+            a.queuePrompts("");
           }}
         >
           Reset generation settings

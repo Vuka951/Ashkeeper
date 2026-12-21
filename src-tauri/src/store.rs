@@ -361,6 +361,8 @@ pub struct Project {
     prompts: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     model: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    board: Vec<String>,
 }
 fn projects(s: &Store) -> Result<Vec<Project>, String> {
     let db = s.open()?;

@@ -1,3 +1,5 @@
+import Mixer from "./Mixer";
+import Playlist from "./Playlist";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
@@ -158,6 +160,8 @@ export default function Studio({
               ) : view === "player" && clip ? (
                 <>
                   <Player key={clip.url} clip={clip} studio={s} />
+                  <Mixer key={clip.id} clip={clip} studio={s} />
+                  <Playlist s={s} />
                   <button
                     className={BUTTON + " min-h-control text-ember"}
                     disabled={s.busy || analyze.isPending}
@@ -357,6 +361,58 @@ export default function Studio({
                 </div>
               )}
               <div className="mt-4">
+                <details className="mb-3 text-sm">
+                  <summary className="cursor-pointer text-ember">
+                    Batch and saved settings
+                  </summary>
+                  <fieldset disabled={s.busy} className="mt-2 space-y-2">
+                    <label className="block">
+                      Takes with consecutive seeds
+                      <select
+                        className={LABELED_FIELD}
+                        value={s.count}
+                        onChange={(e) => s.batch(+e.target.value)}
+                      >
+                        {[1, 2, 3, 4].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className={BUTTON}
+                      disabled={
+                        !s.prompt.trim() || !s.validDuration || !s.validSeed
+                      }
+                      onClick={s.saveTemplate}
+                    >
+                      Save audio settings
+                    </button>
+                    {s.saved.map((t, i) => (
+                      <div key={i} className="flex gap-2">
+                        <button
+                          type="button"
+                          className={BUTTON + " min-w-0"}
+                          onClick={() => s.useTemplate(t)}
+                        >
+                          <span className="truncate">{t.prompt}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={BUTTON}
+                          onClick={() => s.removeTemplate(i)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </fieldset>
+                </details>
+                {s.render.isPending && s.count > 1 && (
+                  <p>
+                    Take {s.position} of {s.count}
+                  </p>
+                )}
                 {!s.validDuration && (
                   <p className="mb-2 text-danger">
                     Choose 1 to 120 whole seconds.

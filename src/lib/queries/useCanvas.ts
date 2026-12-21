@@ -36,7 +36,16 @@ export type Artwork = {
   thumbnail: string;
   request: Scene;
 };
+export type Reference = {
+  reference: string;
+  mask?: string;
+  denoise: number;
+  width: number;
+  height: number;
+};
 export type Controls = {
+  size?: [number, number];
+  denoise?: number;
   landscape?: boolean;
   portrait?: boolean;
   negative?: string;
@@ -77,6 +86,11 @@ export function useCanvas(enabled: boolean) {
   const [selected, setSelected] = useState<ImageModel>();
   const [description, updateDescription] = useState("");
   const [presetName, setPresetName] = useState(plain);
+  const [reference, setReference] = useState<Reference>();
+  const [queue, queuePrompts] = useState("");
+  const [failed, failures] = useState<{ request: Scene; error: string }[]>([]);
+  const [position, advance] = useState(0);
+  const skipped = useRef(new Set<number>());
   const [controls, configure] = useState<Controls>({});
   const [count, setCount] = useState(1);
   const [batch, setBatch] = useState<(Preview & Scene)[]>([]);
@@ -175,6 +189,8 @@ export function useCanvas(enabled: boolean) {
     const exact =
       original && canvasPrompt(r.description, original) === r.prompt;
     setDescription(exact ? r.description : r.prompt);
+    setReference(undefined);
+    queuePrompts("");
     setSeed(String(r.seed));
     setBatch([]);
     setCount(1);
@@ -210,12 +226,40 @@ export function useCanvas(enabled: boolean) {
     }
   }
 
+  const prompts = queue
+    .split("\n")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const total = count * (prompts.length + 1);
   const generate = useMutation({
-    mutationFn: async (base: Scene) => {
-      for (let i = 0; i < count; i++) {
+    mutationFn: async (requests: Scene[]) => {
+      skipped.current.clear();
+      cancelled.current = false;
+      failures([]);
+      let succeeded = false;
+      for (const [i, request] of requests.entries()) {
+        advance(i + 1);
+        if (skipped.current.has(i)) continue;
         if (cancelled.current) return false;
-        const request = { ...base, seed: (base.seed + i) >>> 0 };
-        const preview = await renderImage(request);
+        let preview;
+        try {
+          preview = await renderImage(
+            reference
+              ? {
+                  ...request,
+                  controls: {
+                    ...request.controls,
+                    reference: reference.reference,
+                    mask: reference.mask,
+                  } as Controls,
+                }
+              : request,
+          );
+        } catch (e) {
+          failures((list) => [...list, { request, error: String(e) }]);
+          continue;
+        }
+        succeeded = true;
         if (preview) {
           setBatch((items) => [
             ...items,
@@ -243,7 +287,7 @@ export function useCanvas(enabled: boolean) {
         }
         if (!preview) return false;
       }
-      return true;
+      return succeeded || !cancelled.current;
     },
     onSettled: () => {
       setStopping(false);
@@ -275,7 +319,25 @@ export function useCanvas(enabled: boolean) {
     if (id === "turbo" || xl) setExtra(undefined);
     selectPreset(plain);
   }
+  const size =
+    controls.size ??
+    (controls.landscape
+      ? xl
+        ? [1216, 832]
+        : [768, 512]
+      : controls.portrait
+        ? xl
+          ? [832, 1216]
+          : [512, 768]
+        : xl
+          ? [1024, 1024]
+          : [512, 512]);
+  const changed =
+    reference && (size[0] !== reference.width || size[1] !== reference.height);
   const canRender = !!(
+    !changed &&
+    total <= 12 &&
+    !openVariation.isPending &&
     description.trim() &&
     validSeed &&
     status.data?.ready &&
@@ -300,6 +362,8 @@ export function useCanvas(enabled: boolean) {
       community &&
       compatible.find((a) => a.id !== community.id && a.id === controls.second);
     const options: Controls = {
+      size: controls.size ?? undefined,
+      denoise: reference?.denoise,
       landscape: controls.landscape || undefined,
       portrait: controls.portrait || undefined,
       negative: controls.negative?.trim() || undefined,
@@ -311,7 +375,7 @@ export function useCanvas(enabled: boolean) {
         ? (controls.second_strength ?? undefined)
         : undefined,
     };
-    generate.mutate({
+    const base: Scene = {
       controls: Object.values(options).some((v) => v != null)
         ? options
         : undefined,
@@ -327,7 +391,17 @@ export function useCanvas(enabled: boolean) {
       community: community?.id,
       seed: value,
       quick: draft,
-    });
+    };
+    generate.mutate(
+      [description, ...prompts].flatMap((description, i) =>
+        Array.from({ length: count }, (_, j) => ({
+          ...base,
+          description,
+          prompt: canvasPrompt(description, preset),
+          seed: (value + i * count + j) >>> 0,
+        })),
+      ),
+    );
   }
   async function cancel() {
     cancelled.current = true;
@@ -339,6 +413,15 @@ export function useCanvas(enabled: boolean) {
     }
   }
   return {
+    reference,
+    setReference,
+    queue,
+    queuePrompts,
+    failed,
+    total,
+    position,
+    changed,
+    skip: (i: number) => skipped.current.add(i),
     controls,
     configure,
     count,

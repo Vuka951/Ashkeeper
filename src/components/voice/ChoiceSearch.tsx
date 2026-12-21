@@ -27,6 +27,12 @@ export function voiceChoices(
       language: "English",
       detail: "American English · Kokoro",
     },
+    ...["01", "02", "03", "04"].map((n) => ({
+      value: "kokoro:Voice" + n,
+      name: "Voice " + n,
+      language: "English",
+      detail: "Kokoro",
+    })),
     ...speakers.map((name) => {
       const code = locales[name]?.replaceAll("_", "-");
       try {

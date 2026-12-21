@@ -481,10 +481,19 @@ export default function MessageList({
                       )}
                     </button>
                   )}
+                  {m.content && voice.speaker.startsWith("kokoro:") && (
+                    <button
+                      className={BUTTON}
+                      disabled={busy || voice.exportSpeech.isPending}
+                      onClick={() => voice.exportSpeech.mutate(m.content)}
+                    >
+                      Save speech WAV
+                    </button>
+                  )}
                   {m.content && (
                     <button
                       className={ICON}
-                      title="Copy reply"
+                      title="Copy reply as Markdown"
                       aria-label="Copy reply"
                       onClick={async () => {
                         await navigator.clipboard.writeText(m.content);
