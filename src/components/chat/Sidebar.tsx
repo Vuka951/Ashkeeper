@@ -193,7 +193,11 @@ export default function Sidebar({
               >
                 <Icon size={17} className="shrink-0 text-ember" />
                 <span className="truncate">
-                  {id === "projects" ? projectName || label : label}
+                  {id === "projects"
+                    ? projectName
+                      ? "Projects · " + projectName
+                      : label
+                    : label}
                 </span>
               </button>
             ))}

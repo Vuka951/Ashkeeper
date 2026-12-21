@@ -24,7 +24,7 @@ export default function Cinders({
       description={
         edit
           ? "Give the model a specific job. Include an example if the wording matters."
-          : "Choose how the Keeper should answer in this chat."
+          : "Cinders are chat assistants. Choose one to guide replies in this chat."
       }
       close={close}
     >

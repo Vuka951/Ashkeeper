@@ -27,6 +27,7 @@ import type { Chat, ChatSummary } from "../../lib/types/chat";
 import { useHistorySettings } from "../../lib/queries/useHistorySettings";
 import { modelOptions, historyOptions } from "../../lib/queries/desktop";
 export default function Projects({
+  workspace,
   edit,
   all,
   current,
@@ -37,6 +38,7 @@ export default function Projects({
   close,
   draft,
 }: {
+  workspace: (id: string) => void;
   edit?: boolean;
   all: Project[];
   current?: Project;
@@ -53,7 +55,7 @@ export default function Projects({
   const [removing, confirm] = useState(false);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
-  const [target, pick] = useState<string>();
+  const [target, pick] = useState<{ id?: string; showWorkspace: boolean }>();
   const books = useQuery(bookOptions);
   const canvas = useHistorySettings("canvas", true);
   const studio = useHistorySettings("studio", true);
@@ -111,10 +113,12 @@ export default function Projects({
       confirm(false);
     }
   }
-  function enter(id?: string) {
+  function enter(id?: string, showWorkspace = false, confirmed = false) {
+    if (draft && !confirmed && id !== current?.id)
+      return pick({ id, showWorkspace });
+    if (id && showWorkspace) return workspace(id);
     if (id === current?.id) return close();
-    if (draft) pick(id || "");
-    else open(id);
+    open(id);
   }
   function media(
     key: "canvas" | "studio",
@@ -198,6 +202,15 @@ export default function Projects({
           </span>
           {p?.id === current?.id && <Check size={16} aria-label="Current" />}
         </button>
+        {p && (
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            aria-label={"Open workspace for " + name}
+            onClick={() => enter(p.id, true)}
+          >
+            Open workspace
+          </button>
+        )}
         {chat && current?.id !== p?.id && (
           <button
             className={BUTTON + " text-ember px-2"}
@@ -229,7 +242,7 @@ export default function Projects({
       description={
         form
           ? "Every chat in this project shares its instructions and linked documents."
-          : "Open a project to see its chats, or start a new one."
+          : "Choose a name for chats or Open workspace for scenes, notes and workflows. Create a project to get started."
       }
       close={() => {
         if (!busy) close();
@@ -266,7 +279,7 @@ export default function Projects({
             <div className="mt-4 flex gap-4">
               <button
                 className={ACTION}
-                onClick={() => open(target || undefined)}
+                onClick={() => enter(target.id, target.showWorkspace, true)}
               >
                 Switch project
               </button>

@@ -97,6 +97,7 @@ export default function Home({
     const options: [string, () => void][] = [
       ...actions.map(([label, run]): [string, () => void] => [label, run]),
       ["Home", () => n.open("home")],
+      ["Project workspace", () => n.open("workspace")],
       ["Toggle focus mode", n.focus],
       ...(
         [
@@ -109,7 +110,7 @@ export default function Home({
           ["models", "Model library"],
           ["guide", "Guide"],
           ["offline", "Offline readiness"],
-          ["cinders", "Cinders"],
+          ["cinders", "Cinders · Assistants"],
           ["setup", "Setup"],
         ] as const
       ).map(([id, label]): [string, () => void] => [

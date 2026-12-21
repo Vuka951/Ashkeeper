@@ -1,3 +1,4 @@
+import { openRequest, helpQuestion } from "./lib/utils/guide";
 import Appearance, { preference } from "./components/shared/Appearance";
 import type { Navigation } from "./components/shared/Home";
 import Reader from "./components/library/Reader";
@@ -213,8 +214,18 @@ export default function App() {
     };
   }, [panel, blocked, voice]);
   function send() {
-    if (blocked || !model || !ready.data) return;
+    if (blocked) return;
+    const destination = !chat.file && openRequest(chat.text);
+    if (destination) {
+      chat.setText("");
+      chat.setError("");
+      if (voice.speak.isPending) voice.cancel();
+      nav.open(destination);
+      return;
+    }
+    if (!model || !ready.data) return;
     if (
+      !helpQuestion(chat.text) &&
       project?.shelves.length &&
       chat.inherit &&
       !chat.file &&
@@ -371,7 +382,7 @@ export default function App() {
         setPanel(null);
       } else {
         if (p && p !== "appearance" && p !== "settings") showHome(false);
-        setPanel(p);
+        setPanel(p === "workspace" && !project ? "projects" : p);
       }
     },
     read: (id) => {
@@ -562,7 +573,7 @@ export default function App() {
                     title="Project workspace"
                     onClick={() => setPanel("workspace")}
                   >
-                    <span className="truncate">{project.name}</span>
+                    Workspace <span className="truncate">{project.name}</span>
                   </button>
                 )}
                 <div className="ml-auto flex items-center">
@@ -663,6 +674,7 @@ export default function App() {
             )}
             {chat.active && (
               <MessageList
+                open={nav.open}
                 remember={(value) => {
                   setMemoryDraft(value);
                   setPanel("memories");
@@ -862,6 +874,7 @@ export default function App() {
                 )}
                 {!chat.active && !visual && !blocked && (
                   <Starters
+                    assistants={() => nav.open("cinders")}
                     select={(c) => {
                       chat.setCinder(c);
                       if (!chat.text.trim()) chat.setText(c.starter);
@@ -935,6 +948,9 @@ export default function App() {
           )}
           {(panel === "projects" || panel === "edit-project") && (
             <Projects
+              workspace={(id) =>
+                id === project?.id ? nav.open("workspace") : nav.project(id)
+              }
               edit={panel === "edit-project"}
               all={projects.data}
               current={project}

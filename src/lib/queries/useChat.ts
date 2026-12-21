@@ -1,3 +1,4 @@
+import { helpQuestion, guideMatches, helpPrompt } from "../utils/guide";
 import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
@@ -201,6 +202,18 @@ export function useChat(project?: Project, defaults: number[] = []) {
         return;
       }
       const media = original?.file ? file : selected;
+      const help = helpQuestion(body);
+      const sections = help && !media ? guideMatches(help) : undefined;
+      if (help && media && /^\/help\b/i.test(body)) {
+        setError("Clear the attachment before asking the Ashkeeper guide.");
+        return;
+      }
+      if (sections && !sections.length) {
+        setError(
+          "No matching guide sections. Try a feature name or open Settings → Ashkeeper guide.",
+        );
+        return;
+      }
       const selectedBooks = original?.books ?? (original ? [] : books);
       const inheritSources = original ? !!original.projectSources : inherit;
       const search = original
@@ -209,6 +222,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : selectedBooks
         : effective;
       if (
+        !sections &&
         original &&
         inheritSources &&
         project?.shelves.length &&
@@ -232,7 +246,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         previous.length !== photos.length ||
         photos.some((p, i) => p.id !== previous[i]?.id);
       let passages: Passage[] | undefined =
-        revision && !revision.text ? answer?.passages : undefined;
+        sections ?? (revision && !revision.text ? answer?.passages : undefined);
       const timestamp = Date.now();
       const preferences = temporary ? undefined : prior[0]?.preferences;
       let memoryIds: number[] = [];
@@ -289,7 +303,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
             passages,
             content: prefix + content,
             model: label(model.name),
-            cinder: cinder?.name,
+            cinder: sections ? undefined : cinder?.name,
             stopped,
             stats,
             truncated,
@@ -327,7 +341,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setActive(render());
         const notes =
-          temporary || !useMemory || cinder?.noMemory
+          sections || temporary || !useMemory || cinder?.noMemory
             ? []
             : (await memories(project?.id)).filter(
                 (n) => !preferences?.excluded?.includes(n.id),
@@ -351,6 +365,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         if (cinder?.temperature != null)
           settings.temperature = cinder.temperature;
         if (
+          !sections &&
           preferences?.auto &&
           prior.length >= 12 &&
           prior.length % 12 === 0 &&
@@ -372,32 +387,41 @@ export function useChat(project?: Project, defaults: number[] = []) {
         }
         if (cancelled.current) return await finish(false);
         const current = chat.messages[0]?.preferences;
-        const messages = prompt(
-          prior,
-          extending
-            ? body +
-                "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
-                prefix.slice(-2500)
-            : body,
-          cinder,
-          media,
-          passages,
-          project?.instructions,
-          context +
-            (current?.summary
-              ? "\nEarlier conversation summary for background only: " +
-                JSON.stringify(current.summary)
-              : "") +
-            (current?.length ? "\nResponse length: " + current.length : "") +
-            (current?.style ? "\nResponse style: " + current.style : "") +
-            (spoken
-              ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
-              : "") +
-            (instructions.trim()
-              ? "\nModel instructions: " + instructions.trim()
-              : ""),
-          settings,
-        );
+        const messages =
+          sections && help
+            ? helpPrompt(
+                help +
+                  (extending ? "\nContinue from: " + prefix.slice(-1000) : ""),
+                sections,
+              )
+            : prompt(
+                prior,
+                extending
+                  ? body +
+                      "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
+                      prefix.slice(-2500)
+                  : body,
+                cinder,
+                media,
+                passages,
+                project?.instructions,
+                context +
+                  (current?.summary
+                    ? "\nEarlier conversation summary for background only: " +
+                      JSON.stringify(current.summary)
+                    : "") +
+                  (current?.length
+                    ? "\nResponse length: " + current.length
+                    : "") +
+                  (current?.style ? "\nResponse style: " + current.style : "") +
+                  (spoken
+                    ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
+                    : "") +
+                  (instructions.trim()
+                    ? "\nModel instructions: " + instructions.trim()
+                    : ""),
+                settings,
+              );
         if (!temporary)
           inspect({
             id: chat.id,
@@ -408,7 +432,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         const complete = await reply({
           model: model.id,
           settings,
-          thinking: model.thinking && thinking,
+          thinking: !sections && model.thinking && thinking,
           images,
           library: passages ? true : undefined,
           messages,

@@ -1,3 +1,5 @@
+import { guideAction } from "../../lib/utils/guide";
+import type { Panel } from "../../lib/types/chat";
 import Reader from "../library/Reader";
 import { location, type Passage } from "../../lib/queries/library";
 import { memo, useEffect } from "react";
@@ -81,6 +83,7 @@ function Recording({ id, chat }: { id: number; chat: string }) {
   );
 }
 export default function MessageList({
+  open,
   chatId,
   remember,
   voice,
@@ -95,6 +98,7 @@ export default function MessageList({
   rerun,
   fork,
 }: {
+  open: (panel: Panel) => void;
   chatId: string;
   remember: (value: string) => void;
   voice: Voice;
@@ -109,6 +113,20 @@ export default function MessageList({
   rerun: (request: RevisionRequest) => void;
   fork: (index: number) => void;
 }) {
+  function shortcut(p: Passage) {
+    const action = guideAction(p);
+    return (
+      action && (
+        <button
+          className={BUTTON + " min-h-control text-ember"}
+          disabled={busy}
+          onClick={() => open(action.panel)}
+        >
+          Open {action.label}
+        </button>
+      )
+    );
+  }
   const [collapsed, fold] = useState<number[]>([]);
   const [editing, edit] = useState<{ index: number; text: string }>();
   const [citation, read] = useState<Passage>();
@@ -313,6 +331,7 @@ export default function MessageList({
                     Memory IDs {m.memoryIds.join(", ")}
                   </details>
                 )}
+                {m.passages?.[0] && shortcut(m.passages[0])}
                 {!!m.passages?.length && (
                   <section
                     aria-label="Library passages"

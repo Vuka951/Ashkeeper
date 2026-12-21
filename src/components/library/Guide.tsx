@@ -12,7 +12,7 @@ export default function Guide({ close }: { close: () => void }) {
     <Sheet
       wide
       title="Ashkeeper guide"
-      description="Read offline, or select the guide in Library to ask questions about it."
+      description="Ask in chat with /help followed by your question, or read offline here."
       close={close}
     >
       <input

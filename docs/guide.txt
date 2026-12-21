@@ -62,7 +62,7 @@ Folder imports and sources
 Choose a folder in Library to review new and changed files before indexing. Leave Library open for periodic checks. Reconnect after closing. Import DOCX, PPTX, XLSX, ODT, EPUB, CSV or HTML files too. Open a cited passage to read nearby indexed text.
 
 Project workspace
-Click the project name above chat to browse conversations, documents, project memories and linked media. Edit workspace to set a preferred model, notes and reusable prompts. Insert notes or prompts to append them to your draft.
+Type “Open my workspace” in chat or click Workspace beside the model picker above a project chat. If no project is selected, choose Open workspace beside a project in Projects. If the list is empty, choose New project, enter a name, click Create project and then Workspace. The workspace contains Scene Builder and world, Local workflows, Knowledge graph, notes and linked media. General chats have no workspace.
 
 Canvas generation settings
 Open Generation settings to choose square, landscape or portrait. Set steps and guidance, describe details to avoid in Negative prompt or combine two compatible community LoRAs. Quick draft fixes steps and guidance. Choose up to four variations to render consecutive seeds. Find completed images in History.
@@ -104,7 +104,7 @@ Drawing connected passages
 Choose Edit floor layout. Draw the walkable paths in white over black rock. Leave a gap where two passages meet. Painted floor uses the light shapes. Choose Create map layer to add rock and light. For an overhead view avoid perspective guides. Use Regional prompts for additional masked generations.
 
 Using assistant profiles
-Choose Cinders → New Cinder → Assistant settings. Pick a preferred local model, temperature or exclude personal memories. Removing the Cinder restores your regular chat settings. In Explore, Search by meaning uses the local embedding model. The first search builds a cache of selected passages and can take time.
+Assistants are called Cinders. Click Assistants under a new chat or Settings → Cinders. Review code, Draft a reply and Explain a topic are built in. Select one to guide chat replies. To create your own, choose New Cinder → Assistant settings. Pick a preferred local model, temperature or exclude personal memories. Removing the Cinder restores your regular chat settings.
 
 Local workflows
 Open a project workspace and select Local workflows. Add a template, write a brief and arrange the text steps. Run workflow uses your local chat model. Keep the workspace open until it finishes. Send a result to a draft or export the whole sequence as Markdown.
@@ -117,3 +117,9 @@ Presenter notes are saved in the project. Open Audience window and pick the scre
 
 Mix effects
 Open Studio → Timeline → Master effects. Bass and treble adjust tone. Room and echo add reflections. Gate reduces quiet sounds. Compress softens peaks and Normalize adjusts output to near full scale. Solo affects previews only. Crossfade overlaps the selected clip with its predecessor.
+
+Ask Ashkeeper for help
+Ask in chat, for example “Where are the assistants?” or “How do I make a cave map in Ashkeeper?” The selected local chat model answers from the bundled guide. Read the matching sections to verify menu names. You can also type /help followed by a question in chat. No Library search model or network is needed for the guide. Install a chat model first if none is available.
+
+Finding tools
+The sidebar has Projects, Canvas for images and maps, Studio for sound and the document Library. Type “Open Canvas”, “Show me the assistants” or “Open my workspace” in chat to go there directly. Use Settings for model controls, voice and appearance. To find a command, press Command K on Mac or Control K elsewhere unless you changed the shortcut.

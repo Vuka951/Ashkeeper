@@ -4516,3 +4516,46 @@ for (const width of [580, 1440])
     await d.getByRole("combobox", { name: "Theme" }).selectOption("Light");
     await expect(page.locator("html")).toHaveAttribute("data-light", "true");
   });
+
+for (const width of [580, 1440]) {
+  test("Ask Ashkeeper and navigate by chat at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    const click = async (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const send = async (q: string) => {
+      await input.fill(q);
+      await input.press("Enter");
+    };
+    const d = page.getByRole("dialog");
+    await click("Assistants");
+    await expect(d.getByText("New Cinder")).toBeVisible();
+    await click("Close");
+    await send("Where are the assistants?");
+    await expect(page.getByText("Example reply")).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("lastRequest")),
+    ).toContain("Assistant settings");
+    await click("Open Assistants");
+    await expect(d.getByText("New Cinder")).toBeVisible();
+    await click("Close");
+    await send("Open my workspace");
+    await click("New project");
+    await checkFormControls(d);
+    await d.getByLabel("Project name").fill("Coast");
+    await checkFormControls(d);
+    await click("Create project");
+    await click("Open workspace for Coast");
+    await expect(d.getByText(/Knowledge graph ·/)).toBeVisible();
+    await click("Close");
+    await send("/help workspace");
+    await click("Open Workspace");
+    await expect(d.getByText(/Knowledge graph ·/)).toBeVisible();
+    await click("Close");
+    await send("Open projects");
+    await click("Open workspace for Coast");
+    await expect(d.getByText(/Knowledge graph ·/)).toBeVisible();
+  });
+}

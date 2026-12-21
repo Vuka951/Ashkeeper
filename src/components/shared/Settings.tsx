@@ -86,7 +86,12 @@ export default function Settings({
             "Dictation, conversation and playback",
           ],
           ["memories", Bookmark, "Memories", "Global and project notes"],
-          ["cinders", Flame, "Cinders", "Reusable instructions for chat"],
+          [
+            "cinders",
+            Flame,
+            "Cinders",
+            "Chat assistants and reusable instructions",
+          ],
           [
             "setup",
             SlidersHorizontal,

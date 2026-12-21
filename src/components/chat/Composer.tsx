@@ -257,7 +257,7 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder="Message Ashkeeper…"
+        placeholder="Message Ashkeeper… Try “Where are the assistants?” or /help"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onPaste={(e) => {
