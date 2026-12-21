@@ -1,3 +1,4 @@
+import { presets } from "../../lib/constants/canvas";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -140,6 +141,34 @@ export default function Projects({
       </label>
     );
   }
+  function folders(items: Project[], depth: number): React.ReactNode {
+    const groups = new Map<string, Project[]>();
+    for (const p of items) {
+      const parts =
+        p.workspace?.folder
+          ?.split("/")
+          .map((s) => s.trim())
+          .filter(Boolean) ?? [];
+      const name =
+        (depth >= 5 ? parts.slice(depth).join("/") : parts[depth]) ?? "";
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name)!.push(p);
+    }
+    return [...groups.keys()].sort().map((name) =>
+      name ? (
+        <details key={name} open className="mt-2 pl-2">
+          <summary className="cursor-pointer text-ember wrap-anywhere">
+            {name}
+          </summary>
+          {depth >= 5
+            ? groups.get(name)!.map(row)
+            : folders(groups.get(name)!, depth + 1)}
+        </details>
+      ) : (
+        groups.get(name)!.map(row)
+      ),
+    );
+  }
   function row(p?: Project) {
     const count = chats.filter((c) => c.project === p?.id).length;
     const name = p?.name ?? "General chats";
@@ -160,8 +189,9 @@ export default function Projects({
             <MessagesSquare size={18} />
           )}
           <span className="min-w-0 flex-1 truncate">
-            {name}
+            {p?.workspace?.icon} {name}
             <span className="block text-caption text-muted">
+              {p?.workspace?.folder && p.workspace.folder + " · "}
               {count} {count === 1 ? "chat" : "chats"}
               {p?.shelves.length ? " · " + p.shelves.join(", ") : ""}
             </span>
@@ -211,6 +241,22 @@ export default function Projects({
         </p>
       )}
       <fieldset disabled={busy} className="min-w-0 text-sm">
+        {!form && target === undefined && (
+          <button
+            className={BUTTON + " text-ember"}
+            onClick={() =>
+              run(async () => {
+                const name = await invoke<string | null>("project_file", {
+                  id: null,
+                  duplicate: false,
+                });
+                if (name) await client.invalidateQueries();
+              })
+            }
+          >
+            Import project as copy
+          </button>
+        )}
         {target !== undefined ? (
           <div>
             <p>
@@ -258,6 +304,75 @@ export default function Projects({
                 placeholder="Keep the story consistent with my campaign notes."
               />
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Project icon
+                <input
+                  className={LABELED_FIELD}
+                  maxLength={8}
+                  value={form.workspace?.icon ?? ""}
+                  onChange={(e) =>
+                    set({
+                      ...form,
+                      workspace: { ...form.workspace, icon: e.target.value },
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Folder path
+                <input
+                  className={LABELED_FIELD}
+                  placeholder="Writing / Drafts"
+                  maxLength={180}
+                  value={form.workspace?.folder ?? ""}
+                  onChange={(e) =>
+                    set({
+                      ...form,
+                      workspace: { ...form.workspace, folder: e.target.value },
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Canvas style
+                <select
+                  className={LABELED_FIELD}
+                  value={form.workspace?.style ?? ""}
+                  onChange={(e) =>
+                    set({
+                      ...form,
+                      workspace: { ...form.workspace, style: e.target.value },
+                    })
+                  }
+                >
+                  <option value="">Default</option>
+                  {presets.map((p) => (
+                    <option key={p.name}>{p.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Studio default
+                <select
+                  className={LABELED_FIELD}
+                  value={form.workspace?.kind ?? ""}
+                  onChange={(e) =>
+                    set({
+                      ...form,
+                      workspace: {
+                        ...form.workspace,
+                        kind: e.target.value as "music" | "sfx" | "",
+                      },
+                    })
+                  }
+                >
+                  <option value="">Default</option>
+                  <option value="music">Music</option>
+                  <option value="sfx">Sound effects</option>
+                </select>
+              </label>
+            </div>
             <label className="block">
               Project model
               <select
@@ -372,6 +487,23 @@ export default function Projects({
                 {existing && (
                   <button
                     type="button"
+                    className={BUTTON}
+                    onClick={() =>
+                      set({
+                        ...form,
+                        id: crypto.randomUUID(),
+                        name: (form.name + " copy").slice(0, 70),
+                        board: [],
+                        workspace: { ...form.workspace, cover: undefined },
+                      })
+                    }
+                  >
+                    Use as template
+                  </button>
+                )}
+                {existing && (
+                  <button
+                    type="button"
                     className={BUTTON + " text-danger"}
                     onClick={() => confirm(true)}
                   >
@@ -397,7 +529,7 @@ export default function Projects({
         ) : (
           <>
             {row()}
-            {all.map(row)}
+            {folders(all, 0)}
             <button
               className={BUTTON + " mt-4 text-ember min-h-control"}
               onClick={() => {

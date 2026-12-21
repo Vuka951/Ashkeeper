@@ -1,8 +1,9 @@
+import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   canvasPrompt,
   cleanRewrite,
@@ -56,6 +57,7 @@ export type Controls = {
   second_strength?: number;
 };
 export type Scene = {
+  project?: string;
   controls?: Controls;
   lora?: "rousk" | "pira";
   description: string;
@@ -74,7 +76,7 @@ export type Scene = {
 export function renderImage(request: Scene) {
   return invoke<Preview | null>("render_image", { request });
 }
-export function useCanvas(enabled: boolean) {
+export function useCanvas(enabled: boolean, project?: Project) {
   const settings = useHistorySettings("canvas", enabled);
   const status = useQuery({
     queryKey: ["canvas"],
@@ -95,6 +97,13 @@ export function useCanvas(enabled: boolean) {
   const [count, setCount] = useState(1);
   const [batch, setBatch] = useState<(Preview & Scene)[]>([]);
   const cancelled = useRef(false);
+  useEffect(() => {
+    setPresetName(
+      presets.find((p) => p.name === project?.workspace?.style)?.name ?? plain,
+    );
+    setReference(undefined);
+    queuePrompts("");
+  }, [project?.id, project?.workspace?.style]);
   const [quick, setQuick] = useState(false);
   const [seed, setSeed] = useState("");
   const [result, setResult] = useState<Preview & Scene>();
@@ -376,6 +385,7 @@ export function useCanvas(enabled: boolean) {
         : undefined,
     };
     const base: Scene = {
+      project: project?.id,
       controls: Object.values(options).some((v) => v != null)
         ? options
         : undefined,

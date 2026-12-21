@@ -1,3 +1,4 @@
+import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
@@ -15,7 +16,13 @@ type Status = {
   music: number;
   sfx: number;
 };
-type Take = { kind: Kind; prompt: string; seconds: number; seed: number };
+type Take = {
+  project?: string;
+  kind: Kind;
+  prompt: string;
+  seconds: number;
+  seed: number;
+};
 export type RecordTake = Take & {
   id: number;
   created: number;
@@ -46,7 +53,7 @@ export function waveform(wav: ArrayBuffer) {
 export function renderTake(request: Take) {
   return invoke<RecordTake | null>("studio_render", { request });
 }
-export function useStudio(enabled: boolean) {
+export function useStudio(enabled: boolean, project?: Project) {
   const settings = useHistorySettings("studio", enabled);
   const status = useQuery({
     queryKey: ["studio"],
@@ -55,6 +62,9 @@ export function useStudio(enabled: boolean) {
     staleTime: 0,
   });
   const [kind, setKind] = useState<Kind>("music");
+  useEffect(() => {
+    setKind(project?.workspace?.kind || "music");
+  }, [project?.id, project?.workspace?.kind]);
   const [prompt, updatePrompt] = useState("");
   const [duration, setDuration] = useState("30");
   const [seed, setSeed] = useState("");
@@ -191,6 +201,7 @@ export function useStudio(enabled: boolean) {
   function generate() {
     if (busy || !validDuration || !validSeed || !prompt.trim()) return;
     render.mutate({
+      project: project?.id,
       prompt: prompt.trim(),
       kind,
       seconds: +duration,

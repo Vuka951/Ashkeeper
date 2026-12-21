@@ -23,6 +23,11 @@ export default function Settings({
   open: (p: Panel) => void;
   close: () => void;
 }) {
+  const release = useQuery({
+    enabled: false,
+    queryKey: ["latest-release"],
+    queryFn: () => invoke<string>("latest_release"),
+  });
   const device = useQuery({
     queryKey: ["about-device"],
     queryFn: () =>
@@ -76,6 +81,12 @@ export default function Settings({
             "Data and storage",
             "Backups, retention and model folders",
           ],
+          [
+            "appearance",
+            SlidersHorizontal,
+            "Appearance and shortcuts",
+            "Theme, layout and startup view",
+          ],
           ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
         ] as const
       ).map(([id, Icon, name, detail]) => (
@@ -103,6 +114,28 @@ export default function Settings({
             {Math.round(device.data.ram / 2 ** 30)} GB RAM
           </p>
         )}
+        <p className="my-3">
+          New in 0.50 · Home, command palette, appearance settings, project
+          notebooks and portable project files.
+        </p>
+        <button
+          className={ROW}
+          disabled={release.isFetching}
+          onClick={() => void release.refetch()}
+        >
+          {release.isFetching ? "Checking…" : "Check GitHub Releases"}
+        </button>
+        {release.data && (
+          <p role="status">
+            {release.data.localeCompare(version, undefined, { numeric: true }) >
+            0
+              ? "Update available"
+              : "No newer release"}{" "}
+            · v{release.data}. Visit github.com/Vuka951/Ashkeeper/releases for
+            installers. Back up your data before upgrading.
+          </p>
+        )}
+        {release.error && <p role="alert">{String(release.error)}</p>}
         <p>MIT licence · llama.cpp · whisper.cpp · stable-diffusion.cpp</p>
         <button className={ROW} onClick={() => open("offline")}>
           Check installed engines

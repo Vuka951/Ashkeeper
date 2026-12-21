@@ -130,6 +130,8 @@ pub async fn studio_install(
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
     kind: Kind,
     prompt: String,
     seconds: u32,
@@ -302,6 +304,7 @@ pub async fn example(store: &Store, kind: Kind) -> Result<(), String> {
     let wav = generate(
         &store.0.join("studio"),
         &Request {
+            project: None,
             kind,
             prompt: prompt.into(),
             seconds: 2,
@@ -332,6 +335,7 @@ mod tests {
             let take = remember(
                 &db,
                 Request {
+                    project: None,
                     kind: Kind::Music,
                     prompt: "harp".into(),
                     seconds: 2,
@@ -350,6 +354,7 @@ mod tests {
     #[test]
     fn validate_clip() {
         let mut r = Request {
+            project: None,
             kind: Kind::Sfx,
             prompt: "bell".into(),
             seconds: 2,
@@ -376,6 +381,7 @@ mod tests {
             let data = generate(
                 Path::new(&dir),
                 &Request {
+                    project: None,
                     kind,
                     prompt: "A bright shimmering bell, soft strings".into(),
                     seconds: 3,

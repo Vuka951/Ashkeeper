@@ -1,3 +1,5 @@
+import { appearance, preference } from "./components/shared/Appearance";
+import { useEffect, useState } from "react";
 import { Vault } from "./components/shared/Vault";
 import { restoreDownloads } from "./lib/queries/downloads";
 import { StrictMode } from "react";
@@ -20,15 +22,31 @@ const client = new QueryClient({
     },
   },
 });
+appearance();
+matchMedia("(prefers-color-scheme: light)").addEventListener(
+  "change",
+  appearance,
+);
+function Desktop() {
+  const [reduce, set] = useState(preference("motion") === "Reduced");
+  useEffect(() => {
+    const apply = () => set(preference("motion") === "Reduced");
+    window.addEventListener("appearance", apply);
+    return () => window.removeEventListener("appearance", apply);
+  }, []);
+  return (
+    <MotionConfig reducedMotion={reduce ? "always" : "user"}>
+      <Vault>
+        <App />
+      </Vault>
+    </MotionConfig>
+  );
+}
 restoreDownloads(() => void client.invalidateQueries());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <MotionConfig reducedMotion="user">
-        <Vault>
-          <App />
-        </Vault>
-      </MotionConfig>
+      <Desktop />
     </QueryClientProvider>
   </StrictMode>,
 );

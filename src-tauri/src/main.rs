@@ -12,6 +12,7 @@ mod library;
 mod memory;
 mod models;
 mod privacy;
+mod project_file;
 mod retention;
 mod setup;
 mod sound;
@@ -67,6 +68,7 @@ fn main() {
             transfer::transfer_prepare,
             transfer::transfer_finish,
             diagnostics::offline_example,
+            diagnostics::latest_release,
             voice::offline_mic,
             setup::install_python,
             discover::discover,
@@ -126,9 +128,11 @@ fn main() {
             engine::stop,
             memory::memories,
             memory::save_memory,
+            memory::import_memories,
             memory::delete_memory,
             store::load_projects,
             store::save_project,
+            project_file::project_file,
             store::delete_project,
             store::load_cinders,
             store::save_cinders,

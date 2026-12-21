@@ -145,6 +145,37 @@ pub async fn offline_example(
         .await?
         .ok_or("Test stopped.".into())
 }
+
+#[tauri::command]
+pub async fn latest_release() -> Result<String, String> {
+    let response = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .user_agent("Ashkeeper release check")
+        .build()
+        .map_err(|e| e.to_string())?
+        .get("https://api.github.com/repos/Vuka951/Ashkeeper/releases/latest")
+        .send()
+        .await
+        .map_err(|_| "Could not reach GitHub. Check your connection.")?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err("No published release available.".into());
+    }
+    let body = response
+        .error_for_status()
+        .map_err(|_| "GitHub could not check for releases. Try again later.")?
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|_| "Invalid release information.")?;
+    let tag = body["tag_name"]
+        .as_str()
+        .ok_or("Missing release tag")?
+        .trim_start_matches('v');
+    if tag.split('.').count() != 3 || !tag.split('.').all(|s| s.parse::<u32>().is_ok()) {
+        return Err("Unrecognised release version".into());
+    }
+    Ok(tag.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

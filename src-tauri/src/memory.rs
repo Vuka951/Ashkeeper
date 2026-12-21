@@ -35,6 +35,81 @@ pub fn memories(store: State<Store>, project: Option<String>) -> Result<Vec<Memo
     list(&store, project.as_deref())
 }
 
+#[derive(serde::Deserialize)]
+pub struct ImportedMemory {
+    text: String,
+    tag: Option<String>,
+    expires: Option<i64>,
+}
+#[tauri::command]
+pub fn import_memories(
+    store: State<Store>,
+    project: Option<String>,
+    notes: Vec<ImportedMemory>,
+) -> Result<usize, String> {
+    merge(&store, project, notes)
+}
+fn merge(
+    store: &Store,
+    project: Option<String>,
+    notes: Vec<ImportedMemory>,
+) -> Result<usize, String> {
+    let mut db = store.open()?;
+    let tx = db.transaction().map_err(err)?;
+    if project.is_some()
+        && !tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1)",
+                [&project],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(err)?
+    {
+        return Err("Project unavailable.".into());
+    }
+    let mut count = 0;
+    for note in notes {
+        let text = note.text.trim();
+        if text.is_empty()
+            || text.contains('\0')
+            || note.tag.as_ref().is_some_and(|s| s.chars().count() > 40)
+        {
+            return Err("Invalid memory.".into());
+        }
+        let inserted=tx.execute("INSERT INTO memories(project,text) SELECT ?1,?2 WHERE (?3 IS NULL OR ?3>unixepoch()) AND NOT EXISTS(SELECT 1 FROM memories m LEFT JOIN memory_tags t ON m.id=t.id WHERE m.project IS ?1 AND m.text=?2 AND (t.expires IS NULL OR t.expires>unixepoch()))",params![project,text,note.expires]).map_err(err)?;
+        if inserted > 0 {
+            tx.execute(
+                "INSERT INTO memory_tags VALUES(?1,?2,?3)",
+                params![tx.last_insert_rowid(), note.tag, note.expires],
+            )
+            .map_err(err)?;
+            count += 1;
+        }
+    }
+    let size:i64=tx.query_row("SELECT coalesce(sum(length(m.text)+1),0) FROM memories m LEFT JOIN memory_tags t ON m.id=t.id WHERE m.project IS ?1 AND (t.expires IS NULL OR t.expires>unixepoch())",[project],|r|r.get(0)).map_err(err)?;
+    if size > 801 {
+        return Err("Import would exceed the 800 character limit. No memories changed.".into());
+    }
+    tx.commit().map_err(err)?;
+    Ok(count)
+}
+#[test]
+fn memory_merge() {
+    let folder = tempfile::tempdir().unwrap();
+    let s = Store(folder.path().into());
+    s.init().unwrap();
+    let note = |text: String| ImportedMemory {
+        text,
+        expires: None,
+        tag: None,
+    };
+    assert_eq!(
+        merge(&s, None, vec![note("a".into()), note("a".into())]).unwrap(),
+        1
+    );
+    assert!(merge(&s, None, vec![note("b".repeat(800))]).is_err());
+    assert_eq!(list(&s, None).unwrap().len(), 1);
+}
 #[cfg(test)]
 fn write(store: &Store, project: Option<&str>, id: Option<i64>, text: &str) -> Result<(), String> {
     write_tagged(store, project, id, text, None, None)

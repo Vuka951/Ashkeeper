@@ -958,7 +958,7 @@ test("a failed download can retry in the background without switching models", a
 });
 async function checkFormControls(scope: Locator) {
   const fields = scope.locator(
-    'select:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, input[type="password"]:visible, textarea:visible',
+    'select:visible, input.form-field[type="file"]:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, input[type="password"]:visible, textarea:visible',
   );
   await expect(fields.first()).toBeVisible();
   const sizes = await fields.evaluateAll((nodes) =>
@@ -1183,6 +1183,7 @@ test("file requests are chat messages and only selected attachments supply conte
           "models",
           "ready",
           "voice_status",
+          "vault_status",
         ].includes(c),
     ),
   ).toEqual([]);
@@ -2824,6 +2825,21 @@ for (const width of [1440, 580]) {
       });
       await click("Create project");
       await page.getByTitle("Project workspace").click();
+      await d.getByText("Project files and activity").click();
+      await checkFormControls(d);
+      await d.getByText("New note").click();
+      await checkFormControls(d);
+      await d.getByLabel("Markdown", { exact: true }).focus();
+      await checkFormControls(d);
+      await d.getByLabel("Note title").fill("Floor plan");
+      await d.getByLabel("Markdown", { exact: true }).fill("# Hallway");
+      await d.getByText("Preview note").click();
+      await expect(d.getByRole("heading", { name: "Hallway" })).toBeVisible();
+      await d.getByText("Save note").click();
+      await expect(d.getByText("Floor plan")).toBeVisible();
+      await d.getByLabel("Search project").fill("absent");
+      await expect(d.getByText("Floor plan")).toHaveCount(0);
+      await d.getByLabel("Search project").clear();
       await expect(d.getByText("North shore")).toBeVisible();
       await expect(d.getByText("guide.md")).toBeVisible();
       await d.getByText(/Creative board ·/).click();
@@ -2927,6 +2943,16 @@ for (const width of [1440, 580]) {
       };
       await sidebar("Settings");
       await click("Memories");
+      await d.getByText("Transfer memories").click();
+      await d.getByLabel("Import memory JSON").setInputFiles({
+        name: "notes.json",
+        mimeType: "application/json",
+        buffer: Buffer.from('[{"text":"Use local time"}]'),
+      });
+      await d.getByLabel("Import memory JSON").focus();
+      await expect(d.getByText("Use local time")).toBeVisible();
+      await checkFormControls(d);
+      await d.getByText("Transfer memories").click();
       await click("New memory");
       await checkFormControls(d);
       await field.fill("I prefer metric units.");
@@ -4240,4 +4266,26 @@ for (const width of [580, 1440])
     await d.getByLabel("Start (s)").fill("0.1");
     await d.getByText("Preview mix").click();
     await expect(d.locator("audio")).toHaveCount(2);
+  });
+
+for (const width of [580, 1440])
+  test("Home dashboard and appearance at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    if (width === 580) await page.getByLabel("Show sidebar").click();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const d = page.getByRole("dialog");
+    await expect(d.getByLabel("Find a command")).toBeVisible();
+    await checkFormControls(d);
+    await d.getByLabel("Find a command").fill("Appearance");
+    await d.getByLabel("Find a command").press("Enter");
+    await expect(d.getByRole("combobox", { name: "Theme" })).toBeVisible();
+    await checkFormControls(d);
+    await d.getByRole("combobox", { name: "Theme" }).focus();
+    await checkFormControls(d);
+    await d.getByRole("combobox", { name: "Theme" }).selectOption("Light");
+    await expect(page.locator("html")).toHaveAttribute("data-light", "true");
   });

@@ -101,7 +101,7 @@ Use the trash icon beside an installed item to remove it. Confirming deletes Ash
 
 Open **Settings → Memories → New memory** or click the bookmark beside one of your messages. Review the note and choose **Global** for every chat or a project for just its conversations. Nothing is saved as a memory until you click **Save memory**.
 
-Try “Use metric units” globally and “The crew travels by sailing ship” in a campaign. The current request takes priority. Each set has room for 800 characters to keep prompts short. Memories live in the same unencrypted local database as chats. Keep passwords and other secrets out of them.
+Try “Use metric units” globally and “The crew travels by sailing ship” in a campaign. The current request takes priority. Each set has room for 800 characters to keep prompts short. Memories live in the same local database as chats. Keep passwords and other secrets out of them.
 
 In **Memories**, select a scope to review, edit or delete notes. Changes apply on the next chat request. Earlier messages can still mention a deleted note. Start a new chat to leave that history behind. Deleting a project removes its memories. Deleting a chat leaves saved memories intact.
 
@@ -127,7 +127,7 @@ Choose a folder to review changes and index new or modified files. Enable Rememb
 
 Library and chat attachments accept PDF, DOCX, PPTX, XLSX, ODT, EPUB, HTML and UTF-8 files including CSV, Markdown and code. Chat accepts up to four documents at once. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
 
-Imports are snapshots. Use **Replace** beside a document to select a newer file with the same name. The old index stays available until the new passages are ready. Linked chats keep the document ID. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. The database is unencrypted. After setup, searches and answers work offline.
+Imports are snapshots. Use **Replace** beside a document to select a newer file with the same name. The old index stays available until the new passages are ready. Linked chats keep the document ID. Removing a document deletes its indexed text and embeddings. The original file stays where it was. Saved chats keep their excerpts until you delete those chats. Database encryption is optional and off by default. After setup, searches and answers work offline.
 
 ## Paint by the fire
 
@@ -176,7 +176,7 @@ A mug lands on the bar. Someone tunes a lute. The rain gets louder every time th
 
 Open **Studio** on an Apple silicon Mac and choose **Tavern ambience**. Press **Install Small-SFX** if prompted, then **Generate audio**. Use **Small-Music** for a score, or try **Inventory chime** with Small-SFX for a short game sound. The examples set a seed. Keep it while you change one detail, or clear it for a fresh take.
 
-Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **Stop generating** keeps your last take. **Save WAV** writes a stereo 44.1 kHz file. **History** keeps completed takes in the local, unencrypted database. Open a take to replay it or restore its settings. The trash button asks for confirmation. Deleting a take leaves exported WAVs alone.
+Choose 1–120 seconds. Listen, scrub through the waveform or loop the clip. **Stop generating** keeps your last take. **Save WAV** writes a stereo 44.1 kHz file. **History** keeps completed takes in the local database. Open a take to replay it or restore its settings. The trash button asks for confirmation. Deleting a take leaves exported WAVs alone.
 
 Choose from nine **Presets** across ambience, game effects and background music. Try **Rain at the window** with Small-SFX. If you have local chat models installed, pick a writer such as Qwen 3.5 2B or 4B and click **Improve prompt**. Compare the suggestion with your own words, then accept or keep the original. Choosing a writer here leaves your chat model unchanged.
 
@@ -322,3 +322,11 @@ Import a PNG or JPEG, use the latest result or extend its edges. Paint a red mas
 ### Studio editing
 
 Open a take to trim by dragging on the waveform or entering seconds. Set fades, layer another recording, normalise and crossfade the loop boundary. Preview or export WAV or AIFF. The original stays unchanged. Playlists link to history, so star takes you want to keep. Project creative boards also use links. Pick a Kokoro voice to export replies as WAV, or hold Alt or Option + Space to dictate into chat.
+
+### Home and projects
+
+Choose the Ashkeeper logo to open Home. Use Command K on Mac or Control K elsewhere to find commands, documents, chats, projects, models and Cinders. Settings → Appearance and shortcuts lets you change the keys, theme, spacing, text size, reading width, motion and startup view. Chat stays the default. Drag the sidebar edge to resize it. Escape exits focus mode.
+
+Inside a project, search titles and notebook text, write Markdown notes, pick a cover or view recent creations. Project files are unencrypted SQLite snapshots. They include chats outside Trash, attachments, project memories, linked collections (including shared collections) with indexed text and vectors, and project or linked group media. Original documents, global memories, models and folder watches stay separate. Only import files you trust. Copies get fresh IDs, new collection names and starred media. Choose an unused filename when exporting.
+
+Settings → About checks GitHub Releases only when requested. A release can be older than the main branch. Installers are still manual. Back up your data before switching versions.

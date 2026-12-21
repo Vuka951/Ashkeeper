@@ -1,7 +1,17 @@
 import { createContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
+export type Page = { id: string; title: string; text: string };
+export type Space = {
+  icon?: string;
+  folder?: string;
+  cover?: number;
+  pages?: Page[];
+  style?: string;
+  kind?: "music" | "sfx" | "";
+};
 export type Project = {
+  workspace?: Space;
   id: string;
   name: string;
   instructions: string;

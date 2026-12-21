@@ -1,3 +1,4 @@
+import { exportFile } from "../../lib/utils/export";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -60,6 +61,51 @@ export default function Memories({
     select(undefined);
     write(undefined);
   }
+  const [incoming, review] = useState<
+    Pick<Memory, "text" | "expires" | "tag">[]
+  >([]);
+  const transfer = useMutation({
+    mutationFn: async (action: "merge" | "export" | File) => {
+      if (action === "export") {
+        return (await exportFile(
+          "json",
+          JSON.stringify(
+            rows.map(({ text, expires, tag }) => ({ text, expires, tag })),
+            null,
+            2,
+          ),
+        ))
+          ? "Memories exported."
+          : "";
+      }
+      if (action === "merge") {
+        const count = await invoke<number>("import_memories", {
+          project,
+          notes: incoming,
+        });
+        review([]);
+        await notes.refetch();
+        return "Imported " + count + " new memories.";
+      }
+      review([]);
+      if (action.size > 128000) throw Error("Choose a smaller JSON file.");
+      const data = JSON.parse(await action.text());
+      if (
+        !Array.isArray(data) ||
+        !data.length ||
+        !data.every(
+          (n) =>
+            typeof n?.text === "string" &&
+            n.text.trim() &&
+            (n.tag == null || typeof n.tag === "string") &&
+            (n.expires == null || Number.isSafeInteger(n.expires)),
+        )
+      )
+        throw Error("Choose a memory JSON export.");
+      review(data);
+      return "";
+    },
+  });
   const editing = draft !== undefined;
   const error = change.error || notes.error;
   return (
@@ -78,10 +124,12 @@ export default function Memories({
           Use in
           <select
             className={LABELED_FIELD}
-            disabled={!!selected}
+            disabled={!!selected || transfer.isPending}
             value={scope}
             onChange={(e) => {
               change.reset();
+              review([]);
+              transfer.reset();
               setScope(e.target.value);
             }}
           >
@@ -98,6 +146,54 @@ export default function Memories({
             ? "Only chats in this project use these notes. Global memories still apply."
             : "These notes apply to general chats and every project."}
         </p>
+        {!editing && (
+          <details>
+            <summary className="cursor-pointer text-ember">
+              Transfer memories
+            </summary>
+            <p className="my-2 text-muted">
+              JSON exports are unencrypted. Review notes before adding them to
+              the selected scope. Expired and duplicate notes are skipped.
+            </p>
+            <fieldset disabled={transfer.isPending}>
+              <button
+                className={BUTTON}
+                disabled={!rows.length}
+                onClick={() => transfer.mutate("export")}
+              >
+                Export JSON
+              </button>
+              <label className="block">
+                Import memory JSON
+                <input
+                  className={LABELED_FIELD}
+                  type="file"
+                  accept=".json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) transfer.mutate(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {incoming.map((n, i) => (
+                <p key={i} className="my-2 whitespace-pre-wrap wrap-anywhere">
+                  {n.text}
+                </p>
+              ))}
+              {incoming.length > 0 && (
+                <button
+                  className={ACTION}
+                  onClick={() => transfer.mutate("merge")}
+                >
+                  Add reviewed memories
+                </button>
+              )}
+            </fieldset>
+            {transfer.error && <p role="alert">{String(transfer.error)}</p>}
+            {transfer.data && <p role="status">{transfer.data}</p>}
+          </details>
+        )}
         {error && (
           <p role="alert" className="text-danger">
             {String(error)}

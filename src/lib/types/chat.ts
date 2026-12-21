@@ -78,6 +78,9 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "home"
+  | "appearance"
+  | "palette"
   | "explore"
   | "offline"
   | "setup"

@@ -1,3 +1,7 @@
+import Appearance, { preference } from "./components/shared/Appearance";
+import type { Navigation } from "./components/shared/Home";
+import Reader from "./components/library/Reader";
+const Home = lazy(() => import("./components/shared/Home"));
 import { invoke } from "@tauri-apps/api/core";
 import { readProfile } from "./lib/utils/inference";
 import { Search } from "lucide-react";
@@ -52,6 +56,14 @@ import Sheet from "./components/shared/Sheet";
 import Cinders from "./components/chat/Cinders";
 
 export default function App() {
+  const [home, showHome] = useState(() => preference("start") === "Home");
+  const [reader, read] = useState<number>();
+  const [focus, concentrate] = useState(false);
+  function toggleFocus() {
+    concentrate(!focus);
+    if (!focus) showHome(false);
+    setPanel(null);
+  }
   const projects = useQuery(projectOptions);
   const [projectId, setProjectId] = useState(
     () => localStorage.getItem("project") ?? undefined,
@@ -89,9 +101,13 @@ export default function App() {
         activate: false,
       }),
   });
-  const studio = useStudio(panel === "studio" || panel === "audio-revision");
+  const studio = useStudio(
+    panel === "studio" || panel === "audio-revision",
+    project,
+  );
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
+    project,
   );
   const [notice, dismiss] = useState(() =>
     localStorage.getItem("restore.notice"),
@@ -229,6 +245,7 @@ export default function App() {
   }
   function choose(c?: ChatSummary) {
     if (blocked) return;
+    showHome(false);
     if (voice.speak.isPending) voice.cancel();
     voice.clear();
     if (c) chat.load.mutate(c);
@@ -250,13 +267,33 @@ export default function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toUpperCase() === preference("commands") &&
+        !blocked &&
+        !reader &&
+        !e.defaultPrevented &&
+        (!panel || panel === "palette")
+      ) {
+        e.preventDefault();
+        setPanel(panel ? null : "palette");
+        return;
+      }
+      if (!panel && focus && e.key === "Escape") {
+        concentrate(false);
+        return;
+      }
+      if (
         panel ||
         e.defaultPrevented ||
         (e.target instanceof Element &&
           e.target.closest('[role="dialog"], [role="menu"]'))
       )
         return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !blocked) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toUpperCase() === preference("create") &&
+        !blocked
+      ) {
         e.preventDefault();
         choose();
       }
@@ -295,12 +332,58 @@ export default function App() {
       </main>
     );
   const manage = () => setPanel("models");
+  const nav: Navigation = {
+    chats: chat.history.data,
+    projects: projects.data,
+    models: models.data,
+    model,
+    open: (p) => {
+      if (innerWidth < 768) setOpen(false);
+      if (p === "home") {
+        showHome(true);
+        setPanel(null);
+      } else {
+        if (p && p !== "appearance" && p !== "settings") showHome(false);
+        setPanel(p);
+      }
+    },
+    read: (id) => {
+      close();
+      read(id);
+    },
+    focus: toggleFocus,
+    select: (id) => {
+      select(id);
+      showHome(false);
+      close();
+    },
+    project: (id) => {
+      activate(id);
+      chat.select(undefined, id);
+      showHome(false);
+      setPanel("workspace");
+      if (innerWidth < 768) setOpen(false);
+    },
+    chat: (c) => {
+      close();
+      if (c && c.project !== project?.id) activate(c.project);
+      choose(c);
+    },
+    use: (c) => {
+      showHome(false);
+      chat.setCinder(c);
+      if ("starter" in c && typeof c.starter === "string" && !chat.text.trim())
+        chat.setText(c.starter);
+      close();
+    },
+  };
+
   return (
     <ProjectContext.Provider value={project}>
       <Suspense fallback={<p role="status">Opening…</p>}>
         <div className="flex h-dvh overflow-hidden">
           <Sidebar
-            open={open}
+            open={open && !focus}
             collapse={() => setOpen(false)}
             chats={chat.history.data.filter((c) => c.project === project?.id)}
             projectName={project?.name}
@@ -315,9 +398,10 @@ export default function App() {
                 voice.speak.isPending
               )
                 voice.cancel();
-              setPanel(next);
+              nav.open(next);
             }}
             temporary={() => {
+              showHome(false);
               if (voice.speak.isPending) voice.cancel();
               chat.select(undefined, project?.id, true, true);
               if (innerWidth < 768) setOpen(false);
@@ -329,62 +413,90 @@ export default function App() {
               setPanel("delete");
             }}
           />
-          <main className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-16 shrink-0 items-center gap-1 px-4">
+          {home && (
+            <main className="flex-1 min-w-0 overflow-y-auto">
               {!open && (
-                <>
+                <button
+                  className={ICON + " m-2"}
+                  aria-label="Show sidebar"
+                  onClick={() => setOpen(true)}
+                >
+                  <PanelLeft size={18} />
+                </button>
+              )}
+              <Home nav={nav} palette={false} />
+            </main>
+          )}
+          {panel === "palette" && <Home nav={nav} palette />}
+          {panel === "appearance" && <Appearance close={close} />}
+          {reader != null && (
+            <Reader book={reader} close={() => read(undefined)} />
+          )}
+          <main className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+            {focus ? (
+              <button
+                className={BUTTON + " self-end m-2 text-muted"}
+                onClick={toggleFocus}
+              >
+                Exit focus
+              </button>
+            ) : (
+              <header className="flex h-16 shrink-0 items-center gap-1 px-4">
+                {!open && (
+                  <>
+                    <button
+                      className={ICON}
+                      title="Show sidebar"
+                      aria-label="Show sidebar"
+                      onClick={() => setOpen(true)}
+                    >
+                      <PanelLeft size={18} />
+                    </button>
+                    <button
+                      className={ICON}
+                      title="New chat"
+                      aria-label="New chat"
+                      onClick={() => choose()}
+                      disabled={blocked}
+                    >
+                      <SquarePen size={18} />
+                    </button>
+                  </>
+                )}
+                <ModelMenu
+                  imageDownloading={canvas.download.isPending}
+                  install={install}
+                  models={models.data}
+                  selected={model}
+                  select={select}
+                  manage={manage}
+                  busy={blocked}
+                />
+                {project && (
                   <button
-                    className={ICON}
-                    title="Show sidebar"
-                    aria-label="Show sidebar"
-                    onClick={() => setOpen(true)}
-                  >
-                    <PanelLeft size={18} />
-                  </button>
-                  <button
-                    className={ICON}
-                    title="New chat"
-                    aria-label="New chat"
-                    onClick={() => choose()}
                     disabled={blocked}
+                    className={BUTTON + " min-w-0 text-ember"}
+                    title="Project workspace"
+                    onClick={() => setPanel("workspace")}
                   >
-                    <SquarePen size={18} />
+                    <span className="truncate">{project.name}</span>
                   </button>
-                </>
-              )}
-              <ModelMenu
-                imageDownloading={canvas.download.isPending}
-                install={install}
-                models={models.data}
-                selected={model}
-                select={select}
-                manage={manage}
-                busy={blocked}
-              />
-              {project && (
-                <button
-                  disabled={blocked}
-                  className={BUTTON + " min-w-0 text-ember"}
-                  title="Project workspace"
-                  onClick={() => setPanel("workspace")}
-                >
-                  <span className="truncate">{project.name}</span>
-                </button>
-              )}
-              <div className="ml-auto flex items-center">
-                <button
-                  className={ICON}
-                  title="Explore"
-                  aria-label="Explore"
-                  disabled={blocked}
-                  onClick={() => setPanel("explore")}
-                >
-                  <Search size={17} />
-                </button>
-                <Downloads always />
-                <LocalStatus />
-              </div>
-            </header>
+                )}
+                <div className="ml-auto flex items-center">
+                  <button
+                    className={ICON}
+                    title="Explore"
+                    aria-label="Explore"
+                    disabled={blocked}
+                    onClick={() => setPanel("explore")}
+                  >
+                    <Search size={17} />
+                  </button>
+                  <Downloads always />
+                  <LocalStatus />
+                </div>
+              </header>
+            )}
             {panel === "explore" && (
               <Explore
                 chat={chat}

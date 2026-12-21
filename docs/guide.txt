@@ -53,10 +53,10 @@ Favourites and collections
 Star an image or recording to keep it outside the recent history limit. Use the folder button to organise favourites. Projects can open a favourite collection first. Clear the filters in History to see everything. Changing Keep affects unstarred items after the next generation.
 
 Privacy and deletion
-Chats, memories and Library text live in a local unencrypted database. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
+Chats, memories and Library text live in a local database. Password protection and idle locking are optional and off by default. Drafts and preferences outside the database are not encrypted. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
 
 Data and storage
-Use Settings → Data and storage for a backup, restore, disk usage and retention. Keep the passphrase for an encrypted backup. Keep original files and models separately. Automatic backups and the live database are unencrypted. Use Temporary chat to skip chat history, drafts and saved memories.
+Use Settings → Data and storage for a backup, restore, disk usage and retention. Keep the passphrase for an encrypted backup. Keep original files and models separately. Enabling database encryption also protects new automatic backups. Use Temporary chat to skip chat history, drafts and saved memories.
 
 Folder imports and sources
 Choose a folder in Library to review new and changed files before indexing. Leave Library open for periodic checks. Reconnect after closing. Import DOCX, PPTX, XLSX, ODT, EPUB, CSV or HTML files too. Open a cited passage to read nearby indexed text.
@@ -66,3 +66,15 @@ Click the project name above chat to browse conversations, documents, project me
 
 Canvas generation settings
 Open Generation settings to choose square, landscape or portrait. Set steps and guidance, describe details to avoid in Negative prompt or combine two compatible community LoRAs. Quick draft fixes steps and guidance. Choose up to four variations to render consecutive seeds. Find completed images in History.
+
+Drawing a reference
+In Canvas choose Paint reference. Draw the layout with lines, shapes or a brush, or load a picture. Use reference and describe the scene in your prompt. Adjust strength to control how far the result can depart from the sketch. Use a red mask to edit selected areas with a compatible engine.
+
+Explore and compare
+Open Explore to search across chats, documents, projects, memories, Cinders and creative work. Use branch comparison to review different replies. Check citations in the reader. Keep the original PDF to reopen it.
+
+Home and commands
+Select the Ashkeeper logo for Home. Open the command palette with Command K on Mac or Control K elsewhere. Search for Appearance to change the theme, shortcuts and startup view. Escape leaves focus mode.
+
+Project files and notes
+Open a project workspace to create Markdown notes, pick a cover or duplicate your work. Project files include linked indexed collections and media, but not original documents or model files. Exports are unencrypted. Import creates a new copy. Only open project files you trust.

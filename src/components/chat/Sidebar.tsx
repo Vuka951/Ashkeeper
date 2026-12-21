@@ -6,6 +6,7 @@ import ExportChat from "./ExportChat";
 import Sheet from "../shared/Sheet";
 import { useEffect, useState } from "react";
 import {
+  Command,
   Settings,
   FolderKanban,
   BookOpen,
@@ -93,12 +94,29 @@ export default function Sidebar({
         className="absolute inset-0 z-10 bg-black/50 md:hidden"
         onClick={collapse}
       />
-      <aside className="absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar p-3 md:static">
+      <aside className="app-side absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar p-3 md:static">
         <div className="mb-6 flex h-10 [@media(max-height:620px)]:mb-2 items-center gap-2 pl-2">
-          <img alt="" className="size-8" src="/keeper.png" />
-          <span className="flex-1 font-display text-xl font-semibold tracking-tight">
-            Ashkeeper
-          </span>
+          <button
+            className={ROW + " flex-1 min-w-0 px-0!"}
+            aria-label="Home"
+            title="Home"
+            disabled={busy}
+            onClick={() => panel("home")}
+          >
+            <img alt="" className="size-8" src="/keeper.png" />
+            <span className="font-display text-xl font-semibold tracking-tight truncate">
+              Ashkeeper
+            </span>
+          </button>
+          <button
+            className={ICON}
+            aria-label="Command palette"
+            title="Command palette"
+            disabled={busy}
+            onClick={() => panel("palette")}
+          >
+            <Command size={16} />
+          </button>
           <button
             className={ICON}
             title="Hide sidebar"
@@ -303,6 +321,41 @@ export default function Sidebar({
           </span>
         </div>
       </aside>
+      <div className="relative hidden w-0 md:block">
+        <button
+          aria-label="Resize sidebar"
+          title="Resize sidebar"
+          className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-ember/25"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              const size = Math.min(390, Math.max(220, e.clientX));
+              document.documentElement.style.setProperty(
+                "--sidebar-size",
+                size + "px",
+              );
+              localStorage.setItem("side.width", String(size));
+            }
+          }}
+          onKeyDown={(e) => {
+            if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+              const size = Math.min(
+                390,
+                Math.max(
+                  220,
+                  (Number(localStorage.getItem("side.width")) || 256) +
+                    (e.key === "ArrowLeft" ? -12 : 12),
+                ),
+              );
+              document.documentElement.style.setProperty(
+                "--sidebar-size",
+                size + "px",
+              );
+              localStorage.setItem("side.width", String(size));
+            }
+          }}
+        />
+      </div>
       {exporting && (
         <ExportChat id={exporting} close={() => exportChat(undefined)} />
       )}

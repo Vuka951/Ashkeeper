@@ -108,6 +108,11 @@ pub(crate) fn convert(s: &Store, current: &str, next: &str) -> Result<(), String
     .map_err(err)?;
     db.execute_batch("BEGIN EXCLUSIVE; SELECT sqlcipher_export('converted');")
         .map_err(err)?;
+    let version: u32 = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(err)?;
+    db.execute_batch(&format!("PRAGMA converted.user_version={version}"))
+        .map_err(err)?;
     let check: String = db
         .query_row("PRAGMA converted.integrity_check", [], |r| r.get(0))
         .map_err(err)?;

@@ -189,6 +189,8 @@ fn dimensions(xl: bool, c: &Controls) -> (u32, u32) {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
     #[serde(default)]
     controls: Controls,
     description: Option<String>,
@@ -598,6 +600,7 @@ pub async fn example(
 ) -> Result<(), String> {
     let binary = executable("sd-cli").ok_or("Missing image engine.")?;
     let req = Request {
+        project: None,
         controls: Controls::default(),
         variant,
         quick: checkpoint.is_none(),
@@ -761,7 +764,7 @@ mod tests {
             install(dir.path(), download, Channel::new(|_| Ok(())))
                 .await
                 .unwrap();
-            let req = Request {controls:Controls::default(),description:None,preset:None,model_name:None,lora_name:None,
+            let req = Request {project:None,controls:Controls::default(),description:None,preset:None,model_name:None,lora_name:None,
                 variant: Variant::Dreamshaper,
                 checkpoint:None, community:None,lora: Some(serde_json::from_value(value).unwrap()),
                 prompt: description.into(),
@@ -837,6 +840,7 @@ mod tests {
     async fn local_canvas() {
         let dir = std::env::var("ASHKEEPER_TEST_IMAGES").unwrap();
         let req = Request {
+            project: None,
             controls: Controls {
                 landscape: true,
                 negative: "blurry".into(),

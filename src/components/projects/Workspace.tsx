@@ -1,3 +1,4 @@
+import Notebook from "./Notebook";
 import Board from "./Board";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { useHistorySettings } from "../../lib/queries/useHistorySettings";
 import type { Artwork } from "../../lib/queries/useCanvas";
 import type { RecordTake } from "../../lib/queries/useStudio";
 import { memories } from "../../lib/queries/memory";
-import { ROW, BUTTON } from "../../lib/constants/styles";
+import { ROW, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 import Reader from "../library/Reader";
 
@@ -67,16 +68,19 @@ export default function Workspace({
     studio = useHistorySettings("studio", !!p.studio);
   const images = useQuery({
     queryKey: ["workspace-images"],
-    enabled: !!p.canvas,
+    enabled: true,
     staleTime: 0,
     queryFn: () => invoke<Artwork[]>("canvas_history"),
   });
   const audio = useQuery({
     queryKey: ["studio-history"],
-    enabled: !!p.studio,
+    enabled: true,
     staleTime: 0,
     queryFn: () => invoke<RecordTake[]>("studio_history"),
   });
+  const [query, filter] = useState("");
+  const match = (s: string) =>
+    s.toLowerCase().includes(query.trim().toLowerCase());
   const error =
     library.error ||
     memory.error ||
@@ -98,6 +102,28 @@ export default function Workspace({
           Manage memories
         </button>
       </div>
+      <label className="block my-3 text-sm">
+        Search project
+        <input
+          className={LABELED_FIELD}
+          value={query}
+          onChange={(e) => filter(e.target.value)}
+        />
+      </label>
+      <Notebook
+        key={p.id}
+        p={p}
+        match={match}
+        images={(images.data ?? []).filter(
+          (i) =>
+            i.request.project === p.id ||
+            canvas.groups[i.id]?.includes(p.canvas),
+        )}
+        audio={(audio.data ?? []).filter(
+          (t) => t.project === p.id || studio.groups[t.id]?.includes(p.studio),
+        )}
+        insert={insert}
+      />
       <Board
         project={p}
         cards={[
@@ -136,7 +162,11 @@ export default function Workspace({
             ),
           })),
           ...(images.data ?? [])
-            .filter((i) => canvas.groups[i.id]?.includes(p.canvas))
+            .filter(
+              (i) =>
+                i.request.project === p.id ||
+                canvas.groups[i.id]?.includes(p.canvas),
+            )
             .map((i) => ({
               id: "image:" + i.id,
               kind: "Canvas",
@@ -150,7 +180,10 @@ export default function Workspace({
               ),
             })),
           ...(audio.data ?? [])
-            .filter((t) => studio.groups[t.id]?.includes(p.studio))
+            .filter(
+              (t) =>
+                t.project === p.id || studio.groups[t.id]?.includes(p.studio),
+            )
             .map((t) => ({
               id: "audio:" + t.id,
               kind: "Studio",
@@ -193,27 +226,31 @@ export default function Workspace({
         </section>
         <section>
           <h3>Conversations · {chats.length}</h3>
-          {chats.map((c) => (
-            <button
-              key={c.id}
-              className={ROW + " w-full text-left"}
-              onClick={() => load(c)}
-            >
-              {c.title}
-            </button>
-          ))}
+          {chats
+            .filter((c) => match(c.title))
+            .map((c) => (
+              <button
+                key={c.id}
+                className={ROW + " w-full text-left"}
+                onClick={() => load(c)}
+              >
+                {c.title}
+              </button>
+            ))}
         </section>
         <section>
           <h3>Documents · {docs.length}</h3>
-          {docs.map((d) => (
-            <button
-              key={d.id}
-              className={ROW + " w-full text-left"}
-              onClick={() => read(d.id)}
-            >
-              {d.name}
-            </button>
-          ))}
+          {docs
+            .filter((d) => match(d.name))
+            .map((d) => (
+              <button
+                key={d.id}
+                className={ROW + " w-full text-left"}
+                onClick={() => read(d.id)}
+              >
+                {d.name}
+              </button>
+            ))}
           <button
             className={BUTTON + " text-ember"}
             onClick={() => open("library")}
@@ -230,21 +267,25 @@ export default function Workspace({
             ))}
         </section>
         <section>
-          <h3>Canvas · {p.canvas || "No collection linked"}</h3>
-          {p.canvas &&
-            images.data
-              ?.filter((i) => canvas.groups[i.id]?.includes(p.canvas))
-              .map((i) => (
-                <details key={i.id}>
-                  <summary className="cursor-pointer">
-                    {i.request.description}
-                  </summary>
-                  <img
-                    src={"data:image/png;base64," + i.thumbnail}
-                    alt={i.request.description}
-                  />
-                </details>
-              ))}
+          <h3>Canvas · {p.canvas || "Project creations"}</h3>
+          {images.data
+            ?.filter(
+              (i) =>
+                match(i.request.description) &&
+                (i.request.project === p.id ||
+                  canvas.groups[i.id]?.includes(p.canvas)),
+            )
+            .map((i) => (
+              <details key={i.id}>
+                <summary className="cursor-pointer">
+                  {i.request.description}
+                </summary>
+                <img
+                  src={"data:image/png;base64," + i.thumbnail}
+                  alt={i.request.description}
+                />
+              </details>
+            ))}
           <button
             className={BUTTON + " text-ember"}
             onClick={() => open("canvas")}
@@ -253,11 +294,16 @@ export default function Workspace({
           </button>
         </section>
         <section>
-          <h3>Studio · {p.studio || "No collection linked"}</h3>
-          {p.studio &&
-            audio.data
-              ?.filter((i) => studio.groups[i.id]?.includes(p.studio))
-              .map((t) => <Recording key={t.id} take={t} />)}
+          <h3>Studio · {p.studio || "Project creations"}</h3>
+          {audio.data
+            ?.filter(
+              (i) =>
+                match(i.prompt) &&
+                (i.project === p.id || studio.groups[i.id]?.includes(p.studio)),
+            )
+            .map((t) => (
+              <Recording key={t.id} take={t} />
+            ))}
           <button
             className={BUTTON + " text-ember"}
             onClick={() => open("studio")}

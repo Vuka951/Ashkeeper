@@ -11,6 +11,12 @@ impl Store {
     pub fn init(&self) -> Result<(), String> {
         std::fs::create_dir_all(self.0.join("models")).map_err(|e| e.to_string())?;
         let mut db = self.open()?;
+        let schema: u32 = db
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(err)?;
+        if schema > 1 {
+            return Err("This database requires a newer release of Ashkeeper.".into());
+        }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS cleanup(id INTEGER PRIMARY KEY,trash INTEGER,keep INTEGER);INSERT OR IGNORE INTO cleanup VALUES(1,30,0);CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS chat_trash(id TEXT PRIMARY KEY, expires INTEGER NOT NULL);
@@ -55,6 +61,9 @@ impl Store {
             index_text(&tx, &chat)?;
             tx.execute("UPDATE chats SET updated=updated WHERE id=?1", [chat.id])
                 .map_err(err)?;
+        }
+        if schema == 0 {
+            tx.execute_batch("CREATE INDEX IF NOT EXISTS recent_chats ON chat_list(pinned DESC,updated DESC); CREATE INDEX IF NOT EXISTS memory_scope ON memories(project); PRAGMA user_version=1;").map_err(err)?;
         }
         tx.commit().map_err(err)?;
         crate::retention::init(&mut db).map_err(|e| e.to_string())
@@ -363,6 +372,24 @@ pub struct Project {
     model: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     board: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace: Option<Workspace>,
+}
+#[derive(Deserialize, Serialize, Default)]
+#[serde(default)]
+struct Workspace {
+    icon: String,
+    folder: String,
+    cover: Option<i64>,
+    pages: Vec<Page>,
+    style: String,
+    kind: String,
+}
+#[derive(Deserialize, Serialize)]
+struct Page {
+    id: String,
+    title: String,
+    text: String,
 }
 fn projects(s: &Store) -> Result<Vec<Project>, String> {
     let db = s.open()?;

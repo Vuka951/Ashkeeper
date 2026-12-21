@@ -1,0 +1,86 @@
+import { useState } from "react";
+import Sheet from "./Sheet";
+import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
+
+const choices = {
+  theme: ["Theme", "Dark", "Light", "System"],
+  accent: ["Accent", "Ember", "Mint", "Lavender", "Sky"],
+  font: ["Text size", "Default", "Small", "Large"],
+  reading: ["Chat width", "Default", "Narrow", "Wide"],
+  spacing: ["Spacing", "Comfortable", "Compact"],
+  motion: ["Motion", "System", "Reduced"],
+  start: ["Open on startup", "Chat", "Home"],
+  commands: ["Command palette shortcut", "K", "J", "P"],
+  create: ["New chat shortcut", "N", "B", "Y"],
+};
+type Key = keyof typeof choices;
+const keys = Object.keys(choices) as Key[];
+export function preference(k: Key) {
+  const value = localStorage.getItem("appearance." + k) ?? "";
+  return choices[k].slice(1).includes(value) ? value : choices[k][1];
+}
+export function appearance() {
+  const root = document.documentElement;
+  for (const k of keys) root.dataset[k] = preference(k);
+  root.dataset.light = String(
+    preference("theme") === "Light" ||
+      (preference("theme") === "System" &&
+        matchMedia("(prefers-color-scheme: light)").matches),
+  );
+  root.style.setProperty(
+    "--sidebar-size",
+    Math.min(
+      390,
+      Math.max(220, Number(localStorage.getItem("side.width")) || 256),
+    ) + "px",
+  );
+  window.dispatchEvent(new Event("appearance"));
+}
+export default function Appearance({ close }: { close: () => void }) {
+  const [, refresh] = useState(0);
+  function update() {
+    appearance();
+    refresh((n) => n + 1);
+  }
+  return (
+    <Sheet
+      title="Appearance and shortcuts"
+      description="Changes are saved on this device. Use Command on Mac or Control on Windows and Linux with the selected shortcut keys."
+      close={close}
+    >
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        {keys.map((k) => (
+          <label key={k}>
+            {choices[k][0]}
+            <select
+              value={preference(k)}
+              className={LABELED_FIELD}
+              onChange={(e) => {
+                localStorage.setItem("appearance." + k, e.target.value);
+                update();
+              }}
+            >
+              {choices[k].slice(1).map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      <p className="my-3 text-caption text-muted">
+        Drag the sidebar edge to resize it. Use the command palette to enter
+        focus mode. Escape exits focus mode.
+      </p>
+      <button
+        className={BUTTON + " text-ember"}
+        onClick={() => {
+          keys.forEach((k) => localStorage.removeItem("appearance." + k));
+          localStorage.removeItem("side.width");
+          update();
+        }}
+      >
+        Restore defaults
+      </button>
+    </Sheet>
+  );
+}

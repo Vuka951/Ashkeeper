@@ -30,6 +30,21 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
         )?;
     }
     if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(1)", [])? == 0 {
+        // Refresh only an untouched bundled guide. Preserve replacements and deletions.
+        if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(50)", [])? == 1 {
+            use rusqlite::OptionalExtension;
+            use sha2::{Digest, Sha256};
+            let guide:Option<i64>=tx.query_row("SELECT id FROM books WHERE name='Ashkeeper guide' AND shelf='Getting started' AND id NOT IN(SELECT book FROM fingerprints)",[],|r|r.get(0)).optional()?;
+            if let Some(book) = guide {
+                let text:String=tx.query_row("SELECT coalesce(group_concat(content,char(10)||char(10)),'') FROM (SELECT content FROM passages WHERE book=?1 ORDER BY part)",[book],|r|r.get(0))?;
+                if format!("{:x}", Sha256::digest(text.as_bytes()))
+                    == "f686472a2978d76ecc1bcb95b723828adba28342fe7e4e1651c400d1eadcae06"
+                {
+                    tx.execute("DELETE FROM passages WHERE book=?1", [book])?;
+                    write_guide(&tx, book)?;
+                }
+            }
+        }
         return tx.commit();
     }
     let id = uuid::Uuid::new_v4().to_string();
@@ -60,20 +75,25 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
     )? == 1
     {
         let book = tx.last_insert_rowid();
-        for (i, (part, v)) in GUIDE
-            .replace("\r\n", "\n")
-            .trim()
-            .split("\n\n")
-            .zip(VECTORS.chunks(DIM))
-            .enumerate()
-        {
-            tx.execute(
-                "INSERT INTO passages(book,part,content,vector) VALUES(?1,?2,?3,?4)",
-                params![book, i + 1, part, v],
-            )?;
-        }
+        write_guide(&tx, book)?;
     }
     tx.commit()
+}
+
+fn write_guide(tx: &rusqlite::Transaction<'_>, book: i64) -> rusqlite::Result<()> {
+    for (i, (part, v)) in GUIDE
+        .replace("\r\n", "\n")
+        .trim()
+        .split("\n\n")
+        .zip(VECTORS.chunks(DIM))
+        .enumerate()
+    {
+        tx.execute(
+            "INSERT INTO passages(book,part,content,vector) VALUES(?1,?2,?3,?4)",
+            params![book, i + 1, part, v],
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
