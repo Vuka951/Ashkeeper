@@ -10,6 +10,9 @@ export function memories(project?: string) {
   return invoke<Memory[]>("memories", { project: project ?? null });
 }
 export function memoryContext(items: Memory[], project?: string) {
+  const rank = (m: Memory) =>
+    m.tag?.startsWith("High · ") ? 0 : m.tag?.startsWith("Low · ") ? 2 : 1;
+  items = items.slice().sort((a, b) => rank(a) - rank(b));
   const global = items.filter((m) => m.project === null).map((m) => m.text);
   const local = project
     ? items.filter((m) => m.project === project).map((m) => m.text)

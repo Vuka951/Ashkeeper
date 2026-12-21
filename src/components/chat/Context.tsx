@@ -1,0 +1,289 @@
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { memories } from "../../lib/queries/memory";
+import { infer, recap, type Preferences } from "../../lib/queries/intelligence";
+import { useRecord } from "../../lib/queries/work";
+import type { useChat } from "../../lib/queries/useChat";
+import {
+  ACTION,
+  BUTTON,
+  CHECKBOX,
+  LABELED_FIELD,
+} from "../../lib/constants/styles";
+import { readProfile } from "../../lib/utils/inference";
+export default function Context({
+  chat,
+  model,
+  close,
+}: {
+  chat: ReturnType<typeof useChat>;
+  model: string;
+  close: () => void;
+}) {
+  const c = chat.active!,
+    messages = c.messages;
+  const [prefs, set] = useState<Preferences>(messages[0]?.preferences ?? {}),
+    [find, search] = useState(""),
+    [replacement, replace] = useState(""),
+    [suggestion, review] = useState("");
+  const snippets = useRecord<string[]>(c.project ?? "", "snippets", []);
+  const notes = useQuery({
+    queryKey: ["memories", c.project ?? null],
+    queryFn: () => memories(c.project),
+    staleTime: 0,
+  });
+  const [name, rename] = useState(c.title);
+  const stats = messages.at(-1)?.stats,
+    limit = stats?.context ?? readProfile(model).runtime.context;
+  const used =
+    (stats?.prompt_tokens ??
+      Math.ceil(messages.reduce((n, m) => n + m.content.length, 0) / 4)) +
+    (stats?.completion_tokens ?? 0);
+  const run = useMutation({
+    mutationFn: async (action: string) => {
+      if (action === "summary")
+        set({ ...prefs, summary: await recap(model, messages) });
+      if (action === "save") {
+        await chat.updateContext(prefs);
+        if (name.trim() && name !== c.title)
+          await chat.organize.mutateAsync({ ...c, title: name.trim() });
+        close();
+      }
+      if (action === "suggest")
+        review(
+          (
+            await infer(
+              model,
+              "Suggest one durable preference explicitly stated by the user. Return only the short note, no guesses.",
+              messages
+                .filter((m) => m.role === "user")
+                .map((m) => m.content)
+                .join("\n"),
+            )
+          ).slice(0, 500),
+        );
+      if (action === "remember") {
+        await invoke("save_memory", {
+          project: c.project ?? null,
+          id: null,
+          text: suggestion,
+          tag: "Reviewed",
+          days: 0,
+        });
+        await notes.refetch();
+        review("");
+      }
+      if (action === "replace") {
+        await chat.replaceCopy(find, replacement);
+        close();
+      }
+    },
+  });
+  return (
+    <fieldset disabled={run.isPending} className="space-y-3 mt-4 text-sm">
+      <h3 className="text-ember">What the AI can see</h3>
+      <p>
+        {stats?.prompt_tokens == null ? "Estimate" : "Last turn"} ·{" "}
+        {Math.round((100 * used) / limit)}% of {limit} tokens ·{" "}
+        {Math.max(0, limit - used)} remaining
+      </p>
+      <progress className="w-full" max={limit} value={used} />
+      <details>
+        <summary className="cursor-pointer">Last assembled request</summary>
+        <pre className="whitespace-pre-wrap max-h-72 overflow-auto wrap-anywhere">
+          {chat.request?.id === c.id
+            ? chat.request.text
+            : "Available after sending a message in this session."}
+        </pre>
+      </details>
+      <div className="grid gap-3 grid-cols-2">
+        <label>
+          Conversation name
+          <input
+            className={LABELED_FIELD}
+            maxLength={65}
+            value={name}
+            onChange={(e) => rename(e.target.value)}
+          />
+        </label>
+        <label>
+          Folder
+          <input
+            className={LABELED_FIELD}
+            value={prefs.folder ?? ""}
+            maxLength={50}
+            onChange={(e) => set({ ...prefs, folder: e.target.value })}
+          />
+        </label>
+        <label>
+          Response style
+          <input
+            className={LABELED_FIELD}
+            maxLength={200}
+            value={prefs.style ?? ""}
+            onChange={(e) => set({ ...prefs, style: e.target.value })}
+          />
+        </label>
+        <label>
+          Response length
+          <select
+            className={LABELED_FIELD}
+            value={prefs.length ?? ""}
+            onChange={(e) => set({ ...prefs, length: e.target.value })}
+          >
+            <option value="">Model default</option>
+            <option>Brief</option>
+            <option>Balanced</option>
+            <option>Detailed</option>
+          </select>
+        </label>
+      </div>
+      <label className="block">
+        Conversation summary
+        <textarea
+          className={LABELED_FIELD}
+          maxLength={2000}
+          value={prefs.summary ?? ""}
+          onChange={(e) => set({ ...prefs, summary: e.target.value })}
+        />
+      </label>
+      <button
+        className={BUTTON + " text-ember"}
+        disabled={!model}
+        onClick={() => run.mutate("summary")}
+      >
+        Summarise locally
+      </button>
+      <label className="block">
+        <input
+          className={CHECKBOX}
+          type="checkbox"
+          checked={!!prefs.auto}
+          onChange={(e) => set({ ...prefs, auto: e.target.checked })}
+        />{" "}
+        Refresh every six exchanges using the chat model
+      </label>
+      <details>
+        <summary className="cursor-pointer">
+          Memory sources and exclusions
+        </summary>
+        <p>
+          Uncheck a memory to exclude it from future replies here. Your
+          conversation memory switch still applies.
+        </p>
+        {notes.data?.map((n) => (
+          <label key={n.id} className="block my-2">
+            <input
+              className={CHECKBOX}
+              type="checkbox"
+              checked={!prefs.excluded?.includes(n.id)}
+              onChange={(e) =>
+                set({
+                  ...prefs,
+                  excluded: e.target.checked
+                    ? prefs.excluded?.filter((id) => id !== n.id)
+                    : [...(prefs.excluded ?? []), n.id],
+                })
+              }
+            />{" "}
+            {n.text} ·{" "}
+            {messages.filter((m) => m.memoryIds?.includes(n.id)).length} replies
+            supplied
+          </label>
+        ))}
+        <button
+          className={BUTTON}
+          disabled={!model}
+          onClick={() => run.mutate("suggest")}
+        >
+          Suggest a memory
+        </button>
+        {suggestion && (
+          <>
+            <label className="block">
+              Review before saving
+              <textarea
+                className={LABELED_FIELD}
+                value={suggestion}
+                onChange={(e) => review(e.target.value)}
+              />
+            </label>
+            <button
+              className={ACTION}
+              disabled={!suggestion.trim()}
+              onClick={() => run.mutate("remember")}
+            >
+              Approve memory
+            </button>
+          </>
+        )}
+      </details>
+      <button className={ACTION} onClick={() => run.mutate("save")}>
+        Save conversation settings
+      </button>
+      <details>
+        <summary className="cursor-pointer">Find and replace in a copy</summary>
+        <label className="block">
+          Find literal text
+          <input
+            className={LABELED_FIELD}
+            value={find}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <label className="block">
+          Replace with
+          <input
+            className={LABELED_FIELD}
+            value={replacement}
+            onChange={(e) => replace(e.target.value)}
+          />
+        </label>
+        <button
+          className={BUTTON}
+          disabled={!find || !messages.some((m) => m.content.includes(find))}
+          onClick={() => run.mutate("replace")}
+        >
+          Create edited branch
+        </button>
+      </details>
+      <details>
+        <summary className="cursor-pointer">Reusable messages</summary>
+        <button
+          className={BUTTON}
+          disabled={!snippets.ready || !chat.text.trim()}
+          onClick={() =>
+            snippets.set([...new Set([...snippets.value, chat.text])])
+          }
+        >
+          Save current draft as template
+        </button>
+        {snippets.value.map((t, i) => (
+          <div key={i} className="flex gap-2">
+            <button
+              className={BUTTON + " truncate"}
+              onClick={() => {
+                chat.setText(chat.text + t);
+                close();
+              }}
+            >
+              {t.slice(0, 55)}
+            </button>
+            <button
+              className={BUTTON}
+              onClick={() =>
+                snippets.set(snippets.value.filter((x) => x !== t))
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      </details>
+      {(notes.error || run.error || snippets.error) && (
+        <p role="alert">{String(notes.error || run.error || snippets.error)}</p>
+      )}
+    </fieldset>
+  );
+}

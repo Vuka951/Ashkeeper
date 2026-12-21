@@ -175,6 +175,9 @@ test.beforeEach(async ({ page }) => {
                 installed: true,
                 books: JSON.parse(localStorage.getItem("testBooks") ?? "[]"),
               };
+            case "revisions":
+            case "watches":
+              return [];
             case "pin_folder":
               return;
             case "linked_folder":
@@ -2847,6 +2850,15 @@ for (const width of [1440, 580]) {
       });
       await click("Create project");
       await page.getByTitle("Project workspace").click();
+      await d.getByText(/Knowledge graph ·/).click();
+      await checkFormControls(d);
+      await d.getByLabel("Subject", { exact: true }).fill("Town");
+      await d.getByLabel("Relationship").fill("beside");
+      await d.getByLabel("Object", { exact: true }).fill("Shore");
+      await checkFormControls(d);
+      await d.getByRole("button", { name: "Add link" }).click();
+      await expect(d.getByText("Town → beside → Shore")).toBeVisible();
+      await d.getByText(/Knowledge graph ·/).click();
       await d.getByText("Project files and activity").click();
       await checkFormControls(d);
       await d.getByText("New note").click();
@@ -4197,6 +4209,12 @@ for (const width of [580, 1440])
       .first()
       .click();
     await expect(d.getByText("Unbookmark")).toBeVisible();
+    await d.getByRole("button", { name: "Context", exact: true }).click();
+    await checkFormControls(d);
+    await d.getByLabel("Response style").fill("Plain");
+    await d.getByText("Find and replace in a copy").click();
+    await d.getByLabel("Replace with").focus();
+    await checkFormControls(d);
     await d.getByText("Ask everything").click();
     await d.getByLabel("Search local sources").fill("lamp");
     await checkFormControls(d);

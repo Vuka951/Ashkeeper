@@ -128,7 +128,7 @@ const SHA: &str = "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e
 const SIZE: u64 = 639150592;
 const URL:&str="https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf";
 
-async fn encoder(s: &Store) -> Result<Encoder, String> {
+pub(crate) async fn encoder(s: &Store) -> Result<Encoder, String> {
     let p = path(s);
     if !p.is_file() {
         return Err("Download the search model in Library first.".into());
@@ -188,6 +188,7 @@ async fn index(
                 "Select the updated file with the same name as the original document.".into(),
             );
         }
+        tx.execute("INSERT INTO revisions(kind,owner,at,data) SELECT 'book',?1,unixepoch(),json_group_array(content) FROM (SELECT content FROM passages WHERE book=?1 ORDER BY part)",[id]).map_err(err)?;
         tx.execute("DELETE FROM passages WHERE book=?1", [id])
             .map_err(err)?;
         id

@@ -65,6 +65,11 @@ impl Store {
         tx.execute_batch("CREATE TABLE IF NOT EXISTS work(scope TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(scope,kind));
  CREATE TABLE IF NOT EXISTS pages(project TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(project,id));
  CREATE TRIGGER IF NOT EXISTS clear_workspace AFTER DELETE ON projects BEGIN DELETE FROM work WHERE scope=old.id; DELETE FROM pages WHERE project=old.id; END;").map_err(err)?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,owner INTEGER NOT NULL,at INTEGER NOT NULL,data TEXT NOT NULL);
+ CREATE TRIGGER IF NOT EXISTS memory_revision BEFORE UPDATE OF text ON memories WHEN old.text!=new.text BEGIN INSERT INTO revisions(kind,owner,at,data) VALUES('memory',old.id,unixepoch(),json_array(old.text));END;
+ CREATE TRIGGER IF NOT EXISTS clear_revisions AFTER DELETE ON memories BEGIN DELETE FROM revisions WHERE kind='memory' AND owner=old.id;END;
+ CREATE TRIGGER IF NOT EXISTS clear_versions AFTER DELETE ON books BEGIN DELETE FROM revisions WHERE kind='book' AND owner=old.id;END;
+ CREATE TRIGGER IF NOT EXISTS trim_versions AFTER INSERT ON revisions BEGIN DELETE FROM revisions WHERE kind=new.kind AND owner=new.owner AND id NOT IN(SELECT id FROM revisions WHERE kind=new.kind AND owner=new.owner ORDER BY id DESC LIMIT 5);END;").map_err(err)?;
         if schema == 0 {
             tx.execute_batch("CREATE INDEX IF NOT EXISTS recent_chats ON chat_list(pinned DESC,updated DESC); CREATE INDEX IF NOT EXISTS memory_scope ON memories(project); PRAGMA user_version=1;").map_err(err)?;
         }
@@ -792,4 +797,22 @@ fn separate_notebooks() {
             .unwrap(),
         0
     );
+}
+
+#[tauri::command]
+pub fn revisions(
+    store: State<Store>,
+    kind: String,
+    id: i64,
+) -> Result<Vec<serde_json::Value>, String> {
+    let db = store.open()?;
+    let mut stmt = db
+        .prepare("SELECT at,data FROM revisions WHERE kind=?1 AND owner=?2 ORDER BY id DESC")
+        .map_err(err)?;
+    let rows = stmt
+        .query_map(params![kind, id], |row| {
+            Ok(serde_json::json!({"at":row.get::<_,i64>(0)?,"text":row.get::<_,String>(1)?}))
+        })
+        .map_err(err)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
 }

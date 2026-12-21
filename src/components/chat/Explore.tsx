@@ -1,3 +1,4 @@
+import Context from "./Context";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -22,26 +23,41 @@ const sources = [
   "Canvas",
   "Studio",
 ];
-type Hit = { title: string; text: string; category: string };
-type Edge = { id: string; parent?: string; at?: number };
+type Hit = {
+  source?: string;
+  part?: number;
+  title: string;
+  text: string;
+  category: string;
+};
+type Edge = { folder?: string; id: string; parent?: string; at?: number };
 export default function Explore({
   chat,
   close,
   choose,
   models,
+  model,
+  openHit,
 }: {
   chat: ReturnType<typeof useChat>;
   close: () => void;
   choose: (c: ChatSummary) => void;
   models: Model[];
+  model: string;
+  openHit: (hit: Hit) => void;
 }) {
   const [tab, go] = useState(chat.active ? "Conversation" : "Ask everything"),
     [q, set] = useState(""),
     [scope, select] = useState(sources.slice(0, 2)),
     [picked, pick] = useState<Hit[]>([]),
     [bookmarks, filter] = useState(false);
+  const [semantic, enable] = useState(false);
   const result = useMutation({
-    mutationFn: () => invoke<Hit[]>("discover", { query: q, sources: scope }),
+    mutationFn: () =>
+      invoke<Hit[]>(semantic ? "semantic" : "discover", {
+        query: q,
+        sources: scope,
+      }),
   });
   const edges = useQuery({
     enabled: tab === "Branches",
@@ -74,8 +90,11 @@ export default function Explore({
       }
     },
   });
+  const [folder, chooseFolder] = useState("");
   const grouped = (chat.history.data ?? []).filter(
-    (c) => c.project === active?.project,
+    (c) =>
+      c.project === active?.project &&
+      (!folder || edges.data?.find((e) => e.id === c.id)?.folder === folder),
   );
   function tree(parent: string | undefined, seen: string[]): React.ReactNode {
     return grouped
@@ -128,7 +147,7 @@ export default function Explore({
     >
       <div className="flex flex-wrap gap-4 text-sm">
         {[
-          ...(active ? ["Conversation"] : []),
+          ...(active ? ["Conversation", ...(personal ? ["Context"] : [])] : []),
           ...(personal ? ["Branches", "Ask everything"] : []),
           "Compare models",
         ].map((name) => (
@@ -147,7 +166,10 @@ export default function Explore({
           </button>
         ))}
       </div>
-      {tab !== "Branches" && (
+      {tab === "Context" && active && (
+        <Context chat={chat} close={close} model={model} />
+      )}
+      {tab !== "Context" && tab !== "Branches" && (
         <label className="my-3 block text-sm">
           {tab === "Compare models"
             ? "Question"
@@ -237,6 +259,21 @@ export default function Explore({
       {tab === "Branches" && (
         <div className="mt-4 text-sm">
           {edges.error && <p role="alert">{String(edges.error)}</p>}
+          <label className="block my-3">
+            Conversation folder
+            <select
+              className={LABELED_FIELD}
+              value={folder}
+              onChange={(e) => chooseFolder(e.target.value)}
+            >
+              <option value="">All conversations</option>
+              {[
+                ...new Set(edges.data?.map((e) => e.folder).filter(Boolean)),
+              ].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
           {tree(undefined, [])}
           {other.error && <p role="alert">{String(other.error)}</p>}
           {other.data && active && (
@@ -248,7 +285,17 @@ export default function Explore({
                 >
                   <h3>{c.title}</h3>
                   {c.messages.map((m, i) => (
-                    <p key={i} className="mt-3">
+                    <p
+                      key={i}
+                      className={
+                        "mt-3 " +
+                        (m.content !==
+                        (c.id === active.id ? other.data : active)?.messages[i]
+                          ?.content
+                          ? "bg-hover text-ember"
+                          : "")
+                      }
+                    >
                       <strong>{m.model ?? m.role}</strong> · {m.content}
                     </p>
                   ))}
@@ -261,6 +308,20 @@ export default function Explore({
       {tab === "Ask everything" && (
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-3">
+            <label>
+              <input
+                className={CHECKBOX}
+                type="checkbox"
+                checked={semantic}
+                disabled={result.isPending}
+                onChange={(e) => {
+                  enable(e.target.checked);
+                  result.reset();
+                  pick([]);
+                }}
+              />{" "}
+              Search by meaning · recent chats and notebook pages
+            </label>
             {sources.map((s) => (
               <label key={s}>
                 <input
@@ -339,6 +400,17 @@ export default function Explore({
               />{" "}
               {h.category} · {h.title}
               <span className="block text-muted">{h.text}</span>
+              {h.source && (
+                <button
+                  className={BUTTON + " text-ember"}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openHit(h);
+                  }}
+                >
+                  Open source
+                </button>
+              )}
             </label>
           ))}
         </div>

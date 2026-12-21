@@ -90,6 +90,13 @@ export default function Library({
     watch: boolean;
     missing?: string[];
   }>();
+  const [watch, watchId] = useState<number>();
+  const watches = useQuery({
+    queryKey: ["watches"],
+    queryFn: () =>
+      invoke<{ id: number; shelf: string; root: string }[]>("watches"),
+    staleTime: 0,
+  });
   const [pinned, pin] = useState(
     localStorage.getItem("linked-folder") === "yes",
   );
@@ -98,7 +105,7 @@ export default function Library({
     let current = true;
     invoke<{ shelf: string; items: Item[]; missing: string[] } | null>(
       "linked_folder",
-      { activate: true },
+      { activate: true, watch },
     )
       .then((f) => {
         if (f && current) {
@@ -112,15 +119,22 @@ export default function Library({
     return () => {
       current = false;
     };
-  }, [pinned]);
+  }, [pinned, watch]);
   async function rememberFolder(on: boolean) {
     await invoke("pin_folder", {
+      watch,
       shelf: on ? folder?.shelf : null,
       names: on ? folder?.items.map((i) => i.name) : [],
     });
-    if (on) localStorage.setItem("linked-folder", "yes");
+    const list = (await watches.refetch()).data ?? [];
+    if (on || list.length) localStorage.setItem("linked-folder", "yes");
     else localStorage.removeItem("linked-folder");
-    pin(on);
+    if (!on) watchId(undefined);
+    pin(on || list.length > 0);
+    if (!on) {
+      link(undefined);
+      if (list.length) watchId(list[0].id);
+    }
   }
   const [reader, read] = useState<number>();
   const [notice, report] = useState("");
@@ -135,12 +149,16 @@ export default function Library({
         shelf: string;
         items: Item[];
         missing: string[];
-      } | null>("linked_folder", { activate: true });
+      } | null>("linked_folder", { activate: true, watch });
       if (f) link({ ...f, watch: true });
       return;
     }
     const items = await invoke<Item[] | null>("scan_folder", { choose });
     if (!items) return;
+    if (choose) {
+      watchId(undefined);
+      pin(false);
+    }
     hasFolder.current = true;
     link({
       shelf: choose ? collection.trim() : folder!.shelf,
@@ -299,6 +317,38 @@ export default function Library({
           {notice}
         </p>
       )}
+      {!!watches.data?.length && (
+        <div className="mb-3 text-sm">
+          Watched folders
+          {watches.data.map((w) => (
+            <button
+              disabled={!!busy}
+              key={w.id}
+              className={BUTTON + " block wrap-anywhere"}
+              onClick={() => {
+                if (pinned && watch === w.id) return;
+                link(undefined);
+                watchId(w.id);
+                pin(true);
+                fail("");
+              }}
+            >
+              {w.shelf} · {w.root}
+            </button>
+          ))}
+        </div>
+      )}
+      {books
+        .filter(
+          (b, i) =>
+            b.digest && books.slice(0, i).some((n) => n.digest === b.digest),
+        )
+        .map((b) => (
+          <p key={b.id} className="text-sm text-ember">
+            Identical content · {b.name} and{" "}
+            {books.find((n) => n.digest === b.digest)?.name}
+          </p>
+        ))}
       {pinned && !folder && (
         <button
           className={BUTTON}
@@ -468,7 +518,7 @@ export default function Library({
               <div className="flex flex-wrap gap-4">
                 <button
                   className={ACTION}
-                  disabled={pinned || !collection.trim()}
+                  disabled={!collection.trim()}
                   onClick={() => files.current?.click()}
                 >
                   <Plus size={16} />
@@ -476,7 +526,7 @@ export default function Library({
                 </button>
                 <button
                   className={BUTTON + " min-h-control"}
-                  disabled={pinned || !collection.trim()}
+                  disabled={!collection.trim()}
                   onClick={() => run("Checking folder…", () => scan(true))}
                 >
                   Choose folder

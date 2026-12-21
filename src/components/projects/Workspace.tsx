@@ -1,3 +1,4 @@
+import Graph from "./Graph";
 import Notebook from "./Notebook";
 import Board from "./Board";
 import { useEffect, useState } from "react";
@@ -124,6 +125,7 @@ export default function Workspace({
         )}
         insert={insert}
       />
+      <Graph key={"graph:" + p.id} p={p} />
       <Board
         project={p}
         cards={[

@@ -165,11 +165,22 @@ pub fn forget_folder(folder: State<Folder>) {
     *folder.0.lock().unwrap() = None
 }
 #[tauri::command]
+pub fn watches(store: State<crate::store::Store>) -> Result<Vec<serde_json::Value>, String> {
+    let db = store.open()?;
+    let mut st = db
+        .prepare("SELECT id,shelf,root FROM folder_link ORDER BY id DESC")
+        .map_err(|e| e.to_string())?;
+    let rows=st.query_map([],|r|Ok(serde_json::json!({"id":r.get::<_,i64>(0)?,"shelf":r.get::<_,String>(1)?,"root":r.get::<_,String>(2)?}))).map_err(|e|e.to_string())?;
+    rows.collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
 pub fn pin_folder(
     store: State<crate::store::Store>,
     folder: State<Folder>,
     shelf: Option<String>,
     names: Vec<String>,
+    watch: Option<i64>,
 ) -> Result<(), String> {
     let db = store.open()?;
     if let Some(shelf) = shelf {
@@ -180,7 +191,7 @@ pub fn pin_folder(
             .clone()
             .ok_or("Choose a folder first.")?;
         db.execute(
-            "INSERT OR REPLACE INTO folder_link VALUES(1,?1,?2,?3)",
+            "INSERT OR REPLACE INTO folder_link VALUES((SELECT id FROM folder_link WHERE root=?1),?1,?2,?3)",
             rusqlite::params![
                 root.to_str().ok_or("Unsupported folder name")?,
                 shelf,
@@ -189,8 +200,11 @@ pub fn pin_folder(
         )
         .map_err(|e| e.to_string())?;
     } else {
-        db.execute("DELETE FROM folder_link", [])
-            .map_err(|e| e.to_string())?;
+        db.execute(
+            "DELETE FROM folder_link WHERE id=coalesce(?1,(SELECT max(id) FROM folder_link))",
+            [watch],
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -199,11 +213,12 @@ pub async fn linked_folder(
     store: State<'_, crate::store::Store>,
     folder: State<'_, Folder>,
     activate: bool,
+    watch: Option<i64>,
 ) -> Result<Option<serde_json::Value>, String> {
     use rusqlite::OptionalExtension;
     let db = store.open()?;
     let saved: Option<(String, String, String)> = db
-        .query_row("SELECT root,shelf,names FROM folder_link", [], |row| {
+        .query_row("SELECT root,shelf,names FROM folder_link WHERE id=coalesce(?1,(SELECT max(id) FROM folder_link))", [watch], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .optional()

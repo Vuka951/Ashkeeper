@@ -135,6 +135,19 @@ fn import(db: &mut Connection) -> ResultFile<String> {
         c["id"] = json!(new);
         c["project"] = json!(id);
         for msg in c["messages"].as_array_mut().ok_or("Invalid messages")? {
+            if let Some(excluded) = msg
+                .pointer_mut("/preferences/excluded")
+                .and_then(Value::as_array_mut)
+            {
+                excluded.retain_mut(|v| {
+                    if let Some(new) = v.as_i64().and_then(|k| memories.get(&k)) {
+                        *v = json!(new);
+                        true
+                    } else {
+                        false
+                    }
+                })
+            }
             if !msg.is_object() {
                 return Err("Invalid chat message".into());
             }

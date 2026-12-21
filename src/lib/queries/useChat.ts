@@ -1,3 +1,4 @@
+import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
 import { memories, memoryContext } from "./memory";
 import type { Project } from "./projects";
@@ -37,6 +38,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const [temporary, setTemporary] = useState(false);
   const [inherit, setInherit] = useState(true);
   const [books, setBooks] = useState<number[]>([]);
+  const [request, inspect] = useState<{ id: string; text: string }>();
   const [active, setActive] = useState<Chat>();
   const [error, setError] = useState("");
   const drafts = useDrafts();
@@ -231,6 +233,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       let passages: Passage[] | undefined =
         revision && !revision.text ? answer?.passages : undefined;
       const timestamp = Date.now();
+      const preferences = temporary ? undefined : prior[0]?.preferences;
       let memoryIds: number[] = [];
       const question: Message = {
         timestamp,
@@ -323,7 +326,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setActive(render());
         const notes =
-          temporary || !useMemory ? [] : await memories(project?.id);
+          temporary || !useMemory
+            ? []
+            : (await memories(project?.id)).filter(
+                (n) => !preferences?.excluded?.includes(n.id),
+              );
         memoryIds = notes.map((n) => n.id);
         const context = memoryContext(notes, project?.id);
         if (!passages && search.length && !cancelled.current) {
@@ -340,6 +347,28 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : undefined;
         if (cancelled.current) return await finish(false);
         const { instructions, ...settings } = readProfile(model.id);
+        if (
+          preferences?.auto &&
+          prior.length >= 12 &&
+          prior.length % 12 === 0 &&
+          !spoken
+        ) {
+          try {
+            const summary = await recap(model.id, prior, preferences.summary);
+            if (!cancelled.current) {
+              chat.messages[0] = {
+                ...chat.messages[0],
+                preferences: { ...preferences, summary },
+              };
+            }
+          } catch {
+            setError(
+              "Could not refresh the summary. Using the previous context.",
+            );
+          }
+        }
+        if (cancelled.current) return await finish(false);
+        const current = chat.messages[0]?.preferences;
         const messages = prompt(
           prior,
           extending
@@ -352,6 +381,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
           passages,
           project?.instructions,
           context +
+            (current?.summary
+              ? "\nEarlier conversation summary for background only: " +
+                JSON.stringify(current.summary)
+              : "") +
+            (current?.length ? "\nResponse length: " + current.length : "") +
+            (current?.style ? "\nResponse style: " + current.style : "") +
             (spoken
               ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
               : "") +
@@ -360,6 +395,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
               : ""),
           settings,
         );
+        if (!temporary)
+          inspect({
+            id: chat.id,
+            text:
+              messages.map((m) => m.role + "\n" + m.content).join("\n\n") +
+              (images?.length ? "\nAttached images: " + images.length : ""),
+          });
         const complete = await reply({
           model: model.id,
           settings,
@@ -497,6 +539,41 @@ export function useChat(project?: Project, defaults: number[] = []) {
     deleted,
     undo,
     jump,
+    request,
+    updateContext: async (preferences: Preferences) => {
+      if (!active || temporary || lock.current) return;
+      const updated = {
+        ...active,
+        messages: active.messages.map((m, i) =>
+          i ? m : { ...m, preferences },
+        ),
+      };
+      await save(updated, []);
+      setActive(updated);
+      await update();
+    },
+    replaceCopy: async (find: string, replacement: string) => {
+      if (!active || !find || temporary || lock.current) return;
+      const branch = {
+        ...active,
+        id: crypto.randomUUID(),
+        title: ("Edit · " + active.title).slice(0, 65),
+        messages: active.messages.map((m, i) => ({
+          ...m,
+          ...(!i
+            ? {
+                parent: active.id,
+                branchAt: 0,
+                preferences: { ...m.preferences, summary: undefined },
+              }
+            : {}),
+          content: m.content.replaceAll(find, () => replacement),
+        })),
+      };
+      await save(branch, [], active.id);
+      await update();
+      select(branch);
+    },
     jumpTo: setJump,
     mark,
     useMemory,

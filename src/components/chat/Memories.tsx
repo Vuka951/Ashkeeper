@@ -1,3 +1,4 @@
+import Versions from "../shared/Versions";
 import { exportFile } from "../../lib/utils/export";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -212,7 +213,9 @@ export default function Memories({
               ) {
                 const f = new FormData(e.currentTarget);
                 change.mutate({
-                  tag: String(f.get("tag") ?? ""),
+                  tag:
+                    String(f.get("priority") ?? "") +
+                    String(f.get("tag") ?? ""),
                   days: Number(f.get("days")),
                 });
               }
@@ -239,7 +242,9 @@ export default function Memories({
                   name="tag"
                   maxLength={40}
                   className={LABELED_FIELD}
-                  defaultValue={selected?.tag ?? ""}
+                  defaultValue={
+                    selected?.tag?.replace(/^(High|Low) · /, "") ?? ""
+                  }
                 />
               </label>
               <label>
@@ -284,6 +289,45 @@ export default function Memories({
                 </select>
               </label>
             </div>
+            <label className="block">
+              Importance
+              <select
+                className={LABELED_FIELD}
+                name="priority"
+                defaultValue={selected?.tag?.match(/^(High|Low) · /)?.[0] ?? ""}
+              >
+                <option value="">Normal</option>
+                <option value="High · ">High</option>
+                <option value="Low · ">Low</option>
+              </select>
+            </label>
+            {selected && (
+              <Versions
+                kind="memory"
+                id={selected.id}
+                current={[draft]}
+                restore={write}
+              />
+            )}
+            {all
+              .filter((t) => {
+                const negative = (x: string) =>
+                  /\b(no|never|not|avoid|don.t|dislike)\b/i.test(x);
+                return (
+                  negative(t) !== negative(draft) &&
+                  t
+                    .toLowerCase()
+                    .split(/\W+/)
+                    .some(
+                      (w) => w.length > 4 && draft.toLowerCase().includes(w),
+                    )
+                );
+              })
+              .map((t) => (
+                <p key={t} className="text-ember">
+                  Possible opposing preference · {t}
+                </p>
+              ))}
             {all
               .filter((t) => {
                 const words = t

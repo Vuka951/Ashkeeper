@@ -45,7 +45,7 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
         ))
         .map_err(err)?;
     }
-    tx.execute_batch("CREATE TABLE copy.work AS SELECT * FROM main.work;CREATE TABLE copy.pages AS SELECT * FROM main.pages;CREATE TABLE copy.memory_tags AS SELECT * FROM main.memory_tags;CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
+    tx.execute_batch("CREATE TABLE copy.revisions AS SELECT * FROM main.revisions;CREATE TABLE copy.work AS SELECT * FROM main.work;CREATE TABLE copy.pages AS SELECT * FROM main.pages;CREATE TABLE copy.memory_tags AS SELECT * FROM main.memory_tags;CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
         .map_err(err)?;
     tx.commit().map_err(err)?;
     if db
@@ -118,7 +118,7 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     backup(store, &recovery, crate::privacy::password(store))?;
     let tx = db.transaction().map_err(err)?;
     tx.execute_batch(
-        "DELETE FROM work;DELETE FROM pages;DELETE FROM folder_link;DELETE FROM memory_tags",
+        "DELETE FROM revisions;DELETE FROM work;DELETE FROM pages;DELETE FROM folder_link;DELETE FROM memory_tags",
     )
     .map_err(err)?;
     for table in TABLES {
@@ -127,7 +127,7 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
         ))
         .map_err(err)?;
     }
-    for name in ["work", "pages"] {
+    for name in ["work", "pages", "revisions"] {
         if measure(
             &tx,
             &format!("SELECT count(*) FROM copy.sqlite_master WHERE name='{name}'"),

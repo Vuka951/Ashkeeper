@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type Message = {
+  preferences?: import("../queries/intelligence").Preferences;
   timestamp?: number;
   parent?: string;
   branchAt?: number;

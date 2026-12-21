@@ -57,6 +57,7 @@ import Cinders from "./components/chat/Cinders";
 
 export default function App() {
   const [home, showHome] = useState(() => preference("start") === "Home");
+  const [passage, setPassage] = useState<number>();
   const [reader, read] = useState<number>();
   const [focus, concentrate] = useState(false);
   function toggleFocus() {
@@ -96,10 +97,21 @@ export default function App() {
     refetchInterval: 60000,
     refetchIntervalInBackground: true,
     staleTime: 0,
-    queryFn: () =>
-      invoke<{ missing: string[]; changed: number } | null>("linked_folder", {
-        activate: false,
-      }),
+    queryFn: async () => {
+      const watches = await invoke<{ id: number }[]>("watches");
+      const out = { missing: [] as string[], changed: 0 };
+      for (const w of watches) {
+        const result = await invoke<{
+          missing: string[];
+          changed: number;
+        } | null>("linked_folder", { activate: false, watch: w.id });
+        if (result) {
+          out.missing.push(...result.missing);
+          out.changed += result.changed;
+        }
+      }
+      return out;
+    },
   });
   const studio = useStudio(
     panel === "studio" || panel === "audio-revision",
@@ -493,7 +505,14 @@ export default function App() {
           {panel === "palette" && <Home nav={nav} palette />}
           {panel === "appearance" && <Appearance close={close} />}
           {reader != null && (
-            <Reader book={reader} close={() => read(undefined)} />
+            <Reader
+              book={reader}
+              part={passage}
+              close={() => {
+                read(undefined);
+                setPassage(undefined);
+              }}
+            />
           )}
           <main className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
             {focus ? (
@@ -562,6 +581,40 @@ export default function App() {
             )}
             {panel === "explore" && (
               <Explore
+                model={model?.id ?? ""}
+                openHit={(h) => {
+                  if (h.category === "Chats") {
+                    const c = chat.history.data?.find((c) => c.id === h.source);
+                    if (c) nav.chat({ ...c, hit: h.part });
+                  } else if (h.category === "Documents") {
+                    {
+                      setPassage(h.part);
+                      nav.read(Number(h.source));
+                    }
+                  } else if (h.category === "Projects") nav.project(h.source!);
+                  else if (h.category === "Canvas")
+                    void invoke<import("./lib/queries/useCanvas").Artwork[]>(
+                      "canvas_history",
+                    )
+                      .then((rows) => {
+                        const i = rows.find((i) => i.id === Number(h.source));
+                        if (i) nav.image(i);
+                      })
+                      .catch((e) => chat.setError(String(e)));
+                  else if (h.category === "Studio")
+                    void invoke<import("./lib/queries/useStudio").RecordTake[]>(
+                      "studio_history",
+                    )
+                      .then((rows) => {
+                        const t = rows.find((t) => t.id === Number(h.source));
+                        if (t) nav.sound(t);
+                      })
+                      .catch((e) => chat.setError(String(e)));
+                  else
+                    nav.open(
+                      h.category === "Memories" ? "memories" : "cinders",
+                    );
+                }}
                 chat={chat}
                 close={close}
                 choose={choose}
