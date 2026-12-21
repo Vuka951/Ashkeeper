@@ -1,3 +1,4 @@
+import { useRecord } from "../../lib/queries/work";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -5,7 +6,13 @@ import { picture, uri } from "./Paint";
 import type { CanvasState, Controls } from "../../lib/queries/useCanvas";
 import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
-type Saved = { name: string; controls: Controls; preset: string };
+type Saved = {
+  model?: string;
+  adapter?: string;
+  name: string;
+  controls: Controls;
+  preset: string;
+};
 export default function Extras({ canvas: a }: { canvas: CanvasState }) {
   const [saved, update] = useState<Saved[]>(() => {
     try {
@@ -17,6 +24,14 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
   const [name, set] = useState(""),
     [split, move] = useState(50);
   const result = a.result;
+  const refs = useRecord<
+    (Saved & {
+      ref: CanvasState["reference"];
+      description: string;
+      seed: string;
+      replacement: string;
+    })[]
+  >(a.scope, "references", []);
   const save = useMutation({
     mutationFn: async (items: Saved[]) => {
       localStorage.setItem("canvas.presets", JSON.stringify(items));
@@ -24,9 +39,17 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
       set("");
     },
   });
+  const control = useMutation({
+    mutationFn: () => invoke<string | null>("import_control"),
+    onSuccess: (id) => {
+      if (id) a.configure({ ...a.controls, control: id });
+    },
+  });
   const out = useMutation({
     mutationFn: async (kind: string) => {
       if (!result) return;
+      if (kind === "esrgan")
+        return invoke<boolean>("upscale", { id: result.id });
       if (kind === "json") {
         const { png: _, thumbnail: __, ...scene } = result;
         return exportFile("json", JSON.stringify(scene, null, 2));
@@ -84,6 +107,61 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
         Custom presets and exports
       </summary>
       <div className="mt-2 space-y-3">
+        {a.reference && (
+          <>
+            <label className="block">
+              Reference method
+              <select
+                className={LABELED_FIELD}
+                value={a.controls.guide ?? ""}
+                onChange={(e) =>
+                  a.configure({
+                    ...a.controls,
+                    guide: e.target.value || undefined,
+                  })
+                }
+              >
+                <option value="">Image to image</option>
+                {["scribble", "depth", "canny", "tile"].map((t) => (
+                  <option key={t} value={t}>
+                    ControlNet · {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {a.controls.guide && (
+              <>
+                <p>
+                  Supply a matching guide image and compatible weights. Import
+                  copies the file locally and replaces any control file with the
+                  same name.
+                </p>
+                <button
+                  className={BUTTON}
+                  disabled={control.isPending}
+                  onClick={() => control.mutate()}
+                >
+                  Import ControlNet weights
+                </button>
+                <p className="wrap-anywhere">
+                  {a.controls.control ?? "No weights selected"}
+                </p>
+                {control.error && <p role="alert">{String(control.error)}</p>}
+              </>
+            )}
+            {a.reference.mask && (
+              <label className="block">
+                Masked area prompt
+                <input
+                  className={LABELED_FIELD}
+                  value={a.replacement}
+                  onChange={(e) => a.replace(e.target.value)}
+                />
+              </label>
+            )}
+          </>
+        )}
+
         <label className="block">
           Save style as
           <input
@@ -101,6 +179,8 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
               ...saved,
               {
                 name: name.trim(),
+                model: a.checkpointId ?? a.model.id,
+                adapter: a.extra,
                 controls: a.controls,
                 preset: a.preset.name,
               },
@@ -109,12 +189,77 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
         >
           Save style and controls
         </button>
+        {a.reference && (
+          <button
+            className={BUTTON}
+            disabled={
+              !refs.ready ||
+              !name.trim() ||
+              refs.value.some((r) => r.name === name.trim())
+            }
+            onClick={() => {
+              refs.set([
+                ...refs.value,
+                {
+                  name: name.trim(),
+                  model: a.checkpointId ?? a.model.id,
+                  adapter: a.extra,
+                  controls: a.controls,
+                  preset: a.preset.name,
+                  description: a.description,
+                  seed: a.seed,
+                  ref: a.reference,
+                  replacement: a.replacement,
+                },
+              ]);
+              set("");
+            }}
+          >
+            Save reference with settings
+          </button>
+        )}
+        {refs.error && <p role="alert">{refs.error}</p>}
+        {refs.value.map((r) => (
+          <div key={r.name} className="flex items-center gap-2">
+            <button
+              className={BUTTON + " min-w-0"}
+              disabled={a.generate.isPending}
+              onClick={() => {
+                if (r.model) a.chooseImage(r.model);
+                if (r.adapter) a.chooseCommunity(r.adapter);
+                else a.clearCommunity();
+                a.selectPreset(r.preset);
+                a.configure(r.controls);
+                a.setReference(r.ref);
+                a.setDescription(r.description);
+                a.setSeed(r.seed);
+                a.replace(r.replacement);
+              }}
+            >
+              <img
+                className="size-10 object-contain"
+                src={uri(r.ref!.reference)}
+                alt=""
+              />
+              <span className="truncate">{r.name}</span>
+            </button>
+            <button
+              className={BUTTON}
+              onClick={() => refs.set(refs.value.filter((x) => x !== r))}
+            >
+              Forget
+            </button>
+          </div>
+        ))}
         {saved.map((s) => (
           <div key={s.name} className="flex justify-between">
             <button
               disabled={a.generate.isPending}
               className={BUTTON}
               onClick={() => {
+                if (s.model) a.chooseImage(s.model);
+                if (s.adapter) a.chooseCommunity(s.adapter);
+                else a.clearCommunity();
                 a.configure(s.controls);
                 a.selectPreset(s.preset);
               }}
@@ -136,6 +281,9 @@ export default function Extras({ canvas: a }: { canvas: CanvasState }) {
           >
             <button className={BUTTON} onClick={() => out.mutate("json")}>
               Export prompt and settings
+            </button>
+            <button className={BUTTON} onClick={() => out.mutate("esrgan")}>
+              Upscale with ESRGAN file
             </button>
             <button className={BUTTON} onClick={() => out.mutate("2x")}>
               Save 2× PNG

@@ -98,6 +98,15 @@ export default function Canvas({
               <ArrowLeft size={17} />
               {working ? "Stop and return" : "Back to chat"}
             </button>
+            <button
+              disabled={working}
+              title="Draw a layout or edit an image"
+              className={ROW + " w-auto! text-ember!"}
+              onClick={() => paint(true)}
+            >
+              <Paintbrush size={16} />
+              Paint
+            </button>
             {status.data?.ready && (
               <button
                 className={ROW + " w-auto! text-ember!"}

@@ -102,6 +102,8 @@ fn main() {
             canvas::canvas_status,
             canvas::download_image_model,
             canvas::render_image,
+            canvas::upscale,
+            canvas::import_control,
             canvas::export_media,
             canvas::export_png,
             canvas::gallery::canvas_history,

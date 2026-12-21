@@ -156,6 +156,10 @@ pub async fn download_image_model(
 #[derive(Deserialize, Serialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct Controls {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    guide: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    control: Option<String>,
     size: Option<[u32; 2]>,
     denoise: Option<f32>,
     #[serde(skip_serializing)]
@@ -422,12 +426,40 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
         tokio::fs::write(work.path().join("guide.png"), input)
             .await
             .map_err(|e| e.to_string())?;
-        cmd.args([
-            "-i",
-            "guide.png",
-            "--strength",
-            &c.denoise.unwrap_or(0.65).to_string(),
-        ]);
+        if let Some(mode) = &c.guide {
+            if !matches!(mode.as_str(), "depth" | "canny" | "scribble" | "tile") {
+                return Err("Unknown guide type".into());
+            }
+            let file = c
+                .control
+                .as_deref()
+                .ok_or("Select a ControlNet file first.")?;
+            if Path::new(file).file_name().and_then(|n| n.to_str()) != Some(file)
+                || !file.ends_with(".safetensors")
+            {
+                return Err("Invalid model name".into());
+            }
+            let model = dir.join("controls").join(file);
+            if !model.is_file() {
+                return Err("Import the matching control model again.".into());
+            }
+            cmd.arg("--control-net").arg(model).args([
+                "--control-image",
+                "guide.png",
+                "--control-type",
+                mode,
+                "--control-strength",
+                &(1.0 - c.denoise.unwrap_or(0.65) * 0.8).to_string(),
+            ]);
+        }
+        if c.guide.is_none() || c.mask.is_some() {
+            cmd.args([
+                "-i",
+                "guide.png",
+                "--strength",
+                &c.denoise.unwrap_or(0.65).to_string(),
+            ]);
+        }
         if let Some(ref mask) = c.mask {
             tokio::fs::write(
                 work.path().join("mask.png"),
@@ -521,8 +553,88 @@ pub async fn render_image(
 }
 
 #[tauri::command]
+pub async fn import_control(store: State<'_, Store>) -> Result<Option<String>, String> {
+    let Some(f) = rfd::AsyncFileDialog::new()
+        .add_filter("ControlNet", &["safetensors"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let source = f.path().to_owned();
+    let dir = store.0.join("images/controls");
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = source
+            .file_name()
+            .and_then(|v| v.to_str())
+            .ok_or("Invalid model name")?
+            .to_owned();
+        if !name.ends_with(".safetensors") {
+            return Err("Choose a .safetensors model".into());
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| e.to_string())?;
+        std::fs::copy(&source, tmp.path()).map_err(|e| e.to_string())?;
+        tmp.persist(dir.join(&name)).map_err(|e| e.to_string())?;
+        Ok(Some(name))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn upscale(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    id: i64,
+) -> Result<bool, String> {
+    let Some(f) = rfd::AsyncFileDialog::new()
+        .add_filter("ESRGAN weights", &["safetensors", "gguf", "pth"])
+        .pick_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let binary = executable("sd-cli").ok_or("Install the image engine first.")?;
+    let input = gallery::read(&store, id)?;
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    tokio::fs::write(dir.path().join("input.png"), input)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(bytes) = engine
+        .with_canvas(async {
+            let mut cmd = Command::new(binary);
+            #[cfg(windows)]
+            cmd.creation_flags(0x08000000);
+            cmd.current_dir(dir.path())
+                .args(["-M", "upscale", "-i", "input.png", "--upscale-model"])
+                .arg(f.path())
+                .args(["--disable-image-metadata", "-o", "out.png"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true);
+            let status = tokio::time::timeout(Duration::from_secs(600), cmd.status())
+                .await
+                .map_err(|_| "Upscale timed out.")?
+                .map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err("Upscale failed. Check ESRGAN compatibility and memory.".into());
+            }
+            tokio::fs::read(dir.path().join("out.png"))
+                .await
+                .map_err(|e| e.to_string())
+        })
+        .await?
+    else {
+        return Ok(false);
+    };
+    export_media(STANDARD.encode(bytes), "png".into()).await
+}
+#[tauri::command]
 pub async fn export_media(data: String, kind: String) -> Result<bool, String> {
-    if !matches!(kind.as_str(), "png" | "wav" | "aiff" | "json" | "txt") || data.len() > 100_000_000
+    if !matches!(
+        kind.as_str(),
+        "png" | "jpeg" | "webp" | "wav" | "aiff" | "json" | "txt"
+    ) || data.len() > 100_000_000
     {
         return Err("Unsupported export or file too large.".into());
     }

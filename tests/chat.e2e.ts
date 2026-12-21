@@ -4228,9 +4228,33 @@ for (const width of [580, 1440])
     await checkFormControls(d);
     await d.getByText("Paint reference", { exact: true }).click();
     await checkFormControls(d);
+    for (const title of [
+      "Brush and guides",
+      "Layers and selection",
+      "Image adjustments",
+      "Sketchbook and export",
+    ]) {
+      await d.getByText(title, { exact: true }).click();
+      await checkFormControls(d);
+      if (title === "Brush and guides")
+        await d
+          .getByRole("combobox", { name: "Guide", exact: true })
+          .selectOption("One point");
+      if (title === "Layers and selection") {
+        await d.getByRole("button", { name: "Add", exact: true }).click();
+        await d.getByLabel("Layer opacity %").selectOption("75");
+      }
+      if (title === "Image adjustments")
+        await d.getByLabel("Brightness").focus();
+      if (title === "Sketchbook and export")
+        await d.getByLabel("Sketch name").fill("Forest");
+      await checkFormControls(d);
+      await d.getByText(title, { exact: true }).click();
+    }
     await d.getByLabel("Brush width").selectOption("48");
     await d.getByLabel("Redraw strength").selectOption("0.55");
     await checkFormControls(d);
+    await d.getByLabel("Drawing surface").scrollIntoViewIfNeeded();
     const box = (await d.getByLabel("Drawing surface").boundingBox())!;
     async function draw() {
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.2);
@@ -4246,6 +4270,12 @@ for (const width of [580, 1440])
     await d.getByText("Mask", { exact: true }).click();
     await d.getByLabel("Drawing surface").click();
     await d.getByText("Use reference").click();
+    await d.getByLabel("Masked area prompt").fill("A cobbled track");
+    await checkFormControls(d);
+    await d.getByLabel("Reference method").selectOption("depth");
+    await expect(d.getByText("Import ControlNet weights")).toBeVisible();
+    await d.getByLabel("Reference method").selectOption("");
+    await checkFormControls(d);
     await d.getByLabel("Prompt", { exact: true }).fill("a winding forest path");
     await d.getByRole("button", { name: "Generate image" }).click();
     await expect(d.getByLabel("Show variation 2")).toBeVisible();

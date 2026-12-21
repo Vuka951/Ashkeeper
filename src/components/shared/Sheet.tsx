@@ -10,12 +10,14 @@ export default function Sheet({
   close,
   children,
   wide = false,
+  full = false,
 }: {
   title: string;
   description: string;
   close: () => void;
   children: ReactNode;
   wide?: boolean;
+  full?: boolean;
 }) {
   const reduced = useReducedMotion();
   return (
@@ -30,16 +32,22 @@ export default function Sheet({
         <Dialog.Content
           className={
             "fixed left-1/2 z-40 -translate-x-1/2 outline-none " +
-            (wide
-              ? "top-[7dvh] w-[min(94%,56rem)] [@media(max-height:600px)]:top-3"
-              : "top-1/2 -translate-y-1/2 w-[min(90%,30rem)]")
+            (full
+              ? "top-0 w-full"
+              : wide
+                ? "top-[7dvh] w-[min(94%,56rem)] [@media(max-height:600px)]:top-3"
+                : "top-1/2 -translate-y-1/2 w-[min(90%,30rem)]")
           }
         >
           <motion.div
             initial={reduced ? false : { scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.16, ease: "easeOut" }}
-            className="max-h-[86dvh] overflow-auto rounded-2xl border border-edge bg-raised p-6 text-ink shadow-xl [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:py-4"
+            className={
+              full
+                ? "h-dvh overflow-auto bg-raised p-5 text-ink"
+                : "max-h-[86dvh] overflow-auto rounded-2xl border border-edge bg-raised p-6 text-ink shadow-xl [@media(max-height:600px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:600px)]:py-4"
+            }
           >
             <div className="flex items-center justify-between">
               <Dialog.Title className="font-display text-2xl font-semibold">

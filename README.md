@@ -334,3 +334,9 @@ Settings → About checks GitHub Releases only when requested. A release can be 
 ### Recovery and performance (0.51)
 
 Canvas and Studio save drafts per project in the local database. Paint restores your last sketch for each size. Use Command or Control Z to undo, Shift Z with the same modifier to redo. Mixer changes are saved per clip. Allow a moment for edits to save before quitting. Run in background keeps rendering while the app is open. Active generations stop on quit. Home requests six images and three recordings. Select a thumbnail to open that creation. Under About, you can export a device report without conversation text.
+
+### Canvas editing (0.52)
+
+Use **Canvas → Paint** for layers, zoom, panning, composition guides and selections. Guides stay out of exported pixels. Add a layer before importing an extra reference. Crop to frame stretches a selection to the drawing size. Layer structure changes reset undo. Save named editable sketches under Sketchbook and export. Canvas → Custom presets and exports can also store a reference with its mask, prompt and settings. These records stay in your local database. Use a full backup to transfer them.
+
+For masked edits the replacement description is appended to the prompt. Optional ControlNet requires a compatible local safetensors model and prepared guide (edges, depth, scribble or tile). Choose compatible ESRGAN weights when exporting an AI upscale. Neither model is downloaded automatically. The regular reference method works without these extras.

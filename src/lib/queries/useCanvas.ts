@@ -46,6 +46,8 @@ export type Reference = {
   height: number;
 };
 export type Controls = {
+  guide?: string;
+  control?: string;
   size?: [number, number];
   denoise?: number;
   landscape?: boolean;
@@ -89,6 +91,7 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
   const [selected, setSelected] = useState<ImageModel>();
   const [description, updateDescription] = useState("");
   const [presetName, setPresetName] = useState(plain);
+  const [replacement, replace] = useState("");
   const [reference, setReference] = useState<Reference>();
   const [queue, queuePrompts] = useState("");
   const [failed, failures] = useState<{ request: Scene; error: string }[]>([]);
@@ -113,6 +116,7 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
     "canvas",
     enabled || home,
     {
+      replacement,
       description,
       presetName,
       reference,
@@ -132,6 +136,7 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
         )?.name ?? plain;
       setPresetName(style);
       updateDescription(d?.description ?? "");
+      replace(d?.replacement ?? "");
       setReference(d?.reference);
       queuePrompts(d?.queue ?? "");
       configure(d?.controls ?? {});
@@ -405,6 +410,8 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
       compatible.find((a) => a.id !== community.id && a.id === controls.second);
     const options: Controls = {
       size: controls.size ?? undefined,
+      guide: reference ? controls.guide : undefined,
+      control: reference && controls.guide ? controls.control : undefined,
       denoise: reference?.denoise,
       landscape: controls.landscape || undefined,
       portrait: controls.portrait || undefined,
@@ -440,7 +447,12 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
         Array.from({ length: count }, (_, j) => ({
           ...base,
           description,
-          prompt: canvasPrompt(description, preset),
+          prompt: canvasPrompt(
+            reference?.mask && replacement.trim()
+              ? description + ", in the masked area: " + replacement.trim()
+              : description,
+            preset,
+          ),
           seed: (value + i * count + j) >>> 0,
         })),
       ),
@@ -456,8 +468,13 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
     }
   }
   return {
+    selected,
+    extra,
+    checkpointId,
     scope,
     session,
+    replacement,
+    replace,
     reference,
     setReference,
     queue,
