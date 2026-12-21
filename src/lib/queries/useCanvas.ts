@@ -1,10 +1,10 @@
-import { useSession } from "./work";
+import { useSession, writeWork, readWork } from "./work";
 import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   canvasPrompt,
   cleanRewrite,
@@ -111,6 +111,37 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
 
   const [checkpointId, setCheckpointId] = useState<string>();
   const scope = project?.id ?? "";
+  type Job = { requests: Scene[]; ref?: Reference };
+  const [paused, pause] = useState(false),
+    hold = useRef(false),
+    [resume, recover] = useState<Job>(),
+    [jobError, warnJob] = useState(""),
+    [started, start] = useState(0),
+    [elapsed, tick] = useState(0),
+    [order, sort] = useState(0);
+  const resumeRef = useRef<Job | undefined>(undefined);
+  useEffect(() => {
+    if (!started) return;
+    const id = setInterval(
+      () => tick(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => clearInterval(id);
+  }, [started]);
+  useEffect(() => {
+    let alive = true;
+    recover(undefined);
+    if (enabled)
+      void readWork<Job>(scope, "render-queue").then(
+        (v) => {
+          if (alive && v?.requests?.length) recover(v);
+        },
+        (e) => warnJob(String(e)),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [scope, enabled]);
   const session = useSession(
     scope,
     "canvas",
@@ -280,6 +311,25 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
   const total = count * (prompts.length + 1);
   const generate = useMutation({
     mutationFn: async (requests: Scene[]) => {
+      const original = resumeRef.current ? resumeRef.current.ref : reference;
+      resumeRef.current = undefined;
+      const checkpoint = async (requests: Scene[]) => {
+        try {
+          await writeWork(
+            scope,
+            "render-queue",
+            requests.length ? { requests, ref: original } : null,
+          );
+        } catch (e) {
+          warnJob(String(e));
+        }
+      };
+      recover(undefined);
+      start(Date.now());
+      tick(0);
+      warnJob("");
+      hold.current = false;
+      pause(false);
       skipped.current.clear();
       cancelled.current = false;
       failures([]);
@@ -287,17 +337,25 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
       for (const [i, request] of requests.entries()) {
         advance(i + 1);
         if (skipped.current.has(i)) continue;
-        if (cancelled.current) return false;
+        await checkpoint(
+          requests.slice(i).filter((_, j) => !skipped.current.has(i + j)),
+        );
+        while (hold.current && !cancelled.current)
+          await new Promise((r) => setTimeout(r, 150));
+        if (cancelled.current) {
+          await checkpoint([]);
+          return false;
+        }
         let preview;
         try {
           preview = await renderImage(
-            reference
+            original
               ? {
                   ...request,
                   controls: {
                     ...request.controls,
-                    reference: reference.reference,
-                    mask: reference.mask,
+                    reference: original.reference,
+                    mask: original.mask,
                   } as Controls,
                 }
               : request,
@@ -332,11 +390,17 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
             /* Timing history is optional. */
           }
         }
-        if (!preview) return false;
+        if (!preview) {
+          await checkpoint([]);
+          return false;
+        }
       }
+      await checkpoint([]);
       return succeeded || !cancelled.current;
     },
     onSettled: () => {
+      start(0);
+      pause(false);
       setStopping(false);
     },
   });
@@ -483,6 +547,39 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
     total,
     position,
     changed,
+    paused,
+    order,
+    elapsed,
+    resume,
+    jobError,
+    restart: () => {
+      if (resume) {
+        resumeRef.current = resume;
+        generate.mutate(resume.requests);
+      }
+    },
+    discard: () => {
+      void writeWork(scope, "render-queue", null).then(
+        () => recover(undefined),
+        (e) => warnJob(String(e)),
+      );
+    },
+    togglePause: () => {
+      hold.current = !hold.current;
+      pause(hold.current);
+    },
+    promote: (i: number) => {
+      const a = generate.variables;
+      if (
+        a &&
+        i > position &&
+        !skipped.current.has(i) &&
+        !skipped.current.has(i - 1)
+      ) {
+        [a[i - 1], a[i]] = [a[i], a[i - 1]];
+        sort((v) => v + 1);
+      }
+    },
     skip: (i: number) => skipped.current.add(i),
     controls,
     configure,

@@ -1,3 +1,4 @@
+import Restore from "../shared/Restore";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -806,6 +807,11 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
           )}
         </fieldset>
       )}
+      <Restore<{ value: Entry[] }>
+        scope={p.id}
+        kind="world"
+        apply={(v) => world.set(v.value)}
+      />
       {(world.error || review.error || importArt.error) && (
         <p role="alert">
           {String(world.error || review.error || importArt.error)}

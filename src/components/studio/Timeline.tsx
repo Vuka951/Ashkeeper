@@ -1,3 +1,4 @@
+import Restore from "../shared/Restore";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -29,7 +30,7 @@ export default function Timeline({ s }: { s: StudioState }) {
     [take, pick] = useState(0);
   const mixes = library.value,
     current = mixes[index] ?? mixes[0],
-    tracks = current.tracks;
+    tracks = current?.tracks ?? [];
   const list = s.history.data ?? [],
     source = list.find((t) => t.id === take) ?? list[0],
     active = tracks[selected];
@@ -242,6 +243,36 @@ export default function Timeline({ s }: { s: StudioState }) {
               <span key={t}>{((t * length) / 4).toFixed(1)}</span>
             ))}
           </div>
+          {s.history.data &&
+            tracks.map((t, i) =>
+              list.some((l) => l.id === t.id) ? null : (
+                <p key={i} role="alert">
+                  Clip {i + 1} is missing. Choose a source recording above.{" "}
+                  <button
+                    className={BUTTON}
+                    disabled={!source}
+                    onClick={() =>
+                      source &&
+                      save({
+                        tracks: tracks.map((v, j) =>
+                          j === i
+                            ? {
+                                ...v,
+                                id: source.id,
+                                offset: 0,
+                                length: Math.min(v.length, source.seconds),
+                                muted: false,
+                              }
+                            : v,
+                        ),
+                      })
+                    }
+                  >
+                    Relink clip {i + 1}
+                  </button>
+                </p>
+              ),
+            )}
           {tracks.map((t, i) => (
             <div
               className="bg-hover rounded-md"
@@ -416,6 +447,16 @@ export default function Timeline({ s }: { s: StudioState }) {
         its row or edit Start. Studio saves up to two minutes, WAV exports up to
         six.
       </p>
+      <Restore<{ value: Mix[] }>
+        scope={s.scope}
+        kind="mixes"
+        apply={(v) => {
+          listen("");
+          open(0);
+          select(0);
+          library.set(v.value);
+        }}
+      />
       {(library.error || action.error) && (
         <p role="alert">{String(library.error || action.error)}</p>
       )}

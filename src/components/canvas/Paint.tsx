@@ -1,3 +1,4 @@
+import Restore from "../shared/Restore";
 import { Choice, N, Guide, adjust, surface, flood } from "./Drawing";
 import { useRecord } from "../../lib/queries/work";
 import { exportFile } from "../../lib/utils/export";
@@ -64,7 +65,11 @@ const make = (name: string, canvas: HTMLCanvasElement): Layer => ({
   visible: true,
 });
 type Point = [number, number];
-type Step = { layer: HTMLCanvasElement; pixels: ImageData };
+type Step = {
+  structure?: { layers: Layer[]; active: number };
+  layer: HTMLCanvasElement;
+  pixels: ImageData;
+};
 export const uri = (data: string) => "data:image/png;base64," + data;
 export async function picture(src: string) {
   const image = new Image();
@@ -154,6 +159,9 @@ export default function Paint({
     const list = layers.current,
       l = list[active];
     if (!l) return;
+    const before = structure();
+    history((p) => [...p.slice(-23), before]);
+    redo([]);
     let index = active;
     if (op === "Add" || op === "Duplicate") {
       const canvas = surface(w, h);
@@ -181,7 +189,6 @@ export default function Paint({
       list.splice(index, 0, l);
     }
     pick(index);
-    history([]);
     redo([]);
     select(undefined);
     changed();
@@ -232,6 +239,15 @@ export default function Paint({
     select(undefined);
     changed();
   }
+  const pixels = useRef(new WeakMap<HTMLCanvasElement, string>());
+  function encode(c: HTMLCanvasElement) {
+    let s = pixels.current.get(c);
+    if (!s) {
+      s = c.toDataURL();
+      pixels.current.set(c, s);
+    }
+    return s;
+  }
   function draft(): Draft {
     return {
       active,
@@ -240,7 +256,7 @@ export default function Paint({
       strength,
       layers: layers.current.map((l) => ({
         ...l,
-        canvas: l.canvas.toDataURL(),
+        canvas: encode(l.canvas),
       })),
     };
   }
@@ -286,9 +302,16 @@ export default function Paint({
     );
   }
   void revision;
+  function structure(): Step {
+    return {
+      ...snapshot(current()),
+      structure: { layers: layers.current.map((l) => ({ ...l })), active },
+    };
+  }
   function save(layer: HTMLCanvasElement) {
+    pixels.current.delete(layer);
     const step = snapshot(layer);
-    history((p) => [...p.slice(-9), step]);
+    history((p) => [...p.slice(-23), step]);
     redo([]);
     return step;
   }
@@ -296,6 +319,7 @@ export default function Paint({
   function autosave() {
     if (!base.current || !mask.current) return;
     compose();
+    pixels.current.delete(current());
     void writeWork(a.scope, draftKey, draft()).catch((e) => fail(String(e)));
   }
   useEffect(() => {
@@ -316,9 +340,18 @@ export default function Paint({
   function travel(previous: boolean) {
     const item = (previous ? past : future).at(-1);
     if (!item) return;
-    (previous ? redo : history)((p) => [...p, snapshot(item.layer)]);
+    (previous ? redo : history)((p) => [
+      ...p,
+      item.structure ? structure() : snapshot(item.layer),
+    ]);
     (previous ? history : redo)((p) => p.slice(0, -1));
-    item.layer.getContext("2d")!.putImageData(item.pixels, 0, 0);
+    pixels.current.delete(item.layer);
+    if (item.structure) {
+      layers.current = item.structure.layers;
+      pick(item.structure.active);
+      select(undefined);
+      redraw((n) => n + 1);
+    } else item.layer.getContext("2d")!.putImageData(item.pixels, 0, 0);
     autosave();
   }
   function fill(layer: HTMLCanvasElement, paint: string) {
@@ -332,7 +365,13 @@ export default function Paint({
     async function setup() {
       const draft = await readWork<Draft>(a.scope, draftKey);
       if (!alive) return;
-      if (draft) {
+      if (
+        draft &&
+        (!a.reference ||
+          window.confirm(
+            "Restore the layered autosave? Cancel opens the selected reference instead.",
+          ))
+      ) {
         await restoreDraft(draft);
         if (alive) wait(false);
         return;
@@ -931,8 +970,8 @@ export default function Paint({
               </button>
             </div>
             <p className="text-muted">
-              Select a region first or transform the entire active layer.
-              Structural layer changes reset undo.
+              Select a region first or transform the entire active layer. Undo
+              includes layer changes.
             </p>
           </details>
           <details className="space-y-3">
@@ -989,6 +1028,19 @@ export default function Paint({
             <summary className="cursor-pointer text-ember">
               Sketchbook and export
             </summary>
+            <Restore<Draft>
+              scope={a.scope}
+              kind={draftKey}
+              apply={async (v) => {
+                await restoreDraft(v);
+                await writeWork(a.scope, draftKey, v);
+              }}
+            />
+            <Restore<{ value: Record<string, Draft> }>
+              scope={a.scope}
+              kind="sketchbook"
+              apply={(v) => albums.set(v.value)}
+            />
             <label className="block">
               Sketch name
               <input

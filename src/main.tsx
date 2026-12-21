@@ -1,3 +1,7 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { flushWork } from "./lib/queries/work";
+import { flushDrafts } from "./lib/queries/privateDrafts";
 import { appearance, preference } from "./components/shared/Appearance";
 import { useEffect, useState } from "react";
 import { Vault } from "./components/shared/Vault";
@@ -50,3 +54,24 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+if (isTauri() && !location.search.includes("audience")) {
+  let closing = false;
+  void listen("save-before-exit", async () => {
+    if (closing) return;
+    closing = true;
+    try {
+      await Promise.all([flushWork(), flushDrafts()]);
+    } catch (e) {
+      if (
+        !window.confirm(
+          "Save failed. Quit and lose pending changes? " + String(e),
+        )
+      ) {
+        closing = false;
+        return;
+      }
+    }
+    await invoke("exit_ready", { finish: true });
+  }).then(() => invoke("exit_ready", { finish: false }));
+}

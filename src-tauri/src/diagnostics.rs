@@ -181,7 +181,9 @@ pub async fn resources() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(||{
  let mut sys=sysinfo::System::new();
  sys.refresh_cpu_usage();std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);sys.refresh_cpu_usage();sys.refresh_memory();
- serde_json::json!({"cpu":sys.global_cpu_usage().round(),"used":sys.used_memory(),"total":sys.total_memory()})
+ sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All,true,sysinfo::ProcessRefreshKind::nothing().with_memory());
+ let engines=sys.processes().values().filter_map(|p|{let n=p.name().to_string_lossy();(n.starts_with("ashkeeper")||n.starts_with("llama-server")||n.starts_with("sd-cli")||n.starts_with("whisper-cli")).then(||serde_json::json!({"name":n,"bytes":p.memory()}))}).collect::<Vec<_>>();
+ serde_json::json!({"cpu":sys.global_cpu_usage().round(),"used":sys.used_memory(),"total":sys.total_memory(),"engines":engines})
  }).await.map_err(|e|e.to_string())
 }
 #[cfg(test)]

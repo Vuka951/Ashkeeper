@@ -4290,6 +4290,9 @@ for (const width of [580, 1440])
       if (title === "Layers and selection") {
         await d.getByRole("button", { name: "Add", exact: true }).click();
         await d.getByLabel("Layer opacity %").selectOption("75");
+        await d.getByText("Undo", { exact: true }).click();
+        await d.getByText("Redo", { exact: true }).click();
+        await checkFormControls(d);
       }
       if (title === "Image adjustments")
         await d.getByLabel("Brightness").focus();

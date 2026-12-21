@@ -22,7 +22,16 @@ mod template;
 mod transfer;
 mod vision;
 mod voice;
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{Emitter, Manager};
+static SAVING: AtomicBool = AtomicBool::new(false);
+#[tauri::command]
+fn exit_ready(app: tauri::AppHandle, finish: bool) {
+    SAVING.store(!finish, Ordering::SeqCst);
+    if finish {
+        app.exit(0);
+    }
+}
 
 fn main() {
     tauri::Builder::default()
@@ -51,7 +60,18 @@ fn main() {
             app.manage(engine::Engine::default());
             Ok(())
         })
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main"
+                    && SAVING.load(Ordering::SeqCst)
+                    && w.emit("save-before-exit", ()).is_ok()
+                {
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            exit_ready,
             privacy::lock_screen,
             privacy::unlock,
             privacy::protect,
@@ -157,6 +177,16 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Could not start Ashkeeper")
         .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = &event
+            {
+                if SAVING.load(Ordering::SeqCst)
+                    && app.emit_to("main", "save-before-exit", ()).is_ok()
+                {
+                    api.prevent_exit();
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 app.state::<voice::Voice>().cancel();
                 voice::stream::shutdown();

@@ -70,6 +70,9 @@ impl Store {
  CREATE TRIGGER IF NOT EXISTS clear_revisions AFTER DELETE ON memories BEGIN DELETE FROM revisions WHERE kind='memory' AND owner=old.id;END;
  CREATE TRIGGER IF NOT EXISTS clear_versions AFTER DELETE ON books BEGIN DELETE FROM revisions WHERE kind='book' AND owner=old.id;END;
  CREATE TRIGGER IF NOT EXISTS trim_versions AFTER INSERT ON revisions BEGIN DELETE FROM revisions WHERE kind=new.kind AND owner=new.owner AND id NOT IN(SELECT id FROM revisions WHERE kind=new.kind AND owner=new.owner ORDER BY id DESC LIMIT 5);END;").map_err(err)?;
+        tx.execute_batch("CREATE TRIGGER IF NOT EXISTS work_revision BEFORE UPDATE OF data ON work WHEN (old.kind IN ('world','mixes','sketchbook') OR old.kind LIKE 'paint:%') AND old.data!=new.data BEGIN
+INSERT INTO revisions(kind,owner,at,data) VALUES(json_array(old.scope,old.kind),0,unixepoch(),old.data);END;
+CREATE TRIGGER IF NOT EXISTS work_deleted AFTER DELETE ON work BEGIN DELETE FROM revisions WHERE kind=json_array(old.scope,old.kind) AND owner=0; END;").map_err(err)?;
         if schema == 0 {
             tx.execute_batch("CREATE INDEX IF NOT EXISTS recent_chats ON chat_list(pinned DESC,updated DESC); CREATE INDEX IF NOT EXISTS memory_scope ON memories(project); PRAGMA user_version=1;").map_err(err)?;
         }
@@ -473,7 +476,7 @@ pub async fn workspace_record(
                 );
             }
             db.execute(
-                "INSERT OR REPLACE INTO work VALUES(?1,?2,?3)",
+                "INSERT INTO work VALUES(?1,?2,?3) ON CONFLICT(scope,kind) DO UPDATE SET data=excluded.data",
                 params![scope, kind, value],
             )
             .map_err(err)?;

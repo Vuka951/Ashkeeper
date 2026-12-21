@@ -1,3 +1,4 @@
+import { flushWork } from "../../lib/queries/work";
 import { flushDrafts } from "../../lib/queries/privateDrafts";
 import { Protection } from "./Vault";
 import { useState } from "react";
@@ -54,6 +55,7 @@ export default function DataSettings({ close }: { close: () => void }) {
     }
   }
   async function backup(restoreFile: boolean, automatic?: string) {
+    await flushWork();
     await flushDrafts();
     const file = await invoke<string | null>("backup_data", {
       pass,

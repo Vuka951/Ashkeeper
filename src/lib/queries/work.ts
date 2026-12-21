@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
+const commits = new Set<() => void>();
+const retries = new Map<string, () => Promise<void>>();
+export async function flushWork() {
+  for (const save of commits) save();
+  for (const retry of [...retries.values()]) await retry();
+  while (pending.size) await Promise.all([...pending.values()]);
+}
 const pending = new Map<string, Promise<void>>();
 export async function readWork<T>(
   scope: string,
@@ -21,10 +28,15 @@ export function writeWork(scope: string, kind: string, value: unknown) {
   };
   const current = (pending.get(key) ?? Promise.resolve()).then(save, save);
   pending.set(key, current);
+  retries.delete(key);
   function finish() {
     if (pending.get(key) === current) pending.delete(key);
   }
-  void current.then(finish, finish);
+  void current.then(finish, () => {
+    if (pending.get(key) === current)
+      retries.set(key, () => writeWork(scope, kind, value));
+    finish();
+  });
   return current;
 }
 export function useSession<T>(
@@ -80,8 +92,11 @@ export function useSession<T>(
       );
     };
     flush.current = save;
+    const commit = () => flush.current?.();
+    commits.add(commit);
     const timer = setTimeout(save, 300);
     return () => {
+      commits.delete(commit);
       clearTimeout(timer);
     };
   }, [key, ready, ...Object.values(value as object)]);

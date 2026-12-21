@@ -280,7 +280,10 @@ fn import(db: &mut Connection) -> ResultFile<String> {
                                     t["id"] = json!(dest);
                                     true
                                 } else {
-                                    false
+                                    t["missingSource"] = t["id"].clone();
+                                    t["id"] = json!(-1);
+                                    t["muted"] = json!(true);
+                                    true
                                 }
                             });
                     }

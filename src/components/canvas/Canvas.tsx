@@ -299,19 +299,70 @@ export default function Canvas({
                   </button>
                 </p>
               ))}
+              {canvas.jobError && (
+                <p role="alert">
+                  Queue recovery unavailable · {canvas.jobError}
+                </p>
+              )}
+              {canvas.resume && !generating && (
+                <p>
+                  Interrupted batch · {canvas.resume.requests.length} remaining{" "}
+                  <button
+                    className={BUTTON}
+                    disabled={working}
+                    onClick={canvas.restart}
+                  >
+                    Restart unfinished images
+                  </button>
+                  <button className={BUTTON} onClick={canvas.discard}>
+                    Discard queue
+                  </button>
+                </p>
+              )}
+              {generating && (
+                <div>
+                  {canvas.elapsed}s elapsed{" "}
+                  {canvas.position > 1 &&
+                    " · about " +
+                      Math.round(
+                        (canvas.elapsed / (canvas.position - 1)) *
+                          ((generate.variables?.length ?? 0) -
+                            canvas.position +
+                            1),
+                      ) +
+                      "s left"}
+                  {(generate.variables?.length ?? 0) > 1 && (
+                    <button className={BUTTON} onClick={canvas.togglePause}>
+                      {canvas.paused
+                        ? "Resume batch"
+                        : "Pause after current image"}
+                    </button>
+                  )}
+                </div>
+              )}
               {generating &&
                 generate.variables?.slice(canvas.position).map((r, i) => (
-                  <button
-                    key={r.seed}
-                    type="button"
-                    className={BUTTON + " text-caption"}
-                    onClick={(e) => {
-                      canvas.skip(canvas.position + i);
-                      e.currentTarget.disabled = true;
-                    }}
-                  >
-                    Skip queued seed {r.seed}
-                  </button>
+                  <span key={r.seed}>
+                    {i > 0 && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => canvas.promote(canvas.position + i)}
+                      >
+                        Move earlier
+                      </button>
+                    )}
+                    <button
+                      key={r.seed}
+                      type="button"
+                      className={BUTTON + " text-caption"}
+                      onClick={(e) => {
+                        canvas.skip(canvas.position + i);
+                        e.currentTarget.disabled = true;
+                      }}
+                    >
+                      Skip queued seed {r.seed}
+                    </button>
+                  </span>
                 ))}
               {canvas.openVariation.error && (
                 <p role="alert">{String(canvas.openVariation.error)}</p>
