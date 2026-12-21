@@ -77,7 +77,15 @@ export type Attachment = {
   coverage?: string;
   asText?: boolean;
 };
-export type Cinder = { name: string; instruction: string; id?: string };
+export type Cinder = {
+  model?: string;
+  temperature?: number;
+  noMemory?: boolean;
+  avatar?: string;
+  name: string;
+  instruction: string;
+  id?: string;
+};
 export type Panel =
   | "home"
   | "appearance"

@@ -327,7 +327,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setActive(render());
         const notes =
-          temporary || !useMemory
+          temporary || !useMemory || cinder?.noMemory
             ? []
             : (await memories(project?.id)).filter(
                 (n) => !preferences?.excluded?.includes(n.id),
@@ -348,6 +348,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
           : undefined;
         if (cancelled.current) return await finish(false);
         const { instructions, ...settings } = readProfile(model.id);
+        if (cinder?.temperature != null)
+          settings.temperature = cinder.temperature;
         if (
           preferences?.auto &&
           prior.length >= 12 &&

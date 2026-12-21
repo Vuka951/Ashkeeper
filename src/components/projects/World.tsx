@@ -1,5 +1,5 @@
 import Restore from "../shared/Restore";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { modelOptions } from "../../lib/queries/desktop";
@@ -226,6 +226,31 @@ function Stage({
   audio: RecordTake[];
 }) {
   const [clean, hide] = useState(false);
+  useLayoutEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (
+        document.querySelector("dialog[open]") ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        step(e.key === "ArrowRight" ? 1 : -1);
+      }
+    }
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, [entry, entries, close]);
   const display = useMutation({
     mutationFn: (second: boolean) =>
       invoke("stage_window", { mode: second ? "next" : "full" }),

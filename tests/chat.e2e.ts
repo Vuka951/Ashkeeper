@@ -1131,6 +1131,11 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await open("Cinders");
     await page.getByText("New Cinder").click();
+    await dialog.getByText("Assistant settings").click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Assistant temperature").selectOption("0.5");
+    await checkFormControls(dialog);
+    await dialog.getByText("Assistant settings").click();
     await checkFormControls(dialog);
     const save = dialog.getByRole("button", { name: "Save and use" });
     expect((await save.boundingBox())?.height).toBe(40);
@@ -2859,6 +2864,11 @@ for (const width of [1440, 580]) {
       await d.getByRole("button", { name: "Add link" }).click();
       await expect(d.getByText("Town → beside → Shore")).toBeVisible();
       await d.getByText(/Knowledge graph ·/).click();
+      await d.getByText("Local workflows").click();
+      await checkFormControls(d);
+      await d.getByLabel("Workflow brief").fill("A trading post");
+      await checkFormControls(d);
+      await d.getByText("Local workflows").click();
       await d.getByText(/Scene Builder and world/).click();
       await checkFormControls(d);
       await d.getByText("Add entry", { exact: true }).click();

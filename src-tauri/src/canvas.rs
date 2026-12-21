@@ -633,7 +633,7 @@ pub async fn upscale(
 pub async fn export_media(data: String, kind: String) -> Result<bool, String> {
     if !matches!(
         kind.as_str(),
-        "png" | "jpeg" | "webp" | "wav" | "aiff" | "json" | "txt"
+        "png" | "jpeg" | "webp" | "wav" | "aiff" | "json" | "txt" | "md"
     ) || data.len() > 100_000_000
     {
         return Err("Unsupported export or file too large.".into());

@@ -1,3 +1,4 @@
+import Workflow from "./Workflow";
 import World from "./World";
 import Graph from "./Graph";
 import Notebook from "./Notebook";
@@ -127,6 +128,7 @@ export default function Workspace({
           (t) => t.project === p.id || studio.groups[t.id]?.includes(p.studio),
         )}
       />
+      <Workflow key={"workflow:" + p.id} p={p} insert={insert} />
       <Notebook
         key={p.id}
         p={p}

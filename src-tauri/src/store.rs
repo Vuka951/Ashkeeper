@@ -73,6 +73,19 @@ impl Store {
         tx.execute_batch("CREATE TRIGGER IF NOT EXISTS work_revision BEFORE UPDATE OF data ON work WHEN (old.kind IN ('world','mixes','sketchbook') OR old.kind LIKE 'paint:%') AND old.data!=new.data BEGIN
 INSERT INTO revisions(kind,owner,at,data) VALUES(json_array(old.scope,old.kind),0,unixepoch(),old.data);END;
 CREATE TRIGGER IF NOT EXISTS work_deleted AFTER DELETE ON work BEGIN DELETE FROM revisions WHERE kind=json_array(old.scope,old.kind) AND owner=0; END;").map_err(err)?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS search_vectors(digest TEXT PRIMARY KEY,embedding BLOB NOT NULL);").map_err(err)?;
+        for table in [
+            "chats",
+            "projects",
+            "pages",
+            "books",
+            "memories",
+            "canvas_images",
+            "takes",
+            "collections",
+        ] {
+            tx.execute_batch(&format!("CREATE TRIGGER IF NOT EXISTS forget_search_{table} AFTER DELETE ON {table} BEGIN DELETE FROM search_vectors;END;")).map_err(err)?;
+        }
         if schema == 0 {
             tx.execute_batch("CREATE INDEX IF NOT EXISTS recent_chats ON chat_list(pinned DESC,updated DESC); CREATE INDEX IF NOT EXISTS memory_scope ON memories(project); PRAGMA user_version=1;").map_err(err)?;
         }

@@ -26,7 +26,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{table} WHERE {condition}");
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
-    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','snippets','mixes','references','sketchbook')",[id])?;
+    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','workflows','snippets','mixes','references','sketchbook')",[id])?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
@@ -286,6 +286,22 @@ fn import(db: &mut Connection) -> ResultFile<String> {
                                     true
                                 }
                             });
+                    }
+                }
+                "workflows" => {
+                    if !data["value"].as_array().is_some_and(|items| {
+                        !items.is_empty()
+                            && items.iter().all(|f| {
+                                f["name"].is_string()
+                                    && f["input"].is_string()
+                                    && ["steps", "output"].iter().all(|k| {
+                                        f[*k]
+                                            .as_array()
+                                            .is_some_and(|a| a.iter().all(Value::is_string))
+                                    })
+                            })
+                    }) {
+                        return Err("Invalid workflow".into());
                     }
                 }
                 "graph" | "snippets" | "references" | "sketchbook" => {}

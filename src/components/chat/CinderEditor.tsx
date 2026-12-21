@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { modelOptions } from "../../lib/queries/desktop";
+import { CHECKBOX } from "../../lib/constants/styles";
 import { useState } from "react";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import type { Cinder } from "../../lib/types/chat";
@@ -16,6 +19,11 @@ export default function CinderEditor({
   back: () => void;
   pending: boolean;
 }) {
+  const models = useQuery(modelOptions);
+  const [model, prefer] = useState(initial.model ?? ""),
+    [temperature, tune] = useState(String(initial.temperature ?? "")),
+    [noMemory, deny] = useState(initial.noMemory ?? false),
+    [avatar, icon] = useState(initial.avatar ?? "");
   const [name, setName] = useState(initial.name);
   const [instruction, setInstruction] = useState(initial.instruction);
   const [confirm, setConfirm] = useState(false);
@@ -55,6 +63,10 @@ export default function CinderEditor({
             id: initial.id ?? crypto.randomUUID(),
             name: name.trim(),
             instruction: instruction.trim(),
+            model: model || undefined,
+            temperature: temperature ? Number(temperature) : undefined,
+            noMemory: noMemory || undefined,
+            avatar: avatar || undefined,
           });
       }}
     >
@@ -68,6 +80,57 @@ export default function CinderEditor({
           onChange={(e) => setName(e.target.value)}
         />
       </label>
+      <details className="space-y-3">
+        <summary className="text-ember cursor-pointer">
+          Assistant settings
+        </summary>
+        <label className="block">
+          Assistant icon
+          <input
+            className={LABELED_FIELD}
+            maxLength={8}
+            value={avatar}
+            onChange={(e) => icon(e.target.value)}
+          />
+        </label>
+        <label className="block">
+          Preferred model
+          <select
+            className={LABELED_FIELD}
+            value={model}
+            onChange={(e) => prefer(e.target.value)}
+          >
+            <option value="">Current model</option>
+            {models.data?.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          Assistant temperature
+          <select
+            className={LABELED_FIELD}
+            value={temperature}
+            onChange={(e) => tune(e.target.value)}
+          >
+            <option value="">Model default</option>
+            {[0, 0.25, 0.5, 0.75, 1, 1.25].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            checked={noMemory}
+            onChange={(e) => deny(e.target.checked)}
+          />{" "}
+          Exclude personal memories
+        </label>
+      </details>
       {duplicate && (
         <span role="alert" className="text-danger">
           A Cinder already uses that name.

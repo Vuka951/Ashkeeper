@@ -139,6 +139,7 @@ export default function App() {
   const [thinking, setThinking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const modelId =
+    models.data?.find((m) => m.id === chat.cinder?.model)?.id ??
     override ??
     models.data?.find((m) => m.id === project?.model)?.id ??
     generalModel;

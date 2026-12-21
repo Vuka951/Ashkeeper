@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import Context from "./Context";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -51,13 +52,19 @@ export default function Explore({
     [scope, select] = useState(sources.slice(0, 2)),
     [picked, pick] = useState<Hit[]>([]),
     [bookmarks, filter] = useState(false);
+  const [progress, advance] = useState("");
   const [semantic, enable] = useState(false);
   const result = useMutation({
-    mutationFn: () =>
-      invoke<Hit[]>(semantic ? "semantic" : "discover", {
+    mutationFn: () => {
+      advance("");
+      const progress = new Channel<[number, number]>();
+      progress.onmessage = ([done, n]) => advance(done + 1 + " / " + n);
+      return invoke<Hit[]>(semantic ? "semantic" : "discover", {
         query: q,
         sources: scope,
-      }),
+        ...(semantic ? { progress } : {}),
+      });
+    },
   });
   const edges = useQuery({
     enabled: tab === "Branches",
@@ -320,7 +327,12 @@ export default function Explore({
                   pick([]);
                 }}
               />{" "}
-              Search by meaning · recent chats and notebook pages
+              Search by meaning · all selected sources{" "}
+              {semantic && result.isPending && progress}
+              <span className="block text-muted">
+                First search indexes passages locally. Later searches reuse
+                unchanged text.
+              </span>
             </label>
             {sources.map((s) => (
               <label key={s}>

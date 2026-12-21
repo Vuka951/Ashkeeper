@@ -86,7 +86,7 @@ export default function Cinders({
                   <Icon size={18} className="mt-0.5 shrink-0 text-ember" />
                   <span className="min-w-0 wrap-anywhere">
                     <span className="flex items-center gap-2">
-                      {c.name}
+                      {c.avatar} {c.name}
                       {selected?.name === c.name && <Check size={16} />}
                     </span>
                     <span className="mt-1 line-clamp-3 font-normal text-muted">
