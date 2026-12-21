@@ -1,3 +1,5 @@
+import Adventure from "./Adventure";
+import { Presenter } from "./Audience";
 import Restore from "../shared/Restore";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -28,7 +30,35 @@ const types = [
   "Map",
   "Template",
 ];
+const fields: Record<string, string[]> = {
+  Character: [
+    "Appearance",
+    "Personality",
+    "Motivation",
+    "Abilities",
+    "Equipment",
+    "Relationships",
+    "Knowledge",
+    "Development history",
+  ],
+  Scene: [
+    "Time of day",
+    "Weather",
+    "Lighting",
+    "Objectives",
+    "Possible outcomes",
+  ],
+  Location: ["Climate", "Population", "Residents", "Routes", "Travel time"],
+  Faction: ["Leadership", "Allies", "Rivals", "Influence"],
+  Item: ["Owner", "Quantity", "Properties"],
+  Event: ["Participants", "Consequences", "Dependencies"],
+  Map: ["Legend", "Distance scale", "Roads and borders"],
+};
 type Entry = {
+  notes?: string;
+  fog?: number[];
+  parent?: string;
+  fields?: Record<string, string>;
   id: string;
   type: string;
   name: string;
@@ -66,7 +96,13 @@ const hints: Record<string, string> = {
   Template: "Custom fields and prompts",
 };
 function text(e: Entry) {
-  return [e.name, e.description, e.detail, e.dialogue]
+  return [
+    e.name,
+    e.description,
+    e.detail,
+    e.dialogue,
+    ...Object.entries(e.fields ?? {}).map(([k, v]) => k + " · " + v),
+  ]
     .filter(Boolean)
     .join("\n");
 }
@@ -165,12 +201,18 @@ function Picture({
   move,
   show,
   place,
+  fog,
+  relocate,
 }: {
   entry: Entry;
   move: (id: string) => void;
   show: Entry[];
   place?: (x: number, y: number) => void;
+  fog?: (n: number) => void;
+  relocate?: (i: number, x: number, y: number) => void;
 }) {
+  const [zoom, scale] = useState(1),
+    [measure, mark] = useState<number[]>([]);
   const img = useQuery({
     queryKey: ["stage-picture", entry.image],
     gcTime: 0,
@@ -181,34 +223,141 @@ function Picture({
     entry.art ?? (img.data ? "data:image/png;base64," + img.data : "");
   if (!src) return img.error ? <p role="alert">{String(img.error)}</p> : null;
   return (
-    <div className="relative mx-auto w-fit max-w-full">
-      <img
-        src={src}
-        alt={entry.name}
-        className={
-          "max-h-[55dvh] rounded-xl " + (place ? "cursor-crosshair" : "")
-        }
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          place?.(
-            ((e.clientX - r.left) * 100) / r.width,
-            ((e.clientY - r.top) * 100) / r.height,
-          );
-        }}
-      />
-      {entry.pins.map((pin, i) => (
-        <button
-          key={i}
-          style={{ left: pin.x + "%", top: pin.y + "%" }}
-          className={
-            BUTTON +
-            " absolute -translate-x-1/2 -translate-y-1/2 bg-ember text-coal px-2"
-          }
-          onClick={() => move(pin.target)}
-        >
-          {show.find((t) => t.id === pin.target)?.name ?? "?"}
-        </button>
-      ))}
+    <div className="space-y-2">
+      {relocate && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className={BUTTON}
+            onClick={() => scale(Math.min(4, zoom + 0.5))}
+          >
+            Zoom in
+          </button>
+          <button
+            className={BUTTON}
+            onClick={() => scale(Math.max(1, zoom - 0.5))}
+          >
+            Zoom out
+          </button>
+          <button className={BUTTON} onClick={() => mark([])}>
+            Clear measurement
+          </button>
+          <span>
+            Drag pins to reposition. Click two points without a pin target to
+            measure.
+          </span>
+          {measure.length === 4 && (
+            <span>
+              {Math.hypot(
+                measure[0] - measure[2],
+                measure[1] - measure[3],
+              ).toFixed(1)}
+              % of map width
+            </span>
+          )}
+        </div>
+      )}
+      <div className="overflow-auto max-h-[60dvh]">
+        <div style={{ width: zoom * 100 + "%" }} className="relative mx-auto">
+          <img
+            src={src}
+            draggable={false}
+            onDragOver={(e) => {
+              if (relocate) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (!relocate) return;
+              e.preventDefault();
+              const i = e.dataTransfer.getData("application/x-ash-pin");
+              if (!i) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              relocate(
+                Number(i),
+                (100 * (e.clientX - r.left)) / r.width,
+                (100 * (e.clientY - r.top)) / r.height,
+              );
+            }}
+            alt={entry.name}
+            className={
+              "block w-full rounded-xl " + (place ? "cursor-crosshair" : "")
+            }
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              if (!place && relocate) {
+                const coord = [
+                  (100 * (e.clientX - r.left)) / r.width,
+                  (100 * (e.clientY - r.top)) / r.width,
+                ];
+                mark(measure.length === 2 ? [...measure, ...coord] : coord);
+              }
+              place?.(
+                ((e.clientX - r.left) * 100) / r.width,
+                ((e.clientY - r.top) * 100) / r.height,
+              );
+            }}
+          />
+          {fog || entry.fog?.length
+            ? Array.from({ length: 100 }, (_, n) => {
+                const hidden = entry.fog?.includes(n);
+                return fog ? (
+                  <button
+                    key={n}
+                    type="button"
+                    className={
+                      "absolute border border-white/30 " +
+                      (hidden ? "bg-black/70" : "bg-transparent")
+                    }
+                    aria-label={"Map square " + (n + 1)}
+                    aria-pressed={!!hidden}
+                    onClick={() => fog(n)}
+                    style={{
+                      width: "10%",
+                      height: "10%",
+                      left: (n % 10) * 10 + "%",
+                      top: Math.floor(n / 10) * 10 + "%",
+                    }}
+                  />
+                ) : hidden ? (
+                  <div
+                    key={n}
+                    className={
+                      "absolute pointer-events-none " +
+                      (relocate ? "bg-black/40" : "bg-black")
+                    }
+                    style={{
+                      width: "10%",
+                      height: "10%",
+                      left: (n % 10) * 10 + "%",
+                      top: Math.floor(n / 10) * 10 + "%",
+                    }}
+                  />
+                ) : null;
+              })
+            : null}
+          {!fog &&
+            entry.pins.map((pin, i) =>
+              !relocate &&
+              entry.fog?.includes(
+                Math.floor(pin.y / 10) * 10 + Math.floor(pin.x / 10),
+              ) ? null : (
+                <button
+                  key={i}
+                  draggable={!!relocate}
+                  onDragStart={(e) =>
+                    e.dataTransfer.setData("application/x-ash-pin", String(i))
+                  }
+                  style={{ left: pin.x + "%", top: pin.y + "%" }}
+                  className={
+                    BUTTON +
+                    " absolute -translate-x-1/2 -translate-y-1/2 bg-ember text-coal px-2"
+                  }
+                  onClick={() => move(pin.target)}
+                >
+                  {show.find((t) => t.id === pin.target)?.name ?? "?"}
+                </button>
+              ),
+            )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -363,6 +512,7 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
     [template, chooseTemplate] = useState(""),
     [query, search] = useState("");
   const current = entries.find((e) => e.id === id) ?? entries[0];
+  const [paintingFog, veil] = useState(false);
   const [expanded, toggle] = useState(false);
   const status = useQuery({
     queryKey: ["stage-voices"],
@@ -618,6 +768,70 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
               )}
               <details className="space-y-3">
                 <summary className="cursor-pointer text-ember">
+                  Entry sheet
+                </summary>
+                <label className="block">
+                  Parent location
+                  <select
+                    className={LABELED_FIELD}
+                    value={current.parent ?? ""}
+                    onChange={(e) => update({ parent: e.target.value })}
+                  >
+                    <option value="">None</option>
+                    {entries
+                      .filter(
+                        (e) =>
+                          e.id !== current.id &&
+                          ["Location", "Map"].includes(e.type),
+                      )
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {(fields[current.type] ?? []).map((field) => (
+                  <label key={field} className="block">
+                    {field}
+                    <textarea
+                      className={LABELED_FIELD}
+                      value={current.fields?.[field] ?? ""}
+                      maxLength={1500}
+                      onChange={(e) =>
+                        update({
+                          fields: {
+                            ...current.fields,
+                            [field]: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+                <label className="block">
+                  Presenter notes
+                  <textarea
+                    className={LABELED_FIELD}
+                    value={current.notes ?? ""}
+                    onChange={(e) => update({ notes: e.target.value })}
+                  />
+                </label>
+                <p>
+                  Notes stay off the audience screen. They are saved with the
+                  project and included in project exports.
+                </p>
+              </details>
+              <Adventure
+                scope={p.id}
+                model={model}
+                entries={entries}
+                current={current}
+                move={move}
+              />
+              <Presenter entry={current} />
+              <details className="space-y-3">
+                <summary className="cursor-pointer text-ember">
                   Artwork, map and links
                 </summary>
                 <div className="grid grid-cols-2 gap-3">
@@ -700,8 +914,48 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                     Read linked document
                   </button>
                 )}
+                {(current.art || current.image) && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={BUTTON}
+                      onClick={() =>
+                        update({
+                          fog: Array.from({ length: 100 }, (_, n) => n),
+                        })
+                      }
+                    >
+                      Hide whole map
+                    </button>
+                    <button
+                      className={BUTTON}
+                      onClick={() => update({ fog: [] })}
+                    >
+                      Reveal whole map
+                    </button>
+                    <button
+                      className={BUTTON}
+                      aria-pressed={paintingFog}
+                      onClick={() => veil(!paintingFog)}
+                    >
+                      {paintingFog ? "Finish fog" : "Edit fog of war"}
+                    </button>
+                  </div>
+                )}
                 <Picture
+                  fog={
+                    paintingFog
+                      ? (n) => update({ fog: toggleList(current.fog ?? [], n) })
+                      : undefined
+                  }
                   entry={current}
+                  key={current.id}
+                  relocate={(i, x, y) =>
+                    update({
+                      pins: current.pins.map((pin, j) =>
+                        i === j ? { ...pin, x, y } : pin,
+                      ),
+                    })
+                  }
                   show={entries}
                   move={move}
                   place={
@@ -805,6 +1059,8 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                         .filter((e) => e !== current)
                         .map((e) => ({
                           ...e,
+                          parent:
+                            e.parent === current.id ? undefined : e.parent,
                           pins: e.pins.filter(
                             (pin) => pin.target !== current.id,
                           ),

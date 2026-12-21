@@ -1,13 +1,17 @@
+import { useMutation } from "@tanstack/react-query";
+import { readWork, writeWork } from "../../lib/queries/work";
 import { useState } from "react";
 import { Choice, N } from "./Drawing";
 import { layouts, themes, terrain, plan, mapPrompt } from "./terrain";
 import { BUTTON, ACTION } from "../../lib/constants/styles";
 export default function BattleMap({
+  scope,
   source,
   add,
   paint,
   describe,
 }: {
+  scope: string;
   source: () => HTMLCanvasElement;
   add: (surface: HTMLCanvasElement, name: string) => void;
   paint: () => void;
@@ -20,7 +24,33 @@ export default function BattleMap({
     [y, vertical] = useState(50),
     [grid, lines] = useState(0),
     [seed, vary] = useState(11);
+  const send = useMutation({
+    mutationFn: async () => {
+      if (!scope) throw Error("Select a project first.");
+      const art = source().toDataURL("image/jpeg", 0.96);
+      const world = (await readWork<{ value: unknown[] }>(scope, "world")) ?? {
+        value: [],
+      };
+      const item = {
+        id: crypto.randomUUID(),
+        type: "Map",
+        name: theme + " · " + layout,
+        description: "",
+        detail: "",
+        art,
+        cues: [],
+        links: [],
+        pins: [],
+      };
+      await writeWork(scope, "world", {
+        ...world,
+        value: [item, ...world.value],
+      });
+      return item.name;
+    },
+  });
   function build(texture: boolean) {
+    send.reset();
     const base = source(),
       mask = plan(base.width, base.height, layout, width, x, y, base);
     if (texture) {
@@ -83,6 +113,19 @@ export default function BattleMap({
       <button type="button" className={ACTION} onClick={() => build(true)}>
         Create map layer
       </button>
+      {scope ? (
+        <button
+          className={BUTTON}
+          disabled={send.isPending}
+          onClick={() => send.mutate()}
+        >
+          Copy visible map to Scene Builder
+        </button>
+      ) : (
+        <p>Open Canvas from a project to copy the map to Scene Builder.</p>
+      )}
+      {send.data && <p role="status">Saved {send.data} in this project.</p>}
+      {send.error && <p role="alert">{String(send.error)}</p>}
       <button type="button" className={BUTTON} onClick={() => build(false)}>
         Edit floor layout
       </button>

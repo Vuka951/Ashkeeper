@@ -199,3 +199,32 @@
     opacity: 1;
   }
 }
+
+[data-theme="Midnight"] {
+  --color-sidebar: #070e1c;
+  --color-canvas: #0f182a;
+  --color-raised: #16233a;
+  --color-hover: #243452;
+  --color-edge: #50627d;
+  --color-line: #31405b;
+}
+[data-theme="Woodland"] {
+  --color-sidebar: #0d1916;
+  --color-canvas: #13231d;
+  --color-raised: #20342b;
+  --color-hover: #2c483b;
+  --color-edge: #476a59;
+  --color-line: #355045;
+}
+[data-accent="Rose"] {
+  --color-ember: #ffabba;
+}
+[data-accent="Gold"] {
+  --color-ember: #f6d375;
+}
+[data-light="true"][data-accent="Rose"] {
+  --color-ember: #941343;
+}
+[data-light="true"][data-accent="Gold"] {
+  --color-ember: #744c00;
+}

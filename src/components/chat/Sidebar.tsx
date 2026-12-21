@@ -52,6 +52,14 @@ export default function Sidebar({
   busy: boolean;
   remove: (chat: Chat) => void;
 }) {
+  const [check] = useState(
+    () => localStorage.getItem("check-release") === "yes",
+  );
+  const update = useQuery({
+    enabled: check,
+    queryKey: ["latest-release"],
+    queryFn: () => invoke<string>("latest_release"),
+  });
   const [exporting, exportChat] = useState<string>();
   const [search, setSearch] = useState("");
   const [archived, archive] = useState(false);
@@ -317,6 +325,17 @@ export default function Sidebar({
             </div>
           ))}
         </nav>
+        {update.data &&
+          update.data.localeCompare(version, undefined, { numeric: true }) >
+            0 && (
+            <button
+              className={ROW}
+              disabled={busy}
+              onClick={() => panel("settings")}
+            >
+              Update available · v{update.data}
+            </button>
+          )}
         <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
           <button
             className={ROW}

@@ -89,10 +89,31 @@ Conversation summaries
 Choose Explore → Context in a saved conversation to edit the summary, see the last assembled request or review which memories were supplied. Refresh every six exchanges is optional. Click Save conversation settings to apply changes.
 
 Project relationships
-Open Knowledge graph in a project workspace to link characters, locations and other subjects. Review a proposed link from your notes before adding it. In Explore you can search recent chat messages and notebook excerpts by meaning using the local Library model.
+Open Knowledge graph in a project workspace to link characters, locations and other subjects. Review a proposed link from your notes before adding it. In Explore you can search all selected sources by meaning using the local Library model.
 
 Scene Builder
 Open a project workspace and expand Scene Builder and world. Add a scene, character, map or event. Link artwork, looping Studio takes, sound effects and narration. Select a pin destination and click a spot on a map. Present shows the artwork, description and dialogue while hiding private details.
 
 Mixing tracks
 In Studio choose Timeline. Pick a take and Add track. Drag within its row or edit Start. Set level, pan, pitch, speed, repeats and fades. Split and duplicate clips to arrange them. Preview the mix, export a WAV or save up to two minutes to Studio. Star source takes to keep them available.
+
+Top-down cave maps
+In Canvas open Paint reference → Top-down map. Choose T junction and Basalt cave, then Create map layer. Sketchbook and export → PNG keeps the exits exactly where they are. For a variation, Set map prompt, Use reference and Generate. A higher redraw strength lets the model change more of the layout.
+
+Drawing connected passages
+Choose Edit floor layout. Draw the walkable paths in white over black rock. Leave a gap where two passages meet. Painted floor uses the light shapes. Choose Create map layer to add rock and light. For an overhead view avoid perspective guides. Use Regional prompts for additional masked generations.
+
+Using assistant profiles
+Choose Cinders → New Cinder → Assistant settings. Pick a preferred local model, temperature or exclude personal memories. Removing the Cinder restores your regular chat settings. In Explore, Search by meaning uses the local embedding model. The first search builds a cache of selected passages and can take time.
+
+Local workflows
+Open a project workspace and select Local workflows. Add a template, write a brief and arrange the text steps. Run workflow uses your local chat model. Keep the workspace open until it finishes. Send a result to a draft or export the whole sequence as Markdown.
+
+Story checkpoints
+In a project, add a world entry. Expand Play a story, choose a player character and location, then write an action. Roll dice adds a result to your action. Save checkpoint creates a copy. Branching copies earlier turns and keeps current inventory and rules. Review these when revisiting an earlier decision.
+
+Two displays
+Presenter notes are saved in the project. Open Audience window and pick the screen and content to reveal. Send to audience publishes a snapshot to a separate local window. Black out hides it. Close audience when you finish. Full-screen Present and the audience window are separate controls.
+
+Mix effects
+Open Studio → Timeline → Master effects. Bass and treble adjust tone. Room and echo add reflections. Gate reduces quiet sounds. Compress softens peaks and Normalize adjusts output to near full scale. Solo affects previews only. Crossfade overlaps the selected clip with its predecessor.

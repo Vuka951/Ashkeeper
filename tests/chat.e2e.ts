@@ -370,6 +370,11 @@ test.beforeEach(async ({ page }) => {
             }
             case "listen":
               return "Possible sounds detected locally: piano. Peak -6.5 dBFS at 1.21 s.";
+            case "stage_displays":
+              return ["Main", "Second"];
+            case "show_stage":
+              sessionStorage.setItem("audience", JSON.stringify(args));
+              return null;
             case "chat_audio":
             case "studio_audio": {
               const bytes = 2 * 44100 * 4;
@@ -804,6 +809,17 @@ for (const width of [1440, 580]) {
     await expect(label).toHaveText("v" + app.version);
     await expect(label).toBeInViewport({ ratio: 1 });
     await page.getByRole("button", { name: "Settings" }).click();
+    const settings = page.getByRole("dialog");
+    await settings.getByText(/About Ashkeeper ·/).click();
+    await checkFormControls(settings, true);
+    const startup = settings.getByLabel(
+      "Check GitHub for new releases on startup",
+    );
+    await expect(startup).not.toBeChecked();
+    await startup.focus();
+    await expect(startup).toBeFocused();
+    await checkFormControls(settings, true);
+    await settings.getByText(/About Ashkeeper ·/).click();
     await page.getByRole("button", { name: "Cinders", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -970,7 +986,16 @@ test("a failed download can retry in the background without switching models", a
   await page.keyboard.press("Escape");
   await expect(current).toBeVisible();
 });
-async function checkFormControls(scope: Locator) {
+async function checkFormControls(scope: Locator, checkboxOnly = false) {
+  if (checkboxOnly) {
+    const box = scope.locator('input[type="checkbox"]:visible').first();
+    await expect(box).toBeVisible();
+    expect(await box.boundingBox()).toMatchObject({ width: 16, height: 16 });
+    expect(
+      await scope.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    return;
+  }
   const fields = scope.locator(
     'select:visible, input.form-field[type="file"]:visible, input[type="search"]:visible, input:not([type]):visible, input[type="text"]:visible, input[type="number"]:visible, input[type="password"]:visible, textarea:visible',
   );
@@ -2876,6 +2901,33 @@ for (const width of [1440, 580]) {
       await d
         .getByLabel("Public description")
         .fill("A quiet path through waving pines");
+      await d.getByText("Entry sheet").click();
+      await checkFormControls(d);
+      await d.getByLabel("Presenter notes").fill("Private secret");
+      await checkFormControls(d);
+      await d.getByText("Entry sheet").click();
+      await d.getByText("Audience window").click();
+      await checkFormControls(d);
+      await d.getByLabel("Audience display").selectOption("1");
+      await checkFormControls(d);
+      await d.getByText("Send to audience").click();
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem("audience")))
+        .toContain("Forest trail");
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("audience")),
+      ).not.toContain("Private secret");
+      await d.getByText("Audience window").click();
+      await d.getByText(/Play a story ·/).click();
+      await checkFormControls(d);
+      await d.getByLabel("What do you do?").fill("Explore");
+      await d.getByText("Roll dice").click();
+      await expect(d.getByLabel("What do you do?")).toHaveValue(
+        /Explore .*rolled/,
+      );
+      await d.getByText("Save checkpoint").click();
+      await checkFormControls(d);
+      await d.getByText(/Play a story ·/).click();
       await d.getByText("Artwork, map and links").click();
       await d.getByText("Music, ambience and narration").click();
       await checkFormControls(d);
@@ -4421,6 +4473,14 @@ for (const width of [580, 1440])
     await checkFormControls(d);
     await d.getByText("Add track").click();
     await checkFormControls(d);
+    await d.getByText("Master effects").click();
+    await checkFormControls(d);
+    await d.getByLabel("echo %", { exact: false }).selectOption("25");
+    await d.getByLabel("Timeline zoom").selectOption("2");
+    await checkFormControls(d);
+    await d.getByText("Undo mix").click();
+    await d.getByText("Redo mix").click();
+    await d.getByText("Master effects").click();
     await d.getByLabel("Mix name").fill("Woods");
     await d.getByLabel("Pan", { exact: true }).focus();
     await checkFormControls(d);
@@ -4442,6 +4502,11 @@ for (const width of [580, 1440])
     const d = page.getByRole("dialog");
     await expect(d.getByLabel("Find a command")).toBeVisible();
     await checkFormControls(d);
+    await d.getByLabel("Pin command Canvas").click();
+    await expect(d.getByLabel("Pin command Canvas")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await d.getByLabel("Find a command").fill("Appearance");
     await d.getByLabel("Find a command").press("Enter");
     await expect(d.getByRole("combobox", { name: "Theme" })).toBeVisible();

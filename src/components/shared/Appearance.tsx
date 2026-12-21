@@ -3,8 +3,8 @@ import Sheet from "./Sheet";
 import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
 
 const choices = {
-  theme: ["Theme", "Dark", "Light", "System"],
-  accent: ["Accent", "Ember", "Mint", "Lavender", "Sky"],
+  theme: ["Theme", "Dark", "Light", "System", "Midnight", "Woodland"],
+  accent: ["Accent", "Ember", "Mint", "Lavender", "Sky", "Rose", "Gold"],
   font: ["Text size", "Default", "Small", "Large"],
   reading: ["Chat width", "Default", "Narrow", "Wide"],
   spacing: ["Spacing", "Comfortable", "Compact"],

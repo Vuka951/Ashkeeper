@@ -43,6 +43,18 @@ export default function Home({
   palette: boolean;
 }) {
   const [q, set] = useState("");
+  const [pins, pin] = useState<string[]>(
+    () =>
+      localStorage.getItem("home.commands")?.split("|").filter(Boolean) ?? [],
+  );
+  function toggle(label: string) {
+    const next = pins.includes(label)
+      ? pins.filter((x) => x !== label)
+      : [...pins, label];
+    localStorage.setItem("home.commands", next.join("|"));
+    pin(next);
+  }
+
   const [news, showNews] = useState(
     localStorage.getItem("home.news") !== version,
   );
@@ -78,6 +90,9 @@ export default function Home({
     ["Studio", () => n.open("studio"), Music2],
     ["Explore", () => n.open("explore"), Search],
   ];
+  actions.sort(
+    ([a], [b]) => Number(pins.includes(b)) - Number(pins.includes(a)),
+  );
   if (palette) {
     const options: [string, () => void][] = [
       ...actions.map(([label, run]): [string, () => void] => [label, run]),
@@ -149,9 +164,24 @@ export default function Home({
         </label>
         <div className="mt-3 max-h-[50dvh] overflow-auto">
           {matches.map(([label, run], i) => (
-            <button className={ROW + " text-left"} key={i} onClick={run}>
-              <span className="truncate">{label}</span>
-            </button>
+            <div className="flex items-center gap-2" key={i}>
+              <button className={ROW + " min-w-0 text-left"} onClick={run}>
+                <span className="truncate">{label}</span>
+              </button>
+              {actions.some(([v]) => label === v) && (
+                <button
+                  aria-label={"Pin command " + label}
+                  aria-pressed={pins.includes(label)}
+                  className={ICON + " aria-pressed:text-ember"}
+                  onClick={() => toggle(label)}
+                >
+                  <Star
+                    fill={pins.includes(label) ? "currentColor" : "none"}
+                    size={16}
+                  />
+                </button>
+              )}
+            </div>
           ))}
           {!matches.length && <p>No matches</p>}
         </div>
@@ -194,9 +224,9 @@ export default function Home({
             </button>
           </div>
           <p className="mt-2 text-muted">
-            Sketch with layers and perspective guides in Canvas. Try Studio’s
-            timeline, review chat summaries in Explore and build scenes in a
-            project.
+            Create a cave junction in Canvas → Paint reference → Top-down map.
+            Play a story in Scene Builder, send a scene to a separate audience
+            window or mix audio with Studio’s master effects.
           </p>
         </section>
       )}

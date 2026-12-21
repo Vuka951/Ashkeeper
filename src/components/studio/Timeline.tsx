@@ -7,6 +7,7 @@ import {
   span,
   duration,
   renderTracks,
+  type Master,
   type Track,
 } from "../../lib/utils/timeline";
 import { useRecord } from "../../lib/queries/work";
@@ -19,7 +20,50 @@ import {
 } from "../../lib/constants/styles";
 import type { StudioState } from "../../lib/queries/useStudio";
 const read = (id: number) => invoke<ArrayBuffer>("studio_audio", { id });
-type Mix = { name: string; tracks: Track[] };
+function Wave({ track }: { track: Track }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    if (track.id > 0)
+      void read(track.id)
+        .then((data) => {
+          if (!alive || !ref.current || data.byteLength <= 44) return;
+          const pcm = new Int16Array(data, 44),
+            ctx = ref.current.getContext("2d")!;
+          ctx.clearRect(0, 0, 500, 40);
+          ctx.fillStyle = "#cf8953";
+          const step = (track.length * 44100 * track.repeat) / 500;
+          for (let x = 0; x < 500; x++) {
+            let v = 0;
+            for (let j = 0; j < 64; j++) {
+              const i =
+                2 *
+                Math.floor(
+                  track.offset * 44100 +
+                    (((x + j / 64) * step) % (track.length * 44100)),
+                );
+              v = Math.max(v, Math.abs(pcm[i] ?? 0), Math.abs(pcm[i + 1] ?? 0));
+            }
+            const h = (v / 32768) * 20;
+            ctx.fillRect(x, 20 - h, 1, Math.max(1, h * 2));
+          }
+        })
+        .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [track.id, track.offset, track.length, track.repeat]);
+  return (
+    <canvas
+      aria-hidden="true"
+      ref={ref}
+      width={500}
+      height={40}
+      className="h-8 w-full"
+    />
+  );
+}
+type Mix = { fx?: Master; name: string; tracks: Track[] };
 export default function Timeline({ s }: { s: StudioState }) {
   const library = useRecord<Mix[]>(s.scope, "mixes", [
     { name: "First mix", tracks: [] },
@@ -48,9 +92,34 @@ export default function Timeline({ s }: { s: StudioState }) {
     },
     [],
   );
+  const [past, undo] = useState<Mix[][]>([]),
+    [future, redo] = useState<Mix[][]>([]),
+    [zoom, scale] = useState(1),
+    [solo, isolate] = useState(false);
+  function commit(next: Mix[]) {
+    undo([...past.slice(-29), mixes]);
+    redo([]);
+    library.set(next);
+  }
+  function travel(back: boolean) {
+    const old = (back ? past : future).at(-1);
+    if (!old) return;
+    if (back) {
+      undo(past.slice(0, -1));
+      redo([...future, mixes]);
+    } else {
+      redo(future.slice(0, -1));
+      undo([...past, mixes]);
+    }
+    library.set(old);
+    open(Math.min(index, old.length - 1));
+    select(0);
+    isolate(false);
+    listen("");
+  }
   function save(data: Partial<Mix>) {
     listen("");
-    library.set(mixes.map((m, i) => (i === index ? { ...m, ...data } : m)));
+    commit(mixes.map((m, i) => (i === index ? { ...m, ...data } : m)));
   }
   function edit(change: Partial<Track>) {
     save({
@@ -73,8 +142,11 @@ export default function Timeline({ s }: { s: StudioState }) {
         return;
       }
       const rendered = await renderTracks(
-        cmd === "stem" ? [{ ...active, muted: false }] : tracks,
+        cmd === "stem" || (cmd === "preview" && solo && active)
+          ? [{ ...active, muted: false }]
+          : tracks,
         read,
+        cmd === "stem" ? {} : current.fx,
       );
       if (cmd === "preview") listen(URL.createObjectURL(rendered));
       else if (cmd === "bounce") {
@@ -176,7 +248,7 @@ export default function Timeline({ s }: { s: StudioState }) {
           <button
             className={BUTTON}
             onClick={() => {
-              library.set([
+              commit([
                 ...mixes,
                 { name: "Mix " + (mixes.length + 1), tracks: [] },
               ]);
@@ -192,7 +264,7 @@ export default function Timeline({ s }: { s: StudioState }) {
             disabled={mixes.length === 1}
             onClick={() => {
               if (window.confirm("Delete this mix?")) {
-                library.set(mixes.filter((_, i) => i !== index));
+                commit(mixes.filter((_, i) => i !== index));
                 open(0);
                 select(0);
                 listen("");
@@ -237,94 +309,218 @@ export default function Timeline({ s }: { s: StudioState }) {
             {tracks.length} / 16 · {length.toFixed(1)} s
           </span>
         </div>
-        <div className="rounded-lg bg-sidebar p-2 space-y-1">
-          <div className="flex justify-between text-muted">
-            {[0, 1, 2, 3, 4].map((t) => (
-              <span key={t}>{((t * length) / 4).toFixed(1)}</span>
-            ))}
-          </div>
-          {s.history.data &&
-            tracks.map((t, i) =>
-              list.some((l) => l.id === t.id) ? null : (
-                <p key={i} role="alert">
-                  Clip {i + 1} is missing. Choose a source recording above.{" "}
-                  <button
-                    className={BUTTON}
-                    disabled={!source}
-                    onClick={() =>
-                      source &&
-                      save({
-                        tracks: tracks.map((v, j) =>
-                          j === i
-                            ? {
-                                ...v,
-                                id: source.id,
-                                offset: 0,
-                                length: Math.min(v.length, source.seconds),
-                                muted: false,
-                              }
-                            : v,
-                        ),
-                      })
+        <div className="flex flex-wrap gap-3">
+          <button
+            className={BUTTON}
+            disabled={!past.length}
+            onClick={() => travel(true)}
+          >
+            Undo mix
+          </button>
+          <button
+            className={BUTTON}
+            disabled={!future.length}
+            onClick={() => travel(false)}
+          >
+            Redo mix
+          </button>
+          <label>
+            Timeline zoom
+            <select
+              className={LABELED_FIELD}
+              value={zoom}
+              onChange={(e) => scale(+e.target.value)}
+            >
+              {[1, 2, 4, 8].map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <details>
+          <summary className="text-ember cursor-pointer">
+            Master effects
+          </summary>
+          <div className="grid grid-cols-2 gap-3">
+            {(["bass", "treble", "echo", "room", "gate"] as const).map(
+              (field) => (
+                <label key={field} className="capitalize">
+                  {field} %
+                  <select
+                    className={LABELED_FIELD}
+                    value={current.fx?.[field] ?? 0}
+                    onChange={(e) =>
+                      save({ fx: { ...current.fx, [field]: +e.target.value } })
                     }
                   >
-                    Relink clip {i + 1}
-                  </button>
-                </p>
+                    {[
+                      ...(field === "bass" || field === "treble"
+                        ? [-100, -50, -25]
+                        : []),
+                      0,
+                      10,
+                      25,
+                      50,
+                      75,
+                      100,
+                    ].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
               ),
             )}
-          {tracks.map((t, i) => (
-            <div
-              className="bg-hover rounded-md"
-              key={i}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const bounds = e.currentTarget.getBoundingClientRect();
+            {(["normalize", "compress"] as const).map((field) => (
+              <label key={field} className="capitalize">
+                <input
+                  type="checkbox"
+                  className={CHECKBOX}
+                  checked={!!current.fx?.[field]}
+                  onChange={(e) =>
+                    save({ fx: { ...current.fx, [field]: e.target.checked } })
+                  }
+                />{" "}
+                {field}
+              </label>
+            ))}
+          </div>
+        </details>
+        <div className="overflow-x-auto">
+          <div
+            style={{ width: zoom * 100 + "%" }}
+            className="rounded-lg bg-sidebar p-2 space-y-1"
+          >
+            <div className="flex justify-between text-muted">
+              {[0, 1, 2, 3, 4].map((t) => (
+                <span key={t}>{((t * length) / 4).toFixed(1)}</span>
+              ))}
+            </div>
+            {s.history.data &&
+              tracks.map((t, i) =>
+                list.some((l) => l.id === t.id) ? null : (
+                  <p key={i} role="alert">
+                    Clip {i + 1} is missing. Choose a source recording above.{" "}
+                    <button
+                      className={BUTTON}
+                      disabled={!source}
+                      onClick={() =>
+                        source &&
+                        save({
+                          tracks: tracks.map((v, j) =>
+                            j === i
+                              ? {
+                                  ...v,
+                                  id: source.id,
+                                  offset: 0,
+                                  length: Math.min(v.length, source.seconds),
+                                  muted: false,
+                                }
+                              : v,
+                          ),
+                        })
+                      }
+                    >
+                      Relink clip {i + 1}
+                    </button>
+                  </p>
+                ),
+              )}
+            {tracks.map((t, i) => (
+              <div
+                className="bg-hover rounded-md"
+                key={i}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const bounds = e.currentTarget.getBoundingClientRect();
+                  save({
+                    tracks: tracks.map((u, j) =>
+                      j === i
+                        ? {
+                            ...u,
+                            start:
+                              Math.round(
+                                ((e.clientX - bounds.left) / bounds.width) *
+                                  length *
+                                  10,
+                              ) / 10,
+                          }
+                        : u,
+                    ),
+                  });
+                }}
+              >
+                <button
+                  draggable
+                  onDragStart={(e) => {
+                    select(i);
+                    e.dataTransfer.setData("text/plain", String(i));
+                  }}
+                  onClick={() => select(i)}
+                  aria-pressed={i === selected}
+                  style={{
+                    width: (100 * duration(t)) / length + "%",
+                    marginLeft: (100 * t.start) / length + "%",
+                  }}
+                  className={
+                    BUTTON +
+                    " bg-edge aria-pressed:bg-ember aria-pressed:text-coal min-h-control truncate"
+                  }
+                >
+                  <Wave track={t} />
+                  <span className="truncate">
+                    {i + 1} ·{" "}
+                    {list.find((n) => n.id === t.id)?.prompt ??
+                      "Missing source"}
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        {active && (
+          <>
+            <label>
+              <input
+                className={CHECKBOX}
+                type="checkbox"
+                checked={solo}
+                onChange={(e) => {
+                  isolate(e.target.checked);
+                  listen("");
+                }}
+              />{" "}
+              Solo selected clip in preview
+            </label>
+            <button
+              className={BUTTON}
+              disabled={selected < 1}
+              onClick={() => {
+                const prev = tracks[selected - 1],
+                  seconds = Math.min(
+                    1,
+                    duration(prev) / 2,
+                    duration(active) / 2,
+                  );
                 save({
-                  tracks: tracks.map((u, j) =>
-                    j === i
+                  tracks: tracks.map((t, i) =>
+                    i === selected
                       ? {
-                          ...u,
-                          start:
-                            Math.round(
-                              ((e.clientX - bounds.left) / bounds.width) *
-                                length *
-                                10,
-                            ) / 10,
+                          ...t,
+                          start: prev.start + duration(prev) - seconds,
+                          fadeIn: seconds,
                         }
-                      : u,
+                      : i === selected - 1
+                        ? { ...t, fadeOut: seconds }
+                        : t,
                   ),
                 });
               }}
             >
-              <button
-                draggable
-                onDragStart={(e) => {
-                  select(i);
-                  e.dataTransfer.setData("text/plain", String(i));
-                }}
-                onClick={() => select(i)}
-                aria-pressed={i === selected}
-                style={{
-                  width: (100 * duration(t)) / length + "%",
-                  marginLeft: (100 * t.start) / length + "%",
-                }}
-                className={
-                  BUTTON +
-                  " bg-edge aria-pressed:bg-ember aria-pressed:text-coal min-h-control truncate"
-                }
-              >
-                <span className="truncate">
-                  {i + 1} ·{" "}
-                  {list.find((n) => n.id === t.id)?.prompt ?? "Missing source"}
-                </span>
-              </button>
-            </div>
-          ))}
-        </div>
-        {active && (
-          <>
+              Crossfade with previous
+            </button>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {number("Start (s)", "start", 0, 350)}
               {number("Source offset (s)", "offset", 0, 120)}
@@ -454,7 +650,7 @@ export default function Timeline({ s }: { s: StudioState }) {
           listen("");
           open(0);
           select(0);
-          library.set(v.value);
+          commit(v.value);
         }}
       />
       {(library.error || action.error) && (

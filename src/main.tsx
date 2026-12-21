@@ -1,3 +1,4 @@
+import { Audience } from "./components/projects/Audience";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { flushWork } from "./lib/queries/work";
@@ -46,11 +47,12 @@ function Desktop() {
     </MotionConfig>
   );
 }
-restoreDownloads(() => void client.invalidateQueries());
+const audience = location.search.includes("audience");
+if (!audience) restoreDownloads(() => void client.invalidateQueries());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <Desktop />
+      {audience ? <Audience /> : <Desktop />}
     </QueryClientProvider>
   </StrictMode>,
 );

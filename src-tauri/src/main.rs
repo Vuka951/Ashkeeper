@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod assets;
+mod audience;
 mod canvas;
 mod data;
 mod diagnostics;
@@ -137,6 +138,9 @@ fn main() {
             voice::kokoro::download_kokoro,
             voice::dictate,
             stage_window,
+            audience::read_stage,
+            audience::show_stage,
+            audience::stage_displays,
             voice::voice_control,
             voice::record_take,
             studio::save_mix,

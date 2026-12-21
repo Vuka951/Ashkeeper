@@ -1,3 +1,4 @@
+import { CHECKBOX } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
 import { useMutation } from "@tanstack/react-query";
 import { version } from "../../../package.json";
@@ -132,8 +133,8 @@ export default function Settings({
           </p>
         )}
         <p className="my-3">
-          What’s new in {version} · Scene Builder, world maps, presentation
-          mode, microphone takes and editable multitrack mixes.
+          What’s new in {version} · Story checkpoints, audience displays,
+          waveforms and master effects.
         </p>
         <button
           className={ROW}
@@ -163,6 +164,19 @@ export default function Settings({
             installers. Back up your data before upgrading.
           </p>
         )}
+        <label className="block my-3">
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            defaultChecked={localStorage.getItem("check-release") === "yes"}
+            onChange={(e) => {
+              if (e.target.checked)
+                localStorage.setItem("check-release", "yes");
+              else localStorage.removeItem("check-release");
+            }}
+          />{" "}
+          Check GitHub for new releases on startup
+        </label>
         {release.error && <p role="alert">{String(release.error)}</p>}
         <p>MIT licence · llama.cpp · whisper.cpp · stable-diffusion.cpp</p>
         <button className={ROW} onClick={() => open("offline")}>

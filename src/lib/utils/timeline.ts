@@ -56,9 +56,55 @@ export function stereo(data: Float32Array) {
   return new Blob([out], { type: "audio/wav" });
 }
 // Overlap short grains to change pitch without changing the timeline duration.
+export type Master = {
+  normalize?: boolean;
+  compress?: boolean;
+  echo?: number;
+  room?: number;
+  bass?: number;
+  treble?: number;
+  gate?: number;
+};
+export function processMaster(out: Float32Array, fx: Master) {
+  const level = (v = 0) =>
+    Number.isFinite(v) ? Math.max(-1, Math.min(1, v / 100)) : 0;
+  const echo = level(fx.echo),
+    room = level(fx.room),
+    bass = level(fx.bass),
+    treble = level(fx.treble),
+    gate = level(fx.gate) * 0.05;
+  let peak = 0;
+  for (let channel = 0; channel < 2; channel++) {
+    let low = 0,
+      mid = 0,
+      env = 0;
+    for (let i = channel; i < out.length; i += 2) {
+      let v = out[i];
+      env = Math.max(Math.abs(v), env * 0.9995);
+      if (gate > 0) v *= Math.min(1, env / gate);
+      low += 0.022 * (v - low);
+      mid += 0.45 * (v - mid);
+      v += low * bass + (v - mid) * treble;
+      if (echo && i >= 26460) v += out[i - 26460] * echo * 0.7;
+      if (room)
+        v +=
+          room *
+          ((out[i - 1714] ?? 0) * 0.26 +
+            (out[i - 4006] ?? 0) * 0.23 +
+            (out[i - 7438] ?? 0) * 0.18);
+      if (fx.compress) v = Math.tanh(1.7 * v);
+      out[i] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+  }
+  if (fx.normalize && peak > 1e-5)
+    for (let i = 0; i < out.length; i++) out[i] *= 0.96 / peak;
+  return out;
+}
 export async function renderTracks(
   tracks: Track[],
   read: (id: number) => Promise<ArrayBuffer>,
+  fx: Master = {},
 ) {
   const seconds = span(tracks);
   if (
@@ -141,5 +187,5 @@ export async function renderTracks(
       }
     }
   }
-  return stereo(out);
+  return stereo(Object.keys(fx).length ? processMaster(out, fx) : out);
 }

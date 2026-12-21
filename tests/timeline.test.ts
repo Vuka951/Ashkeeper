@@ -16,3 +16,13 @@ test("mix preserves silence before clip, hard pan, rate and repeat", async () =>
     renderTracks([{ ...track, length: 9 }], async () => input),
   ).rejects.toThrow();
 });
+
+test("normalization and stereo delay preserve channel isolation", async () => {
+  const { processMaster } = await import("../src/lib/utils/timeline");
+  const data = new Float32Array(40000);
+  data[0] = 0.3;
+  processMaster(data, { normalize: true, echo: 50 });
+  expect(data[0]).toBeCloseTo(0.96);
+  expect(data[26460]).toBeCloseTo(0.336);
+  expect(data[26461]).toBe(0);
+});

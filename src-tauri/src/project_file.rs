@@ -26,7 +26,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{table} WHERE {condition}");
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
-    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','workflows','snippets','mixes','references','sketchbook')",[id])?;
+    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','adventures','workflows','snippets','mixes','references','sketchbook')",[id])?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
@@ -286,6 +286,33 @@ fn import(db: &mut Connection) -> ResultFile<String> {
                                     true
                                 }
                             });
+                    }
+                }
+                "adventures" => {
+                    if !data["value"].as_array().is_some_and(|slots| {
+                        !slots.is_empty()
+                            && slots.iter().all(|v| {
+                                [
+                                    "name",
+                                    "hero",
+                                    "place",
+                                    "inventory",
+                                    "quests",
+                                    "rules",
+                                    "recap",
+                                ]
+                                .iter()
+                                .all(|field| v[*field].is_string())
+                                    && v["log"].as_array().is_some_and(|log| {
+                                        log.iter().all(|t| {
+                                            t["action"].is_string()
+                                                && t["reply"].is_string()
+                                                && t["scene"].is_string()
+                                        })
+                                    })
+                            })
+                    }) {
+                        return Err("Invalid adventure journal".into());
                     }
                 }
                 "workflows" => {

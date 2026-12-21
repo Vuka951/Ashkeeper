@@ -843,6 +843,7 @@ export default function Paint({
         </div>
         <fieldset disabled={busy} className="min-w-0 space-y-3">
           <BattleMap
+            scope={a.scope}
             source={() => base.current!}
             add={pushLayer}
             paint={() => {
