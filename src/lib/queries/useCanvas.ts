@@ -1,9 +1,10 @@
+import { useSession } from "./work";
 import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   canvasPrompt,
   cleanRewrite,
@@ -76,7 +77,7 @@ export type Scene = {
 export function renderImage(request: Scene) {
   return invoke<Preview | null>("render_image", { request });
 }
-export function useCanvas(enabled: boolean, project?: Project) {
+export function useCanvas(enabled: boolean, project?: Project, home = false) {
   const settings = useHistorySettings("canvas", enabled);
   const status = useQuery({
     queryKey: ["canvas"],
@@ -97,13 +98,6 @@ export function useCanvas(enabled: boolean, project?: Project) {
   const [count, setCount] = useState(1);
   const [batch, setBatch] = useState<(Preview & Scene)[]>([]);
   const cancelled = useRef(false);
-  useEffect(() => {
-    setPresetName(
-      presets.find((p) => p.name === project?.workspace?.style)?.name ?? plain,
-    );
-    setReference(undefined);
-    queuePrompts("");
-  }, [project?.id, project?.workspace?.style]);
   const [quick, setQuick] = useState(false);
   const [seed, setSeed] = useState("");
   const [result, setResult] = useState<Preview & Scene>();
@@ -113,6 +107,45 @@ export function useCanvas(enabled: boolean, project?: Project) {
   const [extra, setExtra] = useState<string>();
 
   const [checkpointId, setCheckpointId] = useState<string>();
+  const scope = project?.id ?? "";
+  const session = useSession(
+    scope,
+    "canvas",
+    enabled || home,
+    {
+      description,
+      presetName,
+      reference,
+      queue,
+      controls,
+      count,
+      quick,
+      seed,
+      selected,
+      extra,
+      checkpointId,
+    },
+    (d) => {
+      const style =
+        presets.find(
+          (p) => p.name === (d?.presetName ?? project?.workspace?.style),
+        )?.name ?? plain;
+      setPresetName(style);
+      updateDescription(d?.description ?? "");
+      setReference(d?.reference);
+      queuePrompts(d?.queue ?? "");
+      configure(d?.controls ?? {});
+      setCount(d?.count ?? 1);
+      setQuick(d?.quick ?? false);
+      setSeed(d?.seed ?? "");
+      setSelected(d?.selected);
+      setExtra(d?.extra);
+      setCheckpointId(d?.checkpointId);
+      setBatch([]);
+      setResult(undefined);
+      failures([]);
+    },
+  );
   const checkpoints = status.data?.checkpoints ?? [];
   const checkpoint =
     checkpoints.find((m) => m.id === checkpointId) ??
@@ -423,6 +456,8 @@ export function useCanvas(enabled: boolean, project?: Project) {
     }
   }
   return {
+    scope,
+    session,
     reference,
     setReference,
     queue,

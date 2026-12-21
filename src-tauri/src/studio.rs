@@ -227,13 +227,13 @@ fn remember(store: &Store, request: Request, elapsed: f64, wav: &[u8]) -> Result
     })
 }
 #[tauri::command]
-pub fn studio_history(store: State<Store>) -> Result<Vec<Take>, String> {
+pub fn studio_history(store: State<Store>, limit: Option<u32>) -> Result<Vec<Take>, String> {
     let db = store.open()?;
     let mut query = db
-        .prepare("SELECT id,created,elapsed,settings FROM takes ORDER BY id DESC")
+        .prepare("SELECT id,created,elapsed,settings FROM takes ORDER BY id DESC LIMIT ?1")
         .map_err(|e| e.to_string())?;
     let rows = query
-        .query_map([], |r| {
+        .query_map([limit.map(i64::from).unwrap_or(-1)], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, String>(3)?))
         })
         .map_err(|e| e.to_string())?;

@@ -14,7 +14,7 @@ fn find(store: &Store, query: &str, sources: &[String]) -> Result<Vec<Value>, St
     for (category,sql) in [
  ("Chats","SELECT c.title, json_extract(c.data,'$.messages['||s.position||'].content') FROM chat_search s JOIN (SELECT id,data,data->>'title' title FROM chats WHERE id NOT IN (SELECT id FROM chat_trash)) c ON c.id=s.chat"),
  ("Documents","SELECT b.shelf||' / '||b.name||' #'||p.part,p.content FROM passages p JOIN books b ON p.book=b.id"),
- ("Projects","SELECT data->>'name', coalesce(data->>'notes','')||char(10)||coalesce(data->>'prompts','') FROM projects"),
+ ("Projects","SELECT data->>'name', coalesce(data->>'notes','')||char(10)||coalesce(data->>'prompts','') FROM projects UNION ALL SELECT data->>'title',data->>'text' FROM pages"),
  ("Memories","SELECT coalesce(p.data->>'name','Global'),m.text FROM memories m LEFT JOIN projects p ON p.id=m.project LEFT JOIN memory_tags t ON t.id=m.id WHERE t.expires IS NULL OR t.expires>unixepoch()"),
  ("Cinders","SELECT item.value->>'name',item.value->>'instruction' FROM collections,json_each(data) item WHERE name='cinders'"),
  ("Canvas","SELECT 'Image '||id, settings->>'prompt' FROM canvas_images"),

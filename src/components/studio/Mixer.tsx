@@ -1,3 +1,4 @@
+import { useSession } from "../../lib/queries/work";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -23,6 +24,18 @@ export default function Mixer({
   });
   const [layer, choose] = useState(""),
     [url, play] = useState("");
+  const session = useSession(
+    s.scope,
+    "mix:" + clip.id,
+    true,
+    { edit, layer },
+    (d) => {
+      if (d) {
+        set(d.edit);
+        choose(d.layer);
+      }
+    },
+  );
   const start = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -51,6 +64,7 @@ export default function Mixer({
       <summary className="cursor-pointer text-ember">
         Trim, layer and export
       </summary>
+      {session.error && <p role="alert">{session.error}</p>}
       <fieldset
         disabled={output.isPending}
         className="mt-3 grid grid-cols-2 gap-3"

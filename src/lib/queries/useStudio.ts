@@ -1,3 +1,4 @@
+import { useSession } from "./work";
 import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
@@ -53,7 +54,7 @@ export function waveform(wav: ArrayBuffer) {
 export function renderTake(request: Take) {
   return invoke<RecordTake | null>("studio_render", { request });
 }
-export function useStudio(enabled: boolean, project?: Project) {
+export function useStudio(enabled: boolean, project?: Project, home = false) {
   const settings = useHistorySettings("studio", enabled);
   const status = useQuery({
     queryKey: ["studio"],
@@ -108,6 +109,21 @@ export function useStudio(enabled: boolean, project?: Project) {
   }
   const [count, batch] = useState(1),
     [position, advance] = useState(1);
+  const scope = project?.id ?? "";
+  const session = useSession(
+    scope,
+    "studio",
+    enabled || home,
+    { kind, prompt, duration, seed, count },
+    (d) => {
+      setKind(d?.kind || project?.workspace?.kind || "music");
+      updatePrompt(d?.prompt ?? "");
+      setDuration(d?.duration ?? "30");
+      setSeed(d?.seed ?? "");
+      batch(d?.count ?? 1);
+      setClip(undefined);
+    },
+  );
   const abort = useRef(false);
   const [saved, store] = useState<Take[]>(() =>
     JSON.parse(localStorage.getItem("studio.templates") ?? "[]"),
@@ -220,6 +236,8 @@ export function useStudio(enabled: boolean, project?: Project) {
     render.reset();
   }
   return {
+    scope,
+    session,
     status,
     settings,
     history,

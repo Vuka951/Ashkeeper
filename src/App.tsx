@@ -104,10 +104,12 @@ export default function App() {
   const studio = useStudio(
     panel === "studio" || panel === "audio-revision",
     project,
+    home,
   );
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
     project,
+    home,
   );
   const [notice, dismiss] = useState(() =>
     localStorage.getItem("restore.notice"),
@@ -333,6 +335,18 @@ export default function App() {
     );
   const manage = () => setPanel("models");
   const nav: Navigation = {
+    image: (i) => {
+      showHome(false);
+      setPanel("canvas");
+      void invoke<string>("canvas_image", { id: i.id })
+        .then((png) => canvas.restore(i, png, true))
+        .catch((e) => chat.setError(String(e)));
+    },
+    sound: (t) => {
+      showHome(false);
+      setPanel("studio");
+      studio.restore.mutate(t);
+    },
     chats: chat.history.data,
     projects: projects.data,
     models: models.data,
@@ -413,6 +427,55 @@ export default function App() {
               setPanel("delete");
             }}
           />
+          {(canvas.generate.isPending ||
+            studio.render.isPending ||
+            canvas.failed.length > 0 ||
+            studio.render.error) &&
+            !panel && (
+              <aside className="fixed bottom-4 right-5 z-20 rounded-lg border border-edge bg-raised p-3 text-sm shadow-lg flex gap-3 items-center">
+                {canvas.generate.isPending || canvas.failed.length > 0 ? (
+                  <>
+                    <button
+                      className={BUTTON}
+                      onClick={() => setPanel("canvas")}
+                    >
+                      Canvas ·{" "}
+                      {canvas.generate.isPending
+                        ? canvas.position + " / " + canvas.total
+                        : canvas.failed.length + " failed · Review"}
+                    </button>
+                    {canvas.generate.isPending && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => void canvas.cancel()}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className={BUTTON}
+                      onClick={() => setPanel("studio")}
+                    >
+                      Studio ·{" "}
+                      {studio.render.isPending
+                        ? studio.position + " / " + studio.count
+                        : "Review error"}
+                    </button>
+                    {studio.render.isPending && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => void studio.cancel()}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </>
+                )}
+              </aside>
+            )}
           {home && (
             <main className="flex-1 min-w-0 overflow-y-auto">
               {!open && (

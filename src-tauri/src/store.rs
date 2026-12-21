@@ -14,7 +14,7 @@ impl Store {
         let schema: u32 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(err)?;
-        if schema > 1 {
+        if schema > 2 {
             return Err("This database requires a newer release of Ashkeeper.".into());
         }
         db.execute_batch(
@@ -62,8 +62,15 @@ impl Store {
             tx.execute("UPDATE chats SET updated=updated WHERE id=?1", [chat.id])
                 .map_err(err)?;
         }
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS work(scope TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(scope,kind));
+ CREATE TABLE IF NOT EXISTS pages(project TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(project,id));
+ CREATE TRIGGER IF NOT EXISTS clear_workspace AFTER DELETE ON projects BEGIN DELETE FROM work WHERE scope=old.id; DELETE FROM pages WHERE project=old.id; END;").map_err(err)?;
         if schema == 0 {
             tx.execute_batch("CREATE INDEX IF NOT EXISTS recent_chats ON chat_list(pinned DESC,updated DESC); CREATE INDEX IF NOT EXISTS memory_scope ON memories(project); PRAGMA user_version=1;").map_err(err)?;
+        }
+        if schema < 2 {
+            migrate_pages(&tx)?;
+            tx.execute_batch("PRAGMA user_version=2").map_err(err)?;
         }
         tx.commit().map_err(err)?;
         crate::retention::init(&mut db).map_err(|e| e.to_string())
@@ -394,7 +401,7 @@ struct Page {
 fn projects(s: &Store) -> Result<Vec<Project>, String> {
     let db = s.open()?;
     let mut q = db
-        .prepare("SELECT data FROM projects ORDER BY rowid DESC")
+        .prepare("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM pages WHERE project=p.id))) ELSE data END FROM projects p ORDER BY rowid DESC")
         .map_err(|e| e.to_string())?;
     let rows = q
         .query_map([], |r| r.get::<_, String>(0))
@@ -406,13 +413,78 @@ fn projects(s: &Store) -> Result<Vec<Project>, String> {
 pub fn load_projects(store: State<Store>) -> Result<Vec<Project>, String> {
     projects(&store)
 }
-fn put(s: &Store, p: Project) -> Result<(), String> {
+pub(crate) fn migrate_pages(db: &Connection) -> Result<(), String> {
+    db.execute_batch("INSERT OR REPLACE INTO pages SELECT p.id,j.value->>'id',j.value FROM projects p,json_each(p.data,'$.workspace.pages') j;UPDATE projects SET data=json_remove(data,'$.workspace.pages') WHERE json_type(data,'$.workspace.pages')='array';").map_err(err)
+}
+pub(crate) fn put_tx(db: &Connection, mut p: Project) -> Result<(), String> {
+    let pages = p
+        .workspace
+        .as_mut()
+        .map(|w| std::mem::take(&mut w.pages))
+        .unwrap_or_default();
     let data = serde_json::to_string(&p).map_err(|e| e.to_string())?;
     if p.name.trim().is_empty() || p.id.is_empty() || data.len() > 100000 {
         return Err("Check your project name and settings.".into());
     }
-    s.open()?.execute("INSERT INTO projects(id,data) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![p.id,data]).map_err(|e|e.to_string())?;
+    db.execute("INSERT INTO main.projects(id,data) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![p.id,data]).map_err(err)?;
+    db.execute("DELETE FROM main.pages WHERE project=?1", [&p.id])
+        .map_err(err)?;
+    for page in pages {
+        db.execute(
+            "INSERT INTO main.pages VALUES(?1,?2,?3)",
+            params![
+                p.id,
+                page.id,
+                serde_json::to_string(&page).map_err(|e| e.to_string())?
+            ],
+        )
+        .map_err(err)?;
+    }
     Ok(())
+}
+fn put(s: &Store, p: Project) -> Result<(), String> {
+    let mut db = s.open()?;
+    let tx = db.transaction().map_err(err)?;
+    put_tx(&tx, p)?;
+    tx.commit().map_err(err)
+}
+#[tauri::command]
+pub async fn workspace_record(
+    store: State<'_, Store>,
+    scope: String,
+    kind: String,
+    data: Option<String>,
+) -> Result<Option<String>, String> {
+    let root = Store(store.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        use rusqlite::OptionalExtension;
+        let db = root.open()?;
+        if let Some(value) = data {
+            if value.len() > 64 * 1024 * 1024
+                || serde_json::from_str::<serde_json::Value>(&value).is_err()
+            {
+                return Err(
+                    "Invalid workspace data or over 64 MB. Export large artwork separately.".into(),
+                );
+            }
+            db.execute(
+                "INSERT OR REPLACE INTO work VALUES(?1,?2,?3)",
+                params![scope, kind, value],
+            )
+            .map_err(err)?;
+            Ok(None)
+        } else {
+            db.query_row(
+                "SELECT data FROM work WHERE scope=?1 AND kind=?2",
+                params![scope, kind],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub fn save_project(store: State<Store>, project: Project) -> Result<(), String> {
@@ -673,4 +745,51 @@ mod tests {
         assert!(list(&store).unwrap().is_empty());
         std::fs::remove_dir_all(store.0).unwrap();
     }
+}
+
+#[test]
+fn separate_notebooks() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store(d.path().into());
+    s.init().unwrap();
+    let p = Project {
+        id: "id".into(),
+        name: "Book".into(),
+        instructions: String::new(),
+        canvas: String::new(),
+        studio: String::new(),
+        shelves: vec![],
+        notes: String::new(),
+        prompts: String::new(),
+        model: String::new(),
+        board: vec![],
+        workspace: Some(Workspace {
+            pages: (0..7)
+                .map(|id| Page {
+                    id: id.to_string(),
+                    title: "Plan".into(),
+                    text: "x".repeat(20000),
+                })
+                .collect(),
+            ..Default::default()
+        }),
+    };
+    put(&s, p).unwrap();
+    assert_eq!(
+        projects(&s).unwrap()[0]
+            .workspace
+            .as_ref()
+            .unwrap()
+            .pages
+            .len(),
+        7
+    );
+    ungroup(&s, "id").unwrap();
+    assert_eq!(
+        s.open()
+            .unwrap()
+            .query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, usize>(0))
+            .unwrap(),
+        0
+    );
 }

@@ -1,3 +1,4 @@
+import Load from "../shared/Load";
 import Paint, { uri } from "./Paint";
 import Extras from "./Extras";
 import Generation, { dimensions } from "./Generation";
@@ -89,7 +90,7 @@ export default function Canvas({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
         <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
-          <header className="flex shrink-0 items-center gap-1 md:gap-4 border-b border-line px-4 py-2 md:px-8 md:py-3">
+          <header className="flex flex-wrap shrink-0 items-center gap-1 md:gap-4 border-b border-line px-4 py-2 md:px-8 md:py-3">
             <button
               className={BUTTON + " min-h-control text-muted hover:text-ink"}
               onClick={back}
@@ -139,7 +140,14 @@ export default function Canvas({
             <Dialog.Title className="ml-auto font-display text-2xl font-semibold">
               Canvas
             </Dialog.Title>
+            {generating && (
+              <button className={BUTTON} onClick={close}>
+                Run in background
+              </button>
+            )}
+            {generating && <Load />}
           </header>
+          {canvas.session.error && <p role="alert">{canvas.session.error}</p>}
           <Dialog.Description className="sr-only">
             Generate an image on this device and save it as a PNG.
           </Dialog.Description>

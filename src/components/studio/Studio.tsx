@@ -1,3 +1,5 @@
+import Load from "../shared/Load";
+import { useEffect } from "react";
 import Mixer from "./Mixer";
 import Playlist from "./Playlist";
 import { useMutation } from "@tanstack/react-query";
@@ -50,6 +52,9 @@ export default function Studio({
   const [tab, setTab] = useState<"presets" | "player" | "history">(
     clip ? "player" : "presets",
   );
+  useEffect(() => {
+    if (clip) setTab("player");
+  }, [clip?.id]);
   const view = tab === "player" && !clip ? "presets" : tab;
   const [writerId, chooseWriter] = useState("");
   const writer = writers.find((m) => m.id === writerId) ?? writers[0];
@@ -86,7 +91,7 @@ export default function Studio({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
         <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
-          <header className="sticky top-0 z-20 shrink-0 bg-canvas flex items-center justify-between border-b border-line px-5 py-2 md:px-8 md:py-3">
+          <header className="sticky top-0 z-20 shrink-0 bg-canvas flex flex-wrap items-center justify-between border-b border-line px-5 py-2 md:px-8 md:py-3">
             <button
               className={BUTTON + " min-h-control text-muted hover:text-ink"}
               onClick={back}
@@ -128,7 +133,14 @@ export default function Studio({
             <Dialog.Title className="font-display text-2xl font-semibold">
               Studio
             </Dialog.Title>
+            {render.isPending && (
+              <button className={BUTTON} onClick={close}>
+                Run in background
+              </button>
+            )}
+            {render.isPending && <Load />}
           </header>
+          {s.session.error && <p role="alert">{s.session.error}</p>}
           <Dialog.Description className="sr-only">
             Generate music and sound effects on this device.
           </Dialog.Description>

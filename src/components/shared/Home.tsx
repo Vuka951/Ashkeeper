@@ -1,3 +1,4 @@
+import { version } from "../../../package.json";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -30,6 +31,8 @@ export type Navigation = {
   select: (id: string) => void;
   use: (c: Cinder) => void;
   focus: () => void;
+  image: (i: Artwork) => void;
+  sound: (t: RecordTake) => void;
   read: (id: number) => void;
 };
 export default function Home({
@@ -40,18 +43,21 @@ export default function Home({
   palette: boolean;
 }) {
   const [q, set] = useState("");
+  const [news, showNews] = useState(
+    localStorage.getItem("home.news") !== version,
+  );
   const books = useQuery(bookOptions);
   const images = useQuery({
     enabled: !palette,
-    queryKey: ["workspace-images"],
+    queryKey: ["home-images"],
     staleTime: 0,
-    queryFn: () => invoke<Artwork[]>("canvas_history"),
+    queryFn: () => invoke<Artwork[]>("canvas_history", { limit: 6 }),
   });
   const sounds = useQuery({
     enabled: !palette,
-    queryKey: ["studio-history"],
+    queryKey: ["home-audio"],
     staleTime: 0,
-    queryFn: () => invoke<RecordTake[]>("studio_history"),
+    queryFn: () => invoke<RecordTake[]>("studio_history", { limit: 3 }),
   });
   const storage = useQuery({
     enabled: !palette,
@@ -173,6 +179,26 @@ export default function Home({
           Commands
         </button>
       </header>
+      {news && (
+        <section className="rounded-xl bg-raised p-4">
+          <div className="flex items-center justify-between">
+            <h2>What’s new · {version}</h2>
+            <button
+              className={BUTTON}
+              onClick={() => {
+                localStorage.setItem("home.news", version);
+                showNews(false);
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+          <p className="mt-2 text-muted">
+            Resume creative drafts by project, render in the background and open
+            recent creations here.
+          </p>
+        </section>
+      )}
       {error && <p role="alert">{String(error)}</p>}
       <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
         {actions.map(([label, run, Icon]) => (
@@ -216,11 +242,7 @@ export default function Home({
           <h2>Recent creations</h2>
           <div className="grid grid-cols-3 gap-2">
             {images.data?.slice(0, 6).map((i) => (
-              <button
-                key={i.id}
-                onClick={() => n.open("canvas")}
-                className={BUTTON}
-              >
+              <button key={i.id} onClick={() => n.image(i)} className={BUTTON}>
                 <img
                   className="aspect-square w-full rounded-lg object-cover"
                   alt={i.request.description}
@@ -230,7 +252,7 @@ export default function Home({
             ))}
           </div>
           {sounds.data?.slice(0, 3).map((t) => (
-            <button className={ROW} key={t.id} onClick={() => n.open("studio")}>
+            <button className={ROW} key={t.id} onClick={() => n.sound(t)}>
               <Music2 size={16} />
               <span className="truncate">{t.prompt}</span>
             </button>

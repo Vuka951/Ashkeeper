@@ -1,3 +1,4 @@
+import { readWork, writeWork } from "../../lib/queries/work";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Sheet from "../shared/Sheet";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
@@ -69,12 +70,37 @@ export default function Paint({
     redo([]);
     return step;
   }
+  const draftKey = "paint:" + w + "x" + h;
+  function autosave() {
+    if (!base.current || !mask.current) return;
+    void writeWork(a.scope, draftKey, {
+      base: base.current.toDataURL(),
+      mask: mask.current.toDataURL(),
+      strength,
+    }).catch((e) => fail(String(e)));
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        !(e.ctrlKey || e.metaKey) ||
+        !["z", "y"].includes(e.key.toLowerCase()) ||
+        drag.current ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      e.preventDefault();
+      travel(e.key.toLowerCase() === "z" && !e.shiftKey);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   function travel(previous: boolean) {
     const item = (previous ? past : future).at(-1);
     if (!item) return;
     (previous ? redo : history)((p) => [...p, snapshot(item.layer)]);
     (previous ? history : redo)((p) => p.slice(0, -1));
     item.layer.getContext("2d")!.putImageData(item.pixels, 0, 0);
+    autosave();
   }
   function fill(layer: HTMLCanvasElement, paint: string) {
     const ctx = layer.getContext("2d")!;
@@ -85,6 +111,23 @@ export default function Paint({
   useEffect(() => {
     let alive = true;
     async function setup() {
+      const draft = await readWork<{
+        base: string;
+        mask: string;
+        strength: number;
+      }>(a.scope, draftKey);
+      if (draft) {
+        const [image, overlay] = await Promise.all([
+          picture(draft.base),
+          picture(draft.mask),
+        ]);
+        if (!alive) return;
+        base.current!.getContext("2d")!.drawImage(image, 0, 0);
+        mask.current!.getContext("2d")!.drawImage(overlay, 0, 0);
+        change(draft.strength);
+        wait(false);
+        return;
+      }
       const saved = a.reference;
       const img = saved && (await picture(uri(saved.reference)));
       const stencil = saved?.mask && (await picture(uri(saved.mask)));
@@ -130,6 +173,7 @@ export default function Paint({
         y = (h - height) / 2;
       base.current.getContext("2d")!.drawImage(img, x, y, width, height);
       mask.current.getContext("2d")!.clearRect(x, y, width, height);
+      autosave();
     } catch {
       fail("Choose a readable PNG or JPEG.");
     } finally {
@@ -187,6 +231,7 @@ export default function Paint({
     layer.width = w;
     layer.height = h;
     layer.getContext("2d")!.putImageData(stencil, 0, 0);
+    autosave();
     a.setReference({
       reference: base.current!.toDataURL().split(",")[1],
       mask: hasMask ? layer.toDataURL().split(",")[1] : undefined,
@@ -233,6 +278,7 @@ export default function Paint({
                 if (e.pointerId === drag.current?.id) {
                   paint(e);
                   drag.current = null;
+                  autosave();
                 }
               }}
               onLostPointerCapture={() => (drag.current = null)}
@@ -260,6 +306,7 @@ export default function Paint({
                 const l = masking ? mask.current! : base.current!;
                 save(l);
                 fill(l, masking ? "transparent" : palette[0]);
+                autosave();
               }}
             >
               Clear {masking ? "mask" : "drawing"}

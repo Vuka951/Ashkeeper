@@ -60,13 +60,13 @@ pub(super) fn save(
     tx.commit().map_err(|e| e.to_string())?;
     Ok(id)
 }
-fn list(store: &Store) -> Result<Vec<Entry>, String> {
+fn list(store: &Store, limit: Option<u32>) -> Result<Vec<Entry>, String> {
     let db = store.open()?;
     let mut stmt = db
-        .prepare("SELECT id,created,seconds,settings,thumbnail FROM canvas_images ORDER BY id DESC")
+        .prepare("SELECT id,created,seconds,settings,thumbnail FROM canvas_images ORDER BY id DESC LIMIT ?1")
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map([], |r| {
+        .query_map([limit.map(i64::from).unwrap_or(-1)], |r| {
             Ok((
                 r.get(0)?,
                 r.get(1)?,
@@ -97,8 +97,11 @@ pub(crate) fn read(store: &Store, id: i64) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub async fn canvas_history(store: State<'_, Store>) -> Result<Vec<Entry>, String> {
-    list(&store)
+pub async fn canvas_history(
+    store: State<'_, Store>,
+    limit: Option<u32>,
+) -> Result<Vec<Entry>, String> {
+    list(&store, limit)
 }
 #[tauri::command]
 pub async fn canvas_image(store: State<'_, Store>, id: i64) -> Result<String, String> {
@@ -134,7 +137,7 @@ mod tests {
             request.seed = seed;
             save(&db, &request, 3.0, &png).unwrap();
         }
-        let entries = list(&db).unwrap();
+        let entries = list(&db, None).unwrap();
         assert_eq!(entries.len(), 20);
         assert_eq!(entries[0].request.seed, 21);
         assert_eq!(entries[0].request.community.as_deref(), Some("addon-ink"));

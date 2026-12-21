@@ -27,7 +27,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
-    tx.execute_batch("PRAGMA pkg.user_version=1")?;
+    tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
     Ok(())
 }
@@ -207,11 +207,7 @@ fn import(db: &mut Connection) -> ResultFile<String> {
             }
         });
     }
-    let data = serde_json::to_string(&serde_json::from_value::<Project>(p)?)?;
-    if data.len() > 100000 {
-        return Err("Project settings too large".into());
-    }
-    tx.execute("INSERT INTO main.projects VALUES(?1,?2)", params![id, data])?;
+    crate::store::put_tx(&tx, serde_json::from_value::<Project>(p)?)?;
     tx.commit()?;
     Ok(name)
 }

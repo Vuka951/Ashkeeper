@@ -48,6 +48,17 @@ test.beforeEach(async ({ page }) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
           switch (cmd) {
+            case "workspace_record": {
+              const { scope, kind, data } = args as unknown as {
+                scope: string;
+                kind: string;
+                data: string | null;
+              };
+              const key = "work." + scope + "." + kind;
+              if (data === null) return localStorage.getItem(key);
+              localStorage.setItem(key, data);
+              return null;
+            }
             case "vault_status":
               return {
                 protected: !!sessionStorage.getItem("protected"),
@@ -2039,8 +2050,19 @@ for (const width of [580, 1440]) {
           ),
         )
         .toEqual(original);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              JSON.parse(localStorage.getItem("work..canvas") ?? "{}")
+                .checkpointId,
+          ),
+        )
+        .toBe("sd15-oak");
       await page.evaluate(() => localStorage.removeItem("ink"));
       await open();
+      await expect(page.getByLabel("Image model")).toHaveValue("sd15-oak");
+      await page.getByLabel("Image model").selectOption("dreamshaper");
       await click("History");
       await gallery.getByText("Lantern by a lake").last().click();
       await expect(gallery.getByText(/Missing Ink/)).toBeVisible();

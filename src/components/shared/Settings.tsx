@@ -1,3 +1,5 @@
+import { exportFile } from "../../lib/utils/export";
+import { useMutation } from "@tanstack/react-query";
 import { version } from "../../../package.json";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
@@ -23,6 +25,21 @@ export default function Settings({
   open: (p: Panel) => void;
   close: () => void;
 }) {
+  const report = useMutation({
+    mutationFn: async () =>
+      exportFile(
+        "json",
+        JSON.stringify(
+          {
+            version,
+            device: device.data,
+            resources: await invoke("resources"),
+          },
+          null,
+          2,
+        ),
+      ),
+  });
   const release = useQuery({
     enabled: false,
     queryKey: ["latest-release"],
@@ -115,9 +132,21 @@ export default function Settings({
           </p>
         )}
         <p className="my-3">
-          New in 0.50 · Home, command palette, appearance settings, project
-          notebooks and portable project files.
+          What’s new in {version} · Project-specific creative drafts, notebook
+          storage, background generation and recovery. Use Command or Control Z
+          to undo in Paint.
         </p>
+        <button
+          className={ROW}
+          disabled={report.isPending}
+          onClick={() => report.mutate()}
+        >
+          Save local device report
+        </button>
+        <p className="text-caption text-muted">
+          Includes hardware, system load and version. No conversation text.
+        </p>
+        {report.error && <p role="alert">{String(report.error)}</p>}
         <button
           className={ROW}
           disabled={release.isFetching}

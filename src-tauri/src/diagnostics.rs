@@ -176,6 +176,14 @@ pub async fn latest_release() -> Result<String, String> {
     Ok(tag.to_owned())
 }
 
+#[tauri::command]
+pub async fn resources() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(||{
+ let mut sys=sysinfo::System::new();
+ sys.refresh_cpu_usage();std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);sys.refresh_cpu_usage();sys.refresh_memory();
+ serde_json::json!({"cpu":sys.global_cpu_usage().round(),"used":sys.used_memory(),"total":sys.total_memory()})
+ }).await.map_err(|e|e.to_string())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -330,3 +330,7 @@ Choose the Ashkeeper logo to open Home. Use Command K on Mac or Control K elsewh
 Inside a project, search titles and notebook text, write Markdown notes, pick a cover or view recent creations. Project files are unencrypted SQLite snapshots. They include chats outside Trash, attachments, project memories, linked collections (including shared collections) with indexed text and vectors, and project or linked group media. Original documents, global memories, models and folder watches stay separate. Only import files you trust. Copies get fresh IDs, new collection names and starred media. Choose an unused filename when exporting.
 
 Settings → About checks GitHub Releases only when requested. A release can be older than the main branch. Installers are still manual. Back up your data before switching versions.
+
+### Recovery and performance (0.51)
+
+Canvas and Studio save drafts per project in the local database. Paint restores your last sketch for each size. Use Command or Control Z to undo, Shift Z with the same modifier to redo. Mixer changes are saved per clip. Allow a moment for edits to save before quitting. Run in background keeps rendering while the app is open. Active generations stop on quit. Home requests six images and three recordings. Select a thumbnail to open that creation. Under About, you can export a device report without conversation text.
