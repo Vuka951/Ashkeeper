@@ -10,6 +10,13 @@ const choices = {
   spacing: ["Spacing", "Comfortable", "Compact"],
   motion: ["Motion", "System", "Reduced"],
   start: ["Open on startup", "Chat", "Home"],
+  order: [
+    "Sidebar order",
+    "Projects first",
+    "Canvas first",
+    "Studio first",
+    "Library first",
+  ],
   commands: ["Command palette shortcut", "K", "J", "P"],
   create: ["New chat shortcut", "N", "B", "Y"],
 };

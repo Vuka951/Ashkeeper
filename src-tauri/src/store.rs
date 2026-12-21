@@ -816,3 +816,21 @@ pub fn revisions(
         .map_err(err)?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
 }
+
+#[test]
+fn upgrade_notebook_once() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store(d.path().into());
+    s.init().unwrap();
+    s.open().unwrap().execute_batch(r#"INSERT INTO projects VALUES('old','{"id":"old","name":"Earlier","canvas":"","studio":"","instructions":"","shelves":[],"workspace":{"pages":[{"id":"a","title":"Note","text":"Keep"}]}}'); PRAGMA user_version=1;"#).unwrap();
+    s.init().unwrap();
+    s.init().unwrap();
+    let pages = projects(&s).unwrap().remove(0).workspace.unwrap().pages;
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0].text, "Keep");
+    s.open()
+        .unwrap()
+        .execute_batch("PRAGMA user_version=3")
+        .unwrap();
+    assert!(s.init().is_err());
+}

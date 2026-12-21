@@ -1,3 +1,4 @@
+import { flushDrafts } from "../../lib/queries/privateDrafts";
 import { Protection } from "./Vault";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,6 +54,7 @@ export default function DataSettings({ close }: { close: () => void }) {
     }
   }
   async function backup(restoreFile: boolean, automatic?: string) {
+    await flushDrafts();
     const file = await invoke<string | null>("backup_data", {
       pass,
       restoreFile,

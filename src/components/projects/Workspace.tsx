@@ -1,3 +1,4 @@
+import World from "./World";
 import Graph from "./Graph";
 import Notebook from "./Notebook";
 import Board from "./Board";
@@ -111,6 +112,21 @@ export default function Workspace({
           onChange={(e) => filter(e.target.value)}
         />
       </label>
+      <World
+        key={"world:" + p.id}
+        p={p}
+        docs={docs}
+        read={read}
+        insert={insert}
+        images={(images.data ?? []).filter(
+          (i) =>
+            i.request.project === p.id ||
+            canvas.groups[i.id]?.includes(p.canvas),
+        )}
+        audio={(audio.data ?? []).filter(
+          (t) => t.project === p.id || studio.groups[t.id]?.includes(p.studio),
+        )}
+      />
       <Notebook
         key={p.id}
         p={p}

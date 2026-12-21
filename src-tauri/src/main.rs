@@ -116,7 +116,10 @@ fn main() {
             voice::download_whisper,
             voice::kokoro::download_kokoro,
             voice::dictate,
+            stage_window,
             voice::voice_control,
+            voice::record_take,
+            studio::save_mix,
             voice::kokoro::export_speech,
             voice::speak,
             voice::stream::voice_session,
@@ -160,4 +163,54 @@ fn main() {
                 app.state::<engine::Engine>().shutdown();
             }
         });
+}
+
+#[derive(Clone, Copy)]
+struct WindowState {
+    position: tauri::PhysicalPosition<i32>,
+    full: bool,
+}
+static PRESENTATION: std::sync::Mutex<Option<WindowState>> = std::sync::Mutex::new(None);
+#[tauri::command]
+async fn stage_window(window: tauri::WebviewWindow, mode: String) -> Result<(), String> {
+    let err = |e: tauri::Error| e.to_string();
+    let mut original = PRESENTATION.lock().map_err(|e| e.to_string())?;
+    if mode == "restore" {
+        if let Some(state) = original.take() {
+            window.set_fullscreen(false).map_err(err)?;
+            window.set_position(state.position).map_err(err)?;
+            if state.full {
+                window.set_fullscreen(true).map_err(err)?
+            }
+        }
+        return Ok(());
+    }
+    let target = if mode == "next" {
+        let list = window.available_monitors().map_err(err)?;
+        if list.len() < 2 {
+            return Err("Connect a second display first.".into());
+        }
+        let here = window.current_monitor().map_err(err)?;
+        let index = list
+            .iter()
+            .position(|m| Some(m.position()) == here.as_ref().map(|n| n.position()))
+            .unwrap_or(0);
+        Some(*list[(index + 1) % list.len()].position())
+    } else if mode == "full" {
+        None
+    } else {
+        return Err("Invalid presentation mode".into());
+    };
+    let state = WindowState {
+        position: window.outer_position().map_err(err)?,
+        full: window.is_fullscreen().map_err(err)?,
+    };
+    original.get_or_insert(state);
+    if let Some(position) = target {
+        if state.full {
+            window.set_fullscreen(false).map_err(err)?
+        }
+        window.set_position(position).map_err(err)?;
+    }
+    window.set_fullscreen(true).map_err(err)
 }

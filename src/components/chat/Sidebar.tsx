@@ -1,3 +1,4 @@
+import { preference } from "../shared/Appearance";
 import { version } from "../../../package.json";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
@@ -66,6 +67,12 @@ export default function Sidebar({
     request("");
     archive(false);
   }, [projectId]);
+  const [order, reorder] = useState(preference("order"));
+  useEffect(() => {
+    const update = () => reorder(preference("order"));
+    window.addEventListener("appearance", update);
+    return () => window.removeEventListener("appearance", update);
+  }, []);
   const hits = useQuery({
     queryKey: ["history", "search", query],
     enabled: !!query && open,
@@ -139,7 +146,8 @@ export default function Sidebar({
             <SquarePen size={17} className="text-ember" />
             New chat
             <kbd className="ml-auto font-sans text-caption text-muted">
-              {navigator.platform.includes("Mac") ? "⌘ N" : "Ctrl N"}
+              {(navigator.platform.includes("Mac") ? "⌘ " : "Ctrl ") +
+                preference("create")}
             </kbd>
           </button>
           <button
@@ -152,31 +160,36 @@ export default function Sidebar({
             <Ghost size={17} />
           </button>
         </div>
-        <button
-          className={ROW + " mt-1"}
-          aria-label="Projects"
-          disabled={busy}
-          onClick={() => panel("projects")}
-        >
-          <FolderKanban size={17} className="shrink-0 text-ember" />
-          <span className="truncate">{projectName || "Projects"}</span>
-        </button>
-        <button className={ROW} disabled={busy} onClick={() => panel("canvas")}>
-          <Paintbrush size={17} className="text-ember" />
-          Canvas
-        </button>
-        <button className={ROW} disabled={busy} onClick={() => panel("studio")}>
-          <Music2 size={17} className="text-ember" />
-          Studio
-        </button>
-        <button
-          className={ROW}
-          disabled={busy}
-          onClick={() => panel("library")}
-        >
-          <BookOpen size={17} className="text-ember" />
-          Library
-        </button>
+        <div className="mt-1">
+          {(
+            [
+              ["projects", FolderKanban, "Projects"],
+              ["canvas", Paintbrush, "Canvas"],
+              ["studio", Music2, "Studio"],
+              ["library", BookOpen, "Library"],
+            ] as const
+          )
+            .slice()
+            .sort(
+              (a, b) =>
+                Number(order.startsWith(b[2])) - Number(order.startsWith(a[2])),
+            )
+            .map(([id, Icon, label]) => (
+              <button
+                key={id}
+                className={ROW}
+                disabled={busy}
+                aria-label={label}
+                title={"Open " + label}
+                onClick={() => panel(id)}
+              >
+                <Icon size={17} className="shrink-0 text-ember" />
+                <span className="truncate">
+                  {id === "projects" ? projectName || label : label}
+                </span>
+              </button>
+            ))}
+        </div>
         <label className="mt-2 flex h-control items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
           <Search size={17} />
           <input

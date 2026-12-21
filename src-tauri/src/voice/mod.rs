@@ -205,6 +205,24 @@ pub async fn dictate(
     }
 }
 #[tauri::command]
+pub async fn record_take(
+    voice: State<'_, Voice>,
+    store: State<'_, Store>,
+    project: Option<String>,
+    notify: Channel<&'static str>,
+) -> Result<Option<crate::studio::Take>, String> {
+    let (_session, control) = voice.acquire()?;
+    let root = Store(store.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(audio) = capture::record(control, false, notify, None, 120)? else {
+            return Ok(None);
+        };
+        crate::studio::microphone(&root, project, &audio).map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 pub async fn speak(
     store: State<'_, Store>,
     voice: State<'_, Voice>,

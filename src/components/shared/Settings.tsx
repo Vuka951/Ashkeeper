@@ -132,9 +132,8 @@ export default function Settings({
           </p>
         )}
         <p className="my-3">
-          What’s new in {version} · Project-specific creative drafts, notebook
-          storage, background generation and recovery. Use Command or Control Z
-          to undo in Paint.
+          What’s new in {version} · Scene Builder, world maps, presentation
+          mode, microphone takes and editable multitrack mixes.
         </p>
         <button
           className={ROW}

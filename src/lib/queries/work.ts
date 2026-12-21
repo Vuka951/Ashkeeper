@@ -67,7 +67,10 @@ export function useSession<T>(
   useEffect(() => {
     if (ready !== key) return;
     const data = JSON.stringify(value);
-    if (data === last.current) return;
+    if (data === last.current) {
+      flush.current = null;
+      return;
+    }
     const save = () => {
       flush.current = null;
       last.current = data;

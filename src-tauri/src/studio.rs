@@ -203,6 +203,102 @@ pub struct Take {
     request: Request,
 }
 
+fn audio_take(
+    store: &Store,
+    project: Option<String>,
+    name: String,
+    wav: &[u8],
+) -> Result<Take, String> {
+    let n = wav.len().saturating_sub(44);
+    if !(4..=120 * 44100 * 4).contains(&n)
+        || !n.is_multiple_of(4)
+        || !wav.starts_with(b"RIFF")
+        || &wav[8..16] != b"WAVEfmt "
+        || &wav[20..28] != [1, 0, 2, 0, 68, 172, 0, 0].as_slice()
+        || &wav[34..40] != b"\x10\x00data"
+        || u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize != n
+    {
+        return Err("Choose a stereo 44.1 kHz PCM mix up to two minutes.".into());
+    }
+    let request = Request {
+        project,
+        prompt: name,
+        kind: Kind::Sfx,
+        seconds: n.div_ceil(44100 * 4) as u32,
+        seed: 0,
+    };
+    request.validate()?;
+    // Timeline clips use whole seconds. Pad a fractional final second with silence.
+    let bytes = request.seconds * 44100 * 4;
+    if n == bytes as usize {
+        return remember(store, request, 0., wav);
+    }
+    let mut padded = wav.to_vec();
+    padded.resize(bytes as usize + 44, 0);
+    padded[4..8].copy_from_slice(&(bytes + 36).to_le_bytes());
+    padded[40..44].copy_from_slice(&bytes.to_le_bytes());
+    remember(store, request, 0., &padded)
+}
+pub(crate) fn microphone(
+    store: &Store,
+    project: Option<String>,
+    audio: &[u8],
+) -> Result<Take, String> {
+    let input = audio.get(44..).ok_or("Empty recording")?;
+    let frames = input.len() / 2 * 44100 / 16000;
+    if frames == 0 || frames > 44100 * 120 {
+        return Err("Invalid recording duration.".into());
+    }
+    let n = frames as u32 * 4;
+    let mut wav = Vec::with_capacity(n as usize + 44);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend((n + 36).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1, 0, 2, 0]);
+    wav.extend(44100u32.to_le_bytes());
+    wav.extend(176400u32.to_le_bytes());
+    wav.extend([4, 0, 16, 0]);
+    wav.extend_from_slice(b"data");
+    wav.extend(n.to_le_bytes());
+    for i in 0..frames {
+        let pos = i * 16000;
+        let j = pos / 44100;
+        let t = (pos % 44100) as i32;
+        let sample = |k: usize| i16::from_le_bytes([input[k * 2], input[k * 2 + 1]]) as i32;
+        let value = ((sample(j) * (44100 - t) + sample((j + 1).min(input.len() / 2 - 1)) * t)
+            / 44100) as i16;
+        wav.extend(value.to_le_bytes());
+        wav.extend(value.to_le_bytes())
+    }
+    audio_take(store, project, "Microphone recording".into(), &wav)
+}
+#[tauri::command]
+pub async fn save_mix(
+    store: State<'_, Store>,
+    project: Option<String>,
+    name: String,
+    data: String,
+) -> Result<Take, String> {
+    use base64::Engine as _;
+    if data.len() > 30000000 {
+        return Err("Mix exceeds two minutes.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "Invalid mix")?;
+    audio_take(&store, project, format!("Mix · {name}"), &bytes)
+}
+#[test]
+fn recorded_audio() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Store(tmp.path().into());
+    s.init().unwrap();
+    let t = microphone(&s, None, &vec![0; 32044]).unwrap();
+    assert_eq!(t.request.seconds, 1);
+    assert_eq!(read_take(&s, t.id).unwrap().len(), 176444);
+    assert!(audio_take(&s, None, "invalid".into(), &[]).is_err());
+}
 fn remember(store: &Store, request: Request, elapsed: f64, wav: &[u8]) -> Result<Take, String> {
     let mut db = store.open()?;
     let tx = db.transaction().map_err(|e| e.to_string())?;

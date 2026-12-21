@@ -222,7 +222,7 @@ Expand the timing below an answer for context usage, omitted turns and time to f
 
 Use **…** beside a conversation to rename, pin, archive or delete it. The archive icon switches between recent and archived chats. Search matches titles and messages in the current project and view. Choose a message preview to jump to the match. After deleting a chat, choose **Undo** within ten seconds. Closing Ashkeeper ends the undo period. Saved media follows the chat. Unsent drafts are cleared when you delete the chat.
 
-Unsent text is kept locally per conversation, with a separate new-chat draft for each project. Unsent attachments stay in memory until you quit. When an answer is interrupted, the partial reply stays visible and your next draft stays in the composer. If saving fails, Ashkeeper retries once. Use **Retry save** to recover the conversation. Text drafts and failed saves use unencrypted webview storage. If recovery storage is full, keep the app open until the save succeeds.
+Unsent text is kept locally per conversation, with a separate new-chat draft for each project. Unsent attachments stay in memory until you quit. When an answer is interrupted, the partial reply stays visible and your next draft stays in the composer. If saving fails, Ashkeeper retries once. Use **Retry save** to recover the conversation. Text drafts and failed saves use webview storage by default. Enabling database protection moves them to the database. If recovery storage is full, keep the app open until the save succeeds.
 
 **Reasoning** appears when a GGUF chat template exposes `enable_thinking`, regardless of the model name. Models with fixed reasoning or a different switch may have no toggle.
 
@@ -303,7 +303,7 @@ Click the active project name above chat to browse its conversations, linked Lib
 
 Everything starts unlocked. Under Data and storage, set a password to encrypt the SQLite database with SQLCipher. This also protects future automatic backups and recovery copies with that password. Manual backups have their own passphrase field. Older backups keep their original protection. There is no password recovery. Back up before converting and keep only one instance of Ashkeeper open. The conversion needs space for a second copy.
 
-The optional inactivity lock blocks the interface while tasks continue. Quit to end the unlocked session. Browser preferences, drafts, failed-save recovery, model files and exported files live outside the encrypted database. Backup operations can temporarily stage plaintext in the application folder. Use device encryption for whole-device protection.
+The optional inactivity lock blocks the interface while tasks continue. Quit to end the unlocked session. Browser preferences, model files and exported files live outside the encrypted database. Backup operations can temporarily stage plaintext in the application folder. Use device encryption for whole-device protection.
 
 For a separate local data directory, launch with ASHKEEPER_DATA_DIR set to an existing absolute directory. This selects a separate store and leaves the original in place. Browser preferences and drafts are shared between launches.
 
@@ -344,3 +344,9 @@ For masked edits the replacement description is appended to the prompt. Optional
 ### Conversation and knowledge tools (0.53)
 
 In a saved chat open Explore → Context to review the last assembled request, summarise with a local model, edit the summary, pick a response style, exclude notes or create an edited branch. Automatic refresh is off by default. Memory suggestions require review. The source list tells you which memories were supplied, not what the model relied on. Semantic search scores up to 40 recent message excerpts and 40 notebook excerpts on demand. Library keeps up to five prior indexed text versions of replaced documents. The reader offers sampled summaries, quizzes, tags and flashcards. Choose a watched folder to review changes before indexing them. Use Knowledge graph in a project to link entities and review suggested relationships.
+
+### Scenes and multitrack audio (0.54)
+
+Open a project and expand **Scene Builder and world**. Add scenes, characters, locations, factions, items, events, templates and maps. Connect entries to other entries, notes, documents or project media. To create a pin, select its destination and click the artwork. Public descriptions and dialogue appear during presentation. The display control moves the app to a connected display. Imported artwork is resampled to JPEG up to 1800 pixels. Keep your originals. Portable projects include linked media, scenes, graphs, editable sketches and saved mixes. Track references outside the exported project are omitted. Use a full backup to transfer every source take.
+
+Studio → Timeline saves named arrangements per project. Up to 16 tracks can play at different times with volume, pan, pitch, speed, fades and repeats. Split single clips, move clips in their own rows and export stems or a WAV up to six minutes. Save a mix up to two minutes back to Studio. Star important source recordings before using history limits. Record microphone uses the existing local capture path and saves a stereo copy of a mono recording. It only starts when you select Record microphone. Pitch and time changes use short overlapping samples and may introduce artifacts.

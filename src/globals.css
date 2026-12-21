@@ -185,3 +185,17 @@
     width: min(var(--sidebar-size, 256px), 40vw);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .stage-enter {
+    animation: scene-in 0.45s ease-out;
+  }
+}
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

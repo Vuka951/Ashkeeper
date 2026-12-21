@@ -26,6 +26,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{table} WHERE {condition}");
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
+    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','snippets','mixes','references','sketchbook')",[id])?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
@@ -220,6 +221,79 @@ fn import(db: &mut Connection) -> ResultFile<String> {
             }
         });
     }
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pkg.sqlite_master WHERE name='work')",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
+        let mut st = tx.prepare("SELECT kind,data FROM pkg.work")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let remap = |v: &Value, kind: &str| {
+            v.as_i64()
+                .and_then(|n| cards.get(&format!("{kind}:{n}")))
+                .and_then(|s| s.split_once(':'))
+                .and_then(|(_, n)| n.parse::<i64>().ok())
+        };
+        for row in rows {
+            let (kind, raw) = row?;
+            if raw.len() > 64 * 1024 * 1024 {
+                return Err("Oversized workspace record".into());
+            }
+            let mut data: Value = serde_json::from_str(&raw)?;
+            match kind.as_str() {
+                "world" => {
+                    for item in data["value"].as_array_mut().ok_or("Invalid world")? {
+                        if !item["name"].is_string()
+                            || !item["pins"].is_array()
+                            || !item["links"].is_array()
+                            || !item["description"].is_string()
+                            || item["art"]
+                                .as_str()
+                                .is_some_and(|s| !s.starts_with("data:image/jpeg;base64,"))
+                        {
+                            return Err("Invalid scene".into());
+                        }
+                        for (field, media) in [
+                            ("music", "audio"),
+                            ("ambience", "audio"),
+                            ("image", "image"),
+                            ("book", "doc"),
+                        ] {
+                            item[field] = json!(remap(&item[field], media))
+                        }
+                        let cues = item["cues"]
+                            .as_array()
+                            .ok_or("Invalid soundboard")?
+                            .iter()
+                            .filter_map(|v| remap(v, "audio"))
+                            .collect::<Vec<_>>();
+                        item["cues"] = json!(cues);
+                    }
+                }
+                "mixes" => {
+                    for entry in data["value"].as_array_mut().ok_or("Invalid mix")? {
+                        entry["tracks"]
+                            .as_array_mut()
+                            .ok_or("Invalid mix")?
+                            .retain_mut(|t| {
+                                if let Some(dest) = remap(&t["id"], "audio") {
+                                    t["id"] = json!(dest);
+                                    true
+                                } else {
+                                    false
+                                }
+                            });
+                    }
+                }
+                "graph" | "snippets" | "references" | "sketchbook" => {}
+                _ => continue,
+            }
+            tx.execute(
+                "INSERT INTO main.work VALUES(?1,?2,?3)",
+                params![id, kind, data.to_string()],
+            )?;
+        }
+    }
     crate::store::put_tx(&tx, serde_json::from_value::<Project>(p)?)?;
     tx.commit()?;
     Ok(name)
@@ -298,6 +372,7 @@ fn round_trip_and_rollback() {
         [include_str!("../examples/tavern.json")],
     )
     .unwrap();
+    db.execute("INSERT INTO work VALUES('a','world',?1)",[r#"{"value":[{"name":"Road","image":1,"book":1,"pins":[],"links":[],"cues":[],"description":"North"}]}"#]).unwrap();
     let tmp = tempfile::NamedTempFile::new().unwrap();
     attach(&db, tmp.path()).unwrap();
     export(&mut db, "a").unwrap();
@@ -318,6 +393,15 @@ fn round_trip_and_rollback() {
     let p: Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(p["board"][0], "doc:3");
     assert_eq!(p["workspace"]["cover"], 2);
+    assert_eq!(
+        db.query_row(
+            "SELECT data->>'$.value[0].image' FROM work WHERE scope!='a'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
     db.execute("UPDATE pkg.chats SET data='bad'", []).unwrap();
     assert!(import(&mut db).is_err());
     assert_eq!(

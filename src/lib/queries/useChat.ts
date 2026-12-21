@@ -1,3 +1,4 @@
+import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
 import { memories, memoryContext } from "./memory";
@@ -110,7 +111,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     mutationFn: ({ chat, uploads, source }: Recovery) =>
       save(chat, uploads, source),
     onSuccess: async () => {
-      localStorage.removeItem(recoveryKey);
+      draftStorage.removeItem(recoveryKey);
       keep(undefined);
       reportSave("");
       await update();
@@ -119,7 +120,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       keep(record);
       let message = "Could not save “" + record.chat.title + "”. " + String(e);
       try {
-        localStorage.setItem(recoveryKey, JSON.stringify(record));
+        draftStorage.setItem(recoveryKey, JSON.stringify(record));
       } catch {
         message += " Keep the window open until the save succeeds.";
       }
@@ -484,7 +485,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     saveError,
     retrying: persist.isPending,
     discard: () => {
-      localStorage.removeItem(recoveryKey);
+      draftStorage.removeItem(recoveryKey);
       keep(undefined);
       reportSave("");
       if (active?.id === unsaved?.chat.id && active) {

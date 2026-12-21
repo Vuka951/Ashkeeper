@@ -31,7 +31,7 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
     }
     if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(1)", [])? == 0 {
         // Refresh only an untouched bundled guide. Preserve replacements and deletions.
-        if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(50)", [])? == 1 {
+        if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(54)", [])? == 1 {
             use rusqlite::OptionalExtension;
             use sha2::{Digest, Sha256};
             let guide:Option<i64>=tx.query_row("SELECT id FROM books WHERE name='Ashkeeper guide' AND shelf='Getting started' AND id NOT IN(SELECT book FROM fingerprints)",[],|r|r.get(0)).optional()?;
@@ -39,6 +39,8 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
                 let text:String=tx.query_row("SELECT coalesce(group_concat(content,char(10)||char(10)),'') FROM (SELECT content FROM passages WHERE book=?1 ORDER BY part)",[book],|r|r.get(0))?;
                 if format!("{:x}", Sha256::digest(text.as_bytes()))
                     == "f686472a2978d76ecc1bcb95b723828adba28342fe7e4e1651c400d1eadcae06"
+                    || format!("{:x}", Sha256::digest(text.as_bytes()))
+                        == "f9c1d64b007e11d6a251eb8ff55241df114b808480bede217b3d89bb099f6086"
                 {
                     tx.execute("DELETE FROM passages WHERE book=?1", [book])?;
                     write_guide(&tx, book)?;

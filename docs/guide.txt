@@ -53,7 +53,7 @@ Favourites and collections
 Star an image or recording to keep it outside the recent history limit. Use the folder button to organise favourites. Projects can open a favourite collection first. Clear the filters in History to see everything. Changing Keep affects unstarred items after the next generation.
 
 Privacy and deletion
-Chats, memories and Library text live in a local database. Password protection and idle locking are optional and off by default. Drafts and preferences outside the database are not encrypted. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
+Chats, memories and Library text live in a local database. Password protection and idle locking are optional and off by default. When enabled, typed drafts and failed-save recovery move to the database. Browser preferences and exports stay separate. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
 
 Data and storage
 Use Settings → Data and storage for a backup, restore, disk usage and retention. Keep the passphrase for an encrypted backup. Keep original files and models separately. Enabling database encryption also protects new automatic backups. Use Temporary chat to skip chat history, drafts and saved memories.
@@ -78,3 +78,21 @@ Select the Ashkeeper logo for Home. Open the command palette with Command K on M
 
 Project files and notes
 Open a project workspace to create Markdown notes, pick a cover or duplicate your work. Project files include linked indexed collections and media, but not original documents or model files. Exports are unencrypted. Import creates a new copy. Only open project files you trust.
+
+Creative recovery
+Canvas and Studio save working settings per project. Paint recovers your sketch for this drawing size. Run in background keeps the current generation running until you quit. Return to the task from its progress indicator.
+
+Perspective and layers
+Choose Canvas → Paint. Open Brush and guides to set the horizon and vanishing point for a corridor. Guides stay out of exported pixels. Add a layer before importing an extra image. Save editable copies in Sketchbook and export. Use Command or Control Z to undo.
+
+Conversation summaries
+Choose Explore → Context in a saved conversation to edit the summary, see the last assembled request or review which memories were supplied. Refresh every six exchanges is optional. Click Save conversation settings to apply changes.
+
+Project relationships
+Open Knowledge graph in a project workspace to link characters, locations and other subjects. Review a proposed link from your notes before adding it. In Explore you can search recent chat messages and notebook excerpts by meaning using the local Library model.
+
+Scene Builder
+Open a project workspace and expand Scene Builder and world. Add a scene, character, map or event. Link artwork, looping Studio takes, sound effects and narration. Select a pin destination and click a spot on a map. Present shows the artwork, description and dialogue while hiding private details.
+
+Mixing tracks
+In Studio choose Timeline. Pick a take and Add track. Drag within its row or edit Start. Set level, pan, pitch, speed, repeats and fades. Split and duplicate clips to arrange them. Preview the mix, export a WAV or save up to two minutes to Studio. Star source takes to keep them available.

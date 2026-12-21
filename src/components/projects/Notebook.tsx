@@ -94,9 +94,9 @@ export default function Notebook({
             </select>
           </label>
           <p className="text-muted">
-            Project files contain chats, memories, notes, linked indexed
-            collections and media. Exports are unencrypted. Keep your original
-            documents separately.
+            Project files contain chats, memories, notes, scene and sketch
+            collections, linked indexed collections and media. Exports are
+            unencrypted. Keep your original documents separately.
           </p>
           <div className="flex flex-wrap gap-4">
             <button className={BUTTON} onClick={() => transfer.mutate(false)}>

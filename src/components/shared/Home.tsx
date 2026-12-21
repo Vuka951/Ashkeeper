@@ -194,8 +194,9 @@ export default function Home({
             </button>
           </div>
           <p className="mt-2 text-muted">
-            Resume creative drafts by project, render in the background and open
-            recent creations here.
+            Sketch with layers and perspective guides in Canvas. Try Studio’s
+            timeline, review chat summaries in Explore and build scenes in a
+            project.
           </p>
         </section>
       )}

@@ -2859,6 +2859,24 @@ for (const width of [1440, 580]) {
       await d.getByRole("button", { name: "Add link" }).click();
       await expect(d.getByText("Town → beside → Shore")).toBeVisible();
       await d.getByText(/Knowledge graph ·/).click();
+      await d.getByText(/Scene Builder and world/).click();
+      await checkFormControls(d);
+      await d.getByText("Add entry", { exact: true }).click();
+      await d.getByLabel("Entry name").fill("Forest trail");
+      await d
+        .getByLabel("Public description")
+        .fill("A quiet path through waving pines");
+      await d.getByText("Artwork, map and links").click();
+      await d.getByText("Music, ambience and narration").click();
+      await checkFormControls(d);
+      await d.getByLabel("Narration or dialogue").fill("Follow the lanterns");
+      await checkFormControls(d);
+      await d.getByRole("button", { name: "Present", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Forest trail" }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await d.getByText(/Scene Builder and world/).click();
       await d.getByText("Project files and activity").click();
       await checkFormControls(d);
       await d.getByText("New note").click();
@@ -4185,6 +4203,17 @@ for (const width of [580, 1440])
     await page.keyboard.press("Escape");
     await expect(d).toBeVisible();
     await d.getByText("Unlock", { exact: true }).click();
+    await page.getByLabel("Message Ashkeeper").fill("protected draft test");
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("work..private-drafts")),
+      )
+      .toContain("protected draft test");
+    expect(
+      await page.evaluate(() =>
+        localStorage.getItem("ashkeeper.draft.new.general"),
+      ),
+    ).toBeNull();
     await expect(page.getByLabel("Message Ashkeeper")).toBeVisible();
   });
 
@@ -4336,6 +4365,17 @@ for (const width of [580, 1440])
     await d.getByLabel("Start (s)").fill("0.1");
     await d.getByText("Preview mix").click();
     await expect(d.locator("audio")).toHaveCount(2);
+    await d.getByRole("button", { name: /^timeline$/i }).click();
+    await checkFormControls(d);
+    await d.getByText("Add track").click();
+    await checkFormControls(d);
+    await d.getByLabel("Mix name").fill("Woods");
+    await d.getByLabel("Pan", { exact: true }).focus();
+    await checkFormControls(d);
+    await d.getByText("Split", { exact: true }).click();
+    await expect(d.getByText(/2 \/ 16/)).toBeVisible();
+    await d.getByText("Preview mix").click();
+    await expect(d.locator("audio")).toHaveCount(1);
   });
 
 for (const width of [580, 1440])

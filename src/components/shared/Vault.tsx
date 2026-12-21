@@ -1,3 +1,8 @@
+import {
+  protectDrafts,
+  releaseDrafts,
+  flushDrafts,
+} from "../../lib/queries/privateDrafts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,13 +16,23 @@ type Status = {
 export function Vault({ children }: { children: ReactNode }) {
   const { data, error, refetch } = useQuery({
     queryKey: ["vault"],
-    queryFn: () => invoke<Status>("vault_status"),
+    queryFn: async () => {
+      const info = await invoke<Status>("vault_status");
+      if (info.protected && !info.locked) await protectDrafts();
+      return info;
+    },
   });
   const [locked, lock] = useState(false),
     [hidden, hide] = useState(false),
     [issue, fail] = useState(""),
     [wait, busy] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
+  const [draftError, problem] = useState("");
+  useEffect(() => {
+    const onError = (e: Event) => problem((e as CustomEvent).detail);
+    window.addEventListener("draft-error", onError);
+    return () => window.removeEventListener("draft-error", onError);
+  }, []);
   const blocked = locked || data?.locked;
   useEffect(() => {
     if (blocked) {
@@ -71,6 +86,19 @@ export function Vault({ children }: { children: ReactNode }) {
   return (
     <>
       {!data.locked && children}
+      {draftError && (
+        <button
+          className={BUTTON + " fixed bottom-2 right-2 bg-raised z-50"}
+          onClick={() =>
+            void flushDrafts().then(
+              () => problem(""),
+              (e) => problem(String(e)),
+            )
+          }
+        >
+          Retry encrypted draft save · {draftError}
+        </button>
+      )}
       {message && !hidden && (
         <div
           role="alert"
@@ -141,9 +169,9 @@ export function Protection({
       </summary>
       <p className="my-2 text-muted">
         Protect the database, future automatic backups and restore safety copies
-        with one password. Existing backups, browser drafts, preferences and
-        model files are separate. Make a backup first. Lost passwords cannot be
-        recovered.
+        with one password. Drafts and failed-save recovery move to this
+        database. Existing backups, preferences and model files are separate.
+        Make a backup first. Lost passwords cannot be recovered.
       </p>
       {enabled && (
         <>
@@ -182,6 +210,8 @@ export function Protection({
             if (!enabled && next !== f.get("repeat"))
               throw Error("Passwords do not match.");
             await invoke("protect", { current: f.get("current") ?? "", next });
+            if (enabled) await releaseDrafts();
+            else await protectDrafts();
             localStorage.removeItem("autoLock");
             location.reload();
           });

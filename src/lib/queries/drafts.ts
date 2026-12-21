@@ -1,3 +1,4 @@
+import { draftStorage } from "./privateDrafts";
 import { useRef, useState } from "react";
 import type { Chat, Attachment, Cinder } from "../types/chat";
 
@@ -19,15 +20,15 @@ export function useDrafts() {
     key(undefined, localStorage.getItem("project") ?? undefined),
   );
   const [text, show] = useState(
-    () => localStorage.getItem(current.current) ?? "",
+    () => draftStorage.getItem(current.current) ?? "",
   );
   const [warning, warn] = useState("");
   function write(k: string, value: string) {
     if (value) values.current.set(k, value);
     else values.current.delete(k);
     try {
-      if (value) localStorage.setItem(k, value);
-      else localStorage.removeItem(k);
+      if (value) draftStorage.setItem(k, value);
+      else draftStorage.removeItem(k);
     } catch {
       warn("Draft storage is full. Keep this window open or copy your draft.");
     }
@@ -54,7 +55,7 @@ export function useDrafts() {
     current.current = key(id, project);
     show(
       values.current.get(current.current) ??
-        localStorage.getItem(current.current) ??
+        draftStorage.getItem(current.current) ??
         "",
     );
     const saved = selections.current.get(current.current);
@@ -100,7 +101,7 @@ export type Recovery = {
 export const recoveryKey = "ashkeeper.unsaved";
 export function recover(): Recovery | undefined {
   try {
-    const value = JSON.parse(localStorage.getItem(recoveryKey) ?? "null");
+    const value = JSON.parse(draftStorage.getItem(recoveryKey) ?? "null");
     if (
       value?.chat?.id &&
       Array.isArray(value.chat.messages) &&
