@@ -59,7 +59,7 @@ export default function Library({
   const books = data?.books ?? [];
   const groups = [...new Set(books.map((b) => b.shelf))];
   const visible = books.filter((b) => !shelf || shelf === b.shelf);
-  const ids = visible.filter((b) => selection.includes(b.id)).map((b) => b.id);
+  const ids = books.filter((b) => selection.includes(b.id)).map((b) => b.id);
   const scope = ids.length ? ids : visible.map((b) => b.id);
   async function run(label: string, action: () => Promise<void>) {
     fail("");
@@ -88,7 +88,40 @@ export default function Library({
     shelf: string;
     items: Item[];
     watch: boolean;
+    missing?: string[];
   }>();
+  const [pinned, pin] = useState(
+    localStorage.getItem("linked-folder") === "yes",
+  );
+  useEffect(() => {
+    if (!pinned) return;
+    let current = true;
+    invoke<{ shelf: string; items: Item[]; missing: string[] } | null>(
+      "linked_folder",
+      { activate: true },
+    )
+      .then((f) => {
+        if (f && current) {
+          hasFolder.current = true;
+          link({ ...f, watch: true });
+        }
+      })
+      .catch((e) => {
+        if (current) fail(String(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [pinned]);
+  async function rememberFolder(on: boolean) {
+    await invoke("pin_folder", {
+      shelf: on ? folder?.shelf : null,
+      names: on ? folder?.items.map((i) => i.name) : [],
+    });
+    if (on) localStorage.setItem("linked-folder", "yes");
+    else localStorage.removeItem("linked-folder");
+    pin(on);
+  }
   const [reader, read] = useState<number>();
   const [notice, report] = useState("");
   const cancelled = useRef(false);
@@ -97,6 +130,15 @@ export default function Library({
   const changed =
     folder?.items.filter((f) => oldBook(f)?.digest !== f.digest) ?? [];
   async function scan(choose: boolean) {
+    if (!choose && pinned) {
+      const f = await invoke<{
+        shelf: string;
+        items: Item[];
+        missing: string[];
+      } | null>("linked_folder", { activate: true });
+      if (f) link({ ...f, watch: true });
+      return;
+    }
     const items = await invoke<Item[] | null>("scan_folder", { choose });
     if (!items) return;
     hasFolder.current = true;
@@ -153,6 +195,7 @@ export default function Library({
       hashes.add(item.digest);
       selected.push(id);
     }
+    if (pinned && !cancelled.current) await rememberFolder(true);
     if (selected.length) {
       setShelf(folder.shelf);
       select(selected);
@@ -256,12 +299,46 @@ export default function Library({
           {notice}
         </p>
       )}
+      {pinned && !folder && (
+        <button
+          className={BUTTON}
+          onClick={() => run("Disconnecting…", () => rememberFolder(false))}
+        >
+          Disconnect unavailable folder
+        </button>
+      )}
       {folder && (
         <div className="mb-3 rounded-lg bg-sidebar p-3 text-sm">
           <p>
             {folder.shelf} · {folder.items.length} files · {changed.length} new
             or changed
           </p>
+          <label className="my-2 flex items-center gap-2">
+            <input
+              className={CHECKBOX}
+              type="checkbox"
+              checked={pinned}
+              disabled={!!busy}
+              onChange={(e) => {
+                const on = e.target.checked;
+                void run("Updating…", () => rememberFolder(on));
+              }}
+            />
+            Remember this folder and check while Ashkeeper is open
+          </label>
+          {folder.missing?.map((name) => (
+            <p key={name}>
+              Missing · {name}
+              {changed.some(
+                (f) =>
+                  f.digest ===
+                  books.find((b) => b.shelf === folder.shelf && b.name === name)
+                    ?.digest,
+              )
+                ? " · Possible move or rename"
+                : ""}
+            </p>
+          ))}
           <details>
             <summary className="cursor-pointer text-muted">
               Review changes
@@ -293,6 +370,8 @@ export default function Library({
               className={BUTTON}
               disabled={!!busy}
               onClick={() => {
+                if (pinned)
+                  void run("Disconnecting…", () => rememberFolder(false));
                 link(undefined);
                 void invoke("forget_folder");
               }}
@@ -301,7 +380,7 @@ export default function Library({
             </button>
           </div>
           <p className="mt-2 text-caption text-muted">
-            Checks once a minute while Library is open. Removed files keep their
+            Checks once a minute while connected. Removed files keep their
             indexed copy.
           </p>
         </div>
@@ -389,7 +468,7 @@ export default function Library({
               <div className="flex flex-wrap gap-4">
                 <button
                   className={ACTION}
-                  disabled={!collection.trim()}
+                  disabled={pinned || !collection.trim()}
                   onClick={() => files.current?.click()}
                 >
                   <Plus size={16} />
@@ -397,7 +476,7 @@ export default function Library({
                 </button>
                 <button
                   className={BUTTON + " min-h-control"}
-                  disabled={!collection.trim()}
+                  disabled={pinned || !collection.trim()}
                   onClick={() => run("Checking folder…", () => scan(true))}
                 >
                   Choose folder
@@ -419,7 +498,6 @@ export default function Library({
                     className={FIELD}
                     onChange={(e) => {
                       setShelf(e.target.value);
-                      select([]);
                       show(undefined);
                       ask(undefined);
                     }}
@@ -490,6 +568,8 @@ export default function Library({
                 <div className="mt-2 flex flex-wrap gap-3">
                   {[
                     "Summarise the main points",
+                    "Compare the selected documents side by side",
+                    "Suggest categories and tags",
                     "Create five question and answer flashcards",
                     "Write a short quiz with an answer key",
                   ].map((task) => (

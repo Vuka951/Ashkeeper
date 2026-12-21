@@ -1,3 +1,4 @@
+import Original from "./Original";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -25,6 +26,7 @@ export default function Reader({
     focus.current?.scrollIntoView({ block: "center" });
   }, [at, result.data]);
   const rows = result.data ?? [];
+  const current = rows.find((h) => h.part === at);
   const same =
     !citation ||
     rows.some((h) => h.part === citation.part && h.text === citation.text);
@@ -35,6 +37,9 @@ export default function Reader({
       description="Indexed text from the current Library copy. Adjacent passages may overlap."
       close={close}
     >
+      {current?.page && /\.pdf$/i.test(current.name) && (
+        <Original book={book} hit={current} />
+      )}
       {result.error && <p role="alert">{String(result.error)}</p>}
       {result.isPending ? (
         <p>Opening document…</p>

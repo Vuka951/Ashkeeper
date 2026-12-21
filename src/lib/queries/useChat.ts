@@ -32,6 +32,8 @@ function attachment(chat?: Chat): Attachment | null {
   return images.length ? { name: "Images", text: "", images } : null;
 }
 export function useChat(project?: Project, defaults: number[] = []) {
+  const [useMemory, toggleMemory] = useState(true),
+    [depth, depthChange] = useState(4);
   const [temporary, setTemporary] = useState(false);
   const [inherit, setInherit] = useState(true);
   const [books, setBooks] = useState<number[]>([]);
@@ -130,7 +132,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
         id: crypto.randomUUID(),
         title: "Branch · " + active.title,
         project: active.project,
-        messages: active.messages.slice(0, index + 1),
+        messages: active.messages
+          .slice(0, index + 1)
+          .map((m, i) =>
+            i ? m : { ...m, parent: active.id, branchAt: index },
+          ),
       };
       await save(branch, [], active.id);
       return branch;
@@ -145,12 +151,14 @@ export function useChat(project?: Project, defaults: number[] = []) {
     mutationFn: async ({
       model,
       thinking,
+      queued,
       spoken,
       onToken,
       revision,
     }: {
       revision?: RevisionRequest;
       model: Model;
+      queued?: string;
       spoken?: string;
       onToken?: (chunk: string) => void;
       thinking: boolean;
@@ -160,6 +168,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       const body = (
         revision?.text ??
         original?.content ??
+        queued ??
         spoken ??
         text
       ).trim();
@@ -221,7 +230,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
         photos.some((p, i) => p.id !== previous[i]?.id);
       let passages: Passage[] | undefined =
         revision && !revision.text ? answer?.passages : undefined;
+      const timestamp = Date.now();
+      let memoryIds: number[] = [];
       const question: Message = {
+        timestamp,
+        ignoreMemory: !useMemory,
+        depth,
         books: selectedBooks.length ? selectedBooks : undefined,
         projectSources: project ? inheritSources : undefined,
         role: "user",
@@ -246,7 +260,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
         title: source
           ? "Branch · " + active!.title
           : (active?.title ?? body.split("\n")[0].slice(0, 65)),
-        messages: [...prior, question],
+        messages: [...prior, question].map((m, i) =>
+          i || !branching
+            ? m
+            : { ...m, parent: source, branchAt: revision?.index },
+        ),
       };
       if (branching)
         drafts.switchTo(chat.id, project?.id, { file, cinder, books, inherit });
@@ -262,6 +280,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
           ...chat.messages,
           {
             role: "assistant",
+            timestamp,
+            memoryIds,
             passages,
             content: prefix + content,
             model: label(model.name),
@@ -302,15 +322,16 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
       try {
         setActive(render());
-        const context = temporary
-          ? ""
-          : memoryContext(await memories(project?.id), project?.id);
+        const notes =
+          temporary || !useMemory ? [] : await memories(project?.id);
+        memoryIds = notes.map((n) => n.id);
+        const context = memoryContext(notes, project?.id);
         if (!passages && search.length && !cancelled.current) {
           if (media)
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
             );
-          passages = (await searchLibrary(search, body)).slice(0, 4);
+          passages = (await searchLibrary(search, body)).slice(0, depth);
           if (!passages.length)
             throw Error("No passages found. Check your Library selection.");
         }
@@ -370,6 +391,19 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
     },
   });
+  const mark = useMutation({
+    mutationFn: async (index: number) => {
+      if (!active || lock.current) return;
+      const updated = {
+        ...active,
+        messages: active.messages.map((m, i) =>
+          i === index ? { ...m, bookmarked: !m.bookmarked } : m,
+        ),
+      };
+      if (!temporary) await save(updated, []);
+      setActive(updated);
+    },
+  });
   function select(
     chat?: Chat,
     scope = project?.id,
@@ -390,6 +424,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
         ? false
         : (saved?.inherit ?? last?.projectSources ?? !last?.books?.length),
     );
+    toggleMemory(!privateMode && !last?.ignoreMemory);
+    depthChange(last?.depth ?? 4);
     setBooks(saved?.books ?? last?.books ?? []);
     setJump(undefined);
     setActive(chat);
@@ -461,6 +497,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
     deleted,
     undo,
     jump,
+    jumpTo: setJump,
+    mark,
+    useMemory,
+    toggleMemory,
+    depth,
+    depthChange,
     erase,
     send,
     select,

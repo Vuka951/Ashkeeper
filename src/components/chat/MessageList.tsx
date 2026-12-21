@@ -109,6 +109,7 @@ export default function MessageList({
   rerun: (request: RevisionRequest) => void;
   fork: (index: number) => void;
 }) {
+  const [collapsed, fold] = useState<number[]>([]);
   const [editing, edit] = useState<{ index: number; text: string }>();
   const [citation, read] = useState<Passage>();
   const [playing, setPlaying] = useState<string>();
@@ -270,12 +271,48 @@ export default function MessageList({
               <div className="mb-2 flex items-center gap-2">
                 <img className="size-7" src="/keeper.png" alt="" />
                 <strong className="font-semibold">Ashkeeper</strong>
+                {m.timestamp && (
+                  <time
+                    title={new Date(m.timestamp).toLocaleString()}
+                    className="text-caption text-muted"
+                  >
+                    {new Date(m.timestamp).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                )}
+                {m.bookmarked && <span className="text-ember">★</span>}
                 <span className="truncate text-caption text-muted">
                   {[m.model, m.cinder].filter(Boolean).join(" · ")}
                 </span>
               </div>
               <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
-                <Answer content={m.content} />
+                {m.content.length > 1000 && (
+                  <button
+                    className={BUTTON + " text-caption text-muted"}
+                    onClick={() =>
+                      fold(
+                        collapsed.includes(i)
+                          ? collapsed.filter((n) => n !== i)
+                          : [...collapsed, i],
+                      )
+                    }
+                  >
+                    {collapsed.includes(i)
+                      ? "Expand answer"
+                      : "Collapse answer"}
+                  </button>
+                )}
+                {!collapsed.includes(i) && <Answer content={m.content} />}
+                {!!m.memoryIds?.length && (
+                  <details className="text-caption text-muted">
+                    <summary className="cursor-pointer">
+                      Saved memories supplied · {m.memoryIds.length}
+                    </summary>
+                    Memory IDs {m.memoryIds.join(", ")}
+                  </details>
+                )}
                 {!!m.passages?.length && (
                   <section
                     aria-label="Library passages"

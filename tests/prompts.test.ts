@@ -242,3 +242,13 @@ test("model profiles reserve context and exclude entire earlier turns", () => {
     prompt(prior, "next", null, null, undefined, undefined, "", defaults),
   ).toHaveLength(4);
 });
+
+test("a long conversation recaps older complete exchanges", () => {
+  const prior = Array.from({ length: 6 }, (_, i) => ({
+    role: i % 2 ? ("assistant" as const) : ("user" as const),
+    content: "forest ".repeat(1200),
+  }));
+  const rows = prompt(prior, "next", null, null);
+  expect(rows[1].content).toContain("Earlier conversation excerpts");
+  expect(rows[1].content.length).toBeLessThan(1400);
+});

@@ -1,3 +1,7 @@
+import { invoke } from "@tauri-apps/api/core";
+import { readProfile } from "./lib/utils/inference";
+import { Search } from "lucide-react";
+const Explore = lazy(() => import("./components/chat/Explore"));
 import { lazy, Suspense } from "react";
 const DataSettings = lazy(() => import("./components/shared/DataSettings"));
 const ModelControls = lazy(() => import("./components/models/ModelControls"));
@@ -73,6 +77,18 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>(() =>
     localStorage.getItem("setup.complete") ? null : "setup",
   );
+  const watch = useQuery({
+    queryKey: ["folder-watch"],
+    enabled:
+      panel !== "library" && localStorage.getItem("linked-folder") === "yes",
+    refetchInterval: 60000,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
+    queryFn: () =>
+      invoke<{ missing: string[]; changed: number } | null>("linked_folder", {
+        activate: false,
+      }),
+  });
   const studio = useStudio(panel === "studio" || panel === "audio-revision");
   const canvas = useCanvas(
     panel === "canvas" || panel === "revision" || panel === "models",
@@ -111,6 +127,23 @@ export default function App() {
     studio.improve.isPending ||
     canvas.generate.isPending ||
     canvas.improve.isPending;
+  const [queue, queueText] = useState<string[]>([]);
+  useEffect(() => {
+    if (!queue.length || blocked || !chat.active || !model) return;
+    if (chat.text) {
+      chat.setText([...queue, chat.text].join("\n"));
+      queueText([]);
+      return;
+    }
+    const [next, ...rest] = queue;
+    if (chat.active.messages.at(-1)?.stopped || chat.error) {
+      chat.setText(queue.join("\n"));
+      queueText([]);
+      return;
+    }
+    queueText(rest);
+    chat.send.mutate({ model: model!, thinking, queued: next });
+  }, [blocked, chat.active, queue, chat.text]);
   function send() {
     if (blocked || !model || !ready.data) return;
     if (
@@ -302,10 +335,40 @@ export default function App() {
                 </button>
               )}
               <div className="ml-auto flex items-center">
+                <button
+                  className={ICON}
+                  title="Explore"
+                  aria-label="Explore"
+                  disabled={blocked}
+                  onClick={() => setPanel("explore")}
+                >
+                  <Search size={17} />
+                </button>
                 <Downloads always />
                 <LocalStatus />
               </div>
             </header>
+            {panel === "explore" && (
+              <Explore
+                chat={chat}
+                close={close}
+                choose={choose}
+                models={models.data}
+              />
+            )}
+            {(watch.error ||
+              (watch.data &&
+                (watch.data.changed > 0 || watch.data.missing.length > 0))) && (
+              <button
+                className={BUTTON + " text-caption text-ember"}
+                disabled={blocked}
+                onClick={() => setPanel("library")}
+              >
+                {watch.error
+                  ? "Reconnect linked folder"
+                  : "Review Library folder changes"}
+              </button>
+            )}
             {notice && (
               <div role="status" className="px-6 break-all text-caption">
                 Restored. Recovery copy at {notice}{" "}
@@ -467,6 +530,44 @@ export default function App() {
                     >
                       <X size={15} />
                     </button>
+                  </div>
+                )}
+                {model && chat.active && (
+                  <div className="flex items-center justify-between gap-2 text-caption text-muted">
+                    <span title="Approximate text tokens before trimming, excluding sources">
+                      ~
+                      {Math.ceil(
+                        (chat.active.messages.reduce(
+                          (n, m) => n + m.content.length,
+                          0,
+                        ) +
+                          chat.text.length) /
+                          3.25,
+                      )}{" "}
+                      / {readProfile(model.id).runtime.context} context
+                    </span>
+                    {busy && chat.text.trim() && !chat.file && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => {
+                          queueText([...queue, chat.text]);
+                          chat.setText("");
+                        }}
+                      >
+                        Queue message
+                      </button>
+                    )}
+                    {!!queue.length && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => {
+                          chat.setText([...queue, chat.text].join("\n"));
+                          queueText([]);
+                        }}
+                      >
+                        Edit queued · {queue.length}
+                      </button>
+                    )}
                   </div>
                 )}
                 {!chat.unsaved && (

@@ -164,6 +164,20 @@ test.beforeEach(async ({ page }) => {
                 installed: true,
                 books: JSON.parse(localStorage.getItem("testBooks") ?? "[]"),
               };
+            case "pin_folder":
+              return;
+            case "linked_folder":
+              return null;
+            case "discover":
+              return [
+                {
+                  category: "Documents",
+                  title: "guide",
+                  text: "A lantern nearby",
+                },
+              ];
+            case "branches":
+              return [];
             case "scan_folder":
               return [{ name: "Folder/notes.md", digest: "hash" }];
             case "folder_file":
@@ -2909,6 +2923,9 @@ for (const width of [1440, 580]) {
       await click("New memory");
       await checkFormControls(d);
       await field.fill("I prefer metric units.");
+      await d.getByLabel("Category").fill("Style");
+      await checkFormControls(d);
+      await d.getByLabel("Expires after").selectOption("7");
       await checkFormControls(d);
       await click("Save memory");
       await expect(d.getByText("I prefer metric units.")).toBeVisible();
@@ -3974,6 +3991,7 @@ test("Library folder skips unchanged files", async ({ page }) => {
   const d = page.getByRole("dialog");
   await d.getByLabel("Collection").fill("Campaign");
   await d.getByText("Choose folder").click();
+  await d.getByLabel(/Remember this folder/).check();
   await d.getByText("Index changes").click();
   await expect(d.getByText(/0 new or changed/)).toBeVisible();
   await expect(d.getByText("Index changes")).toBeDisabled();
@@ -4101,4 +4119,34 @@ for (const width of [580, 1440])
     await expect(d).toBeVisible();
     await d.getByText("Unlock", { exact: true }).click();
     await expect(page.getByLabel("Message Ashkeeper")).toBeVisible();
+  });
+
+for (const width of [580, 1440])
+  test("Explore sources and bookmarks at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("a lamp");
+    await input.press("Enter");
+    await expect(page.getByText("Example reply")).toBeVisible();
+    await page.getByLabel("Explore", { exact: true }).click();
+    const d = page.getByRole("dialog");
+    await checkFormControls(d);
+    await d.getByLabel("Find in conversation").fill("lamp");
+    await checkFormControls(d);
+    await d.getByLabel("Passages per question").selectOption("6");
+    await checkFormControls(d);
+    await d
+      .getByRole("button", { name: "Bookmark", exact: true })
+      .first()
+      .click();
+    await expect(d.getByText("Unbookmark")).toBeVisible();
+    await d.getByText("Ask everything").click();
+    await d.getByLabel("Search local sources").fill("lamp");
+    await checkFormControls(d);
+    await d.getByText("Search sources").click();
+    await d.getByLabel(/A lantern nearby/).check();
+    await d.getByText("Insert 1 into chat").click();
+    await expect(input).toHaveValue(/A lantern nearby/);
   });

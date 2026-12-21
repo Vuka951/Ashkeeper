@@ -26,6 +26,13 @@ export type AudioTake = {
   analysis: string;
 };
 export type Message = {
+  timestamp?: number;
+  parent?: string;
+  branchAt?: number;
+  bookmarked?: boolean;
+  memoryIds?: number[];
+  ignoreMemory?: boolean;
+  depth?: number;
   projectSources?: boolean;
   books?: number[];
   passages?: import("../queries/library").Passage[];
@@ -71,6 +78,7 @@ export type Attachment = {
 };
 export type Cinder = { name: string; instruction: string; id?: string };
 export type Panel =
+  | "explore"
   | "offline"
   | "setup"
   | "settings"

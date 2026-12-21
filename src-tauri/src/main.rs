@@ -3,6 +3,7 @@ mod assets;
 mod canvas;
 mod data;
 mod diagnostics;
+mod discover;
 mod engine;
 mod examples;
 mod folders;
@@ -68,6 +69,10 @@ fn main() {
             diagnostics::offline_example,
             voice::offline_mic,
             setup::install_python,
+            discover::discover,
+            discover::branches,
+            folders::pin_folder,
+            folders::linked_folder,
             folders::scan_folder,
             folders::folder_file,
             folders::forget_folder,

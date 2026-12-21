@@ -1,5 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-export type Memory = { id: number; project: string | null; text: string };
+export type Memory = {
+  tag?: string;
+  expires?: number;
+  id: number;
+  project: string | null;
+  text: string;
+};
 export function memories(project?: string) {
   return invoke<Memory[]>("memories", { project: project ?? null });
 }

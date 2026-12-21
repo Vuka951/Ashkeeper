@@ -121,8 +121,39 @@ export function prompt(
   for (let i = prior.length - 2; i >= 0; i -= 2) {
     const pair = prior.slice(i, i + 2);
     if (pair[1].stopped || pair[1].tool) continue;
-    budget -= pair[0].content.length + pair[1].content.length + 64;
-    if (budget < 0) break;
+    const cost = pair[0].content.length + pair[1].content.length + 64;
+    if (cost > budget) {
+      // An extractive recap stays within the remaining budget and preserves roles.
+      if (budget >= 420 && i >= 4) {
+        const older = prior
+          .slice(0, i + 2)
+          .filter(
+            (m, i, all) =>
+              !m.tool &&
+              !m.stopped &&
+              (m.role === "assistant" ||
+                (!all[i + 1]?.stopped && !all[i + 1]?.tool)),
+          )
+          .slice(-6);
+        const length = Math.floor(
+          (Math.min(budget, 1400) - 160) / Math.max(1, older.length),
+        );
+        if (older.length)
+          history.unshift(
+            {
+              role: "user",
+              content:
+                "Earlier conversation excerpts for context only:\n" +
+                older
+                  .map((m) => m.role + " · " + m.content.slice(0, length))
+                  .join("\n"),
+            },
+            { role: "assistant", content: "Understood." },
+          );
+      }
+      break;
+    }
+    budget -= cost;
     history.unshift(...pair.map(({ role, content }) => ({ role, content })));
   }
   return [

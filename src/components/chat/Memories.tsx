@@ -36,8 +36,9 @@ export default function Memories({
   const used = rows.map((m) => m.text).join("\n");
   const all = rows.filter((m) => m.id !== selected?.id).map((m) => m.text);
   const length = Array.from([...all, draft?.trim() ?? ""].join("\n")).length;
+
   const change = useMutation({
-    mutationFn: async (action: "save" | "delete") => {
+    mutationFn: async (action: { tag: string; days: number } | "delete") => {
       if (action === "delete")
         await invoke("delete_memory", { project, id: selected!.id });
       else
@@ -45,6 +46,7 @@ export default function Memories({
           project,
           id: selected?.id ?? null,
           text: draft!.trim(),
+          ...action,
         });
     },
     onSuccess: async () => {
@@ -111,8 +113,13 @@ export default function Memories({
                 notes.data &&
                 draft.trim() &&
                 length <= 800
-              )
-                change.mutate("save");
+              ) {
+                const f = new FormData(e.currentTarget);
+                change.mutate({
+                  tag: String(f.get("tag") ?? ""),
+                  days: Number(f.get("days")),
+                });
+              }
             }}
           >
             <label className="block">
@@ -129,6 +136,75 @@ export default function Memories({
                 onChange={(e) => write(e.target.value)}
               />
             </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Category
+                <input
+                  name="tag"
+                  maxLength={40}
+                  className={LABELED_FIELD}
+                  defaultValue={selected?.tag ?? ""}
+                />
+              </label>
+              <label>
+                Expires after
+                <select
+                  name="days"
+                  defaultValue={
+                    selected?.expires
+                      ? Math.max(
+                          1,
+                          Math.ceil(
+                            (selected.expires - Date.now() / 1000) / 86400,
+                          ),
+                        )
+                      : 0
+                  }
+                  className={LABELED_FIELD}
+                >
+                  {Array.from(
+                    new Set([
+                      0,
+                      1,
+                      7,
+                      30,
+                      90,
+                      ...(selected?.expires
+                        ? [
+                            Math.max(
+                              1,
+                              Math.ceil(
+                                (selected.expires - Date.now() / 1000) / 86400,
+                              ),
+                            ),
+                          ]
+                        : []),
+                    ]),
+                  ).map((n) => (
+                    <option key={n} value={n}>
+                      {n ? n + " days" : "Never"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {all
+              .filter((t) => {
+                const words = t
+                  .toLowerCase()
+                  .split(/\s+/)
+                  .filter((w) => w.length > 3);
+                return (
+                  words.length &&
+                  words.filter((w) => draft.toLowerCase().includes(w)).length >=
+                    words.length * 0.6
+                );
+              })
+              .map((t, i) => (
+                <p key={i} className="text-ember">
+                  Review a similar memory for conflicts · {t}
+                </p>
+              ))}
             <p className={length > 800 ? "text-danger" : "text-muted"}>
               {length} / 800 characters in this set
               {length > 800 ? " · Shorten the note to save it." : ""}
@@ -195,6 +271,15 @@ export default function Memories({
                     >
                       <span className="flex-1 py-2 whitespace-pre-wrap wrap-anywhere">
                         {m.text}
+                        {(m.tag || m.expires) && (
+                          <small className="block text-muted">
+                            {m.tag}{" "}
+                            {m.expires
+                              ? "Expires " +
+                                new Date(m.expires * 1000).toLocaleDateString()
+                              : ""}
+                          </small>
+                        )}
                       </span>
                       <button
                         className={ICON}

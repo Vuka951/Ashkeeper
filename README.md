@@ -123,7 +123,7 @@ Give the Keeper a rulebook, a handful of notes or the source files for a project
 4. Choose **Use in chat** to attach the selection. Each question retrieves up to four excerpts from those documents. Click a numbered source under the answer to read the saved passage and see the PDF page or text passage number. Check the quotes yourself. A model can miss an answer or cite the wrong number.
 5. The chat remembers its selection when you reopen it. Click the **×** beside Library to disconnect it before attaching other files. Start a new chat for a clean slate.
 
-Choose a folder to review changes and index new or modified files. Library checks it every minute while open. Reopening requires choosing the folder again. Missing originals leave their saved copies intact. Open a cited passage to see nearby indexed text.
+Choose a folder to review changes and index new or modified files. Enable Remember this folder for background checks while Ashkeeper runs. The connection is local to this device. Review changes manually before indexing. Without this option, closing Library disconnects the folder. Missing originals leave their saved copies intact. Open a cited passage to see nearby indexed text.
 
 Library and chat attachments accept PDF, DOCX, PPTX, XLSX, ODT, EPUB, HTML and UTF-8 files including CSV, Markdown and code. Chat accepts up to four documents at once. Each file can contain up to 20 MB and 4,000 passages. Split PDFs longer than 100 pages or with more than ten pages requiring OCR. For long questions, the first 400 bytes guide semantic search. On a small machine the app unloads the chat model before search, so the first word of the answer can take a few seconds.
 
@@ -306,3 +306,9 @@ Everything starts unlocked. Under Data and storage, set a password to encrypt th
 The optional inactivity lock blocks the interface while tasks continue. Quit to end the unlocked session. Browser preferences, drafts, failed-save recovery, model files and exported files live outside the encrypted database. Backup operations can temporarily stage plaintext in the application folder. Use device encryption for whole-device protection.
 
 For a separate local data directory, launch with ASHKEEPER_DATA_DIR set to an existing absolute directory. This selects a separate store and leaves the original in place. Browser preferences and drafts are shared between launches.
+
+### Explore
+
+The magnifying glass in chat opens conversation search, bookmarks, branch comparisons and source search. Ask everything searches the selected categories across projects. Review the matching text before inserting it into a draft. Model comparison runs two independent text requests in sequence. Branch links apply to newly created branches. When many older exchanges exceed the context budget, the prompt can include a short extractive recap. The live token estimate excludes extra sources.
+
+Library combines matching terms and embedding similarity and favours different sources in close results. Set the passage count per conversation in Explore. To view an original PDF page, choose the source file from its citation. Highlighting needs an exact selectable text match.

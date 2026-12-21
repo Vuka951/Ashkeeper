@@ -45,7 +45,7 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
         ))
         .map_err(err)?;
     }
-    tx.execute_batch("CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
+    tx.execute_batch("CREATE TABLE copy.memory_tags AS SELECT * FROM main.memory_tags;CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
         .map_err(err)?;
     tx.commit().map_err(err)?;
     if db
@@ -117,6 +117,8 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
         .join(format!("before-restore-{}.ashkeeper", uuid::Uuid::new_v4()));
     backup(store, &recovery, crate::privacy::password(store))?;
     let tx = db.transaction().map_err(err)?;
+    tx.execute_batch("DELETE FROM folder_link;DELETE FROM memory_tags")
+        .map_err(err)?;
     for table in TABLES {
         tx.execute_batch(&format!(
             "DELETE FROM main.{table}; INSERT INTO main.{table} SELECT * FROM copy.{table};"
@@ -130,6 +132,16 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     {
         tx.execute_batch("INSERT INTO main.fingerprints SELECT book,digest FROM copy.fingerprints")
             .map_err(err)?;
+    }
+    if measure(
+        &tx,
+        "SELECT count(*) FROM copy.sqlite_master WHERE name='memory_tags'",
+    )? > 0
+    {
+        tx.execute_batch(
+            "INSERT INTO main.memory_tags SELECT id,tag,expires FROM copy.memory_tags",
+        )
+        .map_err(err)?;
     }
     {
         let mut stmt = tx.prepare("SELECT data FROM main.chats").map_err(err)?;

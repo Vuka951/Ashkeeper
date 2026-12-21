@@ -271,6 +271,11 @@ fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, Stri
     let mut stmt=db.prepare("SELECT b.name,b.shelf,p.part,p.page,p.content,p.vector FROM passages p JOIN books b ON p.book=b.id WHERE b.id=?1").map_err(err)?;
     let mut best: Vec<(f32, Hit)> = Vec::new();
     let phrase = query.trim().to_lowercase();
+    let terms: std::collections::HashSet<_> = phrase
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 2)
+        .take(32)
+        .collect();
     for id in ids {
         let mut rows = stmt.query([id]).map_err(err)?;
         let mut found = false;
@@ -292,10 +297,18 @@ fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, Stri
                 .zip(v)
                 .map(|(x, y)| f32::from_le_bytes(*x) * y)
                 .sum::<f32>();
-            if phrase.len() >= 3 && text.to_lowercase().contains(&phrase) {
+            let lower = text.to_lowercase();
+            let matched: std::collections::HashSet<_> = lower
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|t| terms.contains(t))
+                .collect();
+            if !terms.is_empty() {
+                score += 0.28 * matched.len() as f32 / terms.len() as f32;
+            }
+            if phrase.len() >= 3 && lower.contains(&phrase) {
                 score += 1.0
             }
-            if best.len() < 8 || score > best.last().unwrap().0 {
+            if best.len() < 32 || score > best.last().unwrap().0 {
                 best.push((
                     score,
                     Hit {
@@ -308,14 +321,33 @@ fn rank(s: &Store, ids: &[i64], v: &[f32], query: &str) -> Result<Vec<Hit>, Stri
                     },
                 ));
                 best.sort_by(|a, b| b.0.total_cmp(&a.0));
-                best.truncate(8);
+                best.truncate(32);
             }
         }
         if !found {
             return Err("A document was removed. Select your sources again in Library.".into());
         }
     }
-    Ok(best.into_iter().map(|(_, h)| h).collect())
+    let mut out = vec![];
+    let mut seen = std::collections::HashSet::new();
+    while !best.is_empty() && out.len() < 8 {
+        let mut highest = f32::NEG_INFINITY;
+        let mut pick = 0;
+        for (i, (score, hit)) in best.iter().enumerate() {
+            let adjusted = score - if seen.contains(&hit.book) { 0.08 } else { 0. };
+            if adjusted > highest {
+                highest = adjusted;
+                pick = i
+            }
+        }
+        let (score, hit) = best.remove(pick);
+        if score < 0.05 || out.iter().any(|other: &Hit| other.text == hit.text) {
+            continue;
+        }
+        seen.insert(hit.book);
+        out.push(hit);
+    }
+    Ok(out)
 }
 async fn search(s: &Store, ids: &[i64], query: &str) -> Result<Vec<Hit>, String> {
     if ids.is_empty() || query.trim().is_empty() {

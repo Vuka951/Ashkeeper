@@ -164,6 +164,89 @@ pub fn folder_file(
 pub fn forget_folder(folder: State<Folder>) {
     *folder.0.lock().unwrap() = None
 }
+#[tauri::command]
+pub fn pin_folder(
+    store: State<crate::store::Store>,
+    folder: State<Folder>,
+    shelf: Option<String>,
+    names: Vec<String>,
+) -> Result<(), String> {
+    let db = store.open()?;
+    if let Some(shelf) = shelf {
+        let root = folder
+            .0
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or("Choose a folder first.")?;
+        db.execute(
+            "INSERT OR REPLACE INTO folder_link VALUES(1,?1,?2,?3)",
+            rusqlite::params![
+                root.to_str().ok_or("Unsupported folder name")?,
+                shelf,
+                serde_json::to_string(&names).map_err(|e| e.to_string())?
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        db.execute("DELETE FROM folder_link", [])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn linked_folder(
+    store: State<'_, crate::store::Store>,
+    folder: State<'_, Folder>,
+    activate: bool,
+) -> Result<Option<serde_json::Value>, String> {
+    use rusqlite::OptionalExtension;
+    let db = store.open()?;
+    let saved: Option<(String, String, String)> = db
+        .query_row("SELECT root,shelf,names FROM folder_link", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((path, shelf, names)) = saved else {
+        return Ok(None);
+    };
+    let root = PathBuf::from(path);
+    if root
+        .canonicalize()
+        .map_err(|_| "Linked folder unavailable. Reconnect or disconnect it in Library.")?
+        != root
+    {
+        return Err("Linked folder moved. Choose it again.".into());
+    }
+    let old: Vec<String> = serde_json::from_str(&names).map_err(|e| e.to_string())?;
+    let scan_root = root.clone();
+    let items = tauri::async_runtime::spawn_blocking(move || scan(&scan_root))
+        .await
+        .map_err(|e| e.to_string())??;
+    let missing: Vec<_> = old
+        .iter()
+        .filter(|n| !items.iter().any(|i| &i.name == *n))
+        .collect();
+    let mut st=db.prepare("SELECT b.name,f.digest FROM books b JOIN fingerprints f ON f.book=b.id WHERE b.shelf=?1").map_err(|e|e.to_string())?;
+    let hashes = st
+        .query_map([&shelf], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<std::collections::HashMap<_, _>, _>>()
+        .map_err(|e| e.to_string())?;
+    let changed = items
+        .iter()
+        .filter(|i| hashes.get(&i.name) != Some(&i.digest))
+        .count();
+    if activate {
+        *folder.0.lock().unwrap() = Some(root)
+    }
+    Ok(Some(
+        serde_json::json!({"shelf":shelf,"items":items,"missing":missing,"changed":changed}),
+    ))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
