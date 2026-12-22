@@ -220,7 +220,7 @@ pub struct Preview {
 }
 
 // Re-encode just the pixels. sd-cli can embed prompts and generation parameters.
-fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn pixels(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     let bad = "The image engine returned an invalid PNG.";
     let mut reader = png::Decoder::new(Cursor::new(bytes))
         .read_info()

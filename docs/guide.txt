@@ -122,7 +122,7 @@ Ask Ashkeeper for help
 Ask in chat, for example “Where are the assistants?” or “How do I make a cave map in Ashkeeper?” The selected local chat model answers from the bundled guide. Read the matching sections to verify menu names. You can also type /help followed by a question in chat. No Library search model or network is needed for the guide. Install a chat model first if none is available.
 
 Finding tools
-The sidebar has Projects, Canvas for images and maps, Studio for sound and the document Library. Type “Open Canvas”, “Show me the assistants” or “Open my workspace” in chat to go there directly. Use Settings for model controls, voice and appearance. To find a command, press Command K on Mac or Control K elsewhere unless you changed the shortcut.
+Use + beside the chat composer to create an image, map, song or sound effect. Choose an editor or just type “Open Canvas”, “Show me the assistants” or “Open my workspace”. Settings includes voice, appearance, model controls and System monitor. Command K on Mac or Control K elsewhere finds commands.
 
 Chat actions and projects
 Type “Create a project for my D&D campaign” or “Start a project called Coast”. Review the name and shared instructions and choose Create project. Type “Show my workspace beside chat” to keep notes, prompts and media handy. Open my workspace opens the full project. Cancel keeps the draft. Remove attachments before requesting an action.
@@ -140,10 +140,10 @@ Ask the model for an action
 Use /do followed by a request when you are unsure of the wording. The local model can suggest a supported request. Review it, choose Use in chat and press Send to try it. Only your request is sent to the local model for this step. Suggestions cannot run on their own.
 
 Generate music, singing and sound effects
-Type “Compose 30 seconds of forest music” or “Generate a sound effect of thunder”. For experimental singing on a configured Apple silicon Mac, try “Generate a 30 second pop song with vocals about caves”. Supply lyrics or draft them with a local chat model. Review the language and lyrics before generating. Listen in chat or choose Save and open locally.
+Type “Compose 30 seconds of forest music” or “Generate a sound effect of thunder”. For experimental singing on a configured Apple silicon Mac, try “Generate a 30 second pop song with vocals about caves”. Supply lyrics or draft them with a local chat model. Use Guided to review lyrics before generating. Listen in chat or choose Save and open locally.
 
 Combine requests in chat
-Try “Generate an image of a forest and then compose music and generate a sound effect of rain”. Review the prompts before you run the plan. Stop generation pauses work. Retry remaining skips finished steps. In temporary chats select Keep generated images and audio out of history to skip saving new media to Studio or Canvas. Export copies before leaving.
+Try “Generate a forest image, then compose music and make a rain sound effect”. Stop generation pauses work. Retry remaining skips finished steps. Send next queues a follow-up until the plan finishes. In temporary chats choose Keep generated images and audio out of history to skip saving new media to Studio or Canvas. Export copies before leaving.
 
 Compare images beside chat
 In a project type “Show my workspace beside chat”. Switch between Notes, Images and Audio. On a wide screen drag the divider to resize. Select an image, choose Compare with another image and pick a second result. Drag a prompt or note into the message field or use Insert prompt.
@@ -158,7 +158,7 @@ Assistant notes
 Open Memories and set Category to @only Composer to use a note with Composer. Substitute the assistant name exactly. Ordinary categories apply to all assistants in that scope. Anyone with access to Memories can still read the note. Temporary chats and assistants with memory disabled skip saved notes.
 
 Local tool selection
-Type your goal normally. With a chat model installed, Ashkeeper sends your request and short recent conversation excerpts to the local model to choose tools. Review the proposed generations and edits. Send as text only skips tool selection. Send normally to discuss an attachment, or choose the creative plan button to use it as a reference. Use /help for guide lookup.
+Type your goal normally. The local model sees recent excerpts, selected assistant names and installed tool availability. Automatic starts routine creations in chat. Guided lets you review the prompts inline. Manual opens a review dialog. Switch modes in Settings → Creating in chat. Send as text only skips tool selection. Use /help for guide lookup.
 
 Connected map editor
 In a connected map choose Edit point and expand Rooms, floors and checks. Add Stairs to create another floor, or a connected room or junction. Choose a point to display its floor. Check for overlaps and disconnected routes. Export editable map JSON keeps all floors. PNG exports the visible floor. The model redesign option replaces the layout preview.
@@ -167,16 +167,16 @@ Paint references and masks
 In Paint reference, Add reference layers imports several images. Reference interpretation presets adjust redraw strength. Exact cave floor turns light paths on black rock into a rendered layer. Use PNG export for fixed geometry. Under Layers and selection open Adjustment stack and masks to keep or cut masked pixels on a new layer.
 
 Audio variations and export
-Use Make variation to review a new performance. Expand Generation settings to set seed, key and tempo for songs. Trim and export uses local FFmpeg for clip length, repeats, speed, fades, noise reduction and codec conversion. SRT uses Whisper to transcribe. Singing can be missed. Enable the soundscape option for multiple tracks to create a Studio mix.
+Use Make variation to create a new performance. Expand Generation settings to set seed, key and tempo for songs. Trim and export uses local FFmpeg for clip length, repeats, speed, fades, noise reduction and codec conversion. SRT uses Whisper to transcribe. Singing can be missed. Enable the soundscape option for multiple tracks to create a Studio mix.
 
 Project knowledge and calendars
 With a project selected ask “Save Borin as a character. He works at the forge.” Review the proposed type, name and fact. Ask about Borin later and check Project sources. In Scene Builder and world choose an entry and open Calendar and relationships to change month names, track time, date an entry or choose parents for a character.
 
 Choose local models for chat and planning
-Model controls → Tool selection and creative writing lets you test five local tool choices. Pick this model as tool planner or creative plan writer. Clear an assignment to follow the selected chat model. Switching models between steps takes time. Enter sends attachments to regular chat. Choose Use first image in creative plan or Use document excerpt in creative plan to work from a reference.
+Model controls → Tool selection and creative writing lets you test five local tool choices. Pick this model as tool planner or creative plan writer. Clear an assignment to follow the selected chat model. Switching models between steps takes time.
 
 Edit earlier results
-Ask “Change the first image to night” or “Make the second recording slower”. The planner sees numbered recent results, excerpts and recent bookmarks. Answer a clarification at the end of the draft. Check the target and proposed edits before generating. Changes to a song generate a new performance.
+Ask “Change the first image to night” or “Make the second recording slower”. Answer questions in the composer. Song changes generate a new performance. Combine up to four images as a single reference sheet. Use an attached picture for an edit in Automatic, or ask a question to discuss it. Use document excerpt in creative plan to supply selected text.
 
 Print a map or export it to a virtual tabletop
 Open the map in chat. Map layers and paths toggles lighting, objects, gameplay, terrain, floor and walls. Print and tabletop offers a player or GM PDF, four A4 tiles, a GM legend and Universal VTT player export with approximate walls. Inspect doors and lighting in your tabletop after import.
@@ -185,16 +185,34 @@ Isolate a subject
 In Canvas → Paint reference → Layers and selection choose Isolate subject on new layer on macOS 14 or newer. It uses Apple Vision on the active layer. Hide the original to inspect the cutout. Keep the original in case the mask misses details.
 
 Run a background queue
-Choose Queue for later, then Run queue in background. Review the list. Keep Ashkeeper open. Image, audio, text and map tasks run in order. Project and world updates and reference edits need separate review. Choose Review finished plan to add the results to the original chat. A stopped step may repeat. Add specialist brief and review shares text across creative steps.
+Use Guided → Queue for later, then Run queue in background. Keep Ashkeeper open. Project queues lets you select work across projects. Tasks run one at a time. Project changes and source edits need separate review. Review finished plan adds results to the original conversation. An interrupted step may repeat.
 
 Long ambient audio
 Studio → Timeline → Export long soundscape writes 10, 30 or 60 minutes of stereo WAV. Each audible track repeats from its start. Select a track and toggle Long export for occasional effects with random gaps. Master effects and normal repeat counts are bypassed. For an hour, allow at least 636 MB free plus space for existing files.
 
 Simulate a campaign
-Ask “Advance the campaign by seven days and tell me what changed” in a regular project chat with memory enabled. Review or edit the proposed event. Advance and save event saves it and the new calendar day together. Other world records are unchanged. In Data and storage → Project recall and storage checks, optional semantic recall uses the Library search model.
+Ask “Advance the campaign by seven days” in a regular project chat with memory enabled. Edit the event and choose which suggested record changes to include. Advance and save event saves these and the new calendar day together. Undo the latest advance from chat before editing world or calendar records again. Open entry follows a linked project citation.
 
 Recover a chat or check storage
 In Settings → Data and storage enter the passphrase if needed. Browse backup and recover a chat lists projects and conversations. Copy a conversation with attachments to General chats. Recover one project copies a named project. Project recall and storage checks can verify the database and remove unused Paint layers. Libraries with shared Paint layers require version 0.74 or newer.
 
 Simplify the sidebar
-Choose Simplify sidebar to hide shortcuts to Canvas and Studio. Ask in chat to open either editor. Show creative tools restores the shortcuts. Click the version at the bottom of the sidebar for recent changes.
+The compact sidebar is the default. Show creative tools restores Canvas and Studio shortcuts. Click the version at the bottom of the sidebar for recent changes. In Settings open System monitor to see CPU, memory and local engines. Pause or refresh the display there.
+
+Illustrate a house or build a map
+Ask “Draw an overhead picture of a house and its garden, wide format”. For exact paths ask “Make a playable cave map with two T junctions and a large hall”. Open map and export lets you edit geometry. Use the drawing tools to add rooms, walls, rivers and objects. Check connections and stairs before sharing.
+
+Retouch a picture in chat
+Choose Edit image below a generated picture. Brush an area and describe what to replace it with, remove it or crop the copy. Expand adds new edges. Compare with the original, save a PNG or use the edit as a reference. Sharpen and 2× enlargement use local image processing.
+
+Play or share a scene
+Ask for a complete encounter with map and soundtrack. Play scene loops generated audio together. Adjust levels separately. Export scene ZIP includes notes, available pictures, audio and map files. GM maps and text can contain secrets. Only share the player map with players.
+
+Edit notes beside chat
+Ask “Show my workspace beside chat” in a project. Choose Notes to edit project notes or create a page. Save note commits changes. Drag text, pictures or recordings into the composer. On wide screens the full workspace can also open alongside the conversation.
+
+Edit an audio section
+In Studio → Timeline, drag clips, split a clip or replace a section. Automate level sets an ending volume. Beat estimates can be inaccurate. Longer timelines can stream to WAV up to one hour without master effects. In chat open Trim and export for mark in and mark out.
+
+Restore an image or recording
+Open Settings → Data and storage. Browse a trusted backup to copy individual Canvas or Studio items to favourites. For chat-only attachments recover the chat. Under Project recall and storage checks, Check duplicate and detached media reports possible copies without deleting them.

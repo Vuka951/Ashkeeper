@@ -25,7 +25,8 @@ import {
 } from "../../lib/utils/mapMarks";
 import { BUTTON, ACTION, ICON } from "../../lib/constants/styles";
 import { InlineSheet } from "../shared/Sheet";
-import MapAction from "./MapAction";
+import { lazy, Suspense } from "react";
+const MapAction = lazy(() => import("./MapAction"));
 
 type Props = {
   recipe: MapRecipe;
@@ -54,15 +55,17 @@ export function MapPreview({ recipe, save, project }: Props) {
     <div ref={ref} className="w-full">
       {edit === "advanced" ? (
         <InlineSheet.Provider value={true}>
-          <MapAction
-            initial={current}
-            project={project}
-            close={close}
-            done={(m) => {
-              if (JSON.stringify(current) !== JSON.stringify(m)) save(m);
-              close();
-            }}
-          />
+          <Suspense fallback={<p role="status">Opening map…</p>}>
+            <MapAction
+              initial={current}
+              project={project}
+              close={close}
+              done={(m) => {
+                if (JSON.stringify(current) !== JSON.stringify(m)) save(m);
+                close();
+              }}
+            />
+          </Suspense>
         </InlineSheet.Provider>
       ) : edit === "draw" ? (
         <Draw

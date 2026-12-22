@@ -1,3 +1,4 @@
+pub mod media_recovery;
 use crate::store::Store;
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -470,9 +471,10 @@ pub async fn browse_backup(store: State<'_, Store>, pass: String) -> Result<Opti
             .map_err(err)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(err)?;
+        let media = media_recovery::catalog(&db)?;
         *BROWSED.lock().map_err(err)? = Some((token.clone(), path));
         Ok(Some(
-            json!({"token":token,"chats":chats,"projects":projects}),
+            json!({"token":token,"chats":chats,"projects":projects,"media":media}),
         ))
     })
     .await

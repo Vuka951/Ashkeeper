@@ -8,7 +8,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
-import Sheet from "../shared/Sheet";
+import { Download, FolderOpen, RotateCcw, ImagePlus } from "lucide-react";
 
 export default function MediaCard({
   regenerate,
@@ -129,8 +129,19 @@ export default function MediaCard({
             />
           )
         : src && (
-            <button className="cursor-zoom-in" onClick={() => expand(true)}>
-              <img className="max-h-96 rounded-lg" src={src} alt={m.prompt} />
+            <button
+              className={
+                large ? "block cursor-zoom-out w-full" : "block cursor-zoom-in"
+              }
+              aria-expanded={large}
+              title={large ? "Reduce image" : "Enlarge image in chat"}
+              onClick={() => expand(!large)}
+            >
+              <img
+                className={large ? "w-full rounded-lg" : "max-h-96 rounded-lg"}
+                src={src}
+                alt={m.prompt}
+              />
             </button>
           )}
       {typeof data.data === "string" && (
@@ -143,16 +154,6 @@ export default function MediaCard({
           />
         </Suspense>
       )}
-      {large && (
-        <Sheet
-          title="Generated image"
-          description={m.prompt}
-          wide
-          close={() => expand(false)}
-        >
-          <img src={src} className="w-full" alt={m.prompt} />
-        </Sheet>
-      )}
       <div className="flex flex-wrap gap-4 text-ember">
         {!audio && picture && (
           <>
@@ -162,6 +163,7 @@ export default function MediaCard({
               onClick={() => regenerate?.(m.prompt)}
               title="New version with a fresh seed"
             >
+              <RotateCcw size={15} />
               Regenerate
             </button>
             <button
@@ -170,6 +172,7 @@ export default function MediaCard({
               onClick={() => reuse([picture])}
               title="Attach this image and describe your changes"
             >
+              <ImagePlus size={15} />
               Use as reference
             </button>
           </>
@@ -177,15 +180,19 @@ export default function MediaCard({
         <button
           className={BUTTON + " min-h-control"}
           disabled={!data.data || save.isPending}
+          title="Save a copy on this device"
           onClick={() => save.mutate(false)}
         >
+          <Download size={15} />
           Save {audio ? "WAV" : "PNG"}
         </button>
         <button
           className={BUTTON + " min-h-control"}
           disabled={!data.data || save.isPending}
+          title="Save and open in the default app"
           onClick={() => save.mutate(true)}
         >
+          <FolderOpen size={15} />
           Save and open locally
         </button>
         {lyrics && message.audio?.[0] && (

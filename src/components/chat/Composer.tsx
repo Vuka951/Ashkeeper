@@ -1,3 +1,4 @@
+import { takeDrag, shelfType } from "./shelfDrag";
 import ImageTools, { useVision } from "./ImageTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
@@ -43,6 +44,7 @@ const tools = [
   ["cinders", UsersRound, "Assistants", "Choose or create an assistant"],
 ] as const;
 interface Props {
+  dropAllowed?: boolean;
   open?: (panel: Panel) => void;
   voice: Voice;
   setup: () => void;
@@ -66,6 +68,7 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
+  dropAllowed = true,
   open,
   voice,
   setup,
@@ -100,7 +103,14 @@ export default function Composer({
   const [preview, expand] = useState(false);
   const [composing, setComposing] = useState(false);
   const read = useMutation({
-    mutationFn: async (sources: File[]) => {
+    mutationFn: async (sources: File[] | (() => Promise<Attachment>)) => {
+      if (typeof sources === "function") {
+        if (file || !dropAllowed)
+          throw Error(
+            "Finish your current attachment or disconnect Library before adding media.",
+          );
+        return sources();
+      }
       const adding = sources.every(
         (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name),
       );
@@ -137,7 +147,7 @@ export default function Composer({
       return { name: "Images", text: "", images };
     },
   });
-  function loadAttachment(source: File[]) {
+  function loadAttachment(source: File[] | (() => Promise<Attachment>)) {
     read.mutate(source, {
       onSuccess: (f) => {
         attach(f);
@@ -179,6 +189,16 @@ export default function Composer({
           e.stopPropagation();
           create(false);
           input.current?.focus();
+        }
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(shelfType)) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        const load = takeDrag(e.dataTransfer);
+        if (load) {
+          e.preventDefault();
+          if (!busy && !read.isPending && !listening) loadAttachment(load);
         }
       }}
       onSubmit={(e) => {

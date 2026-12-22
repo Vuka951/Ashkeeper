@@ -1,3 +1,5 @@
+import { entryFields as fields } from "../../lib/utils/world";
+import { useEntryLink } from "./Campaign";
 import Chronicle from "./Chronicle";
 import Adventure from "./Adventure";
 import { Presenter } from "./Audience";
@@ -32,40 +34,6 @@ const types = [
   "Map",
   "Template",
 ];
-const fields: Record<string, string[]> = {
-  Character: [
-    "Appearance",
-    "Personality",
-    "Motivation",
-    "Abilities",
-    "Equipment",
-    "Inventory",
-    "Goals",
-    "Relationships",
-    "Knowledge",
-    "Development history",
-  ],
-  Scene: [
-    "Time of day",
-    "Weather",
-    "Lighting",
-    "Objectives",
-    "Possible outcomes",
-  ],
-  Location: ["Climate", "Population", "Residents", "Routes", "Travel time"],
-  Faction: [
-    "Current plans",
-    "Territory",
-    "Leadership",
-    "Allies",
-    "Rivals",
-    "Influence",
-  ],
-  Quest: ["Objectives", "Prerequisites", "Consequences", "Reward"],
-  Item: ["Owner", "Quantity", "Properties"],
-  Event: ["Participants", "Consequences", "Dependencies"],
-  Map: ["Legend", "Distance scale", "Roads and borders"],
-};
 export type Entry = {
   state?: string;
   parents?: string[];
@@ -518,7 +486,18 @@ function Stage({
     </Sheet>
   );
 }
-export default function World({ p, images, audio, docs, read, insert }: Props) {
+export default function World(props: Props) {
+  const [version, bump] = useState(0);
+  useEffect(() => {
+    const reload = (event: Event) => {
+      if ((event as CustomEvent).detail === props.p.id) bump((v) => v + 1);
+    };
+    window.addEventListener("campaign-restored", reload);
+    return () => window.removeEventListener("campaign-restored", reload);
+  }, [props.p.id]);
+  return <WorldEditor key={version} {...props} />;
+}
+function WorldEditor({ p, images, audio, docs, read, insert }: Props) {
   const world = useRecord<Entry[]>(p.id, "world", []);
   const entries = world.value;
   const [id, move] = useState(""),
@@ -530,6 +509,7 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
   const current = entries.find((e) => e.id === id) ?? entries[0];
   const [paintingFog, veil] = useState(false);
   const [expanded, toggle] = useState(false);
+  const link = useEntryLink(p.id, entries, world.ready, move, search);
   const status = useQuery({
     queryKey: ["stage-voices"],
     enabled: expanded,
@@ -624,6 +604,7 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
   const recordings = audio.map((t) => ({ id: t.id, name: t.prompt }));
   return (
     <details
+      ref={link.panel}
       className="my-4 space-y-3 text-sm"
       onToggle={(e) => {
         if (e.target === e.currentTarget) toggle(e.currentTarget.open);
@@ -632,6 +613,9 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
       <summary className="cursor-pointer text-ember">
         Scene Builder and world · {entries.length}
       </summary>
+      {link.missing && (
+        <p role="alert">This cited entry is no longer available.</p>
+      )}
       {expanded && (
         <fieldset
           className="min-w-0 space-y-3"

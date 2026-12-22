@@ -72,6 +72,8 @@ impl Store {
  CREATE TRIGGER IF NOT EXISTS trim_versions AFTER INSERT ON revisions BEGIN DELETE FROM revisions WHERE kind=new.kind AND owner=new.owner AND id NOT IN(SELECT id FROM revisions WHERE kind=new.kind AND owner=new.owner ORDER BY id DESC LIMIT 5);END;").map_err(err)?;
         tx.execute_batch("CREATE TRIGGER IF NOT EXISTS work_revision BEFORE UPDATE OF data ON work WHEN (old.kind IN ('world','mixes','sketchbook') OR old.kind LIKE 'paint:%') AND old.data!=new.data BEGIN
 INSERT INTO revisions(kind,owner,at,data) VALUES(json_array(old.scope,old.kind),0,unixepoch(),old.data);END;
+CREATE TRIGGER IF NOT EXISTS invalidate_campaign_undo AFTER UPDATE OF data ON work WHEN old.kind IN ('calendar','world') AND old.data!=new.data BEGIN DELETE FROM work WHERE scope=old.scope AND kind='campaign-undo'; END;
+CREATE TRIGGER IF NOT EXISTS clear_campaign_undo AFTER DELETE ON work WHEN old.kind IN ('calendar','world') BEGIN DELETE FROM work WHERE scope=old.scope AND kind='campaign-undo'; END;
 CREATE TRIGGER IF NOT EXISTS work_deleted AFTER DELETE ON work BEGIN DELETE FROM revisions WHERE kind=json_array(old.scope,old.kind) AND owner=0; END;").map_err(err)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS search_vectors(digest TEXT PRIMARY KEY,embedding BLOB NOT NULL);").map_err(err)?;
         for table in [
@@ -863,7 +865,7 @@ fn commit_event(
     db: &mut Connection,
     scope: &str,
     changes: [(&str, Option<serde_json::Value>, serde_json::Value); 2],
-) -> Result<(), String> {
+) -> Result<String, String> {
     use rusqlite::OptionalExtension;
     let tx = db.transaction().map_err(err)?;
     if !tx
@@ -875,6 +877,11 @@ fn commit_event(
         .map_err(err)?
     {
         return Err("Project unavailable.".into());
+    }
+    let had_world = changes[0].1.is_some();
+    let calendar = changes[1].1.clone();
+    if changes[0].1.as_ref() == Some(&changes[0].2) {
+        return Err("The event is already recorded.".into());
     }
     for (kind, before, after) in changes {
         let actual = tx
@@ -899,8 +906,65 @@ fn commit_event(
         }
         tx.execute("INSERT INTO work VALUES(?1,?2,?3) ON CONFLICT(scope,kind) DO UPDATE SET data=excluded.data",params![scope,kind,data]).map_err(err)?;
     }
+    // The existing trigger retained the previous world, including large inline artwork.
+    // Keep only its revision id and previous calendar in this one-use undo record.
+    let revision: Option<i64> = if had_world {
+        Some(tx.query_row("SELECT id FROM revisions WHERE kind=json_array(?1,'world') AND owner=0 ORDER BY id DESC LIMIT 1",[scope], |r|r.get(0)).map_err(err)?)
+    } else {
+        None
+    };
+    let id = uuid::Uuid::new_v4().to_string();
+    let data = serde_json::json!({"id":id, "revision":revision, "calendar":calendar});
+    tx.execute(
+        "INSERT OR REPLACE INTO work VALUES(?1,'campaign-undo',?2)",
+        params![scope, data.to_string()],
+    )
+    .map_err(err)?;
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
+
+fn undo_event(db: &mut Connection, scope: &str, id: &str) -> Result<(), String> {
+    let tx = db.transaction().map_err(err)?;
+    let (revision,calendar):(Option<i64>,Option<String>)=tx.query_row(
+        "SELECT data->>'revision',data->>'calendar' FROM work WHERE scope=?1 AND kind='campaign-undo' AND data->>'id'=?2",
+        params![scope,id],|row|Ok((row.get(0)?,row.get(1)?))).map_err(|_|"Only the latest advance can be undone, before further edits.".to_owned())?;
+    let world = revision
+        .map(|n| {
+            tx.query_row(
+        "SELECT data FROM revisions WHERE kind=json_array(?1,'world') AND owner=0 AND id=?2",
+        params![scope,n],|row|row.get::<_,String>(0))
+        })
+        .transpose()
+        .map_err(err)?;
+    for (kind, old) in [("world", world), ("calendar", calendar)] {
+        if let Some(data) = old {
+            tx.execute(
+                "UPDATE work SET data=?3 WHERE scope=?1 AND kind=?2",
+                params![scope, kind, data],
+            )
+            .map_err(err)?;
+        } else {
+            tx.execute(
+                "DELETE FROM work WHERE scope=?1 AND kind=?2",
+                params![scope, kind],
+            )
+            .map_err(err)?;
+        }
+    }
+    tx.execute(
+        "DELETE FROM work WHERE scope=?1 AND kind='campaign-undo'",
+        [scope],
+    )
+    .map_err(err)?;
     tx.commit().map_err(err)
 }
+
+#[tauri::command]
+pub fn undo_advance_world(store: State<Store>, scope: String, id: String) -> Result<(), String> {
+    undo_event(&mut store.open()?, &scope, &id)
+}
+
 #[tauri::command]
 pub fn advance_world(
     store: State<Store>,
@@ -909,7 +973,7 @@ pub fn advance_world(
     calendar: Option<serde_json::Value>,
     world: serde_json::Value,
     next: serde_json::Value,
-) -> Result<(), String> {
+) -> Result<String, String> {
     commit_event(
         &mut store.open()?,
         &scope,
@@ -950,4 +1014,51 @@ fn stale_event_cannot_partially_commit() {
             .unwrap(),
         first.to_string()
     );
+}
+
+#[test]
+fn undo_campaign_event_is_atomic_scoped_and_invalidated_by_later_edits() {
+    use serde_json::json;
+    let d = tempfile::tempdir().unwrap();
+    let store = Store(d.path().into());
+    store.init().unwrap();
+    let mut db = store.open().unwrap();
+    db.execute("INSERT INTO projects VALUES('p','{}')", [])
+        .unwrap();
+    let first = json!({"value":["a"]});
+    let date = json!({"value":{"day":1}});
+    let add = |db: &mut Connection| {
+        commit_event(
+            db,
+            "p",
+            [
+                ("world", None, first.clone()),
+                ("calendar", None, date.clone()),
+            ],
+        )
+        .unwrap()
+    };
+    let id = add(&mut db);
+    assert!(undo_event(&mut db, "q", &id).is_err());
+    undo_event(&mut db, "p", &id).unwrap();
+    assert!(undo_event(&mut db, "p", &id).is_err());
+    let latest = |db: &mut Connection| {
+        commit_event(
+            db,
+            "p",
+            [
+                ("world", Some(first.clone()), json!({"value":["b"]})),
+                ("calendar", Some(date.clone()), json!({"value":{"day":7}})),
+            ],
+        )
+        .unwrap()
+    };
+    let old_id = add(&mut db);
+    let id = latest(&mut db);
+    assert!(undo_event(&mut db, "p", &old_id).is_err());
+    undo_event(&mut db, "p", &id).unwrap();
+    let stale = latest(&mut db);
+    db.execute("UPDATE work SET data='{}' WHERE kind='world'", [])
+        .unwrap();
+    assert!(undo_event(&mut db, "p", &stale).is_err());
 }

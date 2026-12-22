@@ -4836,6 +4836,20 @@ for (const width of [580, 1440]) {
     ).toBeVisible();
     for (const name of ["Audio", "Images", "Notes"])
       await shelf.getByRole("button", { name, exact: true }).click();
+    await shelf.getByText("Edit project notes", { exact: true }).click();
+    await checkFormControls(shelf);
+    await shelf.getByLabel("Project notes").focus();
+    await checkFormControls(shelf);
+    await shelf.getByLabel("Project notes").fill("A river under the inn");
+    await shelf.getByText("Save note", { exact: true }).click();
+    await shelf.getByRole("button", { name: "New page", exact: true }).click();
+    await checkFormControls(shelf);
+    await shelf.getByLabel("Page title").focus();
+    await checkFormControls(shelf);
+    await shelf.getByLabel("Page title").fill("Passages");
+    await shelf.getByLabel("Page text").focus();
+    await checkFormControls(shelf);
+    await shelf.getByText("Save note", { exact: true }).click();
     await shelf.getByRole("button", { name: "Close" }).click();
     await page.evaluate(() =>
       localStorage.setItem("sampleReply", "Create a project called Citadel"),
@@ -4909,6 +4923,80 @@ for (const width of [580, 1440]) {
       page.getByText("Example reply", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Review finished plan")).toBeVisible();
+  });
+  test("Guidance and local queues at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.removeItem("compact.navigation");
+      localStorage.setItem(
+        "projects",
+        JSON.stringify([
+          {
+            id: "coast",
+            name: "Coast",
+            shelves: [],
+            studio: "",
+            canvas: "",
+            instructions: "",
+          },
+        ]),
+      );
+      for (const id of ["coast", ""])
+        localStorage.setItem(
+          "work." + id + ".pending-plan",
+          JSON.stringify({
+            request: "Write scene",
+            tasks: [{ type: "text", prompt: "Scene", seconds: 1 }],
+            done: [],
+          }),
+        );
+    });
+    await page.reload();
+    await page.getByText("Project queues", { exact: true }).click();
+    await expect(page.getByText(/Coast · 1 remaining/)).toBeVisible();
+    await page.getByText("Run selected queues").click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("work.coast.pending-plan")!).done
+              .length,
+        ),
+      )
+      .toBe(1);
+    await page.getByText("Review finished plan").click();
+    await page.getByText("Save completed steps").click();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await input.fill("Generate a cave corridor with a T-junction");
+    await input.press("Enter");
+    await expect(page.getByText("Draw on map", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const d = page.getByRole("dialog");
+    await d.getByText("Guided", { exact: true }).click();
+    await d.getByRole("button", { name: "Close", exact: true }).click();
+    await input.fill("Top down house");
+    await input.press("Enter");
+    const plan = page.getByRole("region", { name: "Generate in chat" });
+    await expect(plan).toBeVisible();
+    await checkFormControls(plan);
+    await plan.getByLabel("Step 1 prompt").focus();
+    await checkFormControls(plan);
+    await plan.getByText("Cancel", { exact: true }).click();
+    await expect(input).toHaveValue("Top down house");
+    await input.fill("Create an assistant to explain poetry");
+    await input.press("Enter");
+    await expect(
+      page.getByRole("region", { name: "New Cinder" }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
   test("Inline creation at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });

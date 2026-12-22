@@ -1,3 +1,4 @@
+import { CampaignUndo, EntryLink } from "../projects/Campaign";
 import SceneCard from "./SceneCard";
 import MediaCard from "./MediaCard";
 import { MapPreview } from "./MapPreview";
@@ -5,7 +6,7 @@ import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
 import Reader from "../library/Reader";
 import { location, type Passage } from "../../lib/queries/library";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import type { Voice } from "../../lib/queries/useVoice";
@@ -149,7 +150,11 @@ export default function MessageList({
   const [copied, setCopied] = useState(-1);
   useLayoutEffect(() => {
     const el = region.current;
-    if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const pending = el.querySelector("[data-inline]");
+    if (pending && !nearBottom.current) return;
+    if (pending) pending.scrollIntoView({ block: "start" });
+    else if (nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages, !!children]);
   useLayoutEffect(() => {
     if (jump)
@@ -157,11 +162,13 @@ export default function MessageList({
         ?.querySelector('[data-message="' + jump.index + '"]')
         ?.scrollIntoView({ block: "center" });
   }, [jump]);
-  let group: Picture[] = [];
-  const sources = messages.map((m) => {
-    if (m.role === "user" && m.images) group = m.images;
-    return group;
-  });
+  const sources = useMemo(() => {
+    let group: Picture[] = [];
+    return messages.map((m) => {
+      if (m.role === "user" && m.images) group = m.images;
+      return group;
+    });
+  }, [messages]);
   return (
     <div
       ref={region}
@@ -370,11 +377,23 @@ export default function MessageList({
                   ) : (
                     <Answer content={m.content} />
                   ))}
+                {m.undoEventId && project && !temporary && (
+                  <CampaignUndo id={m.undoEventId} scope={project} />
+                )}
                 {!!m.worldSources?.length && (
                   <details className="text-sm text-muted">
                     <summary>Project sources · {m.worldSources.length}</summary>
                     {m.worldSources.map((s, i) => (
-                      <p key={i}>{s}</p>
+                      <p key={i}>
+                        {s}
+                        {project && m.worldEntryIds?.[i] && (
+                          <EntryLink
+                            scope={project}
+                            id={m.worldEntryIds[i]}
+                            open={open}
+                          />
+                        )}
+                      </p>
                     ))}
                   </details>
                 )}
@@ -595,7 +614,11 @@ export default function MessageList({
             </article>
           ),
         )}
-        {children}
+        {children && (
+          <div data-inline className="space-y-4 pb-2">
+            {children}
+          </div>
+        )}
       </div>
     </div>
   );

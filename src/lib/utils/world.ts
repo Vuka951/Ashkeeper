@@ -121,7 +121,12 @@ export function excerpt(text: string, request: string, limit = 700) {
   );
   return (start ? "…" : "") + text.slice(start, start + limit);
 }
-export function worldContext(entries: Entry[], request: string) {
+export function worldContext(
+  entries: Entry[],
+  request: string,
+  ids?: string[],
+) {
+  const names = new Map(entries.map((e) => [e.id, e.name]));
   const terms = [
     ...new Set(request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
   ].filter(
@@ -139,16 +144,15 @@ export function worldContext(entries: Entry[], request: string) {
         e.detail,
         e.date,
         e.state,
-        ...Object.values(e.fields ?? {}),
-        ...(e.parents ?? []).map(
-          (id) => "Parent " + entries.find((x) => x.id === id)?.name,
-        ),
-        ...e.links.map((id) => entries.find((x) => x.id === id)?.name),
+        ...Object.entries(e.fields ?? {}).map(([k, v]) => k + " · " + v),
+        ...(e.parents ?? []).map((id) => "Parent " + names.get(id)),
+        ...e.links.map((id) => names.get(id)),
       ]
         .filter(Boolean)
         .join(" · ");
       return {
         name: e.name,
+        id: e.id,
         text,
         score: terms.reduce(
           (s, t) =>
@@ -165,6 +169,7 @@ export function worldContext(entries: Entry[], request: string) {
     .filter((r) => r.score)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
+  ids?.push(...rows.map((r) => r.id));
   return rows.map((r) =>
     r.text.length <= 700
       ? r.text
@@ -177,4 +182,197 @@ export function worldContext(entries: Entry[], request: string) {
           600,
         ),
   );
+}
+export const entryFields: Record<string, string[]> = {
+  Character: [
+    "Appearance",
+    "Personality",
+    "Motivation",
+    "Abilities",
+    "Equipment",
+    "Inventory",
+    "Goals",
+    "Relationships",
+    "Knowledge",
+    "Development history",
+  ],
+  Scene: [
+    "Time of day",
+    "Weather",
+    "Lighting",
+    "Objectives",
+    "Possible outcomes",
+  ],
+  Location: [
+    "Climate",
+    "Population",
+    "Residents",
+    "Routes",
+    "Travel time",
+    "Weather",
+    "Recent events",
+  ],
+  Faction: [
+    "Current plans",
+    "Territory",
+    "Leadership",
+    "Allies",
+    "Rivals",
+    "Influence",
+  ],
+  Quest: ["Objectives", "Prerequisites", "Consequences", "Reward"],
+  Item: ["Owner", "Quantity", "Properties"],
+  Event: ["Participants", "Consequences", "Dependencies"],
+  Map: ["Legend", "Distance scale", "Roads and borders"],
+};
+
+export type CampaignChange = {
+  id: string;
+  name: string;
+  type: string;
+  field: string;
+  before?: string;
+  after: string;
+  selected: boolean;
+};
+function approvedField(e: Entry, field: string) {
+  return (
+    field === "State" ||
+    (Object.hasOwn(entryFields, e.type) && entryFields[e.type].includes(field))
+  );
+}
+function currentField(e: Entry, field: string) {
+  return field === "State" ? e.state : e.fields?.[field];
+}
+
+export function campaignBrief(entries: Entry[], request: string) {
+  const best: string[] = [];
+  worldContext(entries, request, best);
+  const recent = [...entries]
+    .reverse()
+    .sort((a, b) => Number(best.includes(b.id)) - Number(best.includes(a.id)));
+  const records = recent.filter((e) => kinds.includes(e.type)).slice(0, 12);
+  const data = records.map((e, i) => ({
+    index: i + 1,
+    name: e.name.slice(0, 80),
+    type: e.type,
+    state: e.state?.slice(0, 100),
+    detail: e.detail.slice(-150),
+    description: e.description.slice(0, 100),
+    fields: Object.fromEntries(
+      Object.entries(e.fields ?? {})
+        .filter(([field]) => approvedField(e, field))
+        .slice(0, 6)
+        .map(([field, value]) => [field, value.slice(0, 90)]),
+    ),
+  }));
+  while (data.length > 1 && JSON.stringify(data).length > 4800) {
+    data.pop();
+    records.pop();
+  }
+  return { data, records };
+}
+
+export function campaignProposal(raw: string, records: Entry[]) {
+  const changes: CampaignChange[] = [];
+  const summary: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const parts = line
+      .replace(/^[\s*|#-]+|[\s*|]+$/g, "")
+      .split("|")
+      .map((p) => p.trim());
+    if (parts.length !== 3) {
+      if (!line.includes("|")) summary.push(line);
+      continue;
+    }
+    const [index, field, after] = parts;
+    const entry = records[Number(index) - 1];
+    if (
+      !entry ||
+      !approvedField(entry, field) ||
+      !after ||
+      after.length > (field === "State" ? 250 : 1500) ||
+      changes.length >= 8
+    )
+      continue;
+    const before = currentField(entry, field);
+    if (
+      before === after ||
+      changes.some((c) => c.id === entry.id && c.field === field)
+    )
+      continue;
+    changes.push({
+      id: entry.id,
+      type: entry.type,
+      name: entry.name,
+      field,
+      before,
+      after,
+      selected: false,
+    });
+  }
+  const fact = summary.join("\n").trim().slice(0, 2800);
+  if (!fact) throw Error("No campaign summary. Ask for a new proposal.");
+  return { fact, changes };
+}
+export function reconcileWorld(entries: Entry[], changes: CampaignChange[]) {
+  let next = entries;
+  for (const c of changes.filter((item) => item.selected === true)) {
+    const match = next.filter((e) => e.id === c.id);
+    const e = match[0];
+    if (
+      match.length !== 1 ||
+      e.name !== c.name ||
+      e.type !== c.type ||
+      !approvedField(e, c.field) ||
+      currentField(e, c.field) !== c.before ||
+      typeof c.after !== "string" ||
+      !c.after.trim() ||
+      c.after.length > (c.field === "State" ? 250 : 1500)
+    )
+      throw Error("A proposed entry changed. Ask for a new campaign update.");
+    next = next.map((item) =>
+      item !== e
+        ? item
+        : c.field === "State"
+          ? { ...e, state: c.after }
+          : { ...e, fields: { ...e.fields, [c.field]: c.after } },
+    );
+  }
+  return next;
+}
+
+export function visualReferences(entries: Entry[], request: string) {
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.join(" ") ?? "";
+  const terms = " " + words(request) + " ";
+  return entries
+    .filter((e) => {
+      const name = words(e.name);
+      return (
+        ["Character", "Location", "Scene", "Item", "Faction"].includes(
+          e.type,
+        ) &&
+        name.length >= 3 &&
+        terms.includes(" " + name + " ")
+      );
+    })
+    .sort((a, b) => b.name.length - a.name.length)
+    .slice(0, 3)
+    .map((e) => ({
+      id: e.id,
+      text: [
+        e.name,
+        e.fields?.Appearance,
+        e.description,
+        e.fields?.Lighting,
+        e.fields?.Weather,
+      ]
+        .filter(Boolean)
+        .join(", ")
+        .slice(0, 260),
+    }));
 }

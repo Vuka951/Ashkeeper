@@ -1,3 +1,4 @@
+import { CampaignReview } from "../projects/Campaign";
 import { invoke } from "@tauri-apps/api/core";
 import {
   advance,
@@ -398,13 +399,12 @@ export default function CreativePlan({
                   : ""}
             </legend>
             {task.days && (
-              <p>
-                Review this proposal. Running it advances the calendar by{" "}
-                {task.days} days and saves the event. Character records stay
-                unchanged.
-              </p>
+              <CampaignReview
+                task={task}
+                change={(fields) => change(i, fields)}
+              />
             )}
-            {task.type === "world" && (
+            {task.type === "world" && !task.days && (
               <p>
                 Save to Scene Builder in a regular project chat. Use Type | Name
                 | Fact. Existing details are retained. Earlier generated artwork
@@ -693,6 +693,10 @@ function Progress({
   total: number;
   stop: () => void;
 }) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const [seconds, set] = useState(0),
     [stopping, halt] = useState(false);
   useEffect(() => {
@@ -713,12 +717,18 @@ function Progress({
           ? PenLine
           : AudioLines;
   return (
-    <div className="space-y-2">
+    <div ref={card} className="space-y-2">
       <div
         role="status"
         className={
           "grid place-content-center rounded-2xl border border-line bg-gradient-to-br from-raised to-sidebar text-center " +
-          (image ? "aspect-square w-full max-w-[min(24rem,43vh)]" : "min-h-32")
+          (image
+            ? task.image?.frame === "wide"
+              ? "aspect-[3/2] w-full max-w-[min(32rem,65vh)]"
+              : task.image?.frame === "tall"
+                ? "aspect-[2/3] w-full max-w-[min(16rem,30vh)]"
+                : "aspect-square w-full max-w-[min(24rem,43vh)]"
+            : "min-h-32")
         }
       >
         <Icon
@@ -753,7 +763,22 @@ function Progress({
           >
             Details
           </summary>
-          {task.prompt}
+          <p>{task.prompt}</p>
+          <p className="text-muted text-caption">
+            {[
+              task.image?.model,
+              task.image?.style,
+              task.image?.frame,
+              task.image?.detail && task.image.detail + " steps",
+              ["music", "sfx", "song"].includes(task.type) &&
+                task.seconds + "s",
+              task.tempo && task.tempo + " BPM",
+              task.key,
+              task.language,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
           {task.lyrics && (
             <pre className="whitespace-pre-wrap">{task.lyrics}</pre>
           )}

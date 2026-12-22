@@ -274,6 +274,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         sections ?? (revision && !revision.text ? answer?.passages : undefined);
       const timestamp = Date.now();
       const preferences = temporary ? undefined : prior[0]?.preferences;
+      const worldEntryIds: string[] = [];
       let worldSources: string[] = [];
       let memoryIds: number[] = [];
       const question: Message = {
@@ -326,6 +327,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
             role: "assistant",
             timestamp,
             memoryIds,
+            worldEntryIds: worldEntryIds.length ? worldEntryIds : undefined,
             worldSources: worldSources.length ? worldSources : undefined,
             passages,
             content: prefix + content,
@@ -389,7 +391,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
           !media
         ) {
           const world = await readWork<{ value: Entry[] }>(project.id, "world");
-          worldSources = worldContext(world?.value ?? [], subject || body);
+          worldSources = worldContext(
+            world?.value ?? [],
+            subject || body,
+            worldEntryIds,
+          );
           if (subject) {
             if (localStorage.getItem("project.semantic") === "yes") {
               const hits = await invoke<
@@ -627,6 +633,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
           images,
           audio: result.audio,
           content: result.content,
+          undoEventId: result.undoEventId,
+          worldSources: result.worldSources,
+          worldEntryIds: result.worldEntryIds,
           media: result.media,
           map: result.map,
         },

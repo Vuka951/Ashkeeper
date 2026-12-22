@@ -1,6 +1,12 @@
+import { createPortal } from "react-dom";
+import { Star } from "lucide-react";
+import ShelfNotes from "./ShelfNotes";
+import { beginDrag, clearDrag } from "./shelfDrag";
+import type { Attachment } from "../../lib/types/chat";
 import { readWork, writeWork } from "../../lib/queries/work";
 import type { MapRecipe } from "../../lib/utils/maps";
-import MapAction from "./MapAction";
+import { lazy, Suspense } from "react";
+const MapAction = lazy(() => import("./MapAction"));
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -38,8 +44,22 @@ export default function ChatShelf({
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-  const [tab, filter] = useState("All"),
-    [width, setWidth] = useState(320),
+  const preference = "shelf." + project?.id;
+  const [stars, only] = useState(
+    () =>
+      search.workspace && localStorage.getItem(preference + ".stars") === "yes",
+  );
+  const [tab, filter] = useState(() =>
+      search.workspace
+        ? (localStorage.getItem(preference + ".tab") ?? "All")
+        : "All",
+    ),
+    [width, setWidth] = useState(() =>
+      Math.max(
+        280,
+        Math.min(560, Number(localStorage.getItem("shelf.width")) || 320),
+      ),
+    ),
     [pin, compare] = useState<Artwork>();
   const reference = useQuery({
     queryKey: ["shelf-picture", pin?.id],
@@ -49,10 +69,20 @@ export default function ChatShelf({
   });
   const clamp = (n: number) =>
     Math.round(Math.max(280, Math.min(560, n, innerWidth * 0.45)));
-  const drag = (value: string) => ({
+  useEffect(() => {
+    const timer = setTimeout(
+      () => localStorage.setItem("shelf.width", String(width)),
+      250,
+    );
+    return () => clearTimeout(timer);
+  }, [width]);
+  const drag = (value: string, load: () => Promise<Attachment>) => ({
+    title: "Drag to attach in chat",
+    onDragEnd: clearDrag,
     draggable: true,
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData("text/plain", value);
+      beginDrag(e.dataTransfer, load);
       e.dataTransfer.effectAllowed = "copy";
     },
   });
@@ -106,7 +136,7 @@ export default function ChatShelf({
     ? (images.data?.filter(({ id, request: r }) => {
         const groups = art.groups[id] ?? [];
         return matchesMedia(
-          search,
+          stars ? { ...search, favourites: true } : search,
           [r.description, r.prompt, r.preset, r.model_name, ...groups].join(
             " ",
           ),
@@ -121,7 +151,7 @@ export default function ChatShelf({
     ? (tracks.data?.filter((t) => {
         const groups = sound.groups[t.id] ?? [];
         return matchesMedia(
-          search,
+          stars ? { ...search, favourites: true } : search,
           [t.prompt, t.kind, ...groups].join(" "),
           sound.has(t.id),
           !!project &&
@@ -156,6 +186,7 @@ export default function ChatShelf({
               className={BUTTON + " min-h-control aria-pressed:text-ember"}
               aria-pressed={tab === t}
               onClick={() => {
+                localStorage.setItem(preference + ".tab", t);
                 filter(t);
                 select(undefined);
                 more(12);
@@ -164,6 +195,20 @@ export default function ChatShelf({
               {t}
             </button>
           ))}
+          <button
+            className={BUTTON + " min-h-control aria-pressed:text-ember"}
+            aria-pressed={stars}
+            title="Only show favourite images and audio"
+            aria-label="Favourite media"
+            onClick={() => {
+              localStorage.setItem(preference + ".stars", stars ? "no" : "yes");
+              only(!stars);
+              select(undefined);
+              more(12);
+            }}
+          >
+            <Star size={16} fill={stars ? "currentColor" : "none"} />
+          </button>
         </nav>
       )}
       {search.workspace && project && (tab === "Notes" || tab === "All") && (
@@ -175,35 +220,12 @@ export default function ChatShelf({
           >
             Full workspace
           </button>
-          <h3 className="text-muted">Insert into your draft</h3>
-          {[project.notes, ...(project.prompts ?? "").split("\n")].map(
-            (s, i) =>
-              s?.trim() ? (
-                <button
-                  key={i}
-                  {...drag(s)}
-                  className={ROW + " text-left"}
-                  onClick={() => add(s)}
-                >
-                  <span className="line-clamp-3">{s}</span>
-                </button>
-              ) : null,
-          )}
-          {project.workspace?.pages?.map((p) => (
-            <button
-              key={p.id}
-              {...drag(p.text)}
-              className={ROW}
-              onClick={() => add(p.text)}
-            >
-              {p.title}
-            </button>
-          ))}
-          {!project.notes &&
-            !project.prompts &&
-            !project.workspace?.pages?.length && (
-              <p>No notes yet. Add them in the full workspace.</p>
-            )}
+          <ShelfNotes
+            key={project.id}
+            project={project}
+            busy={busy}
+            add={add}
+          />
         </>
       )}
       <p className="text-muted">
@@ -261,12 +283,14 @@ export default function ChatShelf({
             </button>
           )}
           {map && (
-            <MapAction
-              initial={map}
-              project={selected.request.project}
-              close={() => edit(undefined)}
-              done={(value) => revise.mutate(value)}
-            />
+            <Suspense fallback={<p role="status">Opening map…</p>}>
+              <MapAction
+                initial={map}
+                project={selected.request.project}
+                close={() => edit(undefined)}
+                done={(value) => revise.mutate(value)}
+              />
+            </Suspense>
           )}
           <p>{selected.request.description || selected.request.prompt}</p>
           <div className="flex flex-wrap gap-3 text-ember">
@@ -307,11 +331,18 @@ export default function ChatShelf({
             {cards.slice(0, limit).map((a) => (
               <button
                 key={a.id}
-                {...drag(a.request.prompt)}
+                {...drag(a.request.prompt, async () => ({
+                  name: "Canvas",
+                  text: "",
+                  images: [await toPicture(a)],
+                }))}
                 className="cursor-pointer text-left"
                 onClick={() => select(a)}
               >
                 <img
+                  draggable={false}
+                  loading="lazy"
+                  decoding="async"
                   alt=""
                   className="w-full rounded-lg"
                   src={"data:image/png;base64," + a.thumbnail}
@@ -324,7 +355,18 @@ export default function ChatShelf({
             ))}
           </div>
           {takes.slice(0, limit).map((t) => (
-            <div key={t.id} {...drag(t.prompt)}>
+            <div
+              key={t.id}
+              {...drag(t.prompt, async () => {
+                const { id, kind, seed, prompt, seconds } = t;
+                const analysis = await invoke<string>("listen", { id });
+                return {
+                  name: "Studio",
+                  text: "",
+                  audio: [{ id, kind, seed, prompt, seconds, analysis }],
+                };
+              })}
+            >
               <Recording take={t} />
               <button
                 className={BUTTON + " text-ember min-h-control"}
@@ -343,6 +385,26 @@ export default function ChatShelf({
       )}
     </div>
   );
+  const dock = document.getElementById("shelf-dock");
+  if (!wide && dock && localStorage.getItem("creation.mode") !== "Manual")
+    return createPortal(
+      <aside
+        aria-label={title}
+        className="max-h-[34dvh] overflow-auto bg-raised px-4 pb-3 border-y border-line"
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-raised">
+          <h2 className="truncate font-medium">{title}</h2>
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={close}
+          >
+            Close
+          </button>
+        </div>
+        {body}
+      </aside>,
+      dock,
+    );
   return wide ? (
     <>
       <div

@@ -1,4 +1,6 @@
-import { useBackground, queueJobs } from "./lib/queries/background";
+import WorkspaceDock from "./components/chat/WorkspaceDock";
+import QueueControls from "./components/chat/QueueControls";
+import { useBackground } from "./lib/queries/background";
 import { attachmentText, pixels } from "./lib/utils/files";
 import { advance, toolCatalogue } from "./lib/queries/creative";
 import {
@@ -18,7 +20,7 @@ import { useMutation } from "@tanstack/react-query";
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
-import { simulate, designLayout } from "./lib/queries/creative";
+import { simulate, designLayout, groundTasks } from "./lib/queries/creative";
 import { cinders, specialists } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
@@ -72,7 +74,7 @@ import Sidebar from "./components/chat/Sidebar";
 import Composer from "./components/chat/Composer";
 import Welcome from "./components/chat/Welcome";
 import Starters from "./components/chat/Starters";
-import MessageList from "./components/chat/MessageList";
+const MessageList = lazy(() => import("./components/chat/MessageList"));
 import ModelMenu from "./components/models/ModelMenu";
 import Memories from "./components/chat/Memories";
 const Library = lazy(() => import("./components/models/Library"));
@@ -199,7 +201,10 @@ export default function App() {
   const busy = chat.send.isPending || routing;
   const mode = localStorage.getItem("creation.mode") ?? "Automatic";
   const inline =
-    panel === "action" && mode !== "Manual" && picked?.kind !== "assistant";
+    (panel === "action" ||
+      (panel === "memories" && memoryDraft !== undefined) ||
+      panel === "cinders") &&
+    mode !== "Manual";
   const [follow, setFollow] = useState("");
   const [queuedFollow, setQueuedFollow] = useState(false);
   const blocked =
@@ -505,6 +510,17 @@ export default function App() {
             project.id,
             planner.id,
           );
+          if (id !== routeId.current || stamp !== latest.current) return;
+        }
+        if (
+          choice?.kind === "plan" &&
+          project &&
+          !chat.temporary &&
+          chat.useMemory &&
+          !chat.cinder?.noMemory &&
+          !chat.file
+        ) {
+          await groundTasks(choice.tasks, project.id);
           if (id !== routeId.current || stamp !== latest.current) return;
         }
         if (choice?.kind === "map" && choice.design) {
@@ -941,6 +957,32 @@ export default function App() {
           }}
         />
       )}
+      {panel === "memories" && (
+        <Memories
+          projects={projects.data}
+          current={project}
+          initial={memoryDraft}
+          close={close}
+        />
+      )}
+      {(panel === "cinders" ||
+        (panel === "action" && action?.kind === "assistant")) && (
+        <Cinders
+          initial={
+            panel === "action" && action?.kind === "assistant"
+              ? action.profile
+              : undefined
+          }
+          writer={ready.data ? model?.id : undefined}
+          selected={chat.cinder}
+          close={close}
+          select={(c) => {
+            if (panel === "action") chat.setText("");
+            chat.setCinder(c);
+            close();
+          }}
+        />
+      )}
     </InlineSheet.Provider>
   );
   return (
@@ -1204,130 +1246,142 @@ export default function App() {
                 </button>
               </div>
             )}
+            <div id="shelf-dock" />
             {(chat.active || inline) && (
-              <MessageList
-                regenerate={(prompt) => {
-                  if (chat.text.trim() || chat.file) {
-                    chat.setError("Finish your draft first.");
-                    return;
-                  }
-                  chat.setText("Regenerate · " + prompt);
-                  dispatch({
-                    kind: "plan",
-                    tasks: [{ type: "image", prompt, seconds: 1 }],
-                  });
-                }}
-                playAction={(message, action) => {
-                  if (blocked) return;
-                  const t = message.audio![0],
-                    m = message.media!;
-                  if (action === "studio") {
-                    nav.sound({
-                      ...t,
-                      elapsed: 0,
-                      created: message.timestamp ?? Date.now(),
-                    });
-                    return;
-                  }
-                  if (
-                    chat.text.trim() ||
-                    chat.file ||
-                    (!chat.temporary &&
-                      (pendingPlan.data ||
-                        pendingPlan.isPending ||
-                        pendingPlan.error))
-                  ) {
-                    chat.setError(
-                      "Finish your draft or paused plan before starting a variation.",
-                    );
-                    return;
-                  }
-                  const instrumental = action === "instrumental";
-                  const prompt = instrumental
-                    ? "Instrumental arrangement, no singing. " + m.prompt
-                    : m.prompt;
-                  chat.setText("Make a variation of " + m.prompt);
-                  dispatch({
-                    kind: "plan",
-                    tasks: [
-                      {
-                        type: instrumental
-                          ? "music"
-                          : m.lyrics
-                            ? "song"
-                            : t.kind,
-                        prompt,
-                        seconds: t.seconds,
-                        lyrics: instrumental ? undefined : m.lyrics,
-                        language: m.language,
-                        tempo: m.tempo,
-                        key: m.key,
-                      },
-                    ],
-                  });
-                }}
-                project={project?.id}
-                saveMap={(map) =>
-                  chat.recordTool(
-                    "Edit map",
-                    map.theme + " · " + map.layout,
-                    { map },
-                    true,
-                  )
+              <Suspense
+                fallback={
+                  <div role="status" className="flex-1 p-6 text-muted">
+                    Opening chat…
+                  </div>
                 }
-                open={nav.open}
-                remember={(value) => {
-                  setMemoryDraft(value);
-                  setPanel("memories");
-                }}
-                fork={(index) => {
-                  if (voice.speak.isPending) voice.cancel();
-                  chat.fork.mutate(index);
-                }}
-                rerun={(revision) => {
-                  if (!model || !ready.data) {
-                    manage();
-                    return;
-                  }
-                  if (voice.speak.isPending) voice.cancel();
-                  chat.send.mutate({ model, thinking, revision });
-                }}
-                temporary={chat.temporary}
-                jump={chat.jump}
-                chatId={chat.active?.id ?? ""}
-                voice={voice}
-                reuse={(images) => {
-                  chat.setFile({ name: "Images", text: "", images });
-                  input.current?.focus();
-                }}
-                remix={(audio, reply) => {
-                  if (voice.speak.isPending) voice.cancel();
-                  setReview({ audio, reply, chat: chat.active!.id });
-                  setPanel("audio-revision");
-                }}
-                revise={(images, reply) => {
-                  if (voice.speak.isPending) voice.cancel();
-                  setRevision({ images, reply, chat: chat.active!.id });
-                  setPanel("revision");
-                }}
-                messages={chat.active?.messages ?? []}
-                key={chat.active?.id}
-                streaming={busy}
-                busy={blocked}
               >
-                {inline && (
-                  <>
-                    <div className="ml-auto w-fit max-w-[90%] bg-raised rounded-2xl px-4 py-3 whitespace-pre-wrap">
-                      {recovered?.request ?? chat.text}
-                    </div>
-                    <Suspense fallback={<p role="status">Preparing…</p>}>
-                      {actions}
-                    </Suspense>
-                  </>
-                )}
-              </MessageList>
+                <MessageList
+                  regenerate={(prompt) => {
+                    if (chat.text.trim() || chat.file) {
+                      chat.setError("Finish your draft first.");
+                      return;
+                    }
+                    chat.setText("Regenerate · " + prompt);
+                    dispatch({
+                      kind: "plan",
+                      tasks: [{ type: "image", prompt, seconds: 1 }],
+                    });
+                  }}
+                  playAction={(message, action) => {
+                    if (blocked) return;
+                    const t = message.audio![0],
+                      m = message.media!;
+                    if (action === "studio") {
+                      nav.sound({
+                        ...t,
+                        elapsed: 0,
+                        created: message.timestamp ?? Date.now(),
+                      });
+                      return;
+                    }
+                    if (
+                      chat.text.trim() ||
+                      chat.file ||
+                      (!chat.temporary &&
+                        (pendingPlan.data ||
+                          pendingPlan.isPending ||
+                          pendingPlan.error))
+                    ) {
+                      chat.setError(
+                        "Finish your draft or paused plan before starting a variation.",
+                      );
+                      return;
+                    }
+                    const instrumental = action === "instrumental";
+                    const prompt = instrumental
+                      ? "Instrumental arrangement, no singing. " + m.prompt
+                      : m.prompt;
+                    chat.setText("Make a variation of " + m.prompt);
+                    dispatch({
+                      kind: "plan",
+                      tasks: [
+                        {
+                          type: instrumental
+                            ? "music"
+                            : m.lyrics
+                              ? "song"
+                              : t.kind,
+                          prompt,
+                          seconds: t.seconds,
+                          lyrics: instrumental ? undefined : m.lyrics,
+                          language: m.language,
+                          tempo: m.tempo,
+                          key: m.key,
+                        },
+                      ],
+                    });
+                  }}
+                  project={project?.id}
+                  saveMap={(map) =>
+                    !blocked &&
+                    chat.recordTool(
+                      "Edit map",
+                      map.theme + " · " + map.layout,
+                      { map },
+                      true,
+                    )
+                  }
+                  open={nav.open}
+                  remember={(value) => {
+                    setMemoryDraft(value);
+                    setPanel("memories");
+                  }}
+                  fork={(index) => {
+                    if (voice.speak.isPending) voice.cancel();
+                    chat.fork.mutate(index);
+                  }}
+                  rerun={(revision) => {
+                    if (!model || !ready.data) {
+                      manage();
+                      return;
+                    }
+                    if (voice.speak.isPending) voice.cancel();
+                    chat.send.mutate({ model, thinking, revision });
+                  }}
+                  temporary={chat.temporary}
+                  jump={chat.jump}
+                  chatId={chat.active?.id ?? ""}
+                  voice={voice}
+                  reuse={(images) => {
+                    chat.setFile({ name: "Images", text: "", images });
+                    input.current?.focus();
+                  }}
+                  remix={(audio, reply) => {
+                    if (voice.speak.isPending) voice.cancel();
+                    setReview({ audio, reply, chat: chat.active!.id });
+                    setPanel("audio-revision");
+                  }}
+                  revise={(images, reply) => {
+                    if (voice.speak.isPending) voice.cancel();
+                    setRevision({ images, reply, chat: chat.active!.id });
+                    setPanel("revision");
+                  }}
+                  messages={chat.active?.messages ?? []}
+                  key={chat.active?.id}
+                  streaming={busy}
+                  busy={blocked}
+                >
+                  {inline && (
+                    <>
+                      {panel === "action" && (
+                        <div className="ml-auto w-fit max-w-[90%] bg-raised rounded-2xl px-4 py-3 whitespace-pre-wrap">
+                          {recovered?.request ?? chat.text}
+                        </div>
+                      )}
+                      <Suspense fallback={<p role="status">Preparing…</p>}>
+                        {actions}
+                      </Suspense>
+                    </>
+                  )}
+                </MessageList>
+              </Suspense>
             )}
-            {inline && (
+            {inline && panel === "action" && action?.kind === "plan" && (
               <form
                 className="flex items-center gap-2 w-full max-w-3xl mx-auto p-4"
                 onSubmit={(e) => {
@@ -1516,62 +1570,20 @@ export default function App() {
                           ? "Review finished plan"
                           : "Review paused plan"}
                       </button>
-                      {[
-                        pendingPlan.data,
-                        ...(pendingPlan.data.waiting ?? []),
-                      ].some((j) => j.tasks?.length > j.done?.length) && (
-                        <button
-                          className={BUTTON + " min-h-control"}
-                          disabled={blocked || resume.isPending}
-                          onClick={() => {
-                            const record = pendingPlan.data!;
-                            try {
-                              const jobs = queueJobs(record);
-                              if (
-                                confirm(
-                                  "Run these queued steps locally while Ashkeeper is open? Review results before saving them to chat.\n" +
-                                    jobs
-                                      .flatMap((j) =>
-                                        j.tasks
-                                          .slice(j.done.length)
-                                          .map(
-                                            (t) =>
-                                              t.type +
-                                              " · " +
-                                              t.prompt.slice(0, 90),
-                                          ),
-                                      )
-                                      .join("\n"),
-                                )
-                              ) {
-                                background.run.mutate({
-                                  scope,
-                                  record,
-                                  model: roleModel("writer")?.id,
-                                });
-                              }
-                            } catch (e) {
-                              chat.setError(String(e));
-                            }
-                          }}
-                        >
-                          Run queue in background
-                        </button>
-                      )}
-                      <button
-                        className={BUTTON + " min-h-control"}
+                      <QueueControls
+                        key={scope}
+                        scope={scope}
+                        record={pendingPlan.data}
+                        projects={projects.data}
                         disabled={blocked || resume.isPending}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Discard this paused plan? Generated media stays in history.",
-                            )
-                          )
-                            resume.mutate(true);
-                        }}
-                      >
-                        Discard plan
-                      </button>
+                        discard={() => resume.mutate(true)}
+                        start={(groups) =>
+                          background.run.mutate({
+                            groups,
+                            model: roleModel("writer")?.id,
+                          })
+                        }
+                      />
                       {pendingPlan.data.waiting?.length ? (
                         <details className="self-center">
                           <summary className="cursor-pointer">
@@ -1671,6 +1683,7 @@ export default function App() {
                 )}
                 {!chat.unsaved && (
                   <Composer
+                    dropAllowed={!chat.books.length}
                     open={nav.open}
                     localAction={!!action || !!destination}
                     key={chat.draftId}
@@ -1780,30 +1793,26 @@ export default function App() {
               }}
             />
           )}
-          {panel === "memories" && (
-            <Memories
-              projects={projects.data}
-              current={project}
-              initial={memoryDraft}
-              close={close}
-            />
-          )}
           {panel === "workspace" && project && (
-            <Workspace
-              pin={() => pin(workspaceSearch())}
-              project={project}
-              chats={chat.history.data.filter((c) => c.project === project.id)}
-              close={close}
-              open={setPanel}
-              load={(c) => {
-                close();
-                choose(c);
-              }}
-              insert={(value) => {
-                chat.setText([chat.text, value].filter(Boolean).join("\n"));
-                close();
-              }}
-            />
+            <WorkspaceDock>
+              <Workspace
+                pin={() => pin(workspaceSearch())}
+                project={project}
+                chats={chat.history.data.filter(
+                  (c) => c.project === project.id,
+                )}
+                close={close}
+                open={setPanel}
+                load={(c) => {
+                  close();
+                  choose(c);
+                }}
+                insert={(value) => {
+                  chat.setText([chat.text, value].filter(Boolean).join("\n"));
+                  close();
+                }}
+              />
+            </WorkspaceDock>
           )}
           {(panel === "projects" || panel === "edit-project") && (
             <Projects
@@ -1915,24 +1924,6 @@ export default function App() {
               select={select}
               ready={ready.data}
               close={close}
-            />
-          )}
-          {(panel === "cinders" ||
-            (panel === "action" && action?.kind === "assistant")) && (
-            <Cinders
-              initial={
-                panel === "action" && action?.kind === "assistant"
-                  ? action.profile
-                  : undefined
-              }
-              writer={ready.data ? model?.id : undefined}
-              selected={chat.cinder}
-              close={close}
-              select={(c) => {
-                if (panel === "action") chat.setText("");
-                chat.setCinder(c);
-                close();
-              }}
             />
           )}
           {chat.deleted.length > 0 && (

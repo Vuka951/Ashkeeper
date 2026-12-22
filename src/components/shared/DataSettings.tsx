@@ -1,4 +1,13 @@
-import { HardDrive, Folder, Archive, ShieldCheck, Clock } from "lucide-react";
+import {
+  FileImage,
+  AudioLines,
+  CopyCheck,
+  HardDrive,
+  Folder,
+  Archive,
+  ShieldCheck,
+  Clock,
+} from "lucide-react";
 import { flushWork } from "../../lib/queries/work";
 import { flushDrafts } from "../../lib/queries/privateDrafts";
 import { Protection } from "./Vault";
@@ -39,12 +48,27 @@ export default function DataSettings({ close }: { close: () => void }) {
   const [catalog, browse] = useState<{
     token: string;
     projects: string[];
+    media?: {
+      kind: "image" | "audio";
+      id: number;
+      bytes: number;
+      title: string;
+    }[];
     chats: { id: string; title: string }[];
   }>();
   const [audit, inspected] = useState<{
     unused: number;
     projects: { name: string; bytes: number }[];
   }>();
+  const [review, report] = useState<
+    {
+      source: string;
+      count: number;
+      duplicates: number;
+      bytes: number;
+      detached: number;
+    }[]
+  >();
   const [semantic, toggleSemantic] = useState(
     () => localStorage.getItem("project.semantic") === "yes",
   );
@@ -160,12 +184,11 @@ export default function DataSettings({ close }: { close: () => void }) {
             </div>
             <details className="space-y-2">
               <summary className="cursor-pointer text-ember">
-                Browse backup and recover a chat
+                Browse backup and recover a chat or media
               </summary>
               <p>
-                Enter the passphrase above if needed. Browse a trusted backup,
-                then choose a conversation to copy with its attachments into
-                General chats. Project references are disconnected.
+                Open a trusted backup. Chats go to General chats. Images and
+                recordings go to favourites without project links.
               </p>
               <button
                 className={BUTTON}
@@ -188,6 +211,76 @@ export default function DataSettings({ close }: { close: () => void }) {
                     {catalog.projects.length} projects ·{" "}
                     {catalog.projects.join(", ")}
                   </p>
+                  {(["image", "audio"] as const).map((kind) => {
+                    const list = catalog.media?.filter((m) => m.kind === kind);
+                    if (!list?.length) return null;
+                    const image = kind === "image";
+                    const destination = image ? "Canvas" : "Studio";
+                    const Icon = image ? FileImage : AudioLines;
+                    return (
+                      <details key={kind}>
+                        <summary className="cursor-pointer text-ember">
+                          {destination} · {list.length}
+                        </summary>
+                        <div className="max-h-64 overflow-auto">
+                          {list.map((m) => (
+                            <button
+                              className={ROW}
+                              key={m.id}
+                              title={
+                                "Recover in " +
+                                destination +
+                                " favourites · " +
+                                m.title
+                              }
+                              onClick={() =>
+                                run(async () => {
+                                  const copied = await invoke<boolean>(
+                                    "recover_media",
+                                    {
+                                      kind,
+                                      token: catalog.token,
+                                      id: m.id,
+                                      pass,
+                                    },
+                                  );
+                                  await Promise.all(
+                                    [
+                                      "history-settings",
+                                      image
+                                        ? "canvas-history"
+                                        : "studio-history",
+                                    ].map((k) =>
+                                      client.invalidateQueries({
+                                        queryKey: [k],
+                                      }),
+                                    ),
+                                  );
+                                  show(
+                                    (copied ? "Recovered in " : "Already in ") +
+                                      destination +
+                                      " favourites",
+                                  );
+                                  report(undefined);
+                                  inspected(undefined);
+                                  browse(undefined);
+                                  change("");
+                                })
+                              }
+                            >
+                              <Icon size={16} className="shrink-0 text-ember" />
+                              <span className="truncate">
+                                Recover · {m.title || destination + " " + m.id}
+                              </span>
+                              <span className="ml-auto shrink-0 text-caption text-muted">
+                                {bytes(m.bytes)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+                    );
+                  })}
                   <div className="max-h-64 overflow-auto">
                     {catalog.chats.map((c) => (
                       <button
@@ -252,6 +345,52 @@ export default function DataSettings({ close }: { close: () => void }) {
               >
                 Check database and Paint layers
               </button>
+              <button
+                className={ROW}
+                title="Compare local files by content. This scan does not delete anything."
+                onClick={() =>
+                  run(async () => {
+                    report(await invoke("review_media"));
+                  })
+                }
+              >
+                <CopyCheck size={16} />
+                Check duplicate and detached media
+              </button>
+              {review && (
+                <div className="space-y-2">
+                  <p className="text-caption text-muted">
+                    Extra copies can keep chats playable. Detached items have a
+                    missing chat or project. Nothing was deleted.
+                  </p>
+                  {review.map((row) => (
+                    <div
+                      key={row.source}
+                      className="rounded-lg border border-edge p-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span>
+                          {row.source} · {row.count}
+                        </span>
+                        <span className="text-ember">{bytes(row.bytes)}</span>
+                      </div>
+                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
+                        <div
+                          className="h-full bg-ember"
+                          style={{
+                            width:
+                              (100 * row.duplicates) / Math.max(1, row.count) +
+                              "%",
+                          }}
+                        />
+                      </div>
+                      <p className="text-caption text-muted">
+                        {row.duplicates} extra · {row.detached} detached
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
               {audit && (
                 <>
                   <p>

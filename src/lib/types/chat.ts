@@ -39,6 +39,8 @@ export type MediaResult = {
 export type Message = {
   continuation?: boolean;
   worldSources?: string[];
+  worldEntryIds?: string[];
+  undoEventId?: string;
   map?: import("../utils/maps").MapRecipe;
   media?: MediaResult;
   preferences?: import("../queries/intelligence").Preferences;

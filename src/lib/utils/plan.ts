@@ -1,6 +1,12 @@
 export type Task = {
   days?: number;
   fromDay?: number;
+  campaign?: {
+    scope: string;
+    start: import("./world").Calendar;
+    changes: import("./world").CampaignChange[];
+  };
+  grounding?: { scope: string; refs: { id: string; text: string }[] };
   expert?: string;
   design?: boolean;
   imageId?: string;
