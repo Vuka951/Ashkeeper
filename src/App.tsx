@@ -1405,6 +1405,7 @@ export default function App() {
       )}
       {panel === "action" && action?.kind === "plan" && (
         <CreativePlan
+          thinking={!!model?.thinking && thinking}
           endVoice={continuation.cancel}
           sideBusy={sideBusy || !!chat.unsaved}
           rendering={setRendering}
@@ -1935,6 +1936,13 @@ export default function App() {
                           ...(engine && source
                             ? {
                                 ...editSettings(source, {}),
+                                retryPrompt:
+                                  source.description !== prompt
+                                    ? undefined
+                                    : {
+                                        description: prompt,
+                                        render: source.prompt,
+                                      },
                                 seed:
                                   Number.isInteger(source.seed) &&
                                   source.seed >= 0 &&

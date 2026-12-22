@@ -210,7 +210,24 @@ export default function MediaModelMenu({
           setChoice("image", images.data?.find((m) => m.id === id)?.id)
         }
         manage={manage}
-      />
+      >
+        <Menu.CheckboxItem
+          className={row}
+          checked={localStorage.getItem("creation.refineImages") !== "Off"}
+          title="Let the local model add visual details to short prompts. Reasoning adds a review."
+          onCheckedChange={(on) =>
+            localStorage.setItem(
+              "creation.refineImages",
+              on ? "Automatic" : "Off",
+            )
+          }
+        >
+          Refine prompts
+          <Menu.ItemIndicator className="ml-auto shrink-0 text-ember">
+            <Check size={16} />
+          </Menu.ItemIndicator>
+        </Menu.CheckboxItem>
+      </Choices>
       <Choices
         title="Music"
         icon={Music}

@@ -1,3 +1,4 @@
+import { atlasSurface } from "./atlas";
 import { doorAngle, corridorSpan } from "../../lib/utils/mapFixtures";
 import { furnish } from "./furnish";
 import { drawMarks } from "./drawMarks";
@@ -14,11 +15,14 @@ export function renderMap(
     m.layout === "Connected" &&
     m.network &&
     floorNetwork(m.network, m.floor ?? 0);
-  const mask = network
-    ? surface(side, side)
-    : plan(side, side, m.layout, m.width, 50, 50, surface(1, 1));
+  const atlas = !!m.atlas && network;
+  const mask = atlas
+    ? atlasSurface(m, atlas, side, side, true, mode === "player")
+    : network
+      ? surface(side, side)
+      : plan(side, side, m.layout, m.width, 50, 50, surface(1, 1));
   const scale = side / 100;
-  if (network) {
+  if (network && !atlas) {
     const c = mask.getContext("2d")!;
     c.save();
     c.scale(scale, scale);
@@ -62,14 +66,16 @@ export function renderMap(
     ctx.restore();
   }
   if (mode === "mask") return mask;
-  const out = terrain(
-    mask,
-    m.theme,
-    m.seed ?? 1,
-    m.grid ? (m.columns ?? 16) : 0,
-    m.lock ?? !!network,
-    m,
-  );
+  const out = atlas
+    ? atlasSurface(m, atlas, side, side, false, mode === "player")
+    : terrain(
+        mask,
+        m.theme,
+        m.seed ?? 1,
+        m.grid ? (m.columns ?? 16) : 0,
+        m.lock ?? !!network,
+        m,
+      );
   const c = out.getContext("2d")!;
   if (mode === "transparent") {
     const image = c.getImageData(0, 0, side, side),

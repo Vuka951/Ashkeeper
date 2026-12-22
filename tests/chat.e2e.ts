@@ -86,6 +86,9 @@ test.beforeEach(async ({ page }) => {
               ],
               "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
               "Generate a top-down map of a city": [["map", "cave corridor"]],
+              "Make a playable walled city map with a river": [
+                ["map", "walled city"],
+              ],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Show my campaign branches": [["branches"]],
@@ -7009,6 +7012,15 @@ for (const width of [580, 1440])
       await turbo.click();
       await page.reload();
       const input = page.getByLabel("Message Ashkeeper");
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "rewrite",
+          JSON.stringify({
+            subject: "city",
+            details: "winding streets lined with red roofs, market square",
+          }),
+        ),
+      );
       await input.fill("Generate a top-down map of a city");
       await input.press("Enter");
       const last = () =>
@@ -7021,13 +7033,29 @@ for (const width of [580, 1440])
         prompt: expect.stringMatching(/city/i),
       });
       const first = await last();
+      expect(first.prompt).toContain("winding streets");
+      expect(first.controls.reference).toBeTruthy();
+      await (
+        await import("node:fs/promises")
+      ).writeFile(
+        info.outputPath("guide.png"),
+        Buffer.from(first.controls.reference, "base64"),
+      );
+      await info.attach("layout", {
+        body: Buffer.from(first.controls.reference, "base64"),
+        contentType: "image/png",
+      });
       await expect(page.getByText("Draw on map", { exact: true })).toHaveCount(
         0,
       );
       await page.getByRole("button", { name: /Try DreamShaper/ }).click();
       await expect
         .poll(last)
-        .toMatchObject({ variant: "dreamshaper", seed: first.seed });
+        .toMatchObject({
+          variant: "dreamshaper",
+          seed: first.seed,
+          prompt: first.prompt,
+        });
       await expect(
         page.getByRole("button", { name: /Try SD-Turbo/ }),
       ).toBeVisible();
@@ -7036,5 +7064,52 @@ for (const width of [580, 1440])
           localStorage.getItem("creation.engine.image"),
         ),
       ).toBe("turbo");
+    },
+  );
+
+for (const width of [580, 1440])
+  test(
+    "Fireside editable atlas and raw prompt option at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("test-fireside", "1");
+        sessionStorage.setItem("useDefaults", "yes");
+        localStorage.removeItem("chat.view");
+        localStorage.removeItem("creation.mode");
+        localStorage.setItem("art", '["dreamshaper"]');
+      });
+      await page.reload();
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("Make a playable walled city map with a river");
+      await input.press("Enter");
+      const map = page.getByRole("img", { name: "City · Connected" });
+      await expect(map).toBeVisible();
+      await page.waitForTimeout(900);
+      await map.screenshot({ path: info.outputPath("atlas.png") });
+      await expect(
+        page.getByText("Draw on map", { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Qwen 3.5 2B", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Images", exact: true }).click();
+      const refine = page.getByRole("menuitemcheckbox", {
+        name: "Refine prompts",
+      });
+      await expect(refine).toBeChecked();
+      await refine.focus();
+      await expect(refine).toBeFocused();
+      await refine.press("Enter");
+      await input.fill("Generate a top-down map of a city");
+      await input.press("Enter");
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem("render")))
+        .toBeTruthy();
+      const result = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("render")!),
+      );
+      expect(result.controls.reference).toBeUndefined();
+      expect(result.prompt).toContain("top-down map of a city");
     },
   );

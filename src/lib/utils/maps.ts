@@ -20,6 +20,7 @@ export type Node = {
 };
 export type Network = { nodes: Node[]; links: [number, number][] };
 export type MapRecipe = {
+  atlas?: import("./atlas").Atlas;
   marks?: import("./mapMarks").Mark[];
   kind: "map";
   theme: string;

@@ -1,3 +1,5 @@
+import { atlasOptions, atlasRecipe } from "../utils/atlas";
+import { refineImagePrompt } from "../utils/visualPrompt";
 import { replacesSubject } from "../utils/companion";
 import { memoryReview } from "./memory";
 import { characterReference } from "./characterReference";
@@ -307,6 +309,8 @@ export async function runTask(
   prior: Output[] = [],
   sourceChat?: string,
   onFrame?: (png: string) => void,
+  cancelled: () => boolean = () => false,
+  thinking = false,
 ): Promise<Output> {
   // Also cover user-edited plans and jobs restored from an older version.
   if (t.type === "map" && !canDrawLayout(t.prompt) && !t.design)
@@ -476,6 +480,26 @@ export async function runTask(
       ),
       project,
     };
+    // Previous writing steps have already supplied specialist direction.
+    // Keep references and the original request separate from model additions.
+    if (cancelled()) throw Error("Image cancelled.");
+    const matched =
+      t.retryPrompt?.description === prompt &&
+      typeof t.retryPrompt.render === "string" &&
+      t.retryPrompt.render.length <= 3500 &&
+      !/[<>\0]/.test(t.retryPrompt.render);
+    if (matched && t.retryPrompt) scene.prompt = t.retryPrompt.render;
+    else if (!(t.expert && brief)) {
+      scene.prompt = await refineImagePrompt(
+        t,
+        scene,
+        model,
+        thinking,
+        reply,
+        cancelled,
+      );
+      if (cancelled()) throw Error("Image cancelled.");
+    }
     const portrait =
       !t.edit && refs.length && project
         ? await characterReference(
@@ -484,12 +508,53 @@ export async function runTask(
             scene.controls!.size!,
           )
         : undefined;
+    // Give loose overhead illustrations a layout without replacing a user's
+    // drawing or explicit placement, style or reference constraints.
+    const options =
+      !t.edit &&
+      !refs.length &&
+      !portrait &&
+      t.image?.style === "overhead" &&
+      typeof document !== "undefined" &&
+      localStorage.getItem("creation.refineImages") !== "Off" &&
+      /\bmaps?\b/i.test(prompt) &&
+      !/\b(exactly|only|no|not|without|avoid|exclude|verbatim|north|south|east|west|left|right|modern|photo|satellite|cyberpunk|sci[- ]fi)\b|\d/i.test(
+        prompt,
+      )
+        ? atlasOptions(prompt)
+        : undefined;
+    let guide: string | undefined;
+    if (options) {
+      if (
+        !matched &&
+        !/\b(ink|paint|sketch|pixel|monochrome|blueprint|pencil|realistic|digital|satellite|fantasy|watercolor)\b/i.test(
+          prompt,
+        )
+      )
+        scene.prompt = scene.prompt
+          .replace(
+            /^(?:generate|create|draw|make) (?:me )?(?:a |an )?/i,
+            "Illustrated ",
+          )
+          .replace(
+            "orthographic view from directly above, clear silhouettes",
+            "hand drawn cartography, overhead view, ink and watercolor",
+          );
+      const { atlasSurface } = await import("../../components/canvas/atlas");
+      const layout = atlasRecipe(options, seed);
+      guide = atlasSurface(layout, layout.network!, ...scene.controls!.size!)
+        .toDataURL("image/png")
+        .split(",")[1];
+    }
     const png = t.edit
       ? await fittedReference(t, scene.controls!.size!, reference)
-      : portrait?.reference;
+      : (portrait?.reference ?? guide);
     if (png)
-      scene.controls!.denoise =
-        t.image?.denoise !== undefined
+      scene.controls!.denoise = guide
+        ? scene.variant === "turbo"
+          ? 0.52
+          : 0.35
+        : t.image?.denoise !== undefined
           ? t.image.denoise / 100
           : t.additionalImageIds?.length
             ? 0.65
@@ -497,6 +562,7 @@ export async function runTask(
               (t.edit && refs.length && t.grounding?.portraitIds?.length
                 ? 0.36
                 : 0.48));
+    if (cancelled()) throw Error("Image cancelled.");
     const result = await renderImage(
       png
         ? {

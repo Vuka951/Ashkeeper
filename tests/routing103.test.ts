@@ -50,3 +50,16 @@ test("preserves the correct tool for a playable layout, drawing, or mixed plan",
     tasks: [{ type: "image", prompt: city }, { type: "music" }],
   });
 });
+
+import { route } from "../src/lib/utils/maps";
+test("One graph supports urban and natural scales with reproducible reachable paths", () => {
+  for (const area of ["city", "village", "wilderness", "region"]) {
+    const q = "Create a playable map of a " + area + " with a river seed 42";
+    const first = pick(q, "image");
+    if (first?.kind !== "map" || !first.network) throw Error("Missing network");
+    expect(first.atlas?.river).toBe(true);
+    expect(first).toEqual(pick(q, "map"));
+    for (let i = 1; i < first.network.nodes.length; i++)
+      expect(route(first.network, 0, i)).not.toHaveLength(0);
+  }
+});

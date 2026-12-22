@@ -1,5 +1,6 @@
 import { canDrawLayout, overheadView } from "./visualIntent";
 export type Task = {
+  retryPrompt?: { description: string; render: string };
   engine?:
     | import("./toolPreferences").ImageEngine
     | import("./toolPreferences").MusicEngine;

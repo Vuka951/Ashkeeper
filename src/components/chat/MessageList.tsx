@@ -498,6 +498,13 @@ export default function MessageList({
                   <details className="text-sm text-muted">
                     <summary className="cursor-pointer">Details</summary>
                     <Answer content={m.content} />
+                    {m.images?.[0]?.canvas?.prompt &&
+                      m.images[0].canvas.prompt !== m.media.prompt && (
+                        <div className="mt-2 wrap-anywhere">
+                          <strong>Render prompt</strong>
+                          <p>{m.images[0].canvas.prompt}</p>
+                        </div>
+                      )}
                   </details>
                 ) : (
                   <Answer content={m.content} />

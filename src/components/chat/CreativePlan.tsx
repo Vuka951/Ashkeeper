@@ -42,6 +42,7 @@ export default function CreativePlan({
   request,
   scope,
   restored,
+  thinking,
   model,
   project,
   close,
@@ -61,6 +62,7 @@ export default function CreativePlan({
   request: string;
   scope?: string;
   restored?: Output[];
+  thinking?: boolean;
   model?: string;
   project?: string;
   close: () => void;
@@ -179,6 +181,8 @@ export default function CreativePlan({
                 if (!cancel.current) paint({ index: i, png });
               }
             : undefined,
+          () => cancel.current,
+          thinking,
         );
         paint(undefined);
         results.push(result);

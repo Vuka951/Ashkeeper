@@ -4,6 +4,7 @@ import {
   mapGuidance,
   requiresLayout,
 } from "./visualIntent";
+import { atlasOptions } from "./atlas";
 import { afterBranch } from "./mapFixtures";
 import { creationSummary, replacesSubject } from "./companion";
 import { editSettings, mediaSettings, type Catalogue } from "./mediaPlan";
@@ -264,6 +265,13 @@ export function decide(
   for (const step of steps) {
     const subject =
       steps.length === 1 && !delegated ? input : step.args.trim() || input;
+    if (
+      !attachedImage &&
+      step.tool === "image" &&
+      requiresLayout(subject) &&
+      atlasOptions(subject)
+    )
+      step.tool = "map";
     if (step.tool === "map" || step.tool === "designMap") {
       if (!canDrawLayout(subject) || attachedImage) {
         if (requiresLayout(subject) || steps.some((s) => s.tool === "editMap"))

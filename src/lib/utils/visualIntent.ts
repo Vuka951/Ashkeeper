@@ -1,8 +1,8 @@
-// The planner selects the tool. A layout can only represent a local path,
-// a room network or a building. Never silently substitute the cave preset
+import { atlasOptions } from "./atlas";
+// The planner selects the tool. Check that the renderer supports its subject. Never silently substitute the cave preset
 // for an arbitrary subject the layout renderer doesn't know about.
 export const mapGuidance =
-  "Use image with image.style overhead for illustrated maps, settlements, regions and aerial views. Reserve map and designMap for playable interiors, paths and connected rooms. Preserve the subject and perspective.";
+  "Use image with image.style overhead for illustrated maps, settlements, regions and aerial views. Use map for explicitly playable settlements or regions, paths and interiors. Use designMap for connected rooms. Preserve the subject and perspective.";
 
 export function overheadView(q: string) {
   return (
@@ -22,6 +22,7 @@ export function wantsArtwork(q: string) {
 }
 
 export function canDrawLayout(q: string) {
+  if (requiresLayout(q) && atlasOptions(q)) return true;
   if (wantsArtwork(q) && !/\b(playable|editable|floor ?plan)\b/i.test(q))
     return false;
   const local =

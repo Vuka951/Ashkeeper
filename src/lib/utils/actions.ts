@@ -1,3 +1,5 @@
+import { atlasOptions, atlasRecipe } from "./atlas";
+import { requiresLayout } from "./visualIntent";
 import { buildingGrounds } from "./buildings";
 import { steps, type Task } from "./plan";
 import { networkFor, features, type MapRecipe } from "./maps";
@@ -28,6 +30,14 @@ export function chatAction(text: string): ChatAction | undefined {
     return { kind: "suggest", request: text.trim().slice(4).trim() };
   const tasks = steps(text);
   if (tasks) return { kind: "plan", tasks };
+  if (
+    /^\s*(?:generate|create|draw|make|build)\b/i.test(text) &&
+    /\b(?:map|battlemap|layout)\b/i.test(text) &&
+    atlasOptions(text) &&
+    requiresLayout(text) &&
+    !/(?:story|description|prompt|code|script|poem)\b/i.test(text)
+  )
+    return mapRequest(text);
   const q = text
     .trim()
     .replace(/[.!?]$/, "")
@@ -121,6 +131,18 @@ export function chatAction(text: string): ChatAction | undefined {
   }
 }
 export function mapRequest(q: string): MapRecipe {
+  const area = atlasOptions(q);
+  if (area && requiresLayout(q)) {
+    const specified = q.match(/\bseed\s*[:=]?\s*(\d{1,10})\b/i)?.[1];
+    const seed =
+      specified === undefined
+        ? Math.floor(Math.random() * 2147483647)
+        : Number(specified) & 2147483647;
+    return {
+      ...atlasRecipe(area, seed),
+      grid: /\bgrid\b/i.test(q) && !/\b(no|without) (a )?grid\b/i.test(q),
+    };
+  }
   const [layout, ...changes] = q.split(
     /(?:[.,;]\s*(?:then\s+)?|\s+(?:and(?: then)?|then)\s+)(?=(?:put|add|place|connect)\b)/i,
   );
