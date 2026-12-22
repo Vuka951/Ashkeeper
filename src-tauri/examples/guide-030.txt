@@ -1,0 +1,41 @@
+Getting started offline
+Open Settings → Model library and download Qwen 3.5 2B for short answers or 4B for more detailed work. Pick a model above the chat. The first reply can take longer while the model loads. Try asking “What should I pack for a rainy day hike?” Once a model is on this computer you can use it without the internet.
+
+What needs the internet?
+Model searches, downloads and the first Studio setup need a connection. Install what you want before travelling. Local chats, document searches, dictation and generation work offline once their tools and models are ready. Downloading a chat model does not install every other tool.
+
+Projects and the Hearthside example
+Open Projects → Hearthside Tavern (example) and choose the sample conversation. Try a new chat there and ask “Who runs the tavern?” The answer comes from a project memory. Edit the project to see its shared instructions. Choose General chats in Projects when you want to leave.
+
+Personal memories
+Open Settings → Memories. Save a preference like “Use metric units” globally or pick a project for facts that belong only there. The bookmark beside your message makes a draft for review. Editing or deleting a memory affects future prompts. Earlier messages can still mention it.
+
+Cinders and reasoning
+Open Settings → Cinders to pick a reusable instruction such as Review code. Paste a function and ask which edge case needs a test. You can also write your own Cinder. Reasoning appears in the composer when the selected chat model exposes a switch for it. It may make replies slower.
+
+Files, images and OCR
+Use the paperclip for one PDF, Markdown, code or plain text file. For a screenshot, try Extract text to copy the words or download Vision to ask about the picture. Attach up to four images to compare them. Follow up in the same chat. Ashkeeper only sees the files you share.
+
+Library and semantic search
+Library keeps a searchable copy of imported text. Download Qwen3 Embedding 0.6B to find passages by meaning. It finds sources while your chat model writes the answer. Select this guide and search for “How do I talk instead of typing?” Choose Use in chat to ask a follow-up. Expand a numbered passage to check a citation.
+
+Adding your own books
+Open Library → Add files. Name a collection and choose PDFs or text files. Split files over 20 MB or 100 PDF pages, including more than ten scanned pages. Link a collection in Projects to search it by default. Removing a book leaves the original file and excerpts in existing chats intact.
+
+Voice conversation and dictation
+In Settings → Voice, download Whisper and search Dictation language. Search Offline voice by name or filter by language. Emma and Michael share a Kokoro download. Try Preview voice. In Voice chat, pause to send. The Keeper reads the first sentence while writing the rest. With headphones, enable Talk over replies to interrupt by speaking. Escape ends the session and unloads Kokoro.
+
+Canvas and LoRAs
+Open Canvas → History and choose the Hearthside Tavern map. Reuse its settings and try changing the lighting. Download DreamShaper before drawing. The same seed makes versions easier to compare. A LoRA is an optional style add-on for a compatible model. Quick draft uses fewer drawing steps to test an idea faster.
+
+Studio and audio
+On an Apple silicon Mac, open Studio → History and play the eight-second piano example. Choose a preset for ambience, music or effects. Install the Studio tools and audio model before generating your own. Try “Soft rain on the tavern roof, a fire crackling nearby.” Save WAV exports a copy.
+
+Revising an image or recording
+Send an image from Canvas or a take from Studio to chat. Ask for a revised prompt, then send the reply back to compare versions with the same seed. For audio the chat model reads local measurements and possible sound labels. It can miss what you hear, so describe the change you want.
+
+Favourites and collections
+Star an image or recording to keep it outside the recent history limit. Use the folder button to organise favourites. Projects can open a favourite collection first. Clear the filters in History to see everything. Changing Keep affects unstarred items after the next generation.
+
+Privacy and deletion
+Chats, memories and Library text live in a local unencrypted database. Avoid storing secrets. Delete individual examples like any other item. Deleting a project returns its conversations to General chats and removes its project memories. It leaves documents and media in place.
