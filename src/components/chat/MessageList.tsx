@@ -1,3 +1,4 @@
+import MediaCard from "./MediaCard";
 import { MapPreview } from "./MapPreview";
 import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
@@ -311,6 +312,14 @@ export default function MessageList({
                 </span>
               </div>
               <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
+                {m.media && (
+                  <MediaCard
+                    eager={i >= messages.length - 8}
+                    chat={chatId}
+                    message={m}
+                    temporary={temporary}
+                  />
+                )}
                 {m.map && (
                   <MapPreview recipe={m.map} project={project} save={saveMap} />
                 )}

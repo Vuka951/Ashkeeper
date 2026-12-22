@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "externalBin": [
+      "runtime/ashkeeper-llama-server",
+      "runtime/ashkeeper-whisper-cli",
+      "runtime/ashkeeper-sd-cli",
+      "runtime/ashkeeper-ace-lm",
+      "runtime/ashkeeper-ace-synth"
+    ],
+    "resources": ["runtime/Engines.txt", "runtime/ACE-Licenses.txt"]
+  }
+}

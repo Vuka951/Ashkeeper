@@ -15,7 +15,7 @@ export default function Starters({
       >
         Assistants
       </button>
-      {cinders.map((c) => (
+      {cinders.slice(0, 3).map((c) => (
         <button
           key={c.name}
           className={

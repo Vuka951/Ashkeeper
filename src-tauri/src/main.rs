@@ -118,6 +118,8 @@ fn main() {
             sound::chat_audio,
             studio::studio_status,
             studio::studio_install,
+            studio::song_ready,
+            studio::sing,
             studio::studio_render,
             studio::studio_save,
             studio::studio_history,

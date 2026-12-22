@@ -146,7 +146,10 @@ export default function MapAction({
             <div className="space-y-2 mt-3">
               <p>
                 {network.nodes.filter((n) => /^T /.test(n.label)).length}{" "}
-                junctions · {network.nodes.filter((n) => n.radius).length} rooms
+                junctions · {network.nodes.filter((n) => n.radius).length}{" "}
+                {network.nodes.filter((n) => n.radius).length === 1
+                  ? "room"
+                  : "rooms"}
                 · Click the map to move the selected point.
               </p>
               <Choice

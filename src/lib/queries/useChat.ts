@@ -202,7 +202,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
         return;
       }
       const media = original?.file ? file : selected;
-      const help = helpQuestion(body);
+      const help =
+        helpQuestion(body) ??
+        (cinder?.name === "Ashkeeper Expert" && !media ? body : undefined);
       const sections = help && !media ? guideMatches(help) : undefined;
       if (help && media && /^\/help\b/i.test(body)) {
         setError("Clear the attachment before asking the Ashkeeper guide.");
@@ -504,6 +506,48 @@ export function useChat(project?: Project, defaults: number[] = []) {
     retryQuestion("");
     setError("");
   }
+  function recordPlan(request: string, results: import("./creative").Output[]) {
+    const next = results[0]?.projectId;
+    const base = next ? undefined : active;
+    const uploads: { id: string; png: string }[] = [];
+    const messages: Message[] = [...(base?.messages ?? [])];
+    for (const [i, result] of results.entries()) {
+      const timestamp = Date.now();
+      const images = result.images?.map(({ png, ...image }) => {
+        if (temporary) return { ...image, png };
+        if (png) uploads.push({ id: image.id, png });
+        return image;
+      });
+      messages.push(
+        { role: "user", timestamp, content: i ? "Step " + (i + 1) : request },
+        {
+          role: "assistant",
+          timestamp,
+          tool: true,
+          images,
+          audio: result.audio,
+          content: result.content,
+          media: result.media,
+          map: result.map,
+        },
+      );
+    }
+    const chat: Chat = {
+      ...base,
+      id: base?.id ?? crypto.randomUUID(),
+      title: base?.title ?? request.slice(0, 65),
+      project: next ?? project?.id,
+      messages,
+    };
+    drafts.begin(chat.id)(true);
+    setActive(chat);
+    if (next) {
+      setBooks([]);
+      setInherit(true);
+      setCinder(null);
+    }
+    if (!temporary) persist.mutate({ chat, uploads });
+  }
   function recordTool(
     request: string,
     content: string,
@@ -532,6 +576,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     if (!temporary) persist.mutate({ chat: result, uploads: [] });
   }
   return {
+    recordPlan,
     recordTool,
     active,
     temporary,

@@ -7,7 +7,7 @@ import { ACTION, BUTTON } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 
 export const instructions =
-  "Rewrite the user's goal as a single short imperative sentence in English for the Ashkeeper app. Return only that sentence. Follow the closest example below, changing the details to match the user. If none applies, return NONE.\nNew campaign named Coast → Create a project called Coast\nHelp writing dialogue → Create an assistant that helps me write dialogue\nSwitch to Bard → Use assistant Bard\nAn overhead rocky path branching in a T → Generate a cave corridor with a T-junction\nA curving trail in the woods → Draw a winding forest path\nMy starred desert maps → Find my favourite desert maps\nMy saved songs → Show my favourite music\nKeep project materials visible → Show my workspace beside chat\nAccess image tools → Open Canvas\nAccess audio tools → Open Studio\nAccess books → Open Library\nGo to preferences → Open Settings";
+  "Rewrite the user's goal as one or more short imperative sentences separated by semicolons in English for the Ashkeeper app. Return only that sentence. Follow the closest example below, changing the details to match the user. If none applies, return NONE.\nMusic for an adventure → Compose adventure music\nSinging → Generate a song with vocals\nRain foley → Generate a sound effect of rain\nA painting of a tower → Generate an image of a tower\nNew campaign named Coast → Create a project called Coast\nHelp writing dialogue → Create an assistant that helps me write dialogue\nSwitch to Bard → Use assistant Bard\nAn overhead rocky path branching in a T → Generate a cave corridor with a T-junction\nA curving trail in the woods → Draw a winding forest path\nMy starred desert maps → Find my favourite desert maps\nMy saved songs → Show my favourite music\nKeep project materials visible → Show my workspace beside chat\nAccess image tools → Open Canvas\nAccess audio tools → Open Studio\nAccess books → Open Library\nGo to preferences → Open Settings";
 export default function SuggestAction({
   request,
   model,
@@ -29,7 +29,7 @@ export default function SuggestAction({
       let value = "";
       const { instructions: _, ...settings } = readProfile(model);
       const complete = await reply({
-        settings: { ...settings, max_tokens: 96, temperature: 0 },
+        settings: { ...settings, max_tokens: 256, temperature: 0 },
         model,
         thinking: false,
         messages: [

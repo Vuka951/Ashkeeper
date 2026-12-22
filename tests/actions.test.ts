@@ -79,3 +79,20 @@ test("Two connected Ts ending at a large room survive edits", () => {
     editMap("Make the second junction further away", [m])?.network?.nodes[3].y,
   ).toBeGreaterThan(m.network.nodes[3].y);
 });
+import { steps } from "../src/lib/utils/plan";
+test("Chat music, SFX and vocals", () => {
+  expect(
+    steps(
+      "Generate a 30 second song with vocals. Lyrics: Sing a song\nMake me smile",
+    )?.[0],
+  ).toMatchObject({
+    type: "song",
+    lyrics: "Sing a song\nMake me smile",
+    seconds: 30,
+  });
+  expect(
+    steps(
+      "Create a project called Coast; generate a cave map with eight rooms; write an introduction; compose music; generate a sound effect of wind",
+    )?.map((t) => t.type),
+  ).toEqual(["project", "map", "text", "music", "sfx"]);
+});

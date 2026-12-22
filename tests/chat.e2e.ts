@@ -347,6 +347,9 @@ test.beforeEach(async ({ page }) => {
                 ),
               );
               return;
+            case "song_ready":
+              return true;
+            case "sing":
             case "studio_render": {
               localStorage.setItem("take", JSON.stringify(args.request));
               if (localStorage.getItem("waitStudio"))
@@ -4662,7 +4665,7 @@ for (const width of [580, 1440]) {
     await send(
       "Generate a cave corridor with a T-junction. + that leads to anothe T junction and then to a big room",
     );
-    await expect(d.getByText(/2 junctions · 1 rooms/)).toBeVisible();
+    await expect(d.getByText(/2 junctions · 1 room/)).toBeVisible();
     await checkFormControls(d);
     await d.getByLabel("Edit point").focus();
     await checkFormControls(d);
@@ -4700,5 +4703,39 @@ for (const width of [580, 1440]) {
         () => JSON.parse(localStorage.getItem("projects")!).length,
       ),
     ).toBe(1);
+  });
+}
+for (const width of [580, 1440]) {
+  test("Chat media at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    const send = async (q: string) => {
+      await input.fill(q);
+      await input.press("Enter");
+    };
+    const d = page.getByRole("dialog");
+    await send("Generate a song with vocals about caves. Lyrics: Walk with me");
+    await checkFormControls(d);
+    await d.getByRole("textbox", { name: "Lyrics", exact: true }).focus();
+    await checkFormControls(d);
+    await expect(
+      d.getByRole("textbox", { name: "Lyrics", exact: true }),
+    ).toHaveValue("Walk with me");
+    await d.getByRole("button", { name: "Generate", exact: true }).click();
+    await expect(page.getByLabel("Generated audio")).toBeVisible();
+    await expect(page.getByText("Save and open locally")).toBeVisible();
+    await send(
+      "Generate an image of a forest and then compose 10 seconds of music and generate a sound effect of thunder",
+    );
+    await expect(d.getByText("Review plan")).toBeVisible();
+    await d.getByRole("button", { name: "Run plan" }).click();
+    await expect(
+      page.getByRole("img", { name: /Generate an image of a forest/ }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Generated audio")).toHaveCount(3);
+    await expect(page.getByText("Save and open locally")).toHaveCount(4);
   });
 }

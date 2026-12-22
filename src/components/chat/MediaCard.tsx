@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
+import { BUTTON } from "../../lib/constants/styles";
+import type { Message } from "../../lib/types/chat";
+import Sheet from "../shared/Sheet";
+
+export default function MediaCard({
+  chat,
+  message,
+  eager,
+  temporary,
+}: {
+  chat: string;
+  message: Message;
+  eager: boolean;
+  temporary: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, show] = useState(false),
+    [large, expand] = useState(false);
+  const [url, set] = useState("");
+  const m = message.media!,
+    audio = m.kind === "audio",
+    picture = message.images?.[0];
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        show(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const data = useQuery({
+    enabled: visible || eager,
+    queryKey: ["chat-result", chat, m.kind, m.id, picture?.id],
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: 2,
+    queryFn: async () => {
+      if (!audio) {
+        const image =
+          picture?.png ??
+          (await invoke<string>("chat_image", { chat, id: picture?.id }));
+        if (!image) throw Error("Waiting for the chat image");
+        return image;
+      }
+      return await invoke<ArrayBuffer>(
+        temporary ? "studio_audio" : "chat_audio",
+        { chat, id: m.id },
+      );
+    },
+  });
+  useEffect(() => {
+    if (!data.data || typeof data.data === "string") return;
+    const src = URL.createObjectURL(
+      new Blob([data.data], { type: "audio/wav" }),
+    );
+    set(src);
+    return () => URL.revokeObjectURL(src);
+  }, [data.data]);
+  const save = useMutation({
+    mutationFn: async (launch: boolean) => {
+      const bytes = data.data!;
+      const encoded =
+        typeof bytes === "string"
+          ? bytes
+          : await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(reader.error);
+              reader.onload = () =>
+                resolve(String(reader.result).split(",")[1]);
+              reader.readAsDataURL(new Blob([bytes]));
+            });
+      return invoke<boolean>("export_media", {
+        kind: audio ? "wav" : "png",
+        data: encoded,
+        launch,
+      });
+    },
+  });
+  const src =
+    typeof data.data === "string"
+      ? "data:image/png;base64," + data.data
+      : picture?.thumb;
+  return (
+    <div ref={ref} className="space-y-2 min-h-16">
+      {data.error && (
+        <p role="alert">Could not load saved media. {String(data.error)}</p>
+      )}
+      {audio
+        ? url && (
+            <audio
+              aria-label="Generated audio"
+              controls
+              preload="metadata"
+              className="w-full"
+              src={url}
+            />
+          )
+        : src && (
+            <button className="cursor-zoom-in" onClick={() => expand(true)}>
+              <img className="max-h-96 rounded-lg" src={src} alt={m.prompt} />
+            </button>
+          )}
+      {large && (
+        <Sheet
+          title="Generated image"
+          description={m.prompt}
+          wide
+          close={() => expand(false)}
+        >
+          <img src={src} className="w-full" alt={m.prompt} />
+        </Sheet>
+      )}
+      <div className="flex flex-wrap gap-4 text-ember">
+        <button
+          className={BUTTON + " min-h-control"}
+          disabled={!data.data || save.isPending}
+          onClick={() => save.mutate(false)}
+        >
+          Save {audio ? "WAV" : "PNG"}
+        </button>
+        <button
+          className={BUTTON + " min-h-control"}
+          disabled={!data.data || save.isPending}
+          onClick={() => save.mutate(true)}
+        >
+          Save and open locally
+        </button>
+        <span className="self-center text-caption text-muted">
+          Seed {m.seed}
+        </span>
+      </div>
+      {save.error && <p role="alert">{String(save.error)}</p>}
+    </div>
+  );
+}

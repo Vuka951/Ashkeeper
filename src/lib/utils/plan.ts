@@ -1,0 +1,84 @@
+export type Task = {
+  type: "image" | "music" | "sfx" | "song" | "text" | "map" | "project";
+  prompt: string;
+  seconds: number;
+  lyrics?: string;
+  language?: string;
+};
+export function steps(text: string): Task[] | undefined {
+  const input = text
+    .trim()
+    .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, "");
+  if (
+    !/^(?:generate|create|draw|compose|paint|render|make|write|build|produce|sing|play|start|set up)\b/i.test(
+      input,
+    )
+  )
+    return;
+  if (
+    /^(?:create|make|build|set up) (?:me )?(?:an? |my )?(?:new )?(?:assistant|cinder)\b/i.test(
+      input,
+    )
+  )
+    return;
+  const [head, ...lyrics] = input.split(/\blyrics\s*:\s*/i);
+  const parts = head.split(
+    /(?:[.;,]\s*|\s+(?:and then|then|and|plus)\s+|\n+)(?=(?:generate|create|draw|compose|paint|render|make|write|build|produce|sing|play|start|set up)\b)/i,
+  );
+  if (lyrics.length)
+    parts[parts.length - 1] += " Lyrics: " + lyrics.join(" Lyrics: ");
+  const out: Task[] = [];
+  for (const raw of parts) {
+    const [q, ...rest] = raw.split(/\blyrics\s*:\s*/i);
+    const prompt = q.trim();
+    const seconds = Number(q.match(/\b(\d+)[ -]?(?:s|secs?|seconds?)\b/i)?.[1]);
+    const type = /\b(?:project|campaign) (?:named|called)\b/i.test(q)
+      ? "project"
+      : /^(?:write)\b/i.test(q) ||
+          /\b(?:poem|story|description|script|prompt|lyrics|npcs?|characters? for)\b/i.test(
+            q,
+          )
+        ? "text"
+        : /\b(?:song|sing|singing|sung|vocals?)\b/i.test(q) || rest.length
+          ? "song"
+          : /\b(?:sound effects?|sfx|sounds?|noises?|foley|soundscapes?)\b/i.test(
+                q,
+              )
+            ? "sfx"
+            : /\b(?:music|soundtrack|instrumental|melody|beat|jingle|composition|tune|score|audio)\b/i.test(
+                  q,
+                )
+              ? "music"
+              : /\b(?:map|corr?idor|forest path|t[- ]junction)\b/i.test(q)
+                ? "map"
+                : /^(?:draw|paint|render)\b/i.test(q) ||
+                    /\b(?:image|picture|portrait|artwork|photo|illustration|painting|wallpaper)\b/i.test(
+                      q,
+                    )
+                  ? "image"
+                  : undefined;
+    if (!type) return;
+    out.push({
+      type,
+      prompt,
+      seconds: Math.min(
+        120,
+        Math.max(
+          type === "song" ? 10 : 1,
+          seconds ||
+            (type === "music"
+              ? 20
+              : type === "sfx"
+                ? 5
+                : type === "song"
+                  ? 30
+                  : 1),
+        ),
+      ),
+      lyrics: rest.join(" lyrics: ").trim() || undefined,
+    });
+  }
+  if (out.length === 1 && ["text", "project", "map"].includes(out[0].type))
+    return;
+  return out;
+}

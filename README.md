@@ -14,6 +14,11 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+Ask for “Generate an image of a forest”, “Compose 20 seconds of cave music”, “Generate a sound effect of thunder” or “Generate a 30 second song with vocals. Lyrics: …”. You can draft lyrics with the local chat model. Review the steps, then generate. Use semicolons to combine commands. Results play or display in chat. **Save and open locally** exports to a chosen file. Standard chats keep media copies. Temporary chats still create Studio and Canvas history entries.
+
+The optional Apple Silicon singing build uses [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp/tree/dea01b490beb0a58dfd6d4b8d37bfb8392236176) and [ACE-Step GGUF weights](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF). With the standard engines ready, Git and CMake installed, run `bash scripts/ace-macos.sh`, `bash scripts/ace-weights.sh` (3.28 GB), then `npm run tauri -- build --config src-tauri/ace.json --bundles app`. The 0.6B song planner runs before the Q4 Turbo synthesizer to limit memory use. Lyrics and singing quality vary by seed and duration. Weights stay in the application support directory under studio/ace.
+
+
 Try “Generate a cave corridor with a T-junction that leads to another T junction and then to a big room”. Review the connected layout, choose a point and click the map to move it. **Done** records an editable version in the chat. Ask “Add a lake”, “Add glowing mushrooms” or “Make the corridors narrower”. Open an earlier map to revise or export a player view, GM view, floor mask or transparent floor. Canvas favourites store rendered images. The chat retains the layout.
 
 Start in chat. For an unfamiliar request, type `/do` followed by your goal. The selected local model can suggest one supported action. Review it and choose **Use in chat** to edit it before sending. Suggestions and document contents cannot trigger actions on their own.

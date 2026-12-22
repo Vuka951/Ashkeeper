@@ -67,7 +67,10 @@ pub(crate) fn executable(name: &str) -> Option<PathBuf> {
         .ok()
         .and_then(|p| p.parent().map(PathBuf::from))
     {
-        if matches!(name, "llama-server" | "whisper-cli" | "sd-cli") {
+        if matches!(
+            name,
+            "llama-server" | "whisper-cli" | "sd-cli" | "ace-synth" | "ace-lm"
+        ) {
             let bundled = home.join(format!("ashkeeper-{exe}"));
             if bundled.is_file() {
                 return Some(bundled);

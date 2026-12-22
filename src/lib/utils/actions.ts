@@ -1,3 +1,4 @@
+import { steps, type Task } from "./plan";
 import { networkFor, type MapRecipe } from "./maps";
 import type { Cinder } from "../types/chat";
 export type MediaSearch = {
@@ -9,6 +10,7 @@ export type MediaSearch = {
   workspace: boolean;
 };
 export type ChatAction =
+  | { kind: "plan"; tasks: Task[] }
   | MediaSearch
   | { kind: "suggest"; request: string }
   | MapRecipe
@@ -22,6 +24,8 @@ function clean(s: string) {
 export function chatAction(text: string): ChatAction | undefined {
   if (/^\/do\s+/i.test(text.trim()))
     return { kind: "suggest", request: text.trim().slice(4).trim() };
+  const tasks = steps(text);
+  if (tasks) return { kind: "plan", tasks };
   const q = text
     .trim()
     .replace(/[.!?]$/, "")

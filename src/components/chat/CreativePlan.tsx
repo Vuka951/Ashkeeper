@@ -1,0 +1,260 @@
+import { useState, useRef } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { stop } from "../../lib/queries/desktop";
+import { runTask, write, type Output } from "../../lib/queries/creative";
+import type { Task } from "../../lib/utils/plan";
+import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
+import Sheet from "../shared/Sheet";
+
+export default function CreativePlan({
+  tasks,
+  model,
+  project,
+  close,
+  finish,
+}: {
+  tasks: Task[];
+  model?: string;
+  project?: string;
+  close: () => void;
+  finish: (results: Output[]) => void;
+}) {
+  const client = useQueryClient();
+  const [list, set] = useState(tasks);
+  const [completed, update] = useState<Output[]>([]);
+  const [current, focus] = useState(0);
+  const cancel = useRef(false);
+  function change(i: number, fields: Partial<Task>) {
+    set(list.map((s, j) => (i === j ? { ...s, ...fields } : s)));
+  }
+  const draft = useMutation({
+    mutationFn: async (i: number) => ({
+      i,
+      lyrics: await write(
+        model,
+        "Write only original singable lyrics. Use short lines and [Verse] and [Chorus] tags. No title or commentary. Limit the lyrics to " +
+          Math.ceil(list[i].seconds / 3) +
+          " lines.",
+        list[i].prompt,
+      ),
+    }),
+    onSuccess: ({ i, lyrics }) => change(i, { lyrics }),
+  });
+  const run = useMutation({
+    mutationFn: async () => {
+      cancel.current = false;
+      const results = [...completed];
+      for (let i = results.length; i < list.length; i++) {
+        focus(i);
+        if (cancel.current) throw Error("Paused between steps.");
+        const task = list[i];
+        const result = await runTask(
+          task,
+          results[0]?.projectId ?? project,
+          model,
+          results
+            .map((r) => r.content)
+            .join("\n")
+            .slice(-5000),
+        );
+        results.push(result);
+        update([...results]);
+        if (result.projectId)
+          await client.invalidateQueries({ queryKey: ["projects"] });
+      }
+      return results;
+    },
+    onSuccess: (results) => {
+      for (const key of [
+        "studio-history",
+        "canvas-history",
+        "workspace-images",
+      ])
+        void client.invalidateQueries({ queryKey: [key] });
+      finish(results);
+    },
+  });
+  const pending = run.isPending || draft.isPending;
+  function back() {
+    if (pending) return;
+    if (completed.length) finish(completed);
+    else close();
+  }
+  const invalid =
+    list.length > 12 ||
+    list.filter((t) => t.type === "image").length > 4 ||
+    list.some(
+      (t, i) =>
+        !t.prompt.trim() ||
+        !Number.isInteger(t.seconds) ||
+        t.seconds < 1 ||
+        t.seconds > 120 ||
+        (t.type === "song" &&
+          (t.seconds < 10 || !/^([a-z]{2})$/.test(t.language ?? "en"))) ||
+        (t.type === "project" && i > 0) ||
+        (t.type === "song" && !t.lyrics?.trim()),
+    );
+  return (
+    <Sheet
+      title={list.length > 1 ? "Review plan" : "Generate in chat"}
+      description="Check the steps before running. Media goes to local history, including in temporary chats. Completed work is kept if you stop."
+      close={back}
+    >
+      <div className="space-y-4 text-sm">
+        {list.map((task, i) => (
+          <fieldset
+            key={i}
+            disabled={pending || i < completed.length}
+            className="space-y-2 min-w-0 border-b border-line pb-3"
+          >
+            <legend className="font-medium text-ember">
+              {i + 1} · {task.type}{" "}
+              {completed[i]
+                ? "✓"
+                : run.isPending && i === current
+                  ? "· Running…"
+                  : ""}
+            </legend>
+            <label className="block">
+              Step {i + 1} prompt
+              <textarea
+                className={LABELED_FIELD}
+                value={task.prompt}
+                onChange={(e) => change(i, { prompt: e.target.value })}
+              />
+            </label>
+            {["sfx", "song", "music"].includes(task.type) && (
+              <>
+                <div className="flex gap-2">
+                  <label className="flex-1">
+                    Audio model
+                    <select
+                      className={LABELED_FIELD}
+                      value={task.type}
+                      onChange={(e) =>
+                        change(i, {
+                          type: e.target.value as Task["type"],
+                          seconds: Math.max(
+                            e.target.value === "song" ? 10 : 1,
+                            task.seconds,
+                          ),
+                        })
+                      }
+                    >
+                      <option value="sfx">Stable Audio · SFX</option>
+                      <option value="music">Stable Audio · Music</option>
+                      <option value="song">ACE-Step · Vocals</option>
+                    </select>
+                  </label>
+                  <label className="w-24">
+                    Seconds
+                    <input
+                      className={LABELED_FIELD}
+                      type="number"
+                      min={task.type === "song" ? 10 : 1}
+                      max={120}
+                      value={task.seconds || ""}
+                      onChange={(e) =>
+                        change(i, { seconds: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                </div>
+                {task.type === "song" && (
+                  <>
+                    <label className="block">
+                      Lyrics
+                      <textarea
+                        maxLength={4000}
+                        className={LABELED_FIELD}
+                        value={task.lyrics ?? ""}
+                        onChange={(e) => change(i, { lyrics: e.target.value })}
+                      />
+                    </label>
+                    <div className="flex gap-3">
+                      <label className="flex-1">
+                        Language code
+                        <input
+                          className={LABELED_FIELD}
+                          maxLength={2}
+                          value={task.language ?? "en"}
+                          onChange={(e) =>
+                            change(i, {
+                              language: e.target.value.toLowerCase(),
+                            })
+                          }
+                        />
+                      </label>
+                      <button
+                        className={
+                          BUTTON + " text-ember self-end min-h-control"
+                        }
+                        disabled={!model}
+                        onClick={() => draft.mutate(i)}
+                      >
+                        Draft lyrics locally
+                      </button>
+                    </div>
+                    <p className="text-muted">
+                      Experimental singing. Try 30 seconds. Vocals and words may
+                      vary.
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+            {list.length > 1 && (
+              <button
+                className={BUTTON}
+                onClick={() => set(list.filter((_, j) => i !== j))}
+              >
+                Remove step
+              </button>
+            )}
+          </fieldset>
+        ))}
+        {(run.error || draft.error) && (
+          <p role="alert" className="text-danger">
+            {String(run.error || draft.error)}
+          </p>
+        )}
+        {invalid && (
+          <p>
+            Complete each prompt and song lyrics. Use up to 12 steps, four
+            images and one new project at the start.
+          </p>
+        )}
+        <div className="flex gap-4">
+          {pending ? (
+            <button
+              className={ACTION}
+              onClick={() => {
+                cancel.current = true;
+                void stop();
+              }}
+            >
+              Stop generation
+            </button>
+          ) : (
+            <>
+              <button
+                className={ACTION}
+                disabled={invalid}
+                onClick={() => run.mutate()}
+              >
+                {run.error
+                  ? "Retry remaining"
+                  : list.length > 1
+                    ? "Run plan"
+                    : "Generate"}
+              </button>
+              <button className={BUTTON} onClick={back}>
+                {completed.length ? "Keep completed steps" : "Cancel"}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  );
+}

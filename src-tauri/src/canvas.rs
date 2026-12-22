@@ -627,10 +627,14 @@ pub async fn upscale(
     else {
         return Ok(false);
     };
-    export_media(STANDARD.encode(bytes), "png".into()).await
+    export_media(STANDARD.encode(bytes), "png".into(), None).await
 }
 #[tauri::command]
-pub async fn export_media(data: String, kind: String) -> Result<bool, String> {
+pub async fn export_media(
+    data: String,
+    kind: String,
+    launch: Option<bool>,
+) -> Result<bool, String> {
     if !matches!(
         kind.as_str(),
         "png" | "jpeg" | "webp" | "wav" | "aiff" | "json" | "txt" | "md"
@@ -651,6 +655,22 @@ pub async fn export_media(data: String, kind: String) -> Result<bool, String> {
         return Err(format!("Save with a .{kind} extension."));
     }
     file.write(&bytes).await.map_err(|e| e.to_string())?;
+    if launch == Some(true) && matches!(kind.as_str(), "wav" | "png") {
+        #[cfg(target_os = "macos")]
+        let mut opener = std::process::Command::new("/usr/bin/open");
+        #[cfg(target_os = "linux")]
+        let mut opener = std::process::Command::new("xdg-open");
+        #[cfg(target_os = "windows")]
+        let mut opener = std::process::Command::new("explorer.exe");
+        #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+        {
+            let path = file.path().to_owned();
+            tauri::async_runtime::spawn_blocking(move || opener.arg(path).status())
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
+        }
+    }
     Ok(true)
 }
 #[tauri::command]

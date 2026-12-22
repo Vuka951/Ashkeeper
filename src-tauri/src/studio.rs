@@ -490,3 +490,175 @@ mod tests {
         }
     }
 }
+
+fn song_models(store: &Store) -> std::path::PathBuf {
+    store.0.join("studio/ace")
+}
+#[tauri::command]
+pub fn song_ready(store: State<Store>) -> bool {
+    crate::engine::executable("ace-synth").is_some()
+        && [
+            "acestep-v15-turbo-Q4_K_M.gguf",
+            "vae-BF16.gguf",
+            "Qwen3-Embedding-0.6B-Q8_0.gguf",
+        ]
+        .iter()
+        .all(|n| song_models(&store).join(n).is_file())
+}
+// The Studio timeline uses a fixed stereo PCM16 format. ACE-Step emits 48 kHz.
+fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
+    if data.len() < 48
+        || !data.starts_with(b"RIFF")
+        || &data[8..16] != b"WAVEfmt "
+        || data[20..28] != [1, 0, 2, 0, 128, 187, 0, 0]
+        || data[34..36] != [16, 0]
+    {
+        return Err("Expected 48 kHz stereo PCM from ACE-Step.".into());
+    }
+    let mut pos = 12;
+    let bytes = loop {
+        if pos + 8 > data.len() {
+            return Err("Missing audio samples.".into());
+        }
+        let n = u32::from_le_bytes(data[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        if pos + 8 + n > data.len() {
+            return Err("Incomplete song.".into());
+        }
+        if &data[pos..pos + 4] == b"data" {
+            break &data[pos + 8..pos + 8 + n];
+        }
+        pos += 8 + n + n % 2;
+    };
+    let frames = bytes.len() / 4;
+    if frames < 48000 || frames.abs_diff(seconds as usize * 48000) > 48000 {
+        return Err("Unexpected song duration.".into());
+    }
+    let len = seconds * 44100 * 4;
+    let mut out = Vec::with_capacity(len as usize + 44);
+    out.extend(b"RIFF");
+    out.extend((36 + len).to_le_bytes());
+    out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    out.extend(44100u32.to_le_bytes());
+    out.extend(176400u32.to_le_bytes());
+    out.extend(b"\x04\0\x10\0data");
+    out.extend(len.to_le_bytes());
+    for i in 0..seconds as usize * 44100 {
+        let a = i * 160 / 147;
+        let t = (i * 160 % 147) as i32;
+        for channel in [0, 2] {
+            let sample = |j: usize| {
+                if j >= frames {
+                    0
+                } else {
+                    let k = j * 4 + channel;
+                    i16::from_le_bytes([bytes[k], bytes[k + 1]]) as i32
+                }
+            };
+            out.extend((((sample(a) * (147 - t) + sample(a + 1) * t) / 147) as i16).to_le_bytes())
+        }
+    }
+    Ok(out)
+}
+#[tauri::command]
+pub async fn sing(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    mut request: Request,
+    lyrics: String,
+    language: String,
+) -> Result<Option<Take>, String> {
+    request.validate()?;
+    if !(10..=120).contains(&request.seconds)
+        || lyrics.trim().is_empty()
+        || lyrics.len() > 8000
+        || language.len() != 2
+        || !language.chars().all(|c| c.is_ascii_lowercase())
+    {
+        return Err("Use 10–120 seconds, lyrics and a two-letter language code.".into());
+    }
+    let exe = crate::engine::executable("ace-synth")
+        .ok_or("Install the optional ACE-Step engine first.")?;
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let json = serde_json::json!({"caption":request.prompt,"lyrics":lyrics,"duration":request.seconds,"seed":request.seed,"lm_seed":request.seed,"bpm":110,"keyscale":"C major","timesignature":"4","vocal_language":language,"inference_steps":8,"shift":3.0,"guidance_scale":1.0,"output_format":"wav16","synth_model":"acestep-v15-turbo-Q4_K_M.gguf"});
+    std::fs::write(dir.path().join("song.json"), json.to_string()).map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
+    let wav = engine
+        .with_canvas(async {
+            let planner = crate::engine::executable("ace-lm").filter(|_| {
+                song_models(&store)
+                    .join("acestep-5Hz-lm-0.6B-Q8_0.gguf")
+                    .is_file()
+            });
+            let planned = planner.is_some();
+            if let Some(binary) = planner {
+                let status = tokio::time::timeout(
+                    Duration::from_secs(300),
+                    Command::new(binary)
+                        .current_dir(dir.path())
+                        .arg("--models")
+                        .arg(song_models(&store))
+                        .args(["--request", "song.json"])
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .kill_on_drop(true)
+                        .status(),
+                )
+                .await
+                .map_err(|_| "Song planning timed out.")?
+                .map_err(|e| e.to_string())?;
+                if !status.success() {
+                    return Err("ACE-Step could not plan the song. Try shorter lyrics.".into());
+                }
+            }
+            let child = Command::new(exe)
+                .current_dir(dir.path())
+                .arg("--models")
+                .arg(song_models(&store))
+                .args([
+                    "--request",
+                    if planned { "song0.json" } else { "song.json" },
+                ])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            let status = tokio::time::timeout(Duration::from_secs(900), child.wait_with_output())
+                .await
+                .map_err(|_| "Song generation timed out.")?
+                .map_err(|e| e.to_string())?;
+            if !status.status.success() {
+                return Err(
+                    "ACE-Step stopped. Check the installed weights and try a shorter song.".into(),
+                );
+            }
+            let data =
+                tokio::fs::read(
+                    dir.path()
+                        .join(if planned { "song00.wav" } else { "song0.wav" }),
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            studio_pcm(&data, request.seconds)
+        })
+        .await?;
+    request.kind = Kind::Music;
+    if let Some(data) = wav {
+        remember(&store, request, start.elapsed().as_secs_f64(), &data).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+#[test]
+fn accepts_ace_pcm() {
+    let mut wav = vec![0; 44 + 48000 * 4];
+    wav[..4].copy_from_slice(b"RIFF");
+    wav[8..16].copy_from_slice(b"WAVEfmt ");
+    wav[16..20].copy_from_slice(&16u32.to_le_bytes());
+    wav[20..28].copy_from_slice(&[1, 0, 2, 0, 128, 187, 0, 0]);
+    wav[34..40].copy_from_slice(b"\x10\0data");
+    wav[40..44].copy_from_slice(&192000u32.to_le_bytes());
+    assert_eq!(studio_pcm(&wav, 1).unwrap().len(), 176444);
+    assert!(studio_pcm(&wav[..45], 1).is_err());
+}

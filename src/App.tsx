@@ -1,3 +1,4 @@
+const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
 import { cinders } from "./lib/constants/cinders";
@@ -993,6 +994,19 @@ export default function App() {
                       input.current?.focus();
                     }
               }
+            />
+          )}
+          {panel === "action" && action?.kind === "plan" && (
+            <CreativePlan
+              tasks={action.tasks}
+              project={project?.id}
+              model={ready.data ? model?.id : undefined}
+              close={close}
+              finish={(results) => {
+                if (results[0]?.projectId) activate(results[0].projectId);
+                chat.recordPlan(chat.text, results);
+                close();
+              }}
             />
           )}
           {panel === "action" && action?.kind === "suggest" && model && (
