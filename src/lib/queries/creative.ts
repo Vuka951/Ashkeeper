@@ -157,6 +157,54 @@ export async function runTask(
       prompt +
       (song ? "\n\n" + t.lyrics : ""),
     audio: [{ ...request, id: take.id, analysis: "" }],
-    media: { kind: "audio", id: take.id, prompt, seed },
+    media: {
+      kind: "audio",
+      id: take.id,
+      prompt,
+      seed,
+      lyrics: song ? t.lyrics : undefined,
+    },
   };
+}
+
+export type PlanRecord = { request: string; tasks: Task[]; done: Output[] };
+export function checkpoint(
+  request: string,
+  tasks: Task[],
+  results: Output[],
+): PlanRecord {
+  return {
+    request,
+    tasks,
+    done: results.map((r) => ({
+      ...r,
+      images: r.images?.map((image) => ({ ...image, png: undefined })),
+    })),
+  };
+}
+export async function restorePlan(record: PlanRecord) {
+  const done: Output[] = [];
+  for (const result of record.done) {
+    const id = result.media?.id;
+    if (id && result.images?.length) {
+      const png = await invoke<string>("canvas_image", { id }).catch(
+        () => null,
+      );
+      done.push(
+        png
+          ? { ...result, images: [{ ...result.images[0], png }] }
+          : { content: result.content + " (image no longer in history)" },
+      );
+    } else if (id && result.audio?.length) {
+      const available = await invoke<ArrayBuffer>("studio_audio", { id }).catch(
+        () => null,
+      );
+      done.push(
+        available
+          ? result
+          : { content: result.content + " (recording no longer in history)" },
+      );
+    } else done.push(result);
+  }
+  return { ...record, done };
 }

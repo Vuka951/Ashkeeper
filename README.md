@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Read the 0.63–0.66 feature guide and known limits](docs/releases-063-066.md).
+
 Ask for “Generate an image of a forest”, “Compose 20 seconds of cave music”, “Generate a sound effect of thunder” or “Generate a 30 second song with vocals. Lyrics: …”. You can draft lyrics with the local chat model. Review the steps, then generate. Use semicolons to combine commands. Results play or display in chat. **Save and open locally** exports to a chosen file. Standard chats keep media copies. Temporary chats still create Studio and Canvas history entries.
 
 The optional Apple Silicon singing build uses [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp/tree/dea01b490beb0a58dfd6d4b8d37bfb8392236176) and [ACE-Step GGUF weights](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF). With the standard engines ready, Git and CMake installed, run `bash scripts/ace-macos.sh`, `bash scripts/ace-weights.sh` (3.28 GB), then `npm run tauri -- build --config src-tauri/ace.json --bundles app`. The 0.6B song planner runs before the Q4 Turbo synthesizer to limit memory use. Lyrics and singing quality vary by seed and duration. Weights stay in the application support directory under studio/ace.

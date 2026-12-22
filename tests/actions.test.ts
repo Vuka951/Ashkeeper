@@ -96,3 +96,24 @@ test("Chat music, SFX and vocals", () => {
     )?.map((t) => t.type),
   ).toEqual(["project", "map", "text", "music", "sfx"]);
 });
+
+import { lyricSubtitles } from "../src/lib/utils/plan";
+test("Estimated lyrics ignore section markers and end at clip length", () => {
+  expect(lyricSubtitles("[Verse]\nMorning\n\n[Chorus]\nNight", 65)).toBe(
+    "1\n00:00:00,000 --> 00:00:32,500\nMorning\n\n2\n00:00:32,500 --> 00:01:05,000\nNight\n",
+  );
+});
+
+import { forAssistant } from "../src/lib/queries/memory";
+test("Assistant notes are excluded from other and general prompts", () => {
+  const note = {
+    text: "Song in C major",
+    project: null,
+    id: 1,
+    tag: "High · @only Composer",
+  };
+  expect(forAssistant(note)).toBe(false);
+  expect(forAssistant(note, "Artist")).toBe(false);
+  expect(forAssistant(note, "composer")).toBe(true);
+  expect(forAssistant({ ...note, tag: "Style" })).toBe(true);
+});

@@ -1,19 +1,31 @@
 import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stop } from "../../lib/queries/desktop";
-import { runTask, write, type Output } from "../../lib/queries/creative";
+import { writeWork } from "../../lib/queries/work";
+import {
+  checkpoint,
+  runTask,
+  write,
+  type Output,
+} from "../../lib/queries/creative";
 import type { Task } from "../../lib/utils/plan";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  request,
+  scope,
+  restored,
   model,
   project,
   close,
   finish,
 }: {
   tasks: Task[];
+  request: string;
+  scope?: string;
+  restored?: Output[];
   model?: string;
   project?: string;
   close: () => void;
@@ -21,7 +33,7 @@ export default function CreativePlan({
 }) {
   const client = useQueryClient();
   const [list, set] = useState(tasks);
-  const [completed, update] = useState<Output[]>([]);
+  const [completed, update] = useState<Output[]>(restored ?? []);
   const [current, focus] = useState(0);
   const cancel = useRef(false);
   function change(i: number, fields: Partial<Task>) {
@@ -44,6 +56,13 @@ export default function CreativePlan({
     mutationFn: async () => {
       cancel.current = false;
       const results = [...completed];
+      const save = async () => {
+        if (scope === undefined) return;
+        const record = checkpoint(request, list, results);
+        await writeWork(scope, "pending-plan", record);
+        client.setQueryData(["pending-plan", scope], record);
+      };
+      await save();
       for (let i = results.length; i < list.length; i++) {
         focus(i);
         if (cancel.current) throw Error("Paused between steps.");
@@ -59,6 +78,7 @@ export default function CreativePlan({
         );
         results.push(result);
         update([...results]);
+        await save();
         if (result.projectId)
           await client.invalidateQueries({ queryKey: ["projects"] });
       }
@@ -77,8 +97,22 @@ export default function CreativePlan({
   const pending = run.isPending || draft.isPending;
   function back() {
     if (pending) return;
+    if (restored && !run.isSuccess && !run.error) {
+      close();
+      return;
+    }
     if (completed.length) finish(completed);
-    else close();
+    else {
+      if (
+        scope !== undefined &&
+        !restored &&
+        client.getQueryData(["pending-plan", scope])
+      )
+        void writeWork(scope, "pending-plan", null)
+          .then(() => client.setQueryData(["pending-plan", scope], null))
+          .catch(() => {});
+      close();
+    }
   }
   const invalid =
     list.length > 12 ||
@@ -225,6 +259,13 @@ export default function CreativePlan({
           </p>
         )}
         <div className="flex gap-4">
+          {scope !== undefined &&
+            !pending &&
+            (completed.length > 0 || !!run.error) && (
+              <button className={BUTTON + " min-h-control"} onClick={close}>
+                Pause and resume later
+              </button>
+            )}
           {pending ? (
             <button
               className={ACTION}
@@ -242,14 +283,20 @@ export default function CreativePlan({
                 disabled={invalid}
                 onClick={() => run.mutate()}
               >
-                {run.error
-                  ? "Retry remaining"
-                  : list.length > 1
-                    ? "Run plan"
-                    : "Generate"}
+                {completed.length === list.length
+                  ? "Save completed steps"
+                  : run.error
+                    ? "Retry remaining"
+                    : list.length > 1
+                      ? "Run plan"
+                      : "Generate"}
               </button>
               <button className={BUTTON} onClick={back}>
-                {completed.length ? "Keep completed steps" : "Cancel"}
+                {restored && !run.error
+                  ? "Leave paused"
+                  : completed.length
+                    ? "Keep completed steps"
+                    : "Cancel"}
               </button>
             </>
           )}

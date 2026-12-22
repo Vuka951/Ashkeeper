@@ -1,3 +1,6 @@
+import { restorePlan, type PlanRecord } from "./lib/queries/creative";
+import { readWork, writeWork } from "./lib/queries/work";
+import { useMutation } from "@tanstack/react-query";
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
@@ -238,9 +241,50 @@ export default function App() {
     close();
     showShelf(search);
   }
+  const scope = project?.id ?? "";
+  const [recovered, recover] = useState<PlanRecord>();
+  const pendingPlan = useQuery({
+    queryKey: ["pending-plan", scope],
+    enabled: !chat.temporary,
+    queryFn: () => readWork<PlanRecord>(scope, "pending-plan"),
+    staleTime: Infinity,
+  });
+  const resume = useMutation({
+    mutationFn: async (discard: boolean) => {
+      if (discard) {
+        await writeWork(scope, "pending-plan", null);
+        await pendingPlan.refetch();
+        return;
+      }
+      const r = pendingPlan.data!;
+      if (chat.text.trim() && chat.text !== r.request)
+        throw Error(
+          "Keep your current draft by switching to an empty chat before resuming.",
+        );
+      if (
+        !Array.isArray(r.tasks) ||
+        !Array.isArray(r.done) ||
+        r.done.length > r.tasks.length ||
+        r.tasks.length > 12 ||
+        !r.tasks.length ||
+        typeof r.request !== "string" ||
+        r.tasks.some((t) => typeof t?.prompt !== "string")
+      )
+        throw Error("Invalid saved plan.");
+      return restorePlan(r);
+    },
+    onSuccess: (r) => {
+      if (r) {
+        recover(r);
+        setPanel("action");
+      }
+    },
+    onError: (e) => chat.setError(String(e)),
+  });
   const destination = !chat.file && openRequest(chat.text);
-  const action =
-    !chat.file && !destination
+  const action = recovered
+    ? { kind: "plan" as const, tasks: recovered.tasks }
+    : !chat.file && !destination
       ? (chatAction(chat.text) ??
         editMap(
           chat.text,
@@ -249,6 +293,20 @@ export default function App() {
       : undefined;
   function send() {
     if (blocked) return;
+    if (
+      action?.kind === "plan" &&
+      !chat.temporary &&
+      (pendingPlan.data || pendingPlan.isPending || pendingPlan.error)
+    ) {
+      chat.setError(
+        pendingPlan.data
+          ? "Review or discard the paused plan first."
+          : pendingPlan.error
+            ? "Could not check for paused work."
+            : "Checking for paused work. Try again shortly.",
+      );
+      return;
+    }
     if (action?.kind === "search") {
       if (!action.scope || project) chat.setText("");
       chat.setError("");
@@ -349,6 +407,7 @@ export default function App() {
     input.current?.focus();
   }
   function close() {
+    recover(undefined);
     setMemoryDraft(undefined);
     setRevision(undefined);
     setReview(undefined);
@@ -926,6 +985,31 @@ export default function App() {
                     )}
                   </div>
                 )}
+                {!chat.temporary && !!pendingPlan.data && !chat.unsaved && (
+                  <div className="flex flex-wrap gap-3 text-sm text-ember">
+                    <button
+                      className={BUTTON + " min-h-control"}
+                      disabled={blocked || resume.isPending || !!chat.file}
+                      onClick={() => resume.mutate(false)}
+                    >
+                      Review paused plan
+                    </button>
+                    <button
+                      className={BUTTON + " min-h-control"}
+                      disabled={blocked || resume.isPending}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Discard this paused plan? Generated media stays in history.",
+                          )
+                        )
+                          resume.mutate(true);
+                      }}
+                    >
+                      Discard plan
+                    </button>
+                  </div>
+                )}
                 {!chat.unsaved && (
                   <Composer
                     localAction={!!action || !!destination}
@@ -999,12 +1083,15 @@ export default function App() {
           {panel === "action" && action?.kind === "plan" && (
             <CreativePlan
               tasks={action.tasks}
+              request={recovered?.request ?? chat.text}
+              restored={recovered?.done}
+              scope={chat.temporary ? undefined : scope}
               project={project?.id}
               model={ready.data ? model?.id : undefined}
               close={close}
               finish={(results) => {
                 if (results[0]?.projectId) activate(results[0].projectId);
-                chat.recordPlan(chat.text, results);
+                chat.recordPlan(recovered?.request ?? chat.text, results);
                 if (
                   project &&
                   !results[0]?.projectId &&

@@ -1,8 +1,9 @@
+import { writeWork } from "./work";
 import { helpQuestion, guideMatches, helpPrompt } from "../utils/guide";
 import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
-import { memories, memoryContext } from "./memory";
+import { memories, memoryContext, forAssistant } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
 import { invoke } from "@tauri-apps/api/core";
@@ -111,7 +112,17 @@ export function useChat(project?: Project, defaults: number[] = []) {
     retryDelay: 500,
     mutationFn: ({ chat, uploads, source }: Recovery) =>
       save(chat, uploads, source),
-    onSuccess: async () => {
+    onSuccess: async (_, record) => {
+      if (record.planScope !== undefined) {
+        try {
+          await writeWork(record.planScope, "pending-plan", null);
+          client.setQueryData(["pending-plan", record.planScope], null);
+        } catch {
+          setError(
+            "Chat saved. Dismiss the old plan before running a new one.",
+          );
+        }
+      }
       draftStorage.removeItem(recoveryKey);
       keep(undefined);
       reportSave("");
@@ -346,7 +357,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
           sections || temporary || !useMemory || cinder?.noMemory
             ? []
             : (await memories(project?.id)).filter(
-                (n) => !preferences?.excluded?.includes(n.id),
+                (n) =>
+                  forAssistant(n, cinder?.name) &&
+                  !preferences?.excluded?.includes(n.id),
               );
         memoryIds = notes.map((n) => n.id);
         const context = memoryContext(notes, project?.id);
@@ -546,7 +559,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
       setInherit(true);
       setCinder(null);
     }
-    if (!temporary) persist.mutate({ chat, uploads });
+    if (!temporary)
+      persist.mutate({ chat, uploads, planScope: project?.id ?? "" });
   }
   function recordTool(
     request: string,

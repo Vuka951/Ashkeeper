@@ -1,3 +1,5 @@
+import { lyricSubtitles } from "../../lib/utils/plan";
+import { exportFile } from "../../lib/utils/export";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -61,6 +63,11 @@ export default function MediaCard({
     set(src);
     return () => URL.revokeObjectURL(src);
   }, [data.data]);
+  const lyrics = message.media?.lyrics;
+  const subtitles = useMutation({
+    mutationFn: () =>
+      exportFile("srt", lyricSubtitles(lyrics!, message.audio![0].seconds)),
+  });
   const save = useMutation({
     mutationFn: async (launch: boolean) => {
       const bytes = data.data!;
@@ -130,10 +137,20 @@ export default function MediaCard({
         >
           Save and open locally
         </button>
+        {lyrics && message.audio?.[0] && (
+          <button
+            className={BUTTON + " min-h-control"}
+            disabled={subtitles.isPending}
+            onClick={() => subtitles.mutate()}
+          >
+            Save lyrics SRT · estimated timing
+          </button>
+        )}
         <span className="self-center text-caption text-muted">
           Seed {m.seed}
         </span>
       </div>
+      {subtitles.error && <p role="alert">{String(subtitles.error)}</p>}
       {save.error && <p role="alert">{String(save.error)}</p>}
     </div>
   );

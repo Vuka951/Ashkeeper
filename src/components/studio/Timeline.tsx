@@ -523,13 +523,13 @@ export default function Timeline({ s }: { s: StudioState }) {
             </button>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {number("Start (s)", "start", 0, 350)}
-              {number("Source offset (s)", "offset", 0, 120)}
-              {number("Clip length (s)", "length", 0.1, 120)}
+              {number("Source offset (s)", "offset", 0, 360)}
+              {number("Clip length (s)", "length", 0.1, 360)}
               {number("Level %", "gain", 0, 200, 1)}
               {number("Pan", "pan", -100, 100, 1)}
               {number("Repeat", "repeat", 1, 16, 1)}
-              {number("Fade in (s)", "fadeIn", 0, 120)}
-              {number("Fade out (s)", "fadeOut", 0, 120)}
+              {number("Fade in (s)", "fadeIn", 0, 360)}
+              {number("Fade out (s)", "fadeOut", 0, 360)}
               {number("Speed", "speed", 0.25, 4, 0.05)}
               {number("Pitch (semitones)", "pitch", -12, 12, 1)}
               <label>
@@ -626,7 +626,7 @@ export default function Timeline({ s }: { s: StudioState }) {
               </button>
               <button
                 className={BUTTON}
-                disabled={!current.name.trim() || length > 120}
+                disabled={!current.name.trim() || length > 360}
                 onClick={() => action.mutate("bounce")}
               >
                 Save mix to Studio
@@ -640,8 +640,8 @@ export default function Timeline({ s }: { s: StudioState }) {
       )}
       <p className="text-muted">
         Mixes link to source takes. Star them to keep them. Drag a clip within
-        its row or edit Start. Studio saves up to two minutes, WAV exports up to
-        six.
+        its row or edit Start. Studio saves and exports mixes up to six minutes
+        long.
       </p>
       <Restore<{ value: Mix[] }>
         scope={s.scope}

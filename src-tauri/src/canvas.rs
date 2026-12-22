@@ -637,7 +637,7 @@ pub async fn export_media(
 ) -> Result<bool, String> {
     if !matches!(
         kind.as_str(),
-        "png" | "jpeg" | "webp" | "wav" | "aiff" | "json" | "txt" | "md"
+        "png" | "jpeg" | "webp" | "wav" | "srt" | "aiff" | "json" | "txt" | "md"
     ) || data.len() > 100_000_000
     {
         return Err("Unsupported export or file too large.".into());
@@ -665,10 +665,13 @@ pub async fn export_media(
         #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
         {
             let path = file.path().to_owned();
-            tauri::async_runtime::spawn_blocking(move || opener.arg(path).status())
+            let status = tauri::async_runtime::spawn_blocking(move || opener.arg(path).status())
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err("Saved the file, but could not open it.".into());
+            }
         }
     }
     Ok(true)

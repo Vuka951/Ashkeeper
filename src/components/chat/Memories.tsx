@@ -235,10 +235,16 @@ export default function Memories({
                 onChange={(e) => write(e.target.value)}
               />
             </label>
+            <p className="text-muted">
+              Use the category <strong>@only Composer</strong> to send this note
+              only when Composer is selected. Substitute the exact assistant
+              name. This does not hide earlier chat messages.
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <label>
                 Category
                 <input
+                  placeholder="@only Composer"
                   name="tag"
                   maxLength={40}
                   className={LABELED_FIELD}

@@ -95,7 +95,7 @@ Scene Builder
 Open a project workspace and expand Scene Builder and world. Add a scene, character, map or event. Link artwork, looping Studio takes, sound effects and narration. Select a pin destination and click a spot on a map. Present shows the artwork, description and dialogue while hiding private details.
 
 Mixing tracks
-In Studio choose Timeline. Pick a take and Add track. Drag within its row or edit Start. Set level, pan, pitch, speed, repeats and fades. Split and duplicate clips to arrange them. Preview the mix, export a WAV or save up to two minutes to Studio. Star source takes to keep them available.
+In Studio choose Timeline. Pick a take and Add track. Drag within its row or edit Start. Set level, pan, pitch, speed, repeats and fades. Split and duplicate clips to arrange them. Preview the mix, export a WAV or save up to six minutes to Studio. Star source takes to keep them available.
 
 Top-down cave maps
 In Canvas open Paint reference → Top-down map. Choose T junction and Basalt cave, then Create map layer. Sketchbook and export → PNG keeps the exits exactly where they are. For a variation, Set map prompt, Use reference and Generate. A higher redraw strength lets the model change more of the layout.
@@ -131,10 +131,28 @@ Create an assistant in chat
 Type “Create an assistant that helps me write fantasy adventures”. Edit the name and instructions. Draft instructions locally uses your chat model. Review the text and choose Use suggestion if you want it. Save and use stores this profile locally. Type “Use assistant Bard” with your saved name to switch.
 
 Generate a map in chat
-Type “Generate a cave corridor with a T-junction” or “Draw a winding forest path with a grid”. Check Map theme and Passage layout. Vary textures keeps the exits. Export PNG or Keep in favourites saves the result. The built-in renderer produces a 768 × 768 map without a model. Use Canvas for painted layouts.
+Type “Generate a cave corridor with a T-junction” or “Draw a winding forest path with a grid”. Check Map theme and Passage layout. Vary textures keeps the exits. Export PNG or Keep in favourites saves the result. Try “Generate a cave corridor with two T junctions and a large room”. Reopen a map in chat to edit it. Use Canvas for painted layouts.
 
 Search favourites in chat
 Type “Find my previous forest maps and show me the favourites” or “Show my favourite music”. Search matches words in local prompts, descriptions and collections across projects. Use “in this project” to narrow it. Select a thumbnail to view the image. Insert a prompt to reuse it in your draft.
 
 Ask the model for an action
-Use /do followed by a request when you are unsure of the wording. The local model can suggest one supported action. Review it, choose Use in chat and press Send to try it. Only your request is sent to the local model for this step. Suggestions cannot run on their own.
+Use /do followed by a request when you are unsure of the wording. The local model can suggest a supported request. Review it, choose Use in chat and press Send to try it. Only your request is sent to the local model for this step. Suggestions cannot run on their own.
+
+Generate music, singing and sound effects
+Type “Compose 30 seconds of forest music” or “Generate a sound effect of thunder”. For experimental singing on a configured Apple silicon Mac, try “Generate a 30 second pop song with vocals about caves”. Supply lyrics or draft them with a local chat model. Review the language and lyrics before generating. Listen in chat or choose Save and open locally.
+
+Combine requests in chat
+Try “Generate an image of a forest and then compose music and generate a sound effect of rain”. Review the prompts before you run the plan. Stop generation pauses work. Retry remaining skips finished steps. Temporary chats still put generated media into local history.
+
+Compare images beside chat
+In a project type “Show my workspace beside chat”. Switch between Notes, Images and Audio. On a wide screen drag the divider to resize. Select an image, choose Compare with another image and pick a second result. Drag a prompt or note into the message field or use Insert prompt.
+
+Editable captions and groups
+In Canvas → Paint reference → Layers and selection, enter an Editable caption and leave the field to apply it. Set the same Layer group on multiple layers to hide them together. Layer colour changes are reversible until merged. Clear solid backgrounds from corners removes connected areas of exactly matching colour.
+
+Resume a plan
+In a regular chat, one plan per project can be paused between steps. General chats share one slot. Choose Review paused plan above the message field to continue in the open chat. Completed steps are marked. The last interrupted step can run again. Discard plan leaves generated media in history. Temporary chats do not save checkpoints.
+
+Assistant notes
+Open Memories and set Category to @only Composer to use a note with Composer. Substitute the assistant name exactly. Ordinary categories apply to all assistants in that scope. Anyone with access to Memories can still read the note. Temporary chats and assistants with memory disabled skip saved notes.

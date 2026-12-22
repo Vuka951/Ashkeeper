@@ -26,3 +26,12 @@ export function memoryContext(items: Memory[], project?: string) {
       : "No project notes. If a requested fact is absent, reply unknown, even if a plausible answer comes to mind.")
   );
 }
+
+// Category restrictions apply when selecting notes for a new prompt.
+export function forAssistant(m: Memory, name?: string) {
+  const tag = m.tag?.replace(/^(High|Low) · /, "").trim();
+  return (
+    !tag?.startsWith("@only ") ||
+    (!!name && tag.slice(6).trim().toLowerCase() === name.trim().toLowerCase())
+  );
+}

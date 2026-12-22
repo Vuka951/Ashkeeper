@@ -89,3 +89,18 @@ export function steps(text: string): Task[] | undefined {
     return;
   return out;
 }
+
+export function lyricSubtitles(lyrics: string, seconds: number) {
+  const lines = lyrics
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !/^\[.*\]$/.test(s));
+  const stamp = (i: number) =>
+    new Date(Math.round((seconds * 1000 * i) / lines.length))
+      .toISOString()
+      .slice(11, 23)
+      .replace(".", ",");
+  return lines
+    .map((s, i) => [i + 1, stamp(i) + " --> " + stamp(i + 1), s, ""].join("\n"))
+    .join("\n");
+}

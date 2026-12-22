@@ -36,7 +36,7 @@ export function helpQuestion(text: string) {
     return q.slice(5).trim() || "Ask Ashkeeper for help";
   if (!/^(?:how|where|what|can|could|does|is there|help me)\b/i.test(q)) return;
   if (
-    /\b(?:ashkeeper|ashkeepr|cinders?|paint reference|scene builder)\b/i.test(
+    /\b(?:ashkeeper|ashkeepr|cinders?|paint reference|scene builder|generate (?:music|a song|sound effects)|draft lyrics|resume (?:my |a )?plan)\b/i.test(
       q,
     ) ||
     /^(?:where (?:is|are|can i find)|how (?:can|do) i (?:open|use|find|access|create|make|set up)) (?:the |my |a |an |this )?(?:assistants?|(?:project )?work ?space|canvas|studio|library|top[- ]down map|cave map)[?.! ]*$/i.test(
@@ -134,6 +134,9 @@ export function guideAction(p: Passage) {
     "Canvas and LoRAs": "canvas",
     "Canvas generation settings": "canvas",
     "Perspective and layers": "canvas",
+    "Generate music, singing and sound effects": "studio",
+    "Editable captions and groups": "canvas",
+    "Compare images beside chat": "workspace",
     "Studio and audio": "studio",
     "Mix effects": "studio",
     "Mixing tracks": "studio",

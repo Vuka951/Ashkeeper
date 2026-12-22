@@ -139,11 +139,16 @@ pub struct Request {
 }
 impl Request {
     fn validate(&self) -> Result<(), String> {
+        self.validate_duration(120)
+    }
+    fn validate_duration(&self, max: u32) -> Result<(), String> {
         if self.prompt.trim().is_empty() || self.prompt.len() > 4000 || self.prompt.contains('\0') {
             return Err("Describe the sound in a few sentences.".into());
         }
-        if !(1..=120).contains(&self.seconds) || self.seed > i32::MAX as u32 {
-            return Err("Choose 1–120 seconds and a seed from 0 to 2147483647.".into());
+        if !(1..=max).contains(&self.seconds) || self.seed > i32::MAX as u32 {
+            return Err(format!(
+                "Choose 1–{max} seconds and a seed from 0 to 2147483647."
+            ));
         }
         Ok(())
     }
@@ -210,7 +215,7 @@ fn audio_take(
     wav: &[u8],
 ) -> Result<Take, String> {
     let n = wav.len().saturating_sub(44);
-    if !(4..=120 * 44100 * 4).contains(&n)
+    if !(4..=360 * 44100 * 4).contains(&n)
         || !n.is_multiple_of(4)
         || !wav.starts_with(b"RIFF")
         || &wav[8..16] != b"WAVEfmt "
@@ -218,7 +223,7 @@ fn audio_take(
         || &wav[34..40] != b"\x10\x00data"
         || u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize != n
     {
-        return Err("Choose a stereo 44.1 kHz PCM mix up to two minutes.".into());
+        return Err("Choose a stereo 44.1 kHz PCM mix up to six minutes.".into());
     }
     let request = Request {
         project,
@@ -227,7 +232,7 @@ fn audio_take(
         seconds: n.div_ceil(44100 * 4) as u32,
         seed: 0,
     };
-    request.validate()?;
+    request.validate_duration(360)?;
     // Timeline clips use whole seconds. Pad a fractional final second with silence.
     let bytes = request.seconds * 44100 * 4;
     if n == bytes as usize {
@@ -281,8 +286,8 @@ pub async fn save_mix(
     data: String,
 ) -> Result<Take, String> {
     use base64::Engine as _;
-    if data.len() > 30000000 {
-        return Err("Mix exceeds two minutes.".into());
+    if data.len() > 85_000_000 {
+        return Err("Mix exceeds six minutes.".into());
     }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data)

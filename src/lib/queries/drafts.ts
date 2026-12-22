@@ -94,6 +94,7 @@ export function useDrafts() {
   return { text, change, switchTo, begin, forget, warning };
 }
 export type Recovery = {
+  planScope?: string;
   source?: string;
   chat: Chat;
   uploads: { id: string; png: string }[];
