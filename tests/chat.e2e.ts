@@ -1028,6 +1028,38 @@ test.beforeEach(async ({ page }) => {
                 return new Promise((resolve) => {
                   done = () => resolve(null);
                 });
+              if (sessionStorage.getItem("measure-stream")) {
+                for (let i = 0; i < 100; i++) {
+                  await new Promise<void>((resolve) =>
+                    requestAnimationFrame(() => resolve()),
+                  );
+                  args.tokens.onmessage(
+                    " Firelight " + i + (i % 10 === 9 ? "\n\n" : ""),
+                  );
+                }
+                return true;
+              }
+              if (localStorage.getItem("previewStream")) {
+                args.tokens.onmessage("First **word**.");
+                return new Promise((resolve) => {
+                  window.addEventListener(
+                    "next-frame",
+                    () => {
+                      args.tokens.onmessage(" Second");
+                      args.tokens.onmessage(" sentence.");
+                    },
+                    { once: true },
+                  );
+                  window.addEventListener(
+                    "end-frame",
+                    () => {
+                      args.tokens.onmessage(" Last.");
+                      resolve(true);
+                    },
+                    { once: true },
+                  );
+                });
+              }
               if (localStorage.getItem("interrupt")) {
                 args.tokens.onmessage("Partial response");
                 window.addEventListener(
@@ -1048,6 +1080,17 @@ test.beforeEach(async ({ page }) => {
                 return { truncated: true };
               }
               localStorage.setItem("lastRequest", JSON.stringify(args.request));
+              if (
+                sessionStorage.getItem("checkVision") &&
+                "images" in args.request &&
+                Array.isArray(args.request.images) &&
+                args.request.images.length
+              ) {
+                args.tokens.onmessage(
+                  "REVIEW: The river appears to be missing.",
+                );
+                return { truncated: false };
+              }
               if (args.request.canvas_prompt) {
                 if (localStorage.getItem("waitRewrite"))
                   return new Promise((resolve) => {
@@ -4661,6 +4704,36 @@ test("reopening restores the queue, respects pauses and forgets cancellations", 
   expect(calls).not.toContain("download_image_model");
 });
 
+test("chat reliability streams multiple frames and saves the unpainted tail", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("previewStream", "1"));
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Stream this answer");
+  await field.press("Enter");
+  const live = page.locator("[data-stream-rich]");
+  await expect(live.getByText("word", { exact: true })).toBeVisible();
+  await field.fill("Unsent follow-up");
+  await page.evaluate(() => window.dispatchEvent(new Event("next-frame")));
+  await expect(live).toContainText("Second sentence.");
+  await page.evaluate(() => window.dispatchEvent(new Event("end-frame")));
+  await expect(live).toHaveCount(0);
+  await expect(page.getByRole("article")).toContainText(
+    "Second sentence. Last.",
+  );
+  await expect(field).toHaveValue("Unsent follow-up");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem("savedVision") ?? "null",
+          )?.messages?.at(-1)?.content,
+      ),
+    )
+    .toBe("First **word**. Second sentence. Last.");
+});
+
 test("chat reliability preserves interrupted replies and both drafts", async ({
   page,
 }) => {
@@ -7062,6 +7135,14 @@ for (const width of [580, 1440])
           localStorage.getItem("creation.engine.image"),
         ),
       ).toBe("turbo");
+      await page
+        .getByRole("button", { name: "Regenerate", exact: true })
+        .last()
+        .click();
+      await expect
+        .poll(last)
+        .toMatchObject({ variant: "turbo", preset: "Overhead illustration" });
+      expect((await last()).seed).not.toEqual(first.seed);
     },
   );
 
@@ -7180,3 +7261,96 @@ for (const width of [580, 1440])
     await expect(map.locator("canvas")).toHaveAttribute("width", "384");
     await expect(input).toBeInViewport();
   });
+
+test("Streaming cost sample", async ({ page, browserName }) => {
+  test.skip(
+    !process.env.ASHKEEPER_BENCH || browserName !== "chromium",
+    "Run with the production benchmark",
+  );
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.evaluate(() => {
+    sessionStorage.setItem("measure-stream", "1");
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem(
+      "priorChats",
+      JSON.stringify([
+        {
+          id: "long",
+          title: "Long chat",
+          messages: Array.from({ length: 240 }, (_, i) => ({
+            role: i % 2 ? "assistant" : "user",
+            content: "Entry " + i,
+            timestamp: 1700000000000 + i,
+          })),
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  await page.getByLabel("Journal", { exact: true }).click();
+  await page.getByText("Long chat", { exact: true }).click();
+  await expect(page.locator('[data-message="239"]')).toBeVisible();
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Explain the lighthouse");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const stats = async () =>
+    Object.fromEntries(
+      (await cdp.send("Performance.getMetrics")).metrics.map((m) => [
+        m.name,
+        m.value,
+      ]),
+    );
+  const start = await stats();
+  await field.press("Enter");
+  await expect(page.locator('[data-message="241"]')).toContainText(
+    "Firelight 99",
+  );
+  const end = await stats();
+  console.log(
+    "StreamSample",
+    JSON.stringify({
+      mainMs: Math.round((end.TaskDuration - start.TaskDuration) * 1000),
+      scriptMs: Math.round((end.ScriptDuration - start.ScriptDuration) * 1000),
+      layoutMs: Math.round((end.LayoutDuration - start.LayoutDuration) * 1000),
+    }),
+  );
+});
+
+test("Fireside reasoning checks the actual render with an installed vision adapter", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    sessionStorage.setItem("checkVision", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem("adapter", "yes");
+  });
+  await page.reload();
+  const reasoning = page.getByRole("switch", { name: "Reasoning" });
+  if (!(await reasoning.isChecked())) await reasoning.click();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Generate a top-down map of a city");
+  await input.press("Enter");
+  await expect(page.getByText("Possible mismatch")).toBeVisible();
+  await expect(
+    page.getByText("The river appears to be missing."),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /map of a city/ })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem("savedVision") ?? "null",
+          )?.messages.at(-1)?.media?.check?.match,
+      ),
+    )
+    .toBe(false);
+});

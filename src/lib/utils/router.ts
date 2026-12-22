@@ -6,7 +6,7 @@ import {
 } from "./visualIntent";
 import { atlasOptions } from "./atlas";
 import { afterBranch } from "./mapFixtures";
-import { creationSummary, replacesSubject } from "./companion";
+import { creationSummary, requestedAsset, replacesSubject } from "./companion";
 import { editSettings, mediaSettings, type Catalogue } from "./mediaPlan";
 import { mapRequest, workspaceSearch, type ChatAction } from "./actions";
 import { editMap } from "./maps";
@@ -89,6 +89,9 @@ export function routingInput(
   const words = (s: string) =>
     new Set(s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
   const terms = words(input);
+  const target = requestedAsset(input);
+  const pinned = (a: Asset) =>
+    target?.kind === a.kind && target.source === a.source;
   const requestText = input.toLowerCase();
   const bookmarks: string[] = [];
   const context: { role: string; kind?: string; summary: string }[] = [];
@@ -116,6 +119,8 @@ export function routingInput(
       if (named.length)
         summary = [
           m.map.theme,
+          ...(m.map.atlas?.river ? ["river"] : []),
+          ...(m.map.atlas?.walls ? ["walls"] : []),
           ...named.map((n) => n.label),
           m.map.layout,
         ].join(", ");
@@ -124,14 +129,30 @@ export function routingInput(
       latestResult = kind;
       const group = buckets.get(kind) ?? { count: 0, tail: [], best: [] };
       buckets.set(kind, group);
+      // Retain a unique subject even when it comes after a long preamble.
+      // Bound the text scan and avoid sending the complete creation.
+      let snippet = summary;
+      if (summary.length > 70 && terms.size) {
+        let focus = -1,
+          longest = 0;
+        for (const hit of summary
+          .slice(0, 600)
+          .matchAll(/[\p{L}\p{N}]{4,}/gu)) {
+          if (hit[0].length > longest && terms.has(hit[0].toLowerCase())) {
+            longest = hit[0].length;
+            focus = hit.index;
+          }
+        }
+        if (focus >= 60) snippet = "…" + summary.slice(focus - 18);
+      }
       group.tail.push({
         kind,
         source: ++group.count,
-        summary: summary.slice(0, 70),
+        summary: snippet.slice(0, 70),
       });
       if (group.tail.length > recent) {
         const item = group.tail.shift()!;
-        let score = 0;
+        let score = pinned(item) ? 1_000 : 0;
         for (const word of words(item.summary)) if (terms.has(word)) score++;
         if (score) {
           group.best.unshift({ item, score });
@@ -179,7 +200,8 @@ export function routingInput(
   let json = JSON.stringify(payload);
   const priority = (a: Asset) => {
     const g = buckets.get(a.kind)!;
-    if (a.source === g.count && a.kind === latestResult) return Infinity;
+    if (pinned(a)) return Infinity;
+    if (a.source === g.count && a.kind === latestResult) return 10000;
     let score = 0;
     for (const word of words(a.summary)) if (terms.has(word)) score++;
     return score * 10 + (a.source === g.count ? 2 : 0) + a.source / g.count;
@@ -216,6 +238,14 @@ function revisedPicture(previous: string, change: string, request: string) {
     change,
   ].join(" · ");
 }
+function illustratedMap(m: Message | undefined) {
+  return (
+    m?.media?.kind === "image" &&
+    (m.images?.[0]?.canvas?.scene?.preset === "Overhead illustration" ||
+      /\bmaps?\b/i.test(m.media.prompt))
+  );
+}
+
 export type Selection =
   | { kind: "undo" }
   | { kind: "redo" }
@@ -287,23 +317,17 @@ export function decide(
     if (
       step.tool === "image" &&
       overheadView(subject) &&
-      (!step.image?.style || step.image.style === "illustration")
+      (!step.image?.style ||
+        step.image.style === "illustration" ||
+        /\b(top[- ]down|overhead|from directly above)\b/i.test(subject))
     )
       step.image = { ...step.image, style: "overhead" };
   }
   const { tool, args } = steps[0],
     value = args.trim();
-  const access = (source: number | undefined) => {
-    const ordinal = input
-      .match(
-        /\b(first|second|third|fourth|fifth|\d+)(?:st|nd|rd|th)? (?:generated )?(?:map|image|picture|track|recording|song|version|result)\b/i,
-      )?.[1]
-      ?.toLowerCase();
-    return ordinal
-      ? Number(ordinal) ||
-          ["", "first", "second", "third", "fourth", "fifth"].indexOf(ordinal)
-      : source;
-  };
+  const target = requestedAsset(input);
+  const access = (source: number | undefined) => target?.source ?? source;
+  let illustratedSource: number | undefined;
   history = history.filter(
     (m) => m.role === "assistant" && !m.stopped && !m.interrupted,
   );
@@ -575,7 +599,35 @@ export function decide(
         return mapRequest(delegated ? value : input);
       case "editMap":
         const versions = history.flatMap((m) => (m.map ? [m.map] : []));
-        if (position && !versions[position - 1])
+        // An illustrated map is an image. An unnumbered change refers to
+        // the latest visual result, never an old dungeon behind a city.
+        const lastVisual = history.findLast(
+          (m) => m.map || m.media?.kind === "image",
+        );
+        const pictures = history.filter((m) => m.media?.kind === "image");
+        const latest = illustratedMap(lastVisual);
+        const explicit =
+          !!target ||
+          /\b(?:rooms?|junctions?|floor plans?|corridors?|layouts?|dungeons?|caves?|previous|earlier)\b/i.test(
+            input,
+          );
+        const picture =
+          (!versions.length || target?.kind === "image") && position
+            ? position
+            : !explicit && latest
+              ? pictures.length
+              : undefined;
+        if (
+          !requiresLayout(input) &&
+          (attachedImage || (picture && illustratedMap(pictures[picture - 1])))
+        ) {
+          if (!attachedImage) illustratedSource = picture;
+          steps[0].tool = "editImage";
+          delete steps[0].sources;
+          steps[0].image = { ...steps[0].image, style: "overhead" };
+          break;
+        }
+        if (target?.kind === "image" || (position && !versions[position - 1]))
           return {
             kind: "clarify",
             question: "Which map in this chat should I use?",
@@ -646,7 +698,8 @@ export function decide(
       (i && tool === "project")
     )
       throw Error("Split this request into separate actions.");
-    const index = jobs.length === 1 ? access(source) : source;
+    const index =
+      illustratedSource ?? (jobs.length === 1 ? access(source) : source);
     const numbers: number[] = sources?.length
       ? Array.from(new Set<number>(sources))
       : index
@@ -698,11 +751,19 @@ export function decide(
           m.role === "assistant" &&
           (m.map ? "map" : m.media?.kind) === job.reference,
       );
+      if (job.reference === "map" && !index) {
+        const latest = history.findLast(
+          (m) => m.map || m.media?.kind === "image",
+        );
+        if (latest && illustratedMap(latest)) matches.push(latest);
+      }
       const ref = matches.at(index ? index - 1 : -1);
       if (!ref) throw Error("Choose an existing result to reference.");
       const description = ref.map
         ? [
             ref.map.theme,
+            ref.map.atlas?.river && "river",
+            ref.map.atlas?.walls && "walls",
             ref.map.layout,
             ...(ref.map.network?.nodes ?? [])
               .filter((n) => !n.secret)

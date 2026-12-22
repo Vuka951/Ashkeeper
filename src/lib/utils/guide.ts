@@ -40,7 +40,7 @@ export function helpQuestion(text: string) {
     /\b(?:ashkeeper|ashkeepr|cinders?|paint reference|scene builder|generate (?:music|a song|sound effects)|draft lyrics|resume (?:my |a )?plan)\b/i.test(
       q,
     ) ||
-    /^(?:where (?:is|are|can i find)|how (?:can|do) i (?:open|use|find|access|create|make|set up)) (?:the |my |a |an |this )?(?:journal|assistants?|(?:project )?work ?space|canvas|studio|library|top[- ]down map|cave map)[?.! ]*$/i.test(
+    /^(?:where (?:is|are|can i find)|how (?:can|do) i (?:open|use|find|access|create|make|set up)) (?:the |my |a |an |this )?(?:journal|assistants?|(?:project )?work ?space|canvas|studio|library|top[- ]down map|(?:cave|city|village|wilderness|region|playable) map)[?.! ]*$/i.test(
       q,
     )
   )
@@ -61,7 +61,7 @@ function words(s: string) {
             w,
           ),
       )
-      .map((w) => w.replace(/s$/, "")),
+      .map((w) => w.replace(/(?<!s)s$/, "")),
   );
 }
 const chapters = guide
@@ -89,7 +89,22 @@ export function guideMatches(question: string): Passage[] {
       )
       .map(({ passage }) => passage);
   const query = words(question);
-  if (query.has("map") && !query.has("chat")) {
+  if (
+    query.has("map") &&
+    [
+      "city",
+      "village",
+      "town",
+      "wilderness",
+      "region",
+      "illustrated",
+      "playable",
+    ].some((w) => query.has(w)) &&
+    !query.has("cave")
+  ) {
+    query.add("illustrated");
+    query.add("playable");
+  } else if (query.has("map") && !query.has("chat")) {
     query.add("top");
     query.add("down");
   }
@@ -114,7 +129,7 @@ export function guideMatches(question: string): Passage[] {
     }))
     .filter((c) => c.score)
     .sort((a, b) => b.score - a.score)
-    .filter((hit, _, ranked) => hit.score >= ranked[0].score / 3)
+    .filter((hit, _, ranked) => hit.score > ranked[0].score / 3)
     .slice(0, 3)
     .map((c) => c.passage);
 }
@@ -135,6 +150,8 @@ export function guideAction(p: Passage) {
     "Story checkpoints": "workspace",
     "Two displays": "workspace",
     "Projects and the Hearthside example": "projects",
+    "Choose models in chat": "models",
+    "Illustrated and playable maps": "canvas",
     "Top-down cave maps": "canvas",
     "Drawing connected passages": "canvas",
     "Drawing a reference": "canvas",

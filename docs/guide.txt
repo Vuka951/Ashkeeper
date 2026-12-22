@@ -309,3 +309,15 @@ Try “Generate a cave map with two T junctions and a large chamber. Put a key a
 
 Play a story offline
 In Scene Builder open Play a story. Use Play soundtrack for music that reacts to travel and dice. Export an adventure with media and extract the ZIP. Open index.html in your browser and keep checkpoints next to it. Only included locations are playable. The offline player uses authored material. The optional GM copy includes unencrypted private notes. Keep it private.
+
+Choose models in chat
+Open the model name in the top left. Choose the chat model or open Images, Music, Sounds or Voice. Automatic lets Ashkeeper choose. Images lists installed SD-Turbo, DreamShaper and compatible checkpoints. Try another image engine under a result without changing your default. Music offers Stable Audio or ACE-Step for instrumentals of at least ten seconds. Sound effects use Stable Audio. Vocals use ACE-Step.
+
+Improve image prompts
+The Images menu has Refine prompts. It lets your local model add visible details to short descriptions and guide overhead maps. Turn it off for the original wording. Reasoning adds a prompt review. With a matching vision adapter installed, Reasoning also checks the generated picture. This check can miss things. Inspect Details for the render prompt. Use Compare to see both drawings, then Edit image to refine one.
+
+Illustrated and playable maps
+Ask “Generate a top-down map of a city” for an illustration. Ask “Make a playable walled city map with a river” for connected streets and an editable layout. Villages, regions and wilderness use the same path system. Click a map to enlarge it, then use Draw on map or Open map and export. For an exact layout attach a drawing or request a floor plan. Illustrated maps can vary between models.
+
+Find earlier results in chat
+Refer to “image 2” or describe a previous picture by its subject. Ask “Make music for that map” or “Make the illustrated map darker”. When there are several maps, specify which one. Choose Compare under a second picture to switch between Earlier, Current and Both.

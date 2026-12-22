@@ -1,3 +1,5 @@
+import { useSyncExternalStore, type RefObject } from "react";
+import type { ReplyPreview } from "../../lib/utils/replyPreview";
 import { useTranscriptWindow } from "./useTranscriptWindow";
 import Hearth from "../shared/Hearth";
 import ConflictChoices from "./ConflictChoices";
@@ -50,11 +52,17 @@ import type {
   AudioTake,
 } from "../../lib/types/chat";
 // Streaming a token or editing the draft should not re-highlight every earlier answer.
-const Answer = memo(function Answer({ content }: { content: string }) {
+const Answer = memo(function Answer({
+  content,
+  live = false,
+}: {
+  content: string;
+  live?: boolean;
+}) {
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
-      rehypePlugins={[highlight]}
+      rehypePlugins={live ? [] : [highlight]}
       skipHtml
       components={{
         pre: CodeBlock,
@@ -66,6 +74,37 @@ const Answer = memo(function Answer({ content }: { content: string }) {
     </Markdown>
   );
 });
+function StreamingAnswer({
+  preview,
+  region,
+  pinned,
+  insertion,
+}: {
+  preview: ReplyPreview;
+  region: RefObject<HTMLDivElement | null>;
+  pinned: RefObject<boolean>;
+  insertion?: number;
+}) {
+  const content = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
+  useLayoutEffect(() => {
+    if (pinned.current) followReply(region.current, insertion);
+  }, [content, region, pinned, insertion]);
+  return (
+    <div
+      data-stream-rich={content.length > 650 || content.includes("```")}
+      className="space-y-3"
+    >
+      <Answer content={content} live />
+    </div>
+  );
+}
+function followReply(el: HTMLDivElement | null, insertion?: number) {
+  if (!el) return;
+  const pending = el.querySelector("[data-inline]");
+  if (pending && insertion === undefined)
+    pending.scrollIntoView({ block: "nearest" });
+  else el.scrollTop = el.scrollHeight;
+}
 function Recording({ id, chat }: { id: number; chat: string }) {
   const audio = useQuery({
     queryKey: ["chat-audio", chat, id],
@@ -142,6 +181,7 @@ export default function MessageList({
   messages,
   busy,
   streaming,
+  preview,
   jump,
   temporary,
   rerun: rerunProp,
@@ -168,6 +208,7 @@ export default function MessageList({
   messages: Message[];
   busy: boolean;
   streaming: boolean;
+  preview?: ReplyPreview;
   temporary: boolean;
   jump?: { index: number };
   rerun: (request: RevisionRequest) => void;
@@ -256,13 +297,7 @@ export default function MessageList({
   const [more, expand] = useState<number>();
   const [copied, setCopied] = useState(-1);
   useLayoutEffect(() => {
-    const el = region.current;
-    if (!el) return;
-    const pending = el.querySelector("[data-inline]");
-    if (pending && !nearBottom.current) return;
-    if (pending && insertion === undefined)
-      pending.scrollIntoView({ block: "nearest" });
-    else if (nearBottom.current) el.scrollTop = el.scrollHeight;
+    if (nearBottom.current) followReply(region.current, insertion);
   }, [messages, hasPending, insertion, start]);
   useLayoutEffect(() => {
     if (jump) {
@@ -512,6 +547,13 @@ export default function MessageList({
                         </div>
                       )}
                   </details>
+                ) : preview && i === messages.length - 1 ? (
+                  <StreamingAnswer
+                    preview={preview}
+                    region={region}
+                    pinned={nearBottom}
+                    insertion={insertion}
+                  />
                 ) : (
                   <Answer content={m.content} />
                 ))}
@@ -826,6 +868,8 @@ export default function MessageList({
       messages,
       busy,
       streaming,
+      preview,
+      insertion,
       chatId,
       project,
       temporary,

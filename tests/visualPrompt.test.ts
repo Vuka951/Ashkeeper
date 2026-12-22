@@ -6,10 +6,14 @@ import type { Task } from "../src/lib/utils/plan";
 import { imageScene } from "../src/lib/utils/mediaPlan";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async () => ({
-    ready: true,
-    installed: ["dreamshaper", "turbo"],
-  })),
+  invoke: vi.fn(async (cmd: string) =>
+    cmd === "vision_status"
+      ? { installed: false }
+      : {
+          ready: true,
+          installed: ["dreamshaper", "turbo"],
+        },
+  ),
 }));
 vi.mock("../src/lib/queries/desktop", () => ({ reply: vi.fn() }));
 vi.mock("../src/lib/queries/useCanvas", () => ({
@@ -132,4 +136,22 @@ test("Cancellation never falls through to the image engine or review pass", asyn
   await expect(run(initial, true, () => stop)).rejects.toThrow("cancelled");
   expect(mock).toHaveBeenCalledTimes(2);
   expect(renderImage).not.toHaveBeenCalled();
+});
+
+import { parseCheck } from "../src/lib/queries/inspectImage";
+test("Image checks show bounded observations and reject invalid model prose", () => {
+  expect(parseCheck("REVIEW: No river is visible.")).toEqual({
+    match: false,
+    note: "No river is visible.",
+  });
+  expect(parseCheck("MATCH: The castle has its moat.")).toMatchObject({
+    match: true,
+  });
+  for (const s of [
+    "No description",
+    "REVIEW: <a>",
+    "MATCH: nice\nREVIEW: wrong",
+    "MATCH: " + "a".repeat(181),
+  ])
+    expect(parseCheck(s)).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import { inspectImage } from "./inspectImage";
 import { atlasOptions, atlasRecipe } from "../utils/atlas";
 import { refineImagePrompt } from "../utils/visualPrompt";
 import { replacesSubject } from "../utils/companion";
@@ -447,13 +448,16 @@ export async function runTask(
       ),
     };
   if (t.type === "map") {
-    const basic = mapRequest(prompt);
+    const basic = mapRequest(prompt, seed);
     const map = t.design ? await designLayout(model, prompt, basic) : basic;
     if (map?.kind !== "map")
       throw Error(
         "Describe the terrain and shape, for example Generate a cave map with two T junctions and a room.",
       );
-    return { map: { ...map, seed }, content: map.theme + " · " + map.layout };
+    return {
+      map: { ...map, seed: map.seed ?? seed },
+      content: map.theme + " · " + map.layout,
+    };
   }
   if (t.type === "image") {
     const status = await invoke<CanvasStatus>("canvas_status");
@@ -578,6 +582,12 @@ export async function runTask(
       onFrame,
     );
     if (!result) throw Error("Image cancelled.");
+    // Analysis is local and optional. A cancellation here must not lose the
+    // finished image, especially in a temporary chat.
+    const check =
+      thinking && model && !cancelled()
+        ? await inspectImage(model, result.png, prompt, cancelled)
+        : undefined;
     return {
       worldSources:
         scene.description === prompt ? undefined : refs.map((r) => r.text),
@@ -612,6 +622,7 @@ export async function runTask(
       ],
       media: {
         kind: "image",
+        check,
         id: result.id,
         prompt,
         seed,

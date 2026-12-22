@@ -130,13 +130,13 @@ export function chatAction(text: string): ChatAction | undefined {
     return mapRequest(q);
   }
 }
-export function mapRequest(q: string): MapRecipe {
+export function mapRequest(q: string, fallbackSeed?: number): MapRecipe {
   const area = atlasOptions(q);
   if (area && requiresLayout(q)) {
     const specified = q.match(/\bseed\s*[:=]?\s*(\d{1,10})\b/i)?.[1];
     const seed =
       specified === undefined
-        ? Math.floor(Math.random() * 2147483647)
+        ? (fallbackSeed ?? Math.floor(Math.random() * 2147483647))
         : Number(specified) & 2147483647;
     return {
       ...atlasRecipe(area, seed),

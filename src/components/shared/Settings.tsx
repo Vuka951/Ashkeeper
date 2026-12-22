@@ -111,6 +111,10 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.106 · Stream replies more smoothly and revisit older creations by
+            name.
+          </p>
+          <p>
             0.105 · Compare drawings, expand maps and keep more space for the
             fire.
           </p>
@@ -122,21 +126,12 @@ export default function Settings({
             0.103 · Choose models in chat and draw overhead scenes without a
             cave template.
           </p>
-          <p>
-            0.102 · Read long chats more smoothly and save power on battery.
-          </p>
-          <p>
-            0.101 · Continue by voice, revise a portrait or expand a map in
-            chat.
-          </p>
-          <p>
-            0.100 · Watch the Keeper sketch, perform and show you finished work.
-          </p>
-          <p>
-            0.99 · Stop a render safely or play recordings from Studio history.
-          </p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.99–0.102 · Explore changing weather, voice follow-ups and
+              battery saving.
+            </p>
             <p>
               0.95–0.98 · Explore snow, voice creation, live drafts and Journal
               search.

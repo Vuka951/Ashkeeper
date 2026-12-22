@@ -9,7 +9,7 @@ export type Atlas = {
 };
 export function atlasOptions(text: string): Atlas | undefined {
   if (
-    /\b(floor ?plan|corr?idors?|interior|isometric|perspective|first.person|skyline|portrait|street.level|underground)\b/i.test(
+    /\b(floor ?plans?|corr?idors?|interior|junctions?|chambers?|rooms?|three[- ]way|passages?|dungeons?|floors?|isometric|perspective|first.person|skyline|portrait|street.level|underground)\b/i.test(
       text,
     )
   )

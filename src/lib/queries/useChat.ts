@@ -1,3 +1,4 @@
+import { replyPreview, type ReplyPreview } from "../utils/replyPreview";
 import { recallCreations, recallEnabled } from "../utils/creationRecall";
 import { toolCatalogue, advance, type PlanRecord } from "./creative";
 import {
@@ -65,6 +66,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const [books, setBooks] = useState<number[]>([]);
   const [request, inspect] = useState<{ id: string; text: string }>();
   const [active, setActive] = useState<Chat>();
+  const [preview, setPreview] = useState<{
+    owner: Message;
+    store: ReplyPreview;
+  }>();
   const [error, setError] = useState("");
   const drafts = useDrafts();
   const { text, change: setText } = drafts;
@@ -389,12 +394,23 @@ export function useChat(project?: Project, defaults: number[] = []) {
           },
         ],
       });
-      let pendingFrame: number | undefined;
+      // Publish the first frame to the app (Keeper pose, sources and memory).
+      // Until completion only the live answer needs further updates.
+      const display = replyPreview(
+        () => prefix + content,
+        () => {
+          const visible = render();
+          setActive(visible);
+          setPreview({ owner: visible.messages.at(-1)!, store: display.store });
+        },
+        () => cancelled.current,
+      );
       let closed = false;
       const closeStream = () => {
+        if (closed) return;
         closed = true;
-        if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
-        pendingFrame = undefined;
+        display.close();
+        setPreview(undefined);
       };
       async function finish(complete: boolean) {
         closeStream();
@@ -665,11 +681,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
             if (closed || cancelled.current) return;
             content += chunk;
             onToken?.(chunk);
-            if (pendingFrame === undefined && !cancelled.current)
-              pendingFrame = requestAnimationFrame(() => {
-                pendingFrame = undefined;
-                if (!cancelled.current) setActive(render());
-              });
+            display.schedule();
           },
         });
         if (complete?.context)
@@ -920,6 +932,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
   return {
     recordPlan,
     recordTool,
+    preview:
+      preview && preview.owner === active?.messages.at(-1)
+        ? preview.store
+        : undefined,
     active,
     temporary,
     unsaved,

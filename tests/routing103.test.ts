@@ -63,3 +63,24 @@ test("One graph supports urban and natural scales with reproducible reachable pa
       expect(route(first.network, 0, i)).not.toHaveLength(0);
   }
 });
+
+import { mapRequest } from "../src/lib/utils/actions";
+test("Playable locations respect geometry ahead of regional defaults and retain the actual seed", () => {
+  const floor = mapRequest(
+    "Playable forest path with two T-junctions and a chamber",
+  );
+  expect(floor.atlas).toBeUndefined();
+  expect(floor.network?.nodes.filter((n) => /^T /.test(n.label))).toHaveLength(
+    2,
+  );
+  expect(mapRequest("Playable city", 49)).toEqual(
+    mapRequest("Playable city seed 49", 75),
+  );
+});
+
+test("An explicit overhead view beats a guessed landscape preset", () => {
+  const steps = [
+    { tool: "image", image: { style: "landscape" }, args: "city", seconds: 0 },
+  ];
+  expect(decide(JSON.stringify({ steps }), city, [])).toMatchObject(overhead);
+});

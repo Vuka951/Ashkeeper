@@ -96,7 +96,7 @@ export function prompt(
     : Infinity;
   const system =
     base +
-    (!passages?.length && !file ? recentWork(prior, resultBudget) : "") +
+    (!passages?.length && !file ? recentWork(prior, resultBudget, text) : "") +
     memory +
     (projectInstructions
       ? "\nProject instructions: " + projectInstructions

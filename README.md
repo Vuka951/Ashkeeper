@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Choose creative models in chat, make city maps and compare results in 0.103–0.106](docs/releases-103-106.md).
+
 [Explore the living campsite, voice follow-ups and power saving in 0.99–0.102](docs/releases-099-102.md).
 
 [Explore snow, voice creation, live drafts and Journal search in 0.95–0.98](docs/releases-095-098.md).

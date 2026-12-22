@@ -250,6 +250,7 @@ main[data-view="fireside"] {
     background: var(--color-raised);
     clip-path: polygon(100% 0, 100% 100%, 0 28%);
   }
+  [data-speaker="keeper"]:has([data-stream-rich="true"]),
   [data-rich="true"]:not(:has([data-map-scroll])),
   [data-inline] {
     width: 100%;

@@ -1,3 +1,4 @@
+import { ContextEstimate } from "./components/chat/ContextEstimate";
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
 import { useCampWeather } from "./components/shared/CampWeather";
 import { Journal } from "./components/shared/Journal";
@@ -1933,17 +1934,18 @@ export default function App() {
                           prompt,
                           seconds: 1,
                           engine,
-                          ...(engine && source
+                          ...(source
                             ? {
                                 ...editSettings(source, {}),
                                 retryPrompt:
-                                  source.description !== prompt
+                                  !engine || source.description !== prompt
                                     ? undefined
                                     : {
                                         description: prompt,
                                         render: source.prompt,
                                       },
                                 seed:
+                                  engine &&
                                   Number.isInteger(source.seed) &&
                                   source.seed >= 0 &&
                                   source.seed <= 2147483647
@@ -2070,6 +2072,7 @@ export default function App() {
                   }}
                   messages={chat.active?.messages ?? []}
                   key={chat.draftId}
+                  preview={chat.preview}
                   streaming={chat.send.isPending}
                   busy={blocked}
                 >
@@ -2301,14 +2304,11 @@ export default function App() {
                       <div className="flex items-center justify-between gap-2 text-caption text-muted">
                         <span title="Approximate text tokens before trimming, excluding sources">
                           ~
-                          {Math.ceil(
-                            (chat.active.messages.reduce(
-                              (n, m) => n + m.content.length,
-                              0,
-                            ) +
-                              chat.text.length) /
-                              3.25,
-                          )}{" "}
+                          <ContextEstimate
+                            messages={chat.active.messages}
+                            draft={chat.text.length}
+                            preview={chat.preview}
+                          />{" "}
                           / {readProfile(model.id).runtime.context} context
                         </span>
                       </div>

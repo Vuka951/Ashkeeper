@@ -242,6 +242,20 @@ export default function MediaCard({
               />
             </button>
           )}
+      {m.check &&
+        typeof m.check.note === "string" &&
+        !editing &&
+        !comparing && (
+          <details open={!m.check.match} className="text-sm text-muted">
+            <summary
+              className="cursor-pointer"
+              title="Local vision can make mistakes"
+            >
+              {m.check.match ? "Keeper’s image check" : "Possible mismatch"}
+            </summary>
+            <p>{m.check.note}</p>
+          </details>
+        )}
       {comparing && previousImage && src && !editing && (
         <PairView
           key={previousImage.id}
@@ -355,7 +369,7 @@ export default function MediaCard({
             <button
               className={BUTTON + " min-h-control"}
               disabled={!regenerate}
-              onClick={() => regenerate?.(m.prompt)}
+              onClick={() => regenerate?.(m.prompt, scene)}
               title="New version with a fresh seed"
             >
               <RotateCcw size={15} />

@@ -73,12 +73,12 @@ jobs:
           ASHKEEPER_WEBKIT: '1'
         run: |
           npx playwright install webkit
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation"
       - name: Check forms and chat in Chromium on Windows
         if: runner.os == 'Windows'
         run: |
           npx playwright install chromium
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation"
       - name: Test chat interactions
         if: runner.os == 'Linux'
         run: |

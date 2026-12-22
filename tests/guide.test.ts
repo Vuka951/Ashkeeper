@@ -61,3 +61,9 @@ test("The short help tour distinguishes installed and missing tools", () => {
   const [, question] = helpPrompt(q, hits);
   expect(question.content).toContain(q);
 });
+
+test("City help and cave help lead to different tools", () => {
+  expect(guideMatches("How do I make a city map?")[0]?.name).toBe(
+    "Illustrated and playable maps",
+  );
+});
