@@ -1260,6 +1260,8 @@ export default function App() {
           {panel === "action" && action?.kind === "map" && (
             <MapAction
               initial={action}
+              model={model?.id}
+              prompt={chat.text}
               project={project?.id}
               close={close}
               done={(map) => {

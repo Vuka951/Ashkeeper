@@ -1,3 +1,5 @@
+import { writeWork } from "../../lib/queries/work";
+import Geometry from "./Geometry";
 import { renderMap } from "../canvas/mapRender";
 import { route, type MapRecipe } from "../../lib/utils/maps";
 import { useMemo, useState } from "react";
@@ -11,10 +13,14 @@ import Sheet from "../shared/Sheet";
 
 export default function MapAction({
   initial,
+  model,
+  prompt,
   project,
   close,
   done,
 }: {
+  model?: string;
+  prompt?: string;
   initial: Extract<ChatAction, { kind: "map" }>;
   project?: string;
   close: () => void;
@@ -31,13 +37,23 @@ export default function MapAction({
   const [network, setNetwork] = useState(initial.network);
   const [view, setView] = useState("Player"),
     [side, resolution] = useState(initial.side ?? 768);
-  const [node, pick] = useState(0),
+  const [node, pick] = useState(
+      Math.max(
+        0,
+        network?.nodes.findIndex(
+          (n) => (n.level ?? 0) === (initial.floor ?? 0),
+        ) ?? 0,
+      ),
+    ),
     [target, destination] = useState(
       Math.max(0, (network?.nodes.length ?? 1) - 1),
     );
   const [locked, lock] = useState(initial.lock ?? !!network);
+  const [layers, adjust] = useState<Partial<MapRecipe>>({});
   const recipe: MapRecipe = {
     ...initial,
+    ...layers,
+    floor: network?.nodes[node]?.level ?? 0,
     network,
     theme,
     layout,
@@ -82,7 +98,7 @@ export default function MapAction({
         width +
         "% wide" +
         (grid ? " · " + grid + " columns" : "");
-      await invoke("keep_map", {
+      const id = await invoke<number>("keep_map", {
         data,
         request: {
           project,
@@ -97,6 +113,7 @@ export default function MapAction({
           ),
         },
       });
+      await writeWork("", "map-recipe-" + id, recipe);
       record(signature);
       await Promise.all(
         ["canvas-history", "history-settings"].map((key) =>
@@ -142,6 +159,24 @@ export default function MapAction({
           <p className="mt-2 text-caption text-muted">
             {side} × {side} · Seed {seed}
           </p>
+          {!network && (
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              onClick={() => {
+                setNetwork({
+                  nodes: [
+                    { label: "Entrance", x: 10, y: 50 },
+                    { label: "Chamber", x: 75, y: 50, radius: 12 },
+                  ],
+                  links: [[0, 1]],
+                });
+                shape("Connected");
+                destination(1);
+              }}
+            >
+              Start connected layout
+            </button>
+          )}
           {network && layout === "Connected" && (
             <div className="space-y-2 mt-3">
               <p>
@@ -168,7 +203,22 @@ export default function MapAction({
                 {path.map((i) => network.nodes[i].label).join(" → ") ||
                   "No route"}
               </p>
-              {node !== target && path.length > 2 && (
+              <Geometry
+                model={model}
+                prompt={prompt}
+                scope={project ?? ""}
+                layer={(v) => adjust({ ...layers, ...v })}
+                recipe={recipe}
+                net={network}
+                selected={node}
+                target={target}
+                select={pick}
+                change={(next) => {
+                  destination(Math.min(target, next.nodes.length - 1));
+                  setNetwork(next);
+                }}
+              />
+              {node !== target && path.length !== 2 && (
                 <button
                   className={BUTTON}
                   onClick={() =>

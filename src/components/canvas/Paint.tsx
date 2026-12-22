@@ -1,3 +1,4 @@
+import { terrain } from "./terrain";
 import BattleMap from "./BattleMap";
 import Restore from "../shared/Restore";
 import { Choice, N, Guide, adjust, surface, flood } from "./Drawing";
@@ -51,6 +52,7 @@ const tools = [
   "Depth",
 ];
 type Layer = {
+  filters?: string[];
   group?: string;
   label?: string;
   ink?: string;
@@ -154,7 +156,8 @@ export default function Paint({
     albums = useRecord<Record<string, Draft>>(a.scope, "sketchbook", {});
   const current = () => layers.current[active]?.canvas ?? base.current!;
   function renderLayer(l: Layer) {
-    if (!l.label && (!l.tone || l.tone === "Original")) return l.canvas;
+    if (!l.filters?.length && !l.label && (!l.tone || l.tone === "Original"))
+      return l.canvas;
     const out = surface(w, h),
       ctx = out.getContext("2d")!;
     ctx.drawImage(l.canvas, 0, 0);
@@ -168,6 +171,21 @@ export default function Paint({
           l.tone === "Mono" ? 0 : l.tone === "Vivid" ? 140 : 100,
           l.tone === "Warm" ? 24 : l.tone === "Cool" ? -24 : 0,
           0,
+        ),
+        0,
+        0,
+      );
+    }
+    for (const filter of l.filters ?? []) {
+      const pixels = ctx.getImageData(0, 0, w, h);
+      ctx.putImageData(
+        adjust(
+          pixels,
+          filter === "Lighten" ? 20 : filter === "Darken" ? -20 : 0,
+          filter === "Contrast" ? 120 : 100,
+          filter === "Desaturate" ? 55 : 100,
+          filter === "Warm" ? 15 : 0,
+          filter === "Sharpen" ? 25 : 0,
         ),
         0,
         0,
@@ -716,6 +734,56 @@ export default function Paint({
     layer.getContext("2d")!.putImageData(stencil, 0, 0);
     return hasMask ? layer.toDataURL().split(",")[1] : undefined;
   }
+  const [intent, interpret] = useState("Custom");
+  function exactFloor() {
+    const layout = surface(w, h),
+      c = layout.getContext("2d")!,
+      data = snapshot(base.current!).pixels;
+    for (let i = 0; i < data.data.length; i += 4) {
+      const a = data.data;
+      a[i] =
+        a[i + 1] =
+        a[i + 2] =
+          a[i + 3] && a[i] + a[i + 1] + a[i + 2] > 390 ? 255 : 0;
+      a[i + 3] = 255;
+    }
+    c.putImageData(data, 0, 0);
+    pushLayer(terrain(layout, "Basalt cave", 1, 0, true), "Exact cave");
+  }
+  async function references(files: File[]) {
+    if (
+      files.length + layers.current.length > 16 ||
+      files.some((f) => f.size > 20000000)
+    ) {
+      fail("Use up to 16 layers and 20 MB per file.");
+      return;
+    }
+    wait(true);
+    try {
+      for (const file of files) {
+        const url = URL.createObjectURL(file);
+        try {
+          const img = await picture(url),
+            c = surface(w, h),
+            scale = Math.min(w / img.width, h / img.height);
+          c.getContext("2d")!.drawImage(
+            img,
+            (w - img.width * scale) / 2,
+            (h - img.height * scale) / 2,
+            img.width * scale,
+            img.height * scale,
+          );
+          pushLayer(c, file.name);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+    } catch {
+      fail("Choose readable PNG or JPEG files.");
+    } finally {
+      wait(false);
+    }
+  }
   function apply() {
     autosave();
     const flattened = surface(w, h);
@@ -1026,6 +1094,49 @@ export default function Paint({
               ))}
             </select>
           </label>
+          <Choice
+            label="Reference interpretation"
+            options={[
+              "Custom",
+              "Layout",
+              "Sketch",
+              "Colour",
+              "Composition",
+              "Style",
+              "Exact cave floor",
+            ]}
+            value={intent}
+            onChange={(v) => {
+              interpret(v);
+              change(
+                (
+                  {
+                    Layout: 0.3,
+                    Sketch: 0.75,
+                    Colour: 0.9,
+                    Composition: 0.45,
+                    Style: 0.65,
+                  } as Record<string, number>
+                )[v] ?? 0.55,
+              );
+            }}
+          />
+          {intent === "Exact cave floor" ? (
+            <>
+              <p>
+                Paint light paths on black rock. Export the rendered layer as
+                PNG to keep geometry exact. Generating again can move walls.
+              </p>
+              <button className={ROW} onClick={exactFloor}>
+                Render exact cave layer
+              </button>
+            </>
+          ) : (
+            <p className="text-muted">
+              These presets control redraw strength. All visible layers are
+              composited before generation.
+            </p>
+          )}
           <label className="block">
             Redraw strength
             <select
@@ -1228,6 +1339,72 @@ export default function Paint({
             >
               Clear solid backgrounds from corners
             </button>
+            <details>
+              <summary>Adjustment stack and masks</summary>
+              <p>
+                {layers.current[active]?.filters?.join(" → ") ||
+                  "Original pixels"}
+              </p>
+              {[
+                "Lighten",
+                "Darken",
+                "Warm",
+                "Contrast",
+                "Desaturate",
+                "Sharpen",
+              ].map((f) => (
+                <button
+                  key={f}
+                  className={ROW}
+                  disabled={(layers.current[active]?.filters?.length ?? 0) >= 8}
+                  onClick={() =>
+                    property({
+                      filters: [...(layers.current[active].filters ?? []), f],
+                    })
+                  }
+                >
+                  {f}
+                </button>
+              ))}
+              <button
+                className={ROW}
+                onClick={() =>
+                  property({
+                    filters: layers.current[active]?.filters?.slice(0, -1),
+                  })
+                }
+              >
+                Remove last adjustment
+              </button>
+              {["Keep", "Cut"].map((op) => (
+                <button
+                  key={op}
+                  className={ROW}
+                  onClick={() => {
+                    if (!stencilData()) {
+                      fail("Paint a mask first.");
+                      return;
+                    }
+                    const src = layers.current[active],
+                      dest = surface(w, h),
+                      c = dest.getContext("2d")!;
+                    c.drawImage(renderLayer(src), 0, 0);
+                    c.globalCompositeOperation =
+                      op === "Keep" ? "destination-in" : "destination-out";
+                    c.drawImage(mask.current!, 0, 0);
+                    if (layers.current.length >= 16) {
+                      fail("Merge layers before adding another.");
+                      return;
+                    }
+                    pushLayer(dest, op + " masked area");
+                    src.visible = false;
+                    changed();
+                  }}
+                >
+                  {op} masked pixels on new layer
+                </button>
+              ))}
+            </details>
             <Choice
               label="Layer blend"
               value={layers.current[active]?.blend ?? "source-over"}
@@ -1418,6 +1595,27 @@ export default function Paint({
               ))}
             </div>
           </details>{" "}
+          <label className="block">
+            Add reference layers
+            <input
+              className={LABELED_FIELD}
+              type="file"
+              multiple
+              accept="image/png,image/jpeg"
+              disabled={busy}
+              onChange={(e) => {
+                void references(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            className={ROW}
+            disabled={busy}
+            onClick={() => void importImage(current().toDataURL(), true)}
+          >
+            Outpaint active layer
+          </button>
           <input
             ref={upload}
             hidden

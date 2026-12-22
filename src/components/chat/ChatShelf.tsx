@@ -1,3 +1,6 @@
+import { readWork, writeWork } from "../../lib/queries/work";
+import type { MapRecipe } from "../../lib/utils/maps";
+import MapAction from "./MapAction";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -71,6 +74,19 @@ export default function ChatShelf({
     queryFn: () => invoke<RecordTake[]>("studio_history"),
   });
   const [selected, select] = useState<Artwork>();
+  const [map, edit] = useState<MapRecipe>();
+  const layout = useQuery({
+    queryKey: ["editable-map", selected?.id],
+    enabled: !!selected,
+    queryFn: () => readWork<MapRecipe>("", "map-recipe-" + selected!.id),
+  });
+  const revise = useMutation({
+    mutationFn: async (value: MapRecipe) => {
+      await writeWork("", "map-recipe-" + selected!.id, value);
+      await layout.refetch();
+      edit(undefined);
+    },
+  });
   const picture = useQuery({
     queryKey: ["shelf-picture", selected?.id],
     enabled: !!selected,
@@ -123,6 +139,7 @@ export default function ChatShelf({
     art.error ||
     sound.error ||
     reference.error ||
+    revise.error ||
     picture.error ||
     download.error;
   function add(value: string) {
@@ -238,6 +255,19 @@ export default function ChatShelf({
           >
             {pin ? "Stop comparing" : "Compare with another image"}
           </button>
+          {layout.data && (
+            <button className={ROW} onClick={() => edit(layout.data!)}>
+              Edit saved map layout
+            </button>
+          )}
+          {map && (
+            <MapAction
+              initial={map}
+              project={selected.request.project}
+              close={() => edit(undefined)}
+              done={(value) => revise.mutate(value)}
+            />
+          )}
           <p>{selected.request.description || selected.request.prompt}</p>
           <div className="flex flex-wrap gap-3 text-ember">
             <button

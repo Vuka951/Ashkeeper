@@ -1,3 +1,4 @@
+import { floorNetwork } from "../../lib/utils/maps";
 import { plan, terrain } from "./terrain";
 import { surface } from "./Drawing";
 import type { MapRecipe } from "../../lib/utils/maps";
@@ -6,7 +7,10 @@ export function renderMap(
   mode: "player" | "gm" | "mask" | "transparent" = "player",
   side = m.side ?? 768,
 ) {
-  const network = m.layout === "Connected" && m.network;
+  const network =
+    m.layout === "Connected" &&
+    m.network &&
+    floorNetwork(m.network, m.floor ?? 0);
   const mask = network
     ? surface(side, side)
     : plan(side, side, m.layout, m.width, 50, 50, surface(1, 1));
@@ -33,7 +37,14 @@ export function renderMap(
     for (const n of nodes)
       if (n.radius && (!n.secret || mode !== "player")) {
         c.beginPath();
-        c.ellipse(n.x, n.y, n.radius, n.radius * 0.85, 0, 0, Math.PI * 2);
+        if (n.rect)
+          c.rect(
+            n.x - n.radius,
+            n.y - n.radius * 0.85,
+            n.radius * 2,
+            n.radius * 1.7,
+          );
+        else c.ellipse(n.x, n.y, n.radius, n.radius * 0.85, 0, 0, Math.PI * 2);
         c.fill();
       }
     c.restore();
@@ -91,7 +102,67 @@ export function renderMap(
     }
     c.shadowBlur = 0;
   }
-  if (mode === "gm" && network) {
+  if (network && !m.hideObjects) {
+    for (const n of network.nodes) {
+      if (
+        (n.secret && mode === "player") ||
+        !n.feature ||
+        n.feature === "Plain"
+      )
+        continue;
+      c.save();
+      c.translate(n.x, n.y);
+      c.fillStyle = "#9f6838";
+      c.strokeStyle = "#251912";
+      c.lineWidth = 0.32;
+      switch (n.feature) {
+        case "Stairs":
+        case "Bridge":
+          c.fillStyle = n.feature === "Bridge" ? "#a47242" : "#b9b4a2";
+          for (let i = 0; i < 6; i++) {
+            c.fillRect(-2, i * 0.7 - 2, 4, 0.7);
+            c.strokeRect(-2, i * 0.7 - 2, 4, 0.7);
+          }
+          break;
+        case "Door":
+        case "Locked door":
+          c.fillRect(-0.65, -3, 1.3, 6);
+          c.strokeRect(-0.65, -3, 1.3, 6);
+          if (n.feature === "Locked door") {
+            c.fillStyle = "#fac55c";
+            c.fillRect(-1, -0.8, 2, 1.6);
+          }
+          break;
+        case "Torch": {
+          const g = c.createRadialGradient(0, 0, 0.2, 0, 0, 10);
+          g.addColorStop(0, "#fff9b0");
+          g.addColorStop(0.24, "#ff9b36bb");
+          g.addColorStop(1, "#e4781200");
+          c.fillStyle = g;
+          c.fillRect(-10, -10, 20, 20);
+          break;
+        }
+        case "Chest":
+          c.fillRect(-2, -1, 4, 2);
+          c.strokeRect(-2, -1, 4, 2);
+          c.fillStyle = "#e9be55";
+          c.fillRect(-0.4, -1, 0.8, 2);
+          break;
+        default:
+          c.fillStyle =
+            n.feature === "Water"
+              ? "#147babcc"
+              : n.feature === "Fog" && mode === "gm"
+                ? "#30334088"
+                : "#090912";
+          c.beginPath();
+          c.arc(0, 0, n.radius ?? 4, 0, Math.PI * 2);
+          c.fill();
+      }
+      c.restore();
+    }
+  }
+  if (mode === "gm" && network && !m.hideLabels) {
     c.font = "bold 2px sans-serif";
     c.lineWidth = 0.55;
     c.strokeStyle = "#181625";

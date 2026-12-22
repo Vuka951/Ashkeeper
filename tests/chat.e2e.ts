@@ -4496,6 +4496,9 @@ for (const width of [580, 1440])
       await checkFormControls(d);
       await d.getByText(title, { exact: true }).click();
     }
+    await d.getByLabel("Reference interpretation").selectOption("Sketch");
+    await d.getByLabel("Reference interpretation").focus();
+    await checkFormControls(d);
     await d.getByLabel("Brush width").selectOption("48");
     await d.getByLabel("Redraw strength").selectOption("0.55");
     await checkFormControls(d);
@@ -4734,6 +4737,13 @@ for (const width of [580, 1440]) {
     );
     await expect(d.getByText(/2 junctions · 1 room/)).toBeVisible();
     await checkFormControls(d);
+    await d.getByText("Rooms, floors and checks").click();
+    await checkFormControls(d);
+    await d.getByLabel("Point name").focus();
+    await checkFormControls(d);
+    await d.getByLabel("Add from selected point").selectOption("Stairs");
+    await click("Add connected point");
+    await expect(d.getByText(/Floor 2 ·/)).toBeVisible();
     await d.getByLabel("Edit point").focus();
     await checkFormControls(d);
     await click("Done");

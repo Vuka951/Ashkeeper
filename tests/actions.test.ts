@@ -170,3 +170,25 @@ test("Directional and compound map changes keep original intact", () => {
   expect(next.lake).toBe(true);
   expect(m.network!.nodes[n].y).toBe(y);
 });
+
+import {
+  checkNetwork,
+  addPoint,
+  floorNetwork,
+  validNetwork,
+} from "../src/lib/utils/maps";
+test("Stairs connect floors while rendering only local corridors", () => {
+  const net = addPoint(
+    { nodes: [{ label: "Start", x: 10, y: 50 }], links: [] },
+    0,
+    "Stairs",
+  );
+  expect(checkNetwork(net)).toEqual([]);
+  expect(validNetwork(net)).toBe(true);
+  expect(validNetwork({ ...net, links: [[0, 55]] })).toBe(false);
+  expect(floorNetwork(net, 1).nodes).toHaveLength(1);
+  expect(floorNetwork(net, 0).links).toHaveLength(0);
+  expect(checkNetwork({ ...net, links: [] })).toContain(
+    "Stairs 1 is unreachable from the entrance.",
+  );
+});

@@ -1,4 +1,7 @@
 export type Node = {
+  level?: number;
+  feature?: Feature;
+  rect?: boolean;
   x: number;
   y: number;
   label: string;
@@ -20,6 +23,8 @@ export type MapRecipe = {
   mushrooms?: boolean;
   lock?: boolean;
   floor?: number;
+  hideObjects?: boolean;
+  hideLabels?: boolean;
 };
 const words = [
   "zero",
@@ -239,4 +244,146 @@ function editOne(text: string, previous: MapRecipe[]) {
     } else return;
   } else return;
   return m;
+}
+export const features = [
+  "Plain",
+  "Door",
+  "Locked door",
+  "Bridge",
+  "Stairs",
+  "Pit",
+  "Torch",
+  "Chest",
+  "Water",
+  "Fog",
+] as const;
+export type Feature = (typeof features)[number];
+export function checkNetwork(net: Network) {
+  const problems = new Set<string>();
+  const { nodes, links } = net;
+  for (const [i, n] of nodes.entries()) {
+    if (!route(net, 0, i).length && i)
+      problems.add(n.label + " is unreachable from the entrance.");
+    if (
+      n.feature === "Stairs" &&
+      !links.some(
+        ([a, b]) =>
+          (i === a || i === b) && nodes[i === a ? b : a]?.level !== n.level,
+      )
+    )
+      problems.add(n.label + " has no stairs destination.");
+    if (n.radius)
+      for (const m of nodes.slice(0, i)) {
+        if (
+          m.radius &&
+          (n.level ?? 0) === (m.level ?? 0) &&
+          Math.hypot(n.x - m.x, n.y - m.y) < n.radius + m.radius
+        )
+          problems.add(m.label + " overlaps " + n.label + ".");
+      }
+    if (n.feature === "Locked door") {
+      const endpoints = links
+        .filter(([a, b]) => a === i || b === i)
+        .map(([a, b]) => (a === i ? b : a));
+      const bypass = {
+        nodes,
+        links: links.filter(([a, b]) => a !== i && b !== i),
+      };
+      if (
+        endpoints.some((a, j) =>
+          endpoints.slice(j + 1).some((b) => route(bypass, a, b).length),
+        )
+      )
+        problems.add("Another route bypasses " + n.label + ".");
+    }
+  }
+  return [...problems];
+}
+export function floorNetwork(net: Network, level: number) {
+  const list = net.nodes
+    .map((n, i) => ({ n, i }))
+    .filter(({ n }) => (n.level ?? 0) === level);
+  const ids = list.map((p) => p.i);
+  return {
+    nodes: list.map((p) => p.n),
+    links: net.links
+      .filter(([a, b]) => ids.includes(a) && ids.includes(b))
+      .map(([a, b]): [number, number] => [ids.indexOf(a), ids.indexOf(b)]),
+  };
+}
+export function addPoint(net: Network, from: number, kind: string) {
+  const src = net.nodes[from],
+    id = net.nodes.length;
+  if (!src || id >= 64)
+    throw Error("Choose a point in a layout with fewer than 64 points.");
+  const level = src.level ?? 0;
+  const stairs = kind === "Stairs";
+  const next = structuredClone(net);
+  if (stairs) next.nodes[from].feature = "Stairs";
+  const offsets = [
+    [22, 0],
+    [0, 22],
+    [-22, 0],
+    [0, -22],
+    [18, 18],
+    [-18, -18],
+    [18, -18],
+    [-18, 18],
+  ];
+  const [dx, dy] = stairs
+    ? [0, 0]
+    : (offsets.find(
+        ([x, y]) =>
+          src.x + x >= 5 &&
+          src.x + x <= 95 &&
+          src.y + y >= 5 &&
+          src.y + y <= 95 &&
+          !net.nodes.some(
+            (n) =>
+              (n.level ?? 0) === level &&
+              Math.hypot(n.x - src.x - x, n.y - src.y - y) < 14,
+          ),
+      ) ?? [0, 0]);
+  next.nodes.push({
+    x: src.x + dx,
+    y: src.y + dy,
+    label: kind + " " + id,
+    level: level + (stairs ? 1 : 0),
+    feature: stairs ? "Stairs" : "Plain",
+    radius: kind.includes("room") ? 8 : undefined,
+    rect: kind === "Square room",
+    secret: kind === "Secret room",
+  });
+  next.links.push([from, id]);
+  return next;
+}
+export function validNetwork(raw: unknown): raw is Network {
+  const n = raw as Network;
+  return (
+    !!n &&
+    Array.isArray(n.nodes) &&
+    n.nodes.length > 0 &&
+    n.nodes.length <= 64 &&
+    n.nodes.every(
+      (p) =>
+        p &&
+        typeof p.label === "string" &&
+        p.label.length <= 80 &&
+        [p.x, p.y].every((x) => Number.isFinite(x) && x >= 0 && x <= 100) &&
+        (p.radius === undefined ||
+          (Number.isFinite(p.radius) && p.radius > 0 && p.radius <= 40)) &&
+        (p.level === undefined ||
+          (Number.isInteger(p.level) && p.level >= 0 && p.level < 12)) &&
+        (!p.feature || features.includes(p.feature)),
+    ) &&
+    Array.isArray(n.links) &&
+    n.links.length <= 256 &&
+    n.links.every(
+      (l) =>
+        Array.isArray(l) &&
+        l.length === 2 &&
+        l[0] !== l[1] &&
+        l.every((i) => Number.isInteger(i) && i >= 0 && i < n.nodes.length),
+    )
+  );
 }
