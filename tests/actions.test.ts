@@ -62,3 +62,20 @@ test("Local model phrasing retains T junction", () => {
     chatAction("Generate a top down cave corridor with the paths forming a T"),
   ).toMatchObject({ kind: "map", layout: "T junction" });
 });
+import { editMap, route } from "../src/lib/utils/maps";
+test("Two connected Ts ending at a large room survive edits", () => {
+  const m = chatAction(
+    "Generate a cave corridor with a T-junction. + that leads to anothe T junction and then to a big room",
+  );
+  if (m?.kind !== "map" || !m.network) throw Error("Expected network");
+  expect(m.network.nodes.filter((n) => /^T /.test(n.label))).toHaveLength(2);
+  expect(m.network.nodes.at(-1)?.radius).toBe(19);
+  expect(route(m.network, 0, 5)).toEqual([0, 1, 3, 5]);
+  expect(editMap("Add a lake", [m])).toMatchObject({
+    lake: true,
+    network: m.network,
+  });
+  expect(
+    editMap("Make the second junction further away", [m])?.network?.nodes[3].y,
+  ).toBeGreaterThan(m.network.nodes[3].y);
+});

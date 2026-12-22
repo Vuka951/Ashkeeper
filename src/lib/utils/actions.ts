@@ -1,3 +1,4 @@
+import { networkFor, type MapRecipe } from "./maps";
 import type { Cinder } from "../types/chat";
 export type MediaSearch = {
   kind: "search";
@@ -10,7 +11,7 @@ export type MediaSearch = {
 export type ChatAction =
   | MediaSearch
   | { kind: "suggest"; request: string }
-  | { kind: "map"; theme: string; layout: string; grid: boolean; width: number }
+  | MapRecipe
   | { kind: "assistant"; profile: Cinder }
   | { kind: "use"; name: string }
   | { kind: "project"; name: string };
@@ -102,24 +103,35 @@ export function chatAction(text: string): ChatAction | undefined {
     /\b(?:battle ?map|map|corr?idor|cave path|forest (?:path|trail)|t[- ]junction|t[- ]shaped path)\b/i.test(
       q,
     ) &&
-    /\b(?:cave|cavern|basalt|dungeon|forest|woods|woodland|sci[- ]?fi|facility|corr?idor|t[- ]junction|top[- ]down|battle ?map)\b/i.test(
+    /\b(?:cave|mine|lava|cavern|basalt|dungeon|forest|woods|woodland|sci[- ]?fi|facility|corr?idor|t[- ]junction|top[- ]down|battle ?map)\b/i.test(
       q,
     ) &&
     !/\b(?:story|description|prompt|code|script|poem)\b/i.test(q)
   ) {
+    const network = networkFor(q);
     return {
       kind: "map",
-      theme: /forest|wood/i.test(q)
-        ? "Forest trail"
-        : /sci[- ]?fi|facility/i.test(q)
-          ? "Research facility"
-          : /dungeon|stone/i.test(q)
-            ? "Stone dungeon"
-            : "Basalt cave",
-      layout:
-        /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(
-          q,
-        )
+      network,
+      lake: /lake/i.test(q),
+      mushrooms: /mushroom/i.test(q),
+      theme: /lava/i.test(q)
+        ? "Lava cavern"
+        : /ice cave/i.test(q)
+          ? "Ice cave"
+          : /mine/i.test(q)
+            ? "Dwarven mine"
+            : /forest|wood/i.test(q)
+              ? "Forest trail"
+              : /sci[- ]?fi|facility/i.test(q)
+                ? "Research facility"
+                : /dungeon|stone/i.test(q)
+                  ? "Stone dungeon"
+                  : "Basalt cave",
+      layout: network
+        ? "Connected"
+        : /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(
+              q,
+            )
           ? "T junction"
           : /crossroad|four[- ]way/i.test(q)
             ? "Crossroads"

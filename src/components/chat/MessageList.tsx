@@ -1,3 +1,4 @@
+import { MapPreview } from "./MapPreview";
 import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
 import Reader from "../library/Reader";
@@ -83,6 +84,8 @@ function Recording({ id, chat }: { id: number; chat: string }) {
   );
 }
 export default function MessageList({
+  saveMap,
+  project,
   open,
   chatId,
   remember,
@@ -99,6 +102,8 @@ export default function MessageList({
   fork,
 }: {
   open: (panel: Panel) => void;
+  saveMap: (map: import("../../lib/utils/maps").MapRecipe) => void;
+  project?: string;
   chatId: string;
   remember: (value: string) => void;
   voice: Voice;
@@ -306,6 +311,9 @@ export default function MessageList({
                 </span>
               </div>
               <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
+                {m.map && (
+                  <MapPreview recipe={m.map} project={project} save={saveMap} />
+                )}
                 {m.content.length > 1000 && (
                   <button
                     className={BUTTON + " text-caption text-muted"}

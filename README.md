@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+Try “Generate a cave corridor with a T-junction that leads to another T junction and then to a big room”. Review the connected layout, choose a point and click the map to move it. **Done** records an editable version in the chat. Ask “Add a lake”, “Add glowing mushrooms” or “Make the corridors narrower”. Open an earlier map to revise or export a player view, GM view, floor mask or transparent floor. Canvas favourites store rendered images. The chat retains the layout.
+
 Start in chat. For an unfamiliar request, type `/do` followed by your goal. The selected local model can suggest one supported action. Review it and choose **Use in chat** to edit it before sending. Suggestions and document contents cannot trigger actions on their own.
 
 - “Show my workspace beside chat” keeps project notes, prompts, pages, artwork and audio available. On narrow windows the same content opens over chat. You can also choose **Beside chat** in the project workspace.

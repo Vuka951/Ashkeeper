@@ -1,10 +1,12 @@
+import { renderMap } from "../canvas/mapRender";
+import { route, type MapRecipe } from "../../lib/utils/maps";
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import type { ChatAction } from "../../lib/utils/actions";
-import { Choice, N, surface } from "../canvas/Drawing";
-import { layouts, themes, plan, terrain, mapPrompt } from "../canvas/terrain";
+import { Choice, N } from "../canvas/Drawing";
+import { layouts, themes, mapPrompt } from "../canvas/terrain";
 import Sheet from "../shared/Sheet";
 
 export default function MapAction({
@@ -16,26 +18,55 @@ export default function MapAction({
   initial: Extract<ChatAction, { kind: "map" }>;
   project?: string;
   close: () => void;
-  done: () => void;
+  done: (map: MapRecipe) => void;
 }) {
   const client = useQueryClient();
   const [theme, style] = useState(initial.theme),
     [layout, shape] = useState(initial.layout);
   const [width, size] = useState(initial.width),
-    [grid, lines] = useState(initial.grid ? 16 : 0);
-  const [seed, vary] = useState(() => Math.floor(Math.random() * 2147483647));
+    [grid, lines] = useState(initial.grid ? (initial.columns ?? 16) : 0);
+  const [seed, vary] = useState(
+    () => initial.seed ?? Math.floor(Math.random() * 2147483647),
+  );
+  const [network, setNetwork] = useState(initial.network);
+  const [view, setView] = useState("Player"),
+    [side, resolution] = useState(initial.side ?? 768);
+  const [node, pick] = useState(0),
+    [target, destination] = useState(
+      Math.max(0, (network?.nodes.length ?? 1) - 1),
+    );
+  const [locked, lock] = useState(initial.lock ?? !!network);
+  const recipe: MapRecipe = {
+    ...initial,
+    network,
+    theme,
+    layout,
+    width,
+    grid: !!grid,
+    columns: grid,
+    seed,
+    side,
+    lock: locked,
+  };
+  const signature = JSON.stringify([recipe, view]);
   const png = useMemo(
     () =>
-      terrain(
-        plan(768, 768, layout, width, 50, 50, surface(1, 1)),
-        theme,
-        seed,
-        grid,
+      renderMap(
+        recipe,
+        view === "Player"
+          ? "player"
+          : view === "GM"
+            ? "gm"
+            : view === "Floor mask"
+              ? "mask"
+              : "transparent",
       ).toDataURL(),
-    [layout, width, theme, seed, grid],
+    [signature],
   );
+  const points = network?.nodes.map((n, i) => i + " · " + n.label) ?? [];
+  const path = network ? route(network, node, target) : [];
   const [saved, record] = useState("");
-  const signature = [theme, layout, width, grid, seed].join(":");
+
   const save = useMutation({
     mutationFn: async (keep: boolean) => {
       const data = png.split(",")[1];
@@ -91,10 +122,64 @@ export default function MapAction({
             className="w-full rounded-lg"
             alt={theme + " · " + layout}
             src={png}
+            onClick={(e) => {
+              if (!network || layout !== "Connected" || save.isPending) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              setNetwork({
+                ...network,
+                nodes: network.nodes.map((n, i) =>
+                  i === node
+                    ? {
+                        ...n,
+                        x: ((e.clientX - r.left) * 100) / r.width,
+                        y: ((e.clientY - r.top) * 100) / r.height,
+                      }
+                    : n,
+                ),
+              });
+            }}
           />
           <p className="mt-2 text-caption text-muted">
-            768 × 768 · Seed {seed}
+            {side} × {side} · Seed {seed}
           </p>
+          {network && layout === "Connected" && (
+            <div className="space-y-2 mt-3">
+              <p>
+                {network.nodes.filter((n) => /^T /.test(n.label)).length}{" "}
+                junctions · {network.nodes.filter((n) => n.radius).length} rooms
+                · Click the map to move the selected point.
+              </p>
+              <Choice
+                label="Edit point"
+                options={points}
+                value={points[node]}
+                onChange={(v) => pick(parseInt(v))}
+              />
+              <Choice
+                label="Route to"
+                options={points}
+                value={points[target]}
+                onChange={(v) => destination(parseInt(v))}
+              />
+              <p>
+                {path.map((i) => network.nodes[i].label).join(" → ") ||
+                  "No route"}
+              </p>
+              {node !== target && path.length > 2 && (
+                <button
+                  className={BUTTON}
+                  onClick={() =>
+                    setNetwork({
+                      ...network,
+                      links: [...network.links, [node, target]],
+                    })
+                  }
+                >
+                  Connect directly
+                </button>
+              )}
+            </div>
+          )}
           {save.error && <p role="alert">{String(save.error)}</p>}
           {save.data && <p role="status">{save.data}</p>}
         </div>
@@ -112,7 +197,11 @@ export default function MapAction({
           <Choice
             label="Passage layout"
             value={layout}
-            options={layouts.slice(0, -1)}
+            options={
+              network
+                ? ["Connected", ...layouts.slice(0, -1)]
+                : layouts.slice(0, -1)
+            }
             onChange={shape}
           />
           <N
@@ -150,10 +239,31 @@ export default function MapAction({
             >
               Export PNG
             </button>
-            <button className={BUTTON + " min-h-control"} onClick={done}>
+            <button
+              className={BUTTON + " min-h-control"}
+              onClick={() => done(recipe)}
+            >
               Done
             </button>
           </div>
+          <Choice
+            label="Export layer"
+            value={view}
+            options={["Player", "GM", "Floor mask", "Transparent"]}
+            onChange={setView}
+          />
+          <N
+            label="Pixels per side"
+            value={side}
+            options={[512, 768, 1024, 1536]}
+            onChange={resolution}
+          />
+          <Choice
+            label="Lock layout"
+            value={locked ? "On" : "Off"}
+            options={["On", "Off"]}
+            onChange={(v) => lock(v === "On")}
+          />
         </fieldset>
       </div>
     </Sheet>

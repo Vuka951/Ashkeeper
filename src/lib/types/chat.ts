@@ -25,7 +25,15 @@ export type AudioTake = {
   kind: "music" | "sfx";
   analysis: string;
 };
+export type MediaResult = {
+  kind: "audio" | "image";
+  id: number;
+  prompt: string;
+  seed: number;
+};
 export type Message = {
+  map?: import("../utils/maps").MapRecipe;
+  media?: MediaResult;
   preferences?: import("../queries/intelligence").Preferences;
   timestamp?: number;
   parent?: string;

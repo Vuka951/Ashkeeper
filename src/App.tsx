@@ -1,3 +1,4 @@
+import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
 import { cinders } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
@@ -159,6 +160,7 @@ export default function App() {
   const voice = useVoice(input, chat.setText, project?.id);
   const busy = chat.send.isPending;
   const blocked =
+    chat.retrying ||
     chat.fork.isPending ||
     chat.load.isPending ||
     chat.organize.isPending ||
@@ -236,7 +238,14 @@ export default function App() {
     showShelf(search);
   }
   const destination = !chat.file && openRequest(chat.text);
-  const action = !chat.file && !destination ? chatAction(chat.text) : undefined;
+  const action =
+    !chat.file && !destination
+      ? (chatAction(chat.text) ??
+        editMap(
+          chat.text,
+          chat.active?.messages.flatMap((m) => (m.map ? [m.map] : [])) ?? [],
+        ))
+      : undefined;
   function send() {
     if (blocked) return;
     if (action?.kind === "search") {
@@ -733,6 +742,15 @@ export default function App() {
             )}
             {chat.active && (
               <MessageList
+                project={project?.id}
+                saveMap={(map) =>
+                  chat.recordTool(
+                    "Edit map",
+                    map.theme + " · " + map.layout,
+                    { map },
+                    true,
+                  )
+                }
                 open={nav.open}
                 remember={(value) => {
                   setMemoryDraft(value);
@@ -1005,8 +1023,18 @@ export default function App() {
               initial={action}
               project={project?.id}
               close={close}
-              done={() => {
-                chat.setText("");
+              done={(map) => {
+                chat.recordTool(
+                  chat.text,
+                  map.theme +
+                    " · " +
+                    map.layout +
+                    (map.network && map.layout === "Connected"
+                      ? " · " +
+                        map.network.nodes.map((n) => n.label).join(" → ")
+                      : ""),
+                  { map },
+                );
                 close();
               }}
             />

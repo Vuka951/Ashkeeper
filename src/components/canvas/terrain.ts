@@ -14,6 +14,14 @@ export const themes = [
   "Stone dungeon",
   "Forest trail",
   "Research facility",
+  "Ice cave",
+  "Lava cavern",
+  "Dwarven mine",
+  "Desert ruins",
+  "Swamp",
+  "Castle interior",
+  "Tavern",
+  "Spaceship",
 ];
 export const mapPrompt = (theme: string, layout: string) =>
   "Orthographic overhead tabletop battle map, roof cut away, " +
@@ -80,6 +88,7 @@ export function terrain(
   theme: string,
   seed: number,
   grid: number,
+  locked = false,
 ) {
   const w = map.width,
     h = map.height,
@@ -88,9 +97,20 @@ export function terrain(
     c = out.getContext("2d")!,
     d = map.getContext("2d")!.getImageData(0, 0, w, h),
     p = d.data;
-  const green = theme === themes[2],
-    tech = theme === themes[3],
-    rock = theme === themes[0] || green;
+  const green = theme === themes[2] || theme === "Swamp",
+    tech = theme === themes[3] || theme === "Spaceship",
+    rock = theme === themes[0] || green || /cave|mine/i.test(theme);
+  const palette: Record<string, number[]> = {
+    "Ice cave": [0.58, 1.08, 1.55],
+    "Lava cavern": [1.68, 0.58, 0.34],
+    "Dwarven mine": [1.35, 0.93, 0.6],
+    "Desert ruins": [1.5, 1.22, 0.82],
+    Swamp: [0.68, 0.85, 0.58],
+    Tavern: [1.14, 0.75, 0.49],
+    "Castle interior": [0.9, 0.92, 1.09],
+    Spaceship: [0.73, 1, 1.3],
+  };
+  const tint = palette[theme] ?? [1, 1, 1];
   const floor = new Uint8Array(w * h),
     dist = new Float32Array(w * h).fill(1000);
   const noise = (x: number, y: number, l: number) => {
@@ -111,9 +131,10 @@ export function terrain(
       const i = y * w + x,
         X = x / s,
         Y = y / s,
-        t = rock
-          ? noise(X, Y, 23) * 19 + noise(X, Y, 6) * 8 + noise(X, Y, 2) * 4
-          : 0;
+        t =
+          rock && !locked
+            ? noise(X, Y, 23) * 19 + noise(X, Y, 6) * 8 + noise(X, Y, 2) * 4
+            : 0;
       const j =
         4 *
         (Math.max(0, Math.min(h - 1, y + Math.round(t * s))) * w +
@@ -203,7 +224,8 @@ export function terrain(
           : rim
             ? [83, 90, 94]
             : [37, 47, 58];
-      for (let j = 0; j < 3; j++) p[4 * i + j] = (base[j] + value) * shade + 5;
+      for (let j = 0; j < 3; j++)
+        p[4 * i + j] = (base[j] + value) * shade * tint[j] + 5;
       p[i * 4 + 3] = 255;
       if (
         f &&

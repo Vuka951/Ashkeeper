@@ -4659,6 +4659,18 @@ for (const width of [580, 1440]) {
     expect(
       await page.evaluate(() => localStorage.getItem("lastRequest")),
     ).toContain("explain poetry");
+    await send(
+      "Generate a cave corridor with a T-junction. + that leads to anothe T junction and then to a big room",
+    );
+    await expect(d.getByText(/2 junctions · 1 rooms/)).toBeVisible();
+    await checkFormControls(d);
+    await d.getByLabel("Edit point").focus();
+    await checkFormControls(d);
+    await click("Done");
+    await expect(page.getByRole("article").getByText(/Chamber/)).toBeVisible();
+    await send("Add a lake");
+    await expect(d.getByText(/2 junctions/)).toBeVisible();
+    await click("Done");
     await send("Find my previous forest maps and show me the favourites");
     const results = page.getByRole(width === 580 ? "dialog" : "complementary", {
       name: "Favourite results",

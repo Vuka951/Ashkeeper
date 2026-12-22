@@ -504,7 +504,35 @@ export function useChat(project?: Project, defaults: number[] = []) {
     retryQuestion("");
     setError("");
   }
+  function recordTool(
+    request: string,
+    content: string,
+    fields: Pick<Message, "map" | "media">,
+    preserve = false,
+  ) {
+    const timestamp = Date.now();
+    const result: Chat = {
+      ...active,
+      id: active?.id ?? crypto.randomUUID(),
+      title: active?.title ?? request.slice(0, 65),
+      project: project?.id,
+      messages: [
+        ...(active?.messages ?? []),
+        {
+          role: "user",
+          timestamp,
+          content: request,
+          images: recent(active).length ? [] : undefined,
+        },
+        { role: "assistant", timestamp, content, tool: true, ...fields },
+      ],
+    };
+    if (!preserve) drafts.begin(result.id)(true);
+    setActive(result);
+    if (!temporary) persist.mutate({ chat: result, uploads: [] });
+  }
   return {
+    recordTool,
     active,
     temporary,
     unsaved,
