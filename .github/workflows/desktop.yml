@@ -4,13 +4,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Create a verified draft release from main (requires signing secrets)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ github.ref }}-${{ inputs.draft_release && 'draft' || 'ci' }}
+  cancel-in-progress: ${{ !inputs.draft_release }}
 
 jobs:
   desktop:
@@ -34,6 +39,9 @@ jobs:
             format: deb
             installer: deb/*.deb
     steps:
+      - name: Require main for a draft
+        if: inputs.draft_release && github.ref != 'refs/heads/main'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,12 +73,12 @@ jobs:
           ASHKEEPER_WEBKIT: '1'
         run: |
           npx playwright install webkit
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience"
       - name: Check forms and chat in Chromium on Windows
         if: runner.os == 'Windows'
         run: |
           npx playwright install chromium
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience"
       - name: Test chat interactions
         if: runner.os == 'Linux'
         run: |
@@ -87,12 +95,18 @@ jobs:
           ASHKEEPER_UPDATE_PUBLIC_KEY: ${{ vars.ASHKEEPER_UPDATE_PUBLIC_KEY }}
         run: npm run package -- --bundles ${{ matrix.format }} --ci
       - name: Sign preview installer when configured
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.draft_release))
         shell: bash
         env:
+          DRAFT: ${{ github.event.inputs.draft_release }}
+          ASHKEEPER_UPDATE_PUBLIC_KEY: ${{ vars.ASHKEEPER_UPDATE_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          if [[ "$DRAFT" == true && ( -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" || -z "$ASHKEEPER_UPDATE_PUBLIC_KEY" ) ]]; then
+            echo "::error::Drafts require the update public key, signing key and password."
+            exit 1
+          fi
           if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
             echo "Installer signing is not configured."
             exit 0
@@ -113,3 +127,64 @@ jobs:
             src-tauri/target/release/bundle/${{ matrix.installer }}.sig
           if-no-files-found: error
           retention-days: 14
+
+  draft:
+    name: Verify all installers and create a draft
+    if: github.event_name == 'workflow_dispatch' && inputs.draft_release && github.ref == 'refs/heads/main'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release versions
+        run: |
+          python3 - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+          version = json.loads(Path("package.json").read_text())["version"]
+          tauri = json.loads(Path("src-tauri/tauri.conf.json").read_text())["version"]
+          cargo = tomllib.loads(Path("src-tauri/Cargo.toml").read_text())["package"]["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or version != tauri or version != cargo:
+              raise SystemExit("Package, Tauri and Cargo release versions must match")
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print("VERSION=" + version, file=out)
+          PY
+      - name: Download installers from this run only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/installers"
+          for platform in macOS-arm64 Windows-x64 Linux-x64; do
+            gh run download "$GITHUB_RUN_ID" --name "Ashkeeper-$platform" --dir "$RUNNER_TEMP/installers"
+          done
+      - name: Verify all six assets using the app's public key
+        env:
+          ASHKEEPER_UPDATE_PUBLIC_KEY: ${{ vars.ASHKEEPER_UPDATE_PUBLIC_KEY }}
+        run: |
+          cargo test --locked --manifest-path scripts/verify-release/Cargo.toml
+          cd "$RUNNER_TEMP/installers"
+          cargo run --locked --manifest-path "$GITHUB_WORKSPACE/scripts/verify-release/Cargo.toml" -- "$VERSION" > "$RUNNER_TEMP/verified-assets"
+          test "$(wc -l < "$RUNNER_TEMP/verified-assets")" -eq 6
+      - name: Create draft for the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/installers"
+          mapfile -t assets < "$RUNNER_TEMP/verified-assets"
+          tag="v$VERSION"
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$tags"; then
+            echo "::error::Release tag already exists."
+            exit 1
+          fi
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Ashkeeper $VERSION" \
+            --notes "Detached installer signatures verified. Review the release before publishing." \
+            "${assets[@]}" SHA256SUMS

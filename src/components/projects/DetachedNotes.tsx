@@ -1,3 +1,6 @@
+import { actions } from "../shared/HistoryActions";
+import { retain, type Sessions } from "../../lib/utils/workspaceHistory";
+import { record, step, start } from "../../lib/utils/editHistory";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -53,6 +56,8 @@ export function changeFor(book: Notes, draft: Draft) {
     ? { revision, page, new: !original }
     : undefined;
 }
+const keyOf = (d: Draft) =>
+  "page" in d ? "page:" + d.page.id : "prompts" in d ? "prompts" : "board";
 function reset(book: Notes, draft?: Draft): Draft {
   if (draft && "prompts" in draft) return { prompts: book.prompts };
   if (draft && "board" in draft) return { board: book.board };
@@ -121,6 +126,23 @@ export default function DetachedNotes() {
     saved = useRef<Notes | undefined>(undefined);
   const saving = useRef<Promise<void> | undefined>(undefined),
     exit = useRef(false);
+  const edits = useRef<Sessions<Draft>>([]);
+  // History is per page or view in this window. Auto-save does not erase
+  // the previous step. Refresh and discard cannot keep stale revisions.
+  function revise(value: Draft, field?: string) {
+    const before = draft.current;
+    if (!before || keyOf(before) !== keyOf(value)) return;
+    const key = keyOf(before);
+    const state =
+      edits.current.find((item) => item.id === key)?.history ?? start(before);
+    const next = record(state, value, field);
+    // A newly created page cannot be restored to an untitled state after save.
+    next.past = next.past.filter(
+      (v) => !("page" in v) || !!v.page.title.trim(),
+    );
+    edits.current = retain(edits.current, key, next);
+    select(value);
+  }
   function select(value: Draft) {
     draft.current = value;
     setDraft(value);
@@ -139,6 +161,7 @@ export default function DetachedNotes() {
     warn("");
     try {
       const latest = await invoke<Notes>("notepad_data", { change: null });
+      edits.current = [];
       show(latest);
       void client.invalidateQueries({ queryKey: ["notepad-cards"] });
       select(reset(latest, draft.current));
@@ -257,6 +280,9 @@ export default function DetachedNotes() {
         )}
       </main>
     );
+  const history = edits.current.find(
+    (item) => item.id === keyOf(current),
+  )?.history;
   return (
     <main className="h-dvh overflow-auto p-5 space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -350,7 +376,12 @@ export default function DetachedNotes() {
                   className={LABELED_FIELD}
                   value={page.title}
                   maxLength={100}
-                  onChange={(e) => edit({ ...page, title: e.target.value })}
+                  onChange={(e) =>
+                    revise(
+                      { page: { ...page, title: e.target.value } },
+                      "title",
+                    )
+                  }
                 />
               </label>
             )}
@@ -360,7 +391,9 @@ export default function DetachedNotes() {
                 className={LABELED_FIELD}
                 maxLength={20000}
                 value={page.text}
-                onChange={(e) => edit({ ...page, text: e.target.value })}
+                onChange={(e) =>
+                  revise({ page: { ...page, text: e.target.value } }, "text")
+                }
               />
             </label>
           </>
@@ -373,7 +406,7 @@ export default function DetachedNotes() {
                 className={LABELED_FIELD}
                 maxLength={6000}
                 value={current.prompts}
-                onChange={(e) => select({ prompts: e.target.value })}
+                onChange={(e) => revise({ prompts: e.target.value }, "prompts")}
               />
             </label>
             {current.prompts.trim() && (
@@ -424,7 +457,7 @@ export default function DetachedNotes() {
             book={book}
             board={current.board}
             busy={busy || leaving || refreshing}
-            update={(board) => select({ board })}
+            update={(board) => revise({ board })}
           />
         )}
         {message}
@@ -437,11 +470,31 @@ export default function DetachedNotes() {
             <Save size={16} />
             Save
           </button>
+          {history &&
+            actions(
+              history,
+              page
+                ? "note edit"
+                : "board" in current
+                  ? "board edit"
+                  : "prompt edit",
+              (redo) => {
+                const change = step(history, redo);
+                edits.current = retain(edits.current, keyOf(current), change);
+                select(change.present);
+              },
+              busy || !!error,
+            )}
           {dirty && (
             <button
               className={BUTTON + " min-h-control"}
               disabled={busy}
-              onClick={() => select(reset(book, current))}
+              onClick={() => {
+                edits.current = edits.current.filter(
+                  (item) => item.id !== keyOf(current),
+                );
+                select(reset(book, current));
+              }}
             >
               Discard edits
             </button>

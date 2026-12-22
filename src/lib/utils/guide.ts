@@ -4,6 +4,7 @@ import type { Panel } from "../types/chat";
 import { creationTools, prompt } from "./prompt";
 
 const tools = [
+  ["journal", "Journal", /^(?:camp )?journal$/],
   ["workspace", "Workspace", /^(?:project )?work ?space$/],
   ["projects", "Projects", /^projects?$/],
   ["cinders", "Assistants", /^(?:assistants?|cinders?)(?: profiles?)?$/],
@@ -39,7 +40,7 @@ export function helpQuestion(text: string) {
     /\b(?:ashkeeper|ashkeepr|cinders?|paint reference|scene builder|generate (?:music|a song|sound effects)|draft lyrics|resume (?:my |a )?plan)\b/i.test(
       q,
     ) ||
-    /^(?:where (?:is|are|can i find)|how (?:can|do) i (?:open|use|find|access|create|make|set up)) (?:the |my |a |an |this )?(?:assistants?|(?:project )?work ?space|canvas|studio|library|top[- ]down map|cave map)[?.! ]*$/i.test(
+    /^(?:where (?:is|are|can i find)|how (?:can|do) i (?:open|use|find|access|create|make|set up)) (?:the |my |a |an |this )?(?:journal|assistants?|(?:project )?work ?space|canvas|studio|library|top[- ]down map|cave map)[?.! ]*$/i.test(
       q,
     )
   )

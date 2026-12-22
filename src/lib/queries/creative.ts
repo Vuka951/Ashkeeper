@@ -112,9 +112,44 @@ export async function simulate(t: Task, scope: string, model: string) {
   };
 }
 // App invokes this only for regular project chats with memory enabled.
-export async function groundTasks(tasks: Task[], scope: string) {
+export async function groundTasks(
+  tasks: Task[],
+  scope: string,
+  history: Message[] = [],
+  request = "",
+) {
+  const previous = history.at(-1);
+  const cast = previous?.media?.portraitIds;
+  // Only continue the immediately preceding local generation. For an edit
+  // keep its pixels as the reference and refresh descriptions only.
+  const repeat =
+    tasks.length === 1 &&
+    previous?.role === "assistant" &&
+    !previous.stopped &&
+    !previous.ignoreMemory &&
+    previous.media?.kind === "image" &&
+    previous.images?.[0]?.canvas?.scene?.project === scope &&
+    Array.isArray(cast) &&
+    cast.length > 0 &&
+    cast.length <= 3 &&
+    !/\b(?:without|replace|remove|instead|different|another|not)\b/i.test(
+      request,
+    ) &&
+    (/\b(?:same (?:characters|people|group|pair|duo|trio)|them (?:again|at|in|on|with|as|by|wearing))\b/i.test(
+      request,
+    ) ||
+      (cast.length === 1 &&
+        /\b(?:same (?:character|person|hero|heroine)|(?:him|her) (?:again|at|in|on|with|as|by|wearing))\b/i.test(
+          request,
+        )));
   const targets = tasks.filter(
-    (t) => (t.type === "image" && !t.edit) || (t.type === "world" && !t.days),
+    (t) =>
+      (t.type === "image" &&
+        (!t.edit ||
+          (repeat &&
+            !t.additionalImageIds?.length &&
+            t.imageId === previous.images?.[0]?.id))) ||
+      (t.type === "world" && !t.days),
   );
   if (!targets.length) return;
   const entries =
@@ -145,7 +180,18 @@ export async function groundTasks(tasks: Task[], scope: string) {
       }
       continue;
     }
-    const grounding = visualGrounding(entries, t.prompt);
+    const grounding = visualGrounding(
+      entries,
+      t.edit ? request : t.prompt,
+      repeat ? cast : [],
+    );
+    if (
+      t.edit &&
+      (!grounding.portraitIds.length ||
+        grounding.portraitIds.length !== cast?.length ||
+        grounding.portraitIds.some((id, i) => id !== cast[i]))
+    )
+      continue;
     if (grounding.refs.length) t.grounding = { scope, ...grounding };
   }
 }
@@ -449,7 +495,16 @@ export async function runTask(
           },
         },
       ],
-      media: { kind: "image", id: result.id, prompt, seed },
+      media: {
+        kind: "image",
+        id: result.id,
+        prompt,
+        seed,
+        portraitIds:
+          refs.length && (scene.description !== prompt || portrait)
+            ? t.grounding?.portraitIds
+            : undefined,
+      },
     };
   }
   if (t.type === "music") {

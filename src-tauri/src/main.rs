@@ -216,6 +216,7 @@ fn main() {
             store::save_cinders,
             store::history,
             store::load_chat,
+            store::journal_maps,
             store::organize_chat,
             store::undo_delete,
             store::chat_image,

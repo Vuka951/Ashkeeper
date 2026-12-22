@@ -1,6 +1,7 @@
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
 import { useCampWeather } from "./components/shared/CampWeather";
-import { Trees } from "lucide-react";
+import { Journal } from "./components/shared/Journal";
+import { BookOpenText, Trees } from "lucide-react";
 import Camp from "./components/shared/Camp";
 import type { Activity } from "./components/shared/Hearth";
 import { Flame, MessagesSquare } from "lucide-react";
@@ -265,7 +266,14 @@ export default function App() {
   const voiceTray = camp && panel === "conversation" && !!model;
   const [conversationActivity, setConversationActivity] =
     useState<Activity | null>(null);
-  const sceneActive = !!(chat.active || inline || clarification || visual);
+  const journal = panel === "journal";
+  const sceneActive = !!(
+    journal ||
+    chat.active ||
+    inline ||
+    clarification ||
+    visual
+  );
   const activity: Activity = voice.dictate.isPending
     ? voice.phase === "transcribing"
       ? "think"
@@ -772,7 +780,7 @@ export default function App() {
           !chat.cinder?.noMemory &&
           !chat.file
         ) {
-          await groundTasks(choice.tasks, project.id);
+          await groundTasks(choice.tasks, project.id, history, request);
           if (id !== routeId.current || stamp !== latest.current) return;
         }
         if (choice?.kind === "map" && choice.design) {
@@ -1082,7 +1090,8 @@ export default function App() {
     setRevision(undefined);
     setReview(undefined);
     setPanel(null);
-    if (voiceTray) requestAnimationFrame(() => input.current?.focus());
+    if (voiceTray || journal)
+      requestAnimationFrame(() => input.current?.focus());
     else input.current?.focus();
   }
   const install = useModelInstall((id) => {
@@ -1101,6 +1110,11 @@ export default function App() {
       ) {
         e.preventDefault();
         setPanel(panel ? null : "palette");
+        return;
+      }
+      if (journal && e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        close();
         return;
       }
       if (!panel && focus && e.key === "Escape") {
@@ -1362,7 +1376,7 @@ export default function App() {
     <ProjectContext.Provider value={project}>
       <Suspense fallback={<p role="status">Opening…</p>}>
         <AppFrame chat={chat}>
-          <div className="contents" inert={inline || voiceTray}>
+          <div className="contents" inert={inline || voiceTray || journal}>
             <Sidebar
               open={open && !focus}
               collapse={() => setOpen(false)}
@@ -1472,11 +1486,14 @@ export default function App() {
           <main
             data-view={camp ? "fireside" : "classic"}
             data-engaged={sceneActive}
+            data-journal={journal}
             className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}
           >
             {camp && !home && (
               <Camp
-                activity={conversationActivity ?? activity}
+                activity={
+                  journal ? "write" : (conversationActivity ?? activity)
+                }
                 day={weather.day}
                 rain={weather.rain}
                 hidden={weather.hidden}
@@ -1487,6 +1504,14 @@ export default function App() {
                     ? lastReply.timestamp
                     : undefined
                 }
+              />
+            )}
+            {journal && (
+              <Journal
+                nav={nav}
+                close={close}
+                disabled={blocked}
+                project={project?.id}
               />
             )}
             {focus ? (
@@ -1549,6 +1574,17 @@ export default function App() {
                   </>
                 )}
                 <div className="ml-auto flex items-center">
+                  {camp && !weatherOpen && (
+                    <button
+                      className={ICON}
+                      title="Journal · chats, projects and creations"
+                      aria-label="Journal"
+                      disabled={blocked}
+                      onClick={() => setPanel("journal")}
+                    >
+                      <BookOpenText size={18} />
+                    </button>
+                  )}
                   {camp && (
                     <button
                       type="button"

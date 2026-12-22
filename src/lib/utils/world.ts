@@ -346,9 +346,14 @@ export function visualReferences(entries: Entry[], request: string) {
   return visualGrounding(entries, request).refs;
 }
 
-export function visualGrounding(entries: Entry[], request: string) {
+export function visualGrounding(
+  entries: Entry[],
+  request: string,
+  previous: string[] = [],
+) {
   const words = (s: string) =>
     s
+      .normalize("NFC")
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu)
       ?.join(" ") ?? "";
@@ -388,7 +393,40 @@ export function visualGrounding(entries: Entry[], request: string) {
   const characters = chosen.flatMap(({ entry }) =>
     entry.type === "Character" ? [entry.id] : [],
   );
+  // Re-read the current entries on each turn. Never guess one member of a
+  // group, mix an explicit cast with a previous one, or use a partial group.
+  if (
+    !ambiguous &&
+    !characters.length &&
+    previous.length &&
+    previous.length <= 3 &&
+    new Set(previous).size === previous.length
+  ) {
+    const cast = previous.map((id) =>
+      entries.find((e) => e.id === id && e.type === "Character"),
+    );
+    if (
+      cast.every(
+        (e) =>
+          e &&
+          words(e.name).length >= 3 &&
+          !entries.some(
+            (other) => other.id !== e.id && words(other.name) === words(e.name),
+          ),
+      )
+    ) {
+      chosen.unshift(...cast.map((entry) => ({ entry: entry!, start: -1 })));
+      characters.push(...previous);
+    }
+  }
   const portraitIds = ambiguous || characters.length > 3 ? [] : characters;
+  if (portraitIds.length && chosen.length > 3) {
+    chosen.sort(
+      (a, b) =>
+        Number(b.entry.type === "Character") -
+        Number(a.entry.type === "Character"),
+    );
+  }
   const refs = chosen.slice(0, 3).map(({ entry: e }) => ({
     id: e.id,
     text: [

@@ -51,6 +51,7 @@ export function battlemap(
       .filter((p) => p.kind === "Door" || p.kind === "Torch")
       .map(({ kind, points: [[x, y]] }) => ({ x, y, feature: kind })),
   ];
+  const clip = (value: number) => Math.min(columns, Math.max(0, value));
   const portals = fixtures
     .filter(
       (n) =>
@@ -69,8 +70,8 @@ export function battlemap(
       return {
         position,
         bounds: [
-          { x: position.x + x, y: position.y - y },
-          { x: position.x - x, y: position.y + y },
+          { x: clip(position.x + x), y: clip(position.y - y) },
+          { x: clip(position.x - x), y: clip(position.y + y) },
         ],
         rotation: angle,
         closed: true,
@@ -100,6 +101,66 @@ export function battlemap(
     environment: { baked_lighting: true, ambient_light: "ffffffff" },
     image,
   };
+}
+
+// Both the single-floor file and each page of the ZIP pass this local
+// preflight. Check the actual canvas PNG dimensions in its IHDR chunk.
+export function validateTabletop(page: ReturnType<typeof battlemap>) {
+  const { map_size, pixels_per_grid } = page.resolution;
+  const side = map_size.x * pixels_per_grid;
+  if (
+    !Number.isInteger(map_size.x) ||
+    map_size.x < 1 ||
+    map_size.x !== map_size.y ||
+    !Number.isInteger(pixels_per_grid) ||
+    pixels_per_grid < 1
+  )
+    throw Error("Choose a grid that fits the exported image.");
+  try {
+    const bytes = Uint8Array.from(atob(page.image.slice(0, 32)), (ch) =>
+      ch.charCodeAt(0),
+    );
+    const data = new DataView(bytes.buffer);
+    if (
+      page.image.length < 60 ||
+      data.getUint32(0) !== 0x89504e47 ||
+      data.getUint32(4) !== 0x0d0a1a0a ||
+      data.getUint32(8) !== 13 ||
+      data.getUint32(12) !== 0x49484452 ||
+      data.getUint32(16) !== side ||
+      data.getUint32(20) !== side
+    )
+      throw Error();
+  } catch {
+    throw Error(
+      "The map image did not match its grid. Try a smaller export size.",
+    );
+  }
+  type Point = { x: number; y: number };
+  const inside = (p: Point) =>
+    p.x >= 0 && p.x <= map_size.x && p.y >= 0 && p.y <= map_size.y;
+  const path = (points: Point[]) =>
+    points.length >= 2 &&
+    points.every(
+      (p, i) =>
+        inside(p) &&
+        (i === 0 || p.x !== points[i - 1].x || p.y !== points[i - 1].y),
+    );
+  if (!page.line_of_sight.every(path))
+    throw Error("Check for walls with overlapping or off-map points.");
+  if (
+    !page.portals.every(
+      (p) =>
+        inside(p.position) && path(p.bounds) && Number.isFinite(p.rotation),
+    )
+  )
+    throw Error("Move doors inside the map before exporting.");
+  if (
+    !page.lights.every(
+      (l) => inside(l.position) && Number.isFinite(l.range) && l.range > 0,
+    )
+  )
+    throw Error("Check light positions and ranges before exporting.");
 }
 
 // A single embedded JPEG shared by all tiles. PDF offsets are byte positions.

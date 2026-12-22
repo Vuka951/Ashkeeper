@@ -1,3 +1,5 @@
+import { moveLink } from "../../lib/utils/workspaceHistory";
+import { boardCandidate, consumeLink } from "./boardDrag";
 import { editProject } from "./EditHistory";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +23,7 @@ export default function Board({
   const client = useQueryClient();
   const [expanded, expand] = useState(false);
   const ids = project.board ?? [];
+  const [notice, announce] = useState("");
   const save = useMutation({
     mutationFn: async (board: string[]) => {
       await editProject(client, project, { ...project, board });
@@ -29,21 +32,61 @@ export default function Board({
   return (
     <details
       onToggle={(e) => expand(e.currentTarget.open)}
-      className="mt-4 rounded-lg bg-sidebar p-3 text-sm"
+      className="mt-4 rounded-lg bg-sidebar p-3 text-sm data-[over]:ring-2 data-[over]:ring-ember"
+      onDragOver={(e) => {
+        if (
+          save.isPending ||
+          e.currentTarget.closest("fieldset:disabled") ||
+          !boardCandidate(e.dataTransfer, project.id)
+        )
+          return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        e.currentTarget.dataset.over = "yes";
+      }}
+      onDragLeave={(e) => {
+        delete e.currentTarget.dataset.over;
+      }}
+      onDrop={(e) => {
+        const el = e.currentTarget;
+        delete el.dataset.over;
+        const id = consumeLink(e.dataTransfer, project.id);
+        if (!id || save.isPending || el.closest("fieldset:disabled")) return;
+        e.preventDefault();
+        el.open = true;
+        if (!cards.some((c) => c.id === id)) {
+          announce("Card unavailable. Reopen this workspace.");
+          return;
+        }
+        if (ids.includes(id)) {
+          announce("Already on the board.");
+          return;
+        }
+        announce("");
+        save.mutate([...ids, id]);
+      }}
     >
       <summary className="cursor-pointer font-semibold">
         Creative board · {ids.length}
       </summary>
       <p className="my-2 text-caption text-muted">
-        Drag or use arrows to arrange cards. Board links follow the originals.
-        Star recordings and images to protect them from history limits.
+        Drop notes, prompts, chats or documents here. Drag cards or use arrows
+        to reorder. Star linked media to keep it.
       </p>
+      {notice && (
+        <p role="status" className="text-caption text-ember">
+          {notice}
+        </p>
+      )}
       {expanded && (
         <BoardItems
           ids={ids}
           cards={cards}
           busy={save.isPending}
-          update={save.mutate}
+          update={(next) => {
+            announce("");
+            save.mutate(next);
+          }}
         />
       )}
       {save.error && <p role="alert">{String(save.error)}</p>}
@@ -62,11 +105,10 @@ export function BoardItems({
   busy: boolean;
   update: (ids: string[]) => void;
 }) {
-  const [source, drag] = useState<number>();
-  function move(i: number, j: number) {
-    const copy = [...ids];
-    copy.splice(j, 0, ...copy.splice(i, 1));
-    update(copy);
+  const [source, drag] = useState<string>();
+  function move(from: string, to: string) {
+    const next = moveLink(ids, from, to);
+    if (next) update(next);
   }
   return (
     <fieldset disabled={busy} className="min-w-0">
@@ -85,12 +127,21 @@ export function BoardItems({
                 }
                 e.dataTransfer.effectAllowed = "move";
                 e.dataTransfer.setData("application/x-ashkeeper-board", "move");
-                drag(i);
+                drag(id);
               }}
               onDragEnd={() => drag(undefined)}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                if (
+                  source &&
+                  !busy &&
+                  !e.currentTarget.closest("fieldset:disabled") &&
+                  e.dataTransfer.types.includes("application/x-ashkeeper-board")
+                ) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                }
+              }}
               onDrop={(e) => {
-                e.preventDefault();
                 if (
                   e.currentTarget.closest("fieldset:disabled") ||
                   !e.dataTransfer.types.includes(
@@ -98,13 +149,8 @@ export function BoardItems({
                   )
                 )
                   return;
-                if (
-                  !busy &&
-                  source != null &&
-                  source < ids.length &&
-                  source !== i
-                )
-                  move(source, i);
+                e.preventDefault();
+                if (!busy && source) move(source, id);
                 drag(undefined);
               }}
             >
@@ -116,7 +162,7 @@ export function BoardItems({
                     disabled={i === 0}
                     title="Move earlier"
                     aria-label="Move earlier"
-                    onClick={() => move(i, i - 1)}
+                    onClick={() => move(id, ids[i - 1])}
                   >
                     <ArrowLeft size={14} />
                   </button>
@@ -125,7 +171,7 @@ export function BoardItems({
                     disabled={i === ids.length - 1}
                     title="Move later"
                     aria-label="Move later"
-                    onClick={() => move(i, i + 1)}
+                    onClick={() => move(id, ids[i + 1])}
                   >
                     <ArrowRight size={14} />
                   </button>

@@ -190,7 +190,7 @@ export function editMap(
   previous: MapRecipe[],
 ): MapRecipe | undefined {
   const clauses = text.split(
-    /(?:,?\s+and(?: then)?\s+|;\s*)(?=(?:add|put|place|make|move|remove|keep|change|turn|extend|switch|connect|vary)\b)/i,
+    /(?:,?\s+(?:and(?: then)?|then)\s+|[.;,]\s*(?:then )?)(?=(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|extend|switch|connect|vary|lock|unlock)\b)/i,
   );
   const versions = [...previous];
   for (const clause of clauses) {
@@ -202,10 +202,14 @@ export function editMap(
 }
 function editOne(text: string, previous: MapRecipe[]) {
   const source = previous.at(-1),
-    q = text.trim().toLowerCase();
+    q = text
+      .trim()
+      .toLowerCase()
+      .replace(/^(?:(?:can|could|would) you )?(?:please )?/, "")
+      .replace(/[.!?]+$/, "");
   if (
     !source ||
-    !/^(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary)\b/.test(
+    !/^(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary|lock|unlock)\b/.test(
       q,
     )
   )
@@ -228,6 +232,8 @@ function editOne(text: string, previous: MapRecipe[]) {
   const roomChange = changeRoom(source, q);
   if (roomChange) return roomChange;
   const m = structuredClone(source);
+  const onFloor = (n: Node) =>
+    !n.secret && !n.inlineFixture && (n.level ?? 0) === (m.floor ?? 0);
   if (
     m.network &&
     /^(?:please )?(?:add|put|extend).*?(?:another|a|new) (?:t[- ])?junction/.test(
@@ -236,18 +242,19 @@ function editOne(text: string, previous: MapRecipe[]) {
     !q.includes("room")
   ) {
     let net = m.network;
-    const from = net.nodes.findLastIndex((n) => !n.secret && !n.inlineFixture);
-    if (from < 0 || net.nodes.length > 61) return;
+    const from = net.nodes.findLastIndex(onFloor);
+    if (from < 0 || net.nodes.length > 61 || net.links.length > 253) return;
     net = addPoint(net, from, "Junction");
     const point = net.nodes.length - 1;
     net = addPoint(addPoint(net, point, "Exit"), point, "Exit");
     net.nodes[point].label =
-      "T " + (net.nodes.filter((n) => /^T /.test(n.label)).length + 1);
+      "T " +
+      (net.nodes.filter((n) => onFloor(n) && /^T /.test(n.label)).length + 1);
     return { ...m, network: net };
   }
   if (/torches/.test(q) && /crystal/.test(q) && m.network) {
     for (const node of m.network.nodes)
-      if (node.feature === "Torch") node.feature = "Crystal";
+      if (onFloor(node) && node.feature === "Torch") node.feature = "Crystal";
   } else if (/narrow|wider/.test(q)) m.width = /narrow/.test(q) ? 12 : 26;
   else if (/mushroom/.test(q)) m.mushrooms = !q.includes("remove");
   else if (/lake|water/.test(q)) m.lake = !q.includes("remove");
@@ -269,21 +276,22 @@ function editOne(text: string, previous: MapRecipe[]) {
   else if (/vary textures/.test(q)) m.seed = (m.seed ?? 0) + 1;
   else if (m.network) {
     const { nodes, links } = m.network;
-    const room = nodes.findLast((n) => n.radius && !n.secret);
+    const room = nodes.findLast((n) => n.radius && onFloor(n));
     const which = q.match(
       /(first|second|third|fourth|fifth|\d+)(?:st|nd|rd|th)? (?:t[- ])?junction/,
     )?.[1];
     const index = which
       ? nodes.findIndex(
           (n) =>
+            onFloor(n) &&
             n.label ===
-            "T " +
-              (Number(which) ||
-                ["", "first", "second", "third", "fourth", "fifth"].indexOf(
-                  which,
-                )),
+              "T " +
+                (Number(which) ||
+                  ["", "first", "second", "third", "fourth", "fifth"].indexOf(
+                    which,
+                  )),
         )
-      : nodes.length - 1;
+      : nodes.findLastIndex(onFloor);
     if (index < 0) return;
     const dx = /west|left/.test(q) ? -1 : /east|right/.test(q) ? 1 : 0;
     const dy = /north|above|up\b/.test(q)
@@ -307,16 +315,19 @@ function editOne(text: string, previous: MapRecipe[]) {
         Math.max(4, room.radius! * (q.includes("smaller") ? 0.65 : 2)),
       );
     else if (/entrance/.test(q)) {
+      if (!onFloor(nodes[0])) return;
       nodes[0].x = q.includes("east") ? 100 : 0;
       nodes[0].y = q.includes("bottom") ? 100 : 0;
     } else if (
       /(?:add|put).*\b(room|chamber|passage)\b/.test(q) &&
-      nodes.length < 64
+      nodes.length < 64 &&
+      links.length < 256
     ) {
       const from = index;
       const x = clamp(nodes[from].x + dx * 22);
       const y = clamp(nodes[from].y + (dy || (!dx ? 1 : 0)) * 22);
       nodes.push({
+        level: nodes[from].level,
         label: q.includes("secret") ? "Secret room" : "Room " + nodes.length,
         x,
         y,

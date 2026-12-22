@@ -26,6 +26,8 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  // IDs of unambiguous project characters used for this generation.
+  portraitIds?: string[];
   score?: "Explore" | "Danger";
   transient?: string;
   tempo?: number;
@@ -108,6 +110,7 @@ export type Cinder = {
   id?: string;
 };
 export type Panel =
+  | "journal"
   | "action"
   | "home"
   | "appearance"

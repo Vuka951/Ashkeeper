@@ -76,6 +76,7 @@ test.beforeEach(async ({ page }) => {
               "Open backups": [["open", "data"]],
               "Undo last turn": [["undo"]],
               "Redo last turn": [["redo"]],
+              "Open my journal": [["open", "journal"]],
               "Open my workspace": [["open", "workspace"]],
               "Open projects": [["open", "projects"]],
               "Create a project for my D&D campaign": [
@@ -846,6 +847,12 @@ test.beforeEach(async ({ page }) => {
             case "save_cinders":
               localStorage.setItem("cinders", JSON.stringify(args.items));
               return;
+            case "journal_maps":
+              return chats.flatMap((c) =>
+                c.messages.flatMap((m, i) =>
+                  m.map ? [[c.id, i, m.content]] : [],
+                ),
+              );
             case "history": {
               const query = args?.query?.toLowerCase() ?? "";
               return chats
@@ -1352,6 +1359,12 @@ for (const width of [1440, 580]) {
       .getByRole("button", { name: /Document .*Harbour map/ })
       .click();
     await editor.getByRole("button", { name: "Move earlier" }).last().click();
+    await expect(editor.getByRole("status")).toHaveText("Saved locally");
+    await editor.getByLabel("Undo board edit").click();
+    await expect(editor.getByRole("article").first()).toContainText(
+      "Map a coast",
+    );
+    await editor.getByLabel("Redo board edit").click();
     await expect(editor.getByRole("status")).toHaveText("Saved locally");
     await page.reload();
     await board.click();
@@ -5287,6 +5300,7 @@ for (const width of [580, 1440]) {
           {
             id: "coast",
             name: "Coast",
+            prompts: "Draw the old pier",
             shelves: [],
             studio: "",
             canvas: "",
@@ -5315,6 +5329,22 @@ for (const width of [580, 1440]) {
       exact: true,
     });
     await expect(space).toBeVisible();
+    const card = space.getByRole("button", {
+      name: "Draw the old pier",
+      exact: true,
+    });
+    const boardTitle = space.getByText(/^Creative board ·/);
+    const transfer = await page.evaluateHandle(() => new DataTransfer());
+    await card.dispatchEvent("dragstart", { dataTransfer: transfer });
+    await boardTitle.dispatchEvent("dragover", { dataTransfer: transfer });
+    await boardTitle.dispatchEvent("drop", { dataTransfer: transfer });
+    await card.dispatchEvent("dragend", { dataTransfer: transfer });
+    await transfer.dispose();
+    await expect(boardTitle).toHaveText("Creative board · 1");
+    await space.getByLabel("Undo workspace edit").click();
+    await expect(boardTitle).toHaveText("Creative board · 0");
+    await space.getByLabel("Redo workspace edit").click();
+    await expect(boardTitle).toHaveText("Creative board · 1");
     if (width > 580) {
       await page.getByRole("button", { name: "Float workspace" }).click();
       const move = page.getByRole("button", { name: "Move workspace" });
@@ -6083,3 +6113,55 @@ for (const width of [580, 1440])
       )
       .toBe(0);
   });
+for (const width of [580, 1440]) {
+  test("Fireside journal and map at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Make a three floor house map");
+    await input.press("Enter");
+    const map = page.locator("[data-map-scroll]");
+    await expect(map).toBeVisible();
+    await map.scrollIntoViewIfNeeded();
+    await expect(map).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({ path: info.outputPath("map.png") });
+    await input.fill("Keep this draft");
+    await page.getByRole("button", { name: "Journal", exact: true }).click();
+    const journal = page.getByRole("region", { name: "Journal" });
+    await expect(journal).toBeInViewport();
+    await expect(input).toBeHidden();
+    await expect(journal.getByLabel("Close journal")).toBeFocused();
+    await page.screenshot({ path: info.outputPath("journal.png") });
+    await journal.getByLabel("Projects", { exact: true }).click();
+    await expect(journal.getByText("Manage projects")).toBeVisible();
+    await journal.getByLabel("Creations", { exact: true }).click();
+    await expect(journal.getByText("Open Studio")).toBeVisible();
+    await expect(
+      journal.getByRole("button", { name: /House · Connected/ }),
+    ).toBeVisible();
+    await expect(journal.getByText("Open Canvas")).toBeVisible();
+    expect(
+      await journal.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThan(2);
+    await page.keyboard.press("Escape");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("Keep this draft");
+    await input.fill("Open my journal");
+    await input.press("Enter");
+    await expect(journal).toBeVisible();
+    await journal.getByLabel("Close journal").click();
+    await expect(map).toBeVisible();
+    await page.getByRole("button", { name: "Journal", exact: true }).click();
+    await journal.getByLabel("Creations", { exact: true }).click();
+    await journal.getByRole("button", { name: /House · Connected/ }).click();
+    await expect(journal).toBeHidden();
+    await expect(map).toBeInViewport();
+  });
+}

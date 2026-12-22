@@ -93,12 +93,19 @@ export default function Settings({
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
-          <p>0.90 · Open your workspace in a second window.</p>
-          <p>0.89 · Play an adventure offline with its own soundtrack.</p>
-          <p>0.88 · Choose which memory to use right in chat.</p>
-          <p>0.87 · Meet the Keeper by the fire. Try “What can you do?”</p>
+          <p>0.94 · Open the Journal for chats, projects and creations.</p>
+          <p>0.93 · Interrupt a spoken reply and keep talking.</p>
+          <p>0.92 · Set the light, rain and sounds at your campsite.</p>
+          <p>
+            0.91 · Sit across the fire from the Keeper or switch to Classic
+            chat.
+          </p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.87–0.90 · Choose memories, play adventures and detach your
+              workspace.
+            </p>
             <p>
               0.83–0.86 · Queue replies, undo turns, pin portraits and verify
               backups.

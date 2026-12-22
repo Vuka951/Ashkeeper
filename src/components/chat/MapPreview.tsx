@@ -100,7 +100,7 @@ export function MapPreview({ recipe, save, project }: Props) {
         />
       ) : (
         <div className="max-w-sm">
-          <div className="aspect-square">
+          <div className="aspect-square" data-map-scroll="">
             {visible && <Preview recipe={current} />}
           </div>
           <div className="flex flex-wrap gap-x-4 text-ember">
@@ -153,12 +153,13 @@ export function MapPreview({ recipe, save, project }: Props) {
             </details>
           )}
           {floors.length > 1 && (
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-2">
               {floors.map((level) => (
                 <button
                   key={level}
                   className={
-                    BUTTON + " min-h-control text-muted aria-pressed:text-ember"
+                    BUTTON +
+                    " min-h-control px-2 text-muted aria-pressed:bg-hover aria-pressed:text-ember"
                   }
                   aria-pressed={floor === level}
                   title={"Preview floor " + (level + 1)}

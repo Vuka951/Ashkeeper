@@ -49,15 +49,99 @@ export function editFixture(
   const door = request.match(
     /^(?:add|put|place) (?:a |the )?(locked door|door|bridge) between (.+?) and (.+)$/,
   );
+  const adjust = request.match(
+    /^(lock|unlock|remove) (?:a |the )?(locked door|door|bridge)(?: between (.+?) and (.+))?$/,
+  );
+  const move = request.match(
+    /^move (?:a |an |the )?([a-z ]+?)(?: from (.+?))? (?:to|into) (.+)$/,
+  );
   const place = request.match(
     /^(add|put|place|remove) (?:a |an |the )?([a-z ]+?) (in|at|from|to) (.+)$/,
   );
   const feature = features.find((f) => f.toLowerCase() === place?.[2]);
-  if (!join && !door && !feature) return null;
+  const moving = features.find((f) => f.toLowerCase() === move?.[1]);
+  if (!join && !door && !feature && !adjust && !moving) return null;
   if (source.layout !== "Connected" || !source.network) return;
   const net = structuredClone(source.network);
   const { nodes, links } = net;
-  if (join || door) {
+  const visible = (n: Node) => !n.secret && (n.level ?? 0) === floor;
+  const neighbors = (id: number) =>
+    links.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+  if (adjust) {
+    const [, action, kind, from, to] = adjust;
+    if (kind === "bridge" && action !== "remove") return;
+    const a = from ? point(net, floor, from) : undefined;
+    const b = to ? point(net, floor, to) : undefined;
+    if (from && (a === undefined || b === undefined || a === b)) return;
+    const found = nodes.flatMap((n, i) => {
+      if (
+        !visible(n) ||
+        !n.feature ||
+        (n.feature.toLowerCase() !== kind &&
+          !(kind === "door" && n.feature === "Locked door"))
+      )
+        return [];
+      if (
+        a !== undefined &&
+        b !== undefined &&
+        (!n.inlineFixture ||
+          !neighbors(i).includes(a) ||
+          !neighbors(i).includes(b))
+      )
+        return [];
+      return [i];
+    });
+    if (found.length !== 1) return;
+    const id = found[0],
+      n = nodes[id];
+    if (action !== "remove") {
+      const next = action === "lock" ? "Locked door" : "Door";
+      if (n.feature === next) return;
+      n.feature = next;
+      if (n.inlineFixture)
+        n.label = n.label.replace(/^(Locked door|Door) (?=\d+$)/, next + " ");
+    } else if (n.inlineFixture) {
+      // Restore just this corridor, preserving all other node indices in links.
+      const adjacent = neighbors(id);
+      if (
+        adjacent.length !== 2 ||
+        adjacent[0] === adjacent[1] ||
+        !adjacent.every((i) => visible(nodes[i]))
+      )
+        return;
+      const [u, v] = adjacent;
+      if (neighbors(u).includes(v)) return;
+      nodes.splice(id, 1);
+      const shift = (i: number) => (i > id ? i - 1 : i);
+      net.links = links
+        .filter(([i, j]) => i !== id && j !== id)
+        .map(([i, j]) => [shift(i), shift(j)]);
+      net.links.push([shift(u), shift(v)]);
+    } else n.feature = "Plain";
+  } else if (move && moving) {
+    if (moving === "Stairs" || moving === "Plain") return;
+    const matches = nodes.flatMap((n, i) =>
+      visible(n) && n.feature === moving ? [i] : [],
+    );
+    const from = move[2]
+      ? point(net, floor, move[2])
+      : matches.length === 1
+        ? matches[0]
+        : undefined;
+    const to = point(net, floor, move[3]);
+    if (
+      from === undefined ||
+      to === undefined ||
+      from === to ||
+      nodes[from].feature !== moving ||
+      nodes[from].inlineFixture ||
+      nodes[to].inlineFixture ||
+      (nodes[to].feature ?? "Plain") !== "Plain"
+    )
+      return;
+    nodes[from].feature = "Plain";
+    nodes[to].feature = moving;
+  } else if (join || door) {
     const a = point(net, floor, join?.[1] ?? door![2]);
     const b = point(net, floor, join?.[2] ?? door![3]);
     if (a === undefined || b === undefined || a === b || links.length >= 256)
@@ -65,6 +149,7 @@ export function editFixture(
     const edge = links.findIndex(
       ([i, j]) => (i === a && j === b) || (i === b && j === a),
     );
+    if (nodes[a].inlineFixture || nodes[b].inlineFixture) return;
     if (door) {
       // Split an existing corridor rather than adding a second parallel route.
       if (edge < 0 || nodes.length >= 64) return;
@@ -97,13 +182,19 @@ export function editFixture(
         }) - 1;
       links.splice(edge, 1, [a, id], [id, b]);
     } else {
-      if (edge >= 0) return;
+      if (
+        edge >= 0 ||
+        neighbors(a).some(
+          (i) => nodes[i].inlineFixture && neighbors(i).includes(b),
+        )
+      )
+        return;
       links.push([a, b]);
     }
   } else if (place && feature) {
     if (feature === "Stairs" || feature === "Plain") return;
     const i = point(net, floor, place[4]);
-    if (i === undefined) return;
+    if (i === undefined || nodes[i].inlineFixture) return;
     const old = nodes[i].feature ?? "Plain";
     const remove = place[1] === "remove";
     if (

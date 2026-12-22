@@ -1,3 +1,4 @@
+import { retain, type Sessions } from "../../lib/utils/workspaceHistory";
 import { useRef } from "react";
 import {
   skipToken,
@@ -49,6 +50,11 @@ export function useEditableRecord<T>(scope: string, kind: string, initial: T) {
 
 const key = ["session-project-history"] as const;
 type History = EditHistory<Project>;
+function remember(client: QueryClient, next: History) {
+  client.setQueryData<Sessions<Project>>(key, (previous) =>
+    retain(previous ?? [], next.present.id, next),
+  );
+}
 // Tauri expands missing defaults and may reorder properties. Name the
 // fields explicitly, including the native lease revision and page order.
 function comparable(p: Project) {
@@ -73,7 +79,8 @@ function comparable(p: Project) {
     w?.pages?.map((page) => [page.id, page.title, page.text]) ?? [],
   ]);
 }
-function current(history: History | undefined, p: Project) {
+function current(sessions: Sessions<Project> | undefined, p: Project) {
+  const history = sessions?.find((item) => item.id === p.id)?.history;
   return history?.present.id === p.id &&
     comparable(p) === comparable(history.present)
     ? history
@@ -84,26 +91,9 @@ export async function editProject(
   previous: Project,
   project: Project,
 ) {
-  const state = current(client.getQueryData<History>(key), previous);
+  const state = current(client.getQueryData<Sessions<Project>>(key), previous);
   await invoke("save_project", { project, expected: previous });
-  // Keep a single active project and bound the cost of large notebooks.
-  const limit = Math.min(
-    8,
-    Math.floor(
-      1_000_000 /
-        Math.max(
-          1,
-          JSON.stringify(project).length,
-          JSON.stringify(previous).length,
-        ),
-    ),
-  );
-  if (!limit) client.removeQueries({ queryKey: key });
-  else
-    client.setQueryData(
-      key,
-      record(state, project, undefined, Date.now(), limit),
-    );
+  remember(client, record(state, project, undefined, Date.now(), 8));
   await client.invalidateQueries({ queryKey: projectOptions.queryKey });
 }
 export function ProjectHistory({
@@ -114,7 +104,7 @@ export function ProjectHistory({
   disabled?: boolean;
 }) {
   const client = useQueryClient();
-  const prior = useQuery<History>({
+  const prior = useQuery<Sessions<Project>>({
     queryKey: key,
     queryFn: skipToken,
     enabled: false,
@@ -129,7 +119,7 @@ export function ProjectHistory({
         project: next.present,
         expected: project,
       });
-      client.setQueryData(key, next);
+      remember(client, next);
       await client.invalidateQueries({ queryKey: projectOptions.queryKey });
     },
   });

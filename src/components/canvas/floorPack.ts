@@ -1,9 +1,38 @@
 import { exportFile } from "../../lib/utils/export";
-import { battlemap } from "../../lib/utils/mapPack";
-import type { MapRecipe } from "../../lib/utils/maps";
+import { battlemap, validateTabletop } from "../../lib/utils/mapPack";
+import { validMarks } from "../../lib/utils/mapMarks";
+import { validNetwork, type MapRecipe } from "../../lib/utils/maps";
 import { renderMap } from "./mapRender";
 
 export function playerTabletop(recipe: MapRecipe, side: number) {
+  const floor = recipe.floor ?? 0;
+  if (
+    !Number.isInteger(side) ||
+    side < 1 ||
+    side > 2048 ||
+    !Number.isInteger(recipe.columns ?? 0) ||
+    (recipe.columns ?? 0) < 0 ||
+    (recipe.columns ?? 0) > 64 ||
+    !Number.isFinite(recipe.width) ||
+    recipe.width <= 0 ||
+    recipe.width > 100
+  )
+    throw Error("Choose a valid grid and map size before exporting.");
+  if (
+    !Number.isInteger(floor) ||
+    floor < 0 ||
+    floor >= 12 ||
+    (recipe.marks !== undefined && !validMarks(recipe.marks)) ||
+    (recipe.network !== undefined && !validNetwork(recipe.network))
+  )
+    throw Error(
+      "Check this floor’s connections and drawings before exporting.",
+    );
+  if (
+    recipe.layout === "Connected" &&
+    !recipe.network?.nodes.some((n) => !n.secret && (n.level ?? 0) === floor)
+  )
+    throw Error("Choose a floor with public rooms or passages.");
   const size = 160,
     columns = recipe.columns || 16,
     res = Math.ceil(side / columns) * columns;
@@ -27,7 +56,9 @@ export function playerTabletop(recipe: MapRecipe, side: number) {
     .getContext("2d")!
     .getImageData(0, 0, size, size);
   const image = renderMap(plain, "player", res).toDataURL().split(",")[1];
-  return battlemap(plain, image, res, mask.data, size);
+  const page = battlemap(plain, image, res, mask.data, size);
+  validateTabletop(page);
+  return page;
 }
 
 export async function exportFloors(recipe: MapRecipe) {

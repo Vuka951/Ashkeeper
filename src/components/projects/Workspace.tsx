@@ -1,3 +1,4 @@
+import { boardDrag } from "./boardDrag";
 import { ProjectHistory } from "./EditHistory";
 import { DetachNotes, useDetached } from "./DetachNotes";
 import { mediaDrag, ToolDrop, type MediaTools } from "../chat/MediaDrag";
@@ -173,6 +174,7 @@ export default function Workspace({
         />
         <Graph key={"graph:" + p.id} p={p} />
         <Board
+          key={"board:" + p.id}
           project={p}
           cards={[
             ...(p.notes
@@ -254,11 +256,7 @@ export default function Workspace({
               </p>
               <button
                 className={BUTTON + " text-ember"}
-                draggable
-                title="Click or drag into chat"
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("text/plain", p.notes!)
-                }
+                {...boardDrag(p.id, "notes", p.notes)}
                 onClick={() => insert(p.notes!)}
               >
                 Insert notes
@@ -273,9 +271,7 @@ export default function Workspace({
                 <button
                   key={i}
                   className={ROW + " w-full text-left"}
-                  draggable
-                  title="Click or drag into chat"
-                  onDragStart={(e) => e.dataTransfer.setData("text/plain", s)}
+                  {...boardDrag(p.id, "prompt:" + s, s)}
                   onClick={() => insert(s)}
                 >
                   {s}
@@ -291,6 +287,7 @@ export default function Workspace({
               <button
                 key={c.id}
                 className={ROW + " w-full text-left"}
+                {...boardDrag(p.id, "chat:" + c.id)}
                 onClick={() => load(c)}
               >
                 {c.title}
@@ -305,6 +302,7 @@ export default function Workspace({
               <button
                 key={d.id}
                 className={ROW + " w-full text-left"}
+                {...boardDrag(p.id, "doc:" + d.id)}
                 onClick={() => read(d.id)}
               >
                 {d.name}

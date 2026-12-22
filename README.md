@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Sit by the fire and explore the Journal in 0.91–0.94](docs/releases-091-094.md).
+
 [Read the 0.87–0.90 guide](docs/releases-087-090.md). Try “Make music for that map”, “Extend this song by 30 seconds” or “Undo the last turn”. Open your project workspace and choose **Detach workspace** for notes, prompts and the board in a separate window.
 
 [Read the 0.79–0.82 guide](docs/releases-079-082.md). Try “Show my campaign branches”, “Open backups” or “Open my workspace”.

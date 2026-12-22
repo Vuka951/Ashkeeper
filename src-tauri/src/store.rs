@@ -188,6 +188,41 @@ pub async fn history(
 ) -> Result<Vec<Summary>, String> {
     summaries(&store, &query.unwrap_or_default())
 }
+// Only inspect recent, visible chats on demand. Return links, never entire recipes.
+fn recent_maps(db: &Connection) -> Result<Vec<(String, usize, String)>, String> {
+    let mut stmt = db
+        .prepare(
+            "WITH recent AS (
+ SELECT id,updated FROM chat_list WHERE archived=0 AND id NOT IN (SELECT id FROM chat_trash)
+ ORDER BY updated DESC LIMIT 40)
+ SELECT r.id, m.key, substr(coalesce(m.value->>'content',''),1,100)
+ FROM recent r JOIN chats c ON c.id=r.id, json_each(c.data,'$.messages') m
+ WHERE json_type(m.value,'$.map')='object' AND m.value->>'role'='assistant'
+ ORDER BY r.updated DESC, m.key DESC LIMIT 12",
+        )
+        .map_err(err)?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+#[tauri::command]
+pub async fn journal_maps(store: State<'_, Store>) -> Result<Vec<(String, usize, String)>, String> {
+    recent_maps(&store.open()?)
+}
+#[test]
+fn journal_omits_archived_and_trashed_maps() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(r#"CREATE TABLE chat_list(id TEXT,archived INTEGER,updated INTEGER);
+ CREATE TABLE chat_trash(id TEXT); CREATE TABLE chats(id TEXT,data TEXT);
+ INSERT INTO chat_list VALUES ('a',0,1),('b',1,2),('c',0,3);
+ INSERT INTO chat_trash VALUES('c');
+ INSERT INTO chats SELECT id,'{"messages":[{"role":"user","content":"make a map"},{"role":"assistant","content":"Castle","map":{}}]}' FROM chat_list;"#).unwrap();
+    assert_eq!(
+        recent_maps(&db).unwrap(),
+        vec![("a".to_owned(), 1, "Castle".to_owned())]
+    );
+}
 pub(crate) fn load(db: &Connection, id: &str) -> Result<Chat, String> {
     let data: String = db
         .query_row(
