@@ -1,3 +1,4 @@
+import type { Message } from "../../lib/types/chat";
 import { Rain, Snow } from "./CampWeather";
 import { memo, useId, useEffect, useRef, useState } from "react";
 import Keeper from "./Keeper";
@@ -170,6 +171,10 @@ const Fire = memo(function Fire() {
 
 export default memo(function Camp({
   activity,
+  reply,
+  chatId,
+  twilight = false,
+  quiet,
   day,
   rain,
   snow = false,
@@ -177,43 +182,86 @@ export default memo(function Camp({
   result,
 }: {
   activity: Activity;
+  reply?: Message;
+  chatId?: string;
+  twilight?: boolean;
+  quiet: boolean;
   day: boolean;
   rain: boolean;
   snow?: boolean;
   hidden: boolean;
   result?: number;
 }) {
-  const lastRest = useRef(result);
-  const [pleased, celebrate] = useState(false);
+  const lastRest = useRef({ result, chatId });
+  const [delivered, celebrate] = useState<number>();
+  const [visitor, greet] = useState<"owl" | "fox">();
+  const creation = reply?.map ? "map" : reply?.media?.kind;
   useEffect(() => {
-    const finished =
-      activity === "rest" && !!result && result !== lastRest.current;
-    if (activity === "rest") lastRest.current = result;
-    if (!finished) {
-      celebrate(false);
+    if (!visitor) return;
+    if (quiet || hidden || activity !== "rest" || chatId) {
+      greet(undefined);
       return;
     }
-    celebrate(true);
-    const id = window.setTimeout(() => celebrate(false), 2200);
-    return () => clearTimeout(id);
-  }, [activity, result]);
+    const timer = setTimeout(() => greet(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [visitor, hidden, activity, chatId, quiet]);
+  useEffect(() => {
+    const previous = lastRest.current;
+    const finished =
+      activity === "rest" &&
+      result &&
+      !hidden &&
+      result !== previous.result &&
+      (chatId === previous.chatId ||
+        (!previous.chatId && Math.abs(Date.now() - result) < 5000));
+    // Reopening a thread or tab is not a new performance.
+    if (activity === "rest" || hidden) lastRest.current = { result, chatId };
+    if (!finished) {
+      celebrate(undefined);
+      return;
+    }
+    celebrate(result);
+    const timer = setTimeout(
+      () => celebrate(undefined),
+      creation ? 4100 : 2200,
+    );
+    return () => clearTimeout(timer);
+  }, [activity, result, chatId, hidden, creation]);
+  const fresh = activity === "rest" && !!result && delivered === result;
+  const pleased = fresh || !!visitor;
   return (
     <div
       className="camp-backdrop"
-      aria-hidden="true"
       data-paused={hidden}
+      data-quiet={quiet || hidden}
+      data-twilight={twilight}
+      data-presenting={fresh ? creation : undefined}
+      data-visitor={visitor}
       data-rain={rain}
       data-snow={snow}
       data-day={day}
       data-pleased={pleased}
       data-activity={activity}
     >
-      <Forest day={day} snow={snow} />
+      <Forest day={day} snow={snow} greet={greet} />
+      <span className="sr-only" role="status">
+        {visitor === "fox"
+          ? "The fox leans into your hand."
+          : visitor === "owl"
+            ? "The owl nods hello."
+            : ""}
+      </span>
+      {twilight && <div className="camp-twilight" aria-hidden="true" />}
       {snow && <Snow />}
       {rain && <Rain />}
-      <div className="camp-actor">
+      <div className="camp-actor" aria-hidden="true">
         <div className="camp-seat" />
-        <Keeper activity={activity} pleased={pleased} />
+        <Keeper
+          activity={activity}
+          pleased={pleased}
+          reply={fresh && creation ? reply : undefined}
+          visitor={visitor}
+        />
         {pleased && <span className="camp-heart">♥</span>}
         <Fire />
       </div>

@@ -4,6 +4,7 @@ import {
   Moon,
   Clock3,
   CloudRain,
+  Wind,
   Snowflake,
   VolumeX,
   Flame,
@@ -21,7 +22,7 @@ function read<T extends string>(key: string, values: readonly T[]) {
 }
 function daylight() {
   const h = new Date().getHours();
-  return h >= 7 && h < 19;
+  return h === 6 || h === 18 ? "twilight" : h >= 7 && h < 19 ? "day" : "night";
 }
 export function useCampWeather(enabled: boolean, pause: boolean) {
   const [light, setLight] = useState(() => read("light", lighting));
@@ -31,9 +32,32 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       localStorage.getItem("camp.sky") ??
       (localStorage.getItem("camp.rain") === "on" ? "rain" : "clear"),
   );
-  const rain = sky === "rain",
-    snow = sky === "snow";
-  function weather(kind: "rain" | "snow") {
+  // A local, shared clock keeps the same weather when the view is reopened.
+  const [interval, advance] = useState(() => Math.floor(Date.now() / 1200000));
+  const rotating = sky === "changing";
+  useEffect(() => {
+    if (!enabled || !rotating) return;
+    let next: number;
+    function sync() {
+      window.clearTimeout(next);
+      if (document.hidden) return;
+      const now = Date.now();
+      advance(Math.floor(now / 1200000));
+      next = window.setTimeout(sync, 1200000 - (now % 1200000));
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(next);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [enabled, rotating]);
+  const currentSky = rotating
+    ? ["clear", "rain", "clear", "snow"][interval % 4]
+    : sky;
+  const rain = currentSky === "rain",
+    snow = currentSky === "snow";
+  function weather(kind: "rain" | "snow" | "changing") {
     const next = sky === kind ? "clear" : kind;
     localStorage.setItem("camp.sky", next);
     setSky(next);
@@ -72,7 +96,9 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     sync();
     const id =
       light === "auto"
-        ? window.setInterval(() => setSun(daylight()), 60000)
+        ? window.setInterval(() => {
+            if (!document.hidden) setSun(daylight());
+          }, 60000)
         : undefined;
     return () => {
       clearInterval(id);
@@ -133,9 +159,9 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       </button>
       <button
         className={BUTTON}
-        title={rain ? "Clear the rain" : "Bring rain to camp"}
+        title={sky === "rain" ? "Clear the rain" : "Bring rain to camp"}
         aria-label="Rain"
-        aria-pressed={rain}
+        aria-pressed={sky === "rain"}
         onClick={() => weather("rain")}
       >
         <CloudRain size={16} />
@@ -143,13 +169,23 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       </button>
       <button
         className={BUTTON}
-        title={snow ? "Clear the snow" : "Bring snow to camp"}
+        title={sky === "snow" ? "Clear the snow" : "Bring snow to camp"}
         aria-label="Snow"
-        aria-pressed={snow}
+        aria-pressed={sky === "snow"}
         onClick={() => weather("snow")}
       >
         <Snowflake size={16} />
         <span>Snow</span>
+      </button>
+      <button
+        className={BUTTON}
+        title="Cycle through clear skies, rain and snow every 20 minutes. Works offline."
+        aria-label="Changing weather"
+        aria-pressed={rotating}
+        onClick={() => weather("changing")}
+      >
+        <Wind size={16} />
+        <span>Changing</span>
       </button>
       <button
         className={BUTTON}
@@ -172,7 +208,8 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     </div>
   );
   return {
-    day: light === "day" || (light === "auto" && sun),
+    day: light === "day" || (light === "auto" && sun === "day"),
+    twilight: light === "auto" && sun === "twilight",
     rain,
     snow,
     controls,

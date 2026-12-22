@@ -111,6 +111,9 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.100 · Watch the Keeper sketch, perform and show you finished work.
+          </p>
+          <p>
             0.99 · Stop a render safely or play recordings from Studio history.
           </p>
           <p>

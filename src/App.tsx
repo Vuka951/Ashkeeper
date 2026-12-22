@@ -1572,6 +1572,24 @@ export default function App() {
           >
             {camp && !home && (
               <Camp
+                chatId={chat.active?.id}
+                quiet={
+                  !!panel ||
+                  moreTools ||
+                  weatherOpen ||
+                  !!chat.text ||
+                  !!chat.file ||
+                  blocked
+                }
+                twilight={weather.twilight}
+                reply={
+                  lastReply?.role === "assistant" &&
+                  (lastReply.media || lastReply.map) &&
+                  !lastReply.stopped &&
+                  !lastReply.interrupted
+                    ? lastReply
+                    : undefined
+                }
                 activity={
                   journal ? "write" : (conversationActivity ?? activity)
                 }
@@ -1581,7 +1599,8 @@ export default function App() {
                 hidden={weather.hidden}
                 result={
                   lastReply?.role === "assistant" &&
-                  lastReply.content &&
+                  (lastReply.content || lastReply.map || lastReply.media) &&
+                  !lastReply.interrupted &&
                   !lastReply.stopped
                     ? lastReply.timestamp
                     : undefined

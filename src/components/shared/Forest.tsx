@@ -1,3 +1,4 @@
+import { ICON } from "../../lib/constants/styles";
 import { memo, useId, useLayoutEffect, useRef } from "react";
 import "./forest.css";
 
@@ -116,7 +117,9 @@ const stream = Array.from({ length: 37 }, (_, i) => {
 export default memo(function Forest({
   day = false,
   snow = false,
+  greet,
 }: {
+  greet: (visitor: "owl" | "fox") => void;
   day?: boolean;
   snow?: boolean;
 }) {
@@ -612,154 +615,177 @@ export default memo(function Forest({
       {/* Isolate animated details from the full-window static SVG. */}
       <span className="forest-lantern" />
       {!day && !snow && <span className="forest-fireflies" />}
-      <Wildlife day={day} snow={snow} />
+      <Wildlife day={day} snow={snow} greet={greet} />
     </>
   );
 });
 
 // Separate view boxes keep the animals round at narrow and panoramic sizes.
-function Wildlife({ day, snow }: { day: boolean; snow: boolean }) {
+function Wildlife({
+  day,
+  snow,
+  greet,
+}: {
+  day: boolean;
+  snow: boolean;
+  greet: (visitor: "owl" | "fox") => void;
+}) {
+  function greeting(guest: "owl" | "fox", label: string) {
+    return (
+      <button
+        type="button"
+        className={ICON + " forest-greet"}
+        title={label}
+        aria-label={label}
+        onClick={() => greet(guest)}
+      >
+        <span aria-hidden="true">♥</span>
+      </button>
+    );
+  }
   return (
     <>
-      <svg
-        className="forest-owl"
-        aria-hidden="true"
-        focusable="false"
-        viewBox="0 0 140 134"
-      >
-        <path
-          d="M0 123Q27 113 35 83L40 76L36 100L80 96L121 85L134 74L128 87L138 85L136 91Q45 125 0 131Z"
-          fill="#1b162b"
-        />
-        <path
-          d="M39 101L80 97L122 86"
-          stroke={snow ? "#ccd0e9" : "#44324b"}
-          strokeWidth={snow ? 6 : 3}
-          fill="none"
-        />
-        <path d="M55 92L51 122L70 116L91 126L83 91Z" fill="#302038" />
-        <path
-          d="M41 88Q34 43 75 40Q106 46 106 88Q87 108 56 96Z"
-          fill="#674054"
-          stroke="#251831"
-          strokeWidth="4"
-        />
-        <path d="M54 76Q72 81 93 71L86 93Q70 102 59 92Z" fill="#d8a481" />
-        <path
-          d="M61 79l6 4 5 -4m3 0 5 4 4 -5m-16 9 5 3 6 -4"
-          fill="none"
-          strokeWidth="3"
-          stroke="#92565b"
-        />
-        <g className="forest-owl-head">
+      <div className="forest-owl">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 140 134">
           <path
-            fill="#805168"
-            stroke="#26192e"
+            d="M0 123Q27 113 35 83L40 76L36 100L80 96L121 85L134 74L128 87L138 85L136 91Q45 125 0 131Z"
+            fill="#1b162b"
+          />
+          <path
+            d="M39 101L80 97L122 86"
+            stroke={snow ? "#ccd0e9" : "#44324b"}
+            strokeWidth={snow ? 6 : 3}
+            fill="none"
+          />
+          <path d="M55 92L51 122L70 116L91 126L83 91Z" fill="#302038" />
+          <path
+            d="M41 88Q34 43 75 40Q106 46 106 88Q87 108 56 96Z"
+            fill="#674054"
+            stroke="#251831"
             strokeWidth="4"
-            d="M40 43L36 15L54 23Q71 14 92 22L108 10L104 40C116 86 31 96 40 43Z"
           />
+          <path d="M54 76Q72 81 93 71L86 93Q70 102 59 92Z" fill="#d8a481" />
           <path
-            fill="#e6b487"
-            d="M71 77C7 43 64 19 72 43C87 17 137 44 71 77Z"
+            d="M61 79l6 4 5 -4m3 0 5 4 4 -5m-16 9 5 3 6 -4"
+            fill="none"
+            strokeWidth="3"
+            stroke="#92565b"
           />
-          <path fill="#f3a043" d="M66 61L72 70L78 61L72 57Z" />
-          {day ? (
+          <g className="forest-owl-head">
             <path
-              fill="none"
+              fill="#805168"
+              stroke="#26192e"
               strokeWidth="4"
-              stroke="#271931"
-              d="M50 50q9 8 16 -1m12 -1q8 8 16 -2"
+              d="M40 43L36 15L54 23Q71 14 92 22L108 10L104 40C116 86 31 96 40 43Z"
             />
-          ) : (
-            <g className="forest-eyes">
+            <path
+              fill="#e6b487"
+              d="M71 77C7 43 64 19 72 43C87 17 137 44 71 77Z"
+            />
+            <path fill="#f3a043" d="M66 61L72 70L78 61L72 57Z" />
+            {day ? (
               <path
-                d="M67 52a10 10 0 1 1-20 0a10 10 0 1 1 20 0M97 50a10 10 0 1 1-20 0a10 10 0 1 1 20 0"
-                fill="#26142b"
-                stroke="#ffc059"
-                strokeWidth="3"
+                fill="none"
+                strokeWidth="4"
+                stroke="#271931"
+                d="M50 50q9 8 16 -1m12 -1q8 8 16 -2"
               />
-              <path
-                d="M58 48h.1M87 46h.1"
-                stroke="#fff1cd"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-            </g>
-          )}
-        </g>
-        <path
-          d="M57 100l1 5m5 -6 1 5m16 -7 1 5m5 -6 1 5"
-          stroke="#db9559"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-      </svg>
-      <svg
-        className="forest-fox"
-        aria-hidden="true"
-        focusable="false"
-        viewBox="0 0 190 116"
-      >
-        <ellipse cx="92" cy="99" rx="90" ry="12" fill="#221327" opacity=".66" />
-        <path
-          d="M29 79C25 39 111 19 144 54Q165 72 151 94Q52 106 29 79Z"
-          fill="#9b4036"
-          stroke="#512738"
-          strokeWidth="4"
-        />
-        <path
-          d="M58 61C77 30 134 34 143 54L125 50L130 54Q105 46 86 53Z"
-          fill="#df7542"
-        />
-        <g
-          transform={
-            day
-              ? "translate(6 -8) rotate(-8 63 60)"
-              : "translate(0 11) rotate(9 63 60)"
-          }
-        >
+            ) : (
+              <g className="forest-eyes">
+                <path
+                  d="M67 52a10 10 0 1 1-20 0a10 10 0 1 1 20 0M97 50a10 10 0 1 1-20 0a10 10 0 1 1 20 0"
+                  fill="#26142b"
+                  stroke="#ffc059"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M58 48h.1M87 46h.1"
+                  stroke="#fff1cd"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
+          </g>
           <path
-            d="M25 51L19 15L47 28Q56 24 74 28L103 10L97 47L105 59L91 58L100 65L64 80L41 76L18 60L24 58L15 56Z"
-            fill="#df6635"
-            stroke="#672c36"
+            d="M57 100l1 5m5 -6 1 5m16 -7 1 5m5 -6 1 5"
+            stroke="#db9559"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        </svg>
+        {greeting("owl", "Greet the owl")}
+      </div>
+      <div className="forest-fox">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 190 116">
+          <ellipse
+            cx="92"
+            cy="99"
+            rx="90"
+            ry="12"
+            fill="#221327"
+            opacity=".66"
+          />
+          <path
+            d="M29 79C25 39 111 19 144 54Q165 72 151 94Q52 106 29 79Z"
+            fill="#9b4036"
+            stroke="#512738"
             strokeWidth="4"
           />
-          <path d="M31 43L25 24L42 34ZM80 33L97 20L91 40Z" fill="#532338" />
           <path
-            d="M24 60Q40 52 54 62Q74 47 95 63L64 81L42 76Z"
-            fill="#ffdaa3"
+            d="M58 61C77 30 134 34 143 54L125 50L130 54Q105 46 86 53Z"
+            fill="#df7542"
           />
-          <path d="M45 63L60 63L53 70Z" fill="#28132b" />
-          {day ? (
+          <g className="forest-fox-head">
             <path
+              d="M25 51L19 15L47 28Q56 24 74 28L103 10L97 47L105 59L91 58L100 65L64 80L41 76L18 60L24 58L15 56Z"
+              fill="#df6635"
+              stroke="#672c36"
+              strokeWidth="4"
+            />
+            <path d="M31 43L25 24L42 34ZM80 33L97 20L91 40Z" fill="#532338" />
+            <path
+              d="M24 60Q40 52 54 62Q74 47 95 63L64 81L42 76Z"
+              fill="#ffdaa3"
+            />
+            <path d="M45 63L60 63L53 70Z" fill="#28132b" />
+            <path
+              className="forest-awake"
               d="M38 52l0 2M70 52l0 2"
               stroke="#2b142a"
               strokeLinecap="round"
               strokeWidth="8"
             />
-          ) : (
             <path
+              className="forest-asleep"
               d="M32 50q6 6 13 0m18 0q7 6 14 -1"
               stroke="#27162b"
               strokeWidth="3"
               fill="none"
             />
-          )}
-        </g>
-        <g className="forest-tail">
-          <path
-            d="M143 52Q178 54 171 78C162 119 61 104 17 89C43 91 45 74 78 76Q144 79 143 52"
-            fill="#ca5433"
-            stroke="#652338"
-            strokeWidth="3"
-          />
-          <path
-            d="M24 88Q47 88 60 79L80 76L69 89L89 85L78 100Z"
-            fill="#ffe1b3"
-          />
-          <path d="M89 79C119 80 152 67 144 54Q163 73 89 79" fill="#fc9846" />
-        </g>
-      </svg>
+            <path
+              d="M33 59l7 0M69 59l7 0"
+              stroke="#f88a6a"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+          </g>
+          <g className="forest-tail">
+            <path
+              d="M143 52Q178 54 171 78C162 119 61 104 17 89C43 91 45 74 78 76Q144 79 143 52"
+              fill="#ca5433"
+              stroke="#652338"
+              strokeWidth="3"
+            />
+            <path
+              d="M24 88Q47 88 60 79L80 76L69 89L89 85L78 100Z"
+              fill="#ffe1b3"
+            />
+            <path d="M89 79C119 80 152 67 144 54Q163 73 89 79" fill="#fc9846" />
+          </g>
+        </svg>
+        {greeting("fox", "Pet the fox")}
+      </div>
     </>
   );
 }

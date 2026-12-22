@@ -207,3 +207,149 @@ main[data-engaged="true"] .forest-owl {
     left: 71%;
   }
 }
+.camp-twilight {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 75% 38% at 48% 35%,
+      #ffb76266,
+      #e965793b 51%,
+      transparent 93%
+    ),
+    linear-gradient(#43568c4d, #df79791c 44%, transparent 76%);
+}
+.camp-backdrop:is([data-rain="true"], [data-snow="true"]) .forest-lantern {
+  background: radial-gradient(
+    ellipse,
+    #ffcf78bb,
+    #ffa1443d 46%,
+    transparent 72%
+  );
+}
+.camp-backdrop[data-rain="true"] .forest-fireflies {
+  display: none;
+}
+.forest-owl > svg,
+.forest-fox > svg {
+  width: 100%;
+  display: block;
+}
+.forest-greet {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.forest-greet:hover {
+  background: transparent;
+}
+.forest-greet::before {
+  content: "";
+  position: absolute;
+  inset: -0.2rem;
+}
+main[data-engaged="true"] .forest-greet,
+.camp-backdrop[data-quiet="true"] .forest-greet,
+.camp-backdrop:not([data-activity="rest"]) .forest-greet {
+  display: none;
+}
+.forest-greet span {
+  position: absolute;
+  bottom: 100%;
+  font-size: 1.13rem;
+  color: #ffb385;
+  opacity: 0;
+  text-shadow: 0 2px 3px #68213e;
+}
+.forest-greet:is(:hover, :focus-visible) span {
+  opacity: 0.68;
+}
+[data-visitor="fox"] .forest-fox .forest-greet span,
+[data-visitor="owl"] .forest-owl .forest-greet span {
+  opacity: 1;
+}
+.forest-awake {
+  display: none;
+}
+.camp-backdrop:is(
+  [data-day="true"],
+  [data-pleased="true"],
+  [data-activity="music"]
+) {
+  .forest-awake {
+    display: block;
+  }
+  .forest-asleep {
+    display: none;
+  }
+  .forest-fox-head {
+    transform: translate(6px, -8px) rotate(-8deg);
+  }
+}
+.forest-fox-head {
+  transform-origin: 63px 60px;
+  transform: translateY(11px) rotate(9deg);
+}
+@container camp (width>1050px) and (height>690px) {
+  main[data-engaged="true"] .forest-fox {
+    width: min(9cqw, 14cqh);
+    left: 2%;
+    top: 59%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .camp-backdrop[data-paused="false"] {
+    .forest-fox-head {
+      transition: transform 0.35s ease;
+    }
+    &[data-visitor="owl"] .forest-owl-head {
+      animation: forest-hello 0.82s ease-in-out;
+    }
+    &[data-visitor="fox"] .forest-tail {
+      animation: forest-wag 0.6s ease-in-out 3;
+    }
+    &[data-visitor="fox"] .forest-fox .forest-greet span,
+    &[data-visitor="owl"] .forest-owl .forest-greet span {
+      animation: forest-love 2s ease-out both;
+    }
+    .camp-snow,
+    .camp-rain,
+    .camp-twilight {
+      animation: forest-weather 0.65s ease-out;
+    }
+  }
+}
+@keyframes forest-wag {
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes forest-hello {
+  30% {
+    transform: rotate(15deg);
+  }
+  65% {
+    transform: rotate(-13deg);
+  }
+}
+@keyframes forest-love {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  24% {
+    transform: translateY(-8px) scale(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+}
+@keyframes forest-weather {
+  from {
+    opacity: 0;
+  }
+}

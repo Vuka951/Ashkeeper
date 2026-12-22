@@ -1,3 +1,4 @@
+import type { Message } from "../../lib/types/chat";
 import { memo, useId } from "react";
 import type { Activity } from "./Hearth";
 import "./keeper.css";
@@ -19,9 +20,13 @@ const gradients = {
 export default memo(function Keeper({
   activity,
   pleased,
+  reply,
+  visitor,
 }: {
   activity: Activity;
   pleased: boolean;
+  reply?: Message;
+  visitor?: "fox" | "owl";
 }) {
   const base = useId().replace(/:/g, "");
   const fill = (
@@ -32,17 +37,22 @@ export default memo(function Keeper({
   const think = activity === "think",
     listen = activity === "listen";
   const music = activity === "music";
-  const tilt = think
-    ? -6
-    : listen
-      ? 6
-      : writing
-        ? 3
-        : music
-          ? -4
-          : pleased
-            ? -3
-            : 0;
+  const tilt =
+    visitor === "fox"
+      ? 9
+      : visitor === "owl"
+        ? -9
+        : think
+          ? -6
+          : listen
+            ? 6
+            : writing
+              ? 3
+              : music
+                ? -4
+                : pleased
+                  ? -3
+                  : 0;
   const gaze = think
     ? "8 -8"
     : writing
@@ -205,7 +215,7 @@ export default memo(function Keeper({
         strokeWidth="3"
       />
       <path d="M111 214Q174 239 241 217Q181 250 111 214" fill="#f5894c" />
-      <g transform={"rotate(" + tilt + " 180 204)"}>
+      <g className="ck-turn" transform={"rotate(" + tilt + " 180 204)"}>
         <g className="ck-breathe">
           <path
             fill={fill("wool")}
@@ -450,7 +460,9 @@ export default memo(function Keeper({
           </g>
         </g>
       ))}
-      {writing ? (
+      {reply ? (
+        <Offering reply={reply} />
+      ) : writing ? (
         <Sketch activity={activity} />
       ) : music ? (
         <Lute />
@@ -565,45 +577,97 @@ function Glove({
 }
 function Sketch({ activity }: { activity: Activity }) {
   return (
-    <g>
-      <path
-        d="M129 240L241 230L250 294L135 309Z"
-        fill="#723544"
-        stroke="#351730"
-        strokeWidth="4"
-      />
-      <path
-        d="M132 235L235 225L244 289L138 301Z"
-        fill="#ffdda0"
-        stroke="#c27138"
-        strokeWidth="2"
-      />
-      <path d="M143 238L221 230L238 247L243 289L138 301Z" fill="#ffefb5" />
-      <path d="M221 227L235 225L237 240Z" fill="#784040" />
-      <path d="M221 227L237 240L220 242Z" fill="#e69f56" />
-      {activity === "draw" && <circle cx="194" cy="247" r="5" fill="#f99f49" />}
-      {activity === "map" && (
-        <path
-          d="M210 274l9 8m-8 1 6-10"
-          fill="none"
-          stroke="#cc4121"
-          strokeWidth="3"
-        />
+    <g className={activity === "map" ? "ck-fold" : "ck-sketchbook"}>
+      {activity === "map" ? (
+        <>
+          <path
+            d="M124 235l43 1 36-16 40 4 9 64-38-2-42 17-39-5Z"
+            fill="#ffe4a3"
+            stroke="#ad5c38"
+            strokeWidth="3"
+          />
+          <path d="M167 236l36-16 11 66-42 17Z" fill="#edb76b" />
+          <path
+            d="M167 237l5 65m31-80 11 64"
+            stroke="#c77749"
+            strokeWidth="2"
+          />
+          <path d="M228 229l4 10 8 3-10 4-2 9-4-10-8-3 9-3Z" fill="#b05638" />
+        </>
+      ) : (
+        <>
+          <g className="ck-left-page">
+            <path
+              d="M122 235l64-3 8 69-63 7Z"
+              fill="#843244"
+              stroke="#351730"
+              strokeWidth="4"
+            />
+            <path
+              d="M123 232q34-12 62 0l8 65q-35-9-61 3Z"
+              fill="#ffe0a2"
+              stroke="#c58047"
+              strokeWidth="2"
+            />
+            <path
+              d="M129 240l7 54q25-9 49-3"
+              stroke="#ebac6c"
+              strokeWidth="2"
+              fill="none"
+            />
+            <path d="M149 297l2 17 6-7 7 5-2-17Z" fill="#c14139" />
+          </g>
+          <g className="ck-right-page">
+            <path
+              d="M185 232l62-7 8 69-62 7Z"
+              fill="#843244"
+              stroke="#351730"
+              strokeWidth="4"
+            />
+            <path
+              d="M185 232q20-18 59-13l9 69q-33-4-60 9Z"
+              fill="#fff0bc"
+              stroke="#c58047"
+              strokeWidth="2"
+            />
+            <path d="M226 218l17 1 2 17Z" fill="#88423a" />
+            <path d="M226 218l19 18-21-3Z" fill="#eba45b" />
+            <path
+              d="M185 236l7 58"
+              stroke="#ac6241"
+              strokeWidth="2"
+              strokeDasharray="3 5"
+            />
+          </g>
+        </>
       )}
-      <path
-        d={
-          activity === "map"
-            ? "M151 285l-4-29 63-8 3 21 17-2M168 253l3 23 25-2m-5-23 1 11"
-            : activity === "write"
-              ? "M152 250l54-6m-50 17 64-7m-62 18 42-5m-38 15 58-6"
-              : "M151 275l21-24 23 18 14-16 17 14M160 285l23-4m21-2 17-2"
-        }
-        pathLength="100"
-        className="ck-ink"
-        fill="none"
-        stroke="#894330"
-        strokeWidth="3.5"
-      />
+      <g className="ck-sketch">
+        {activity === "draw" && (
+          <circle cx="194" cy="247" r="5" fill="#f99f49" />
+        )}
+        {activity === "map" && (
+          <path
+            d="M210 274l9 8m-8 1 6-10"
+            fill="none"
+            stroke="#cc4121"
+            strokeWidth="3"
+          />
+        )}
+        <path
+          d={
+            activity === "map"
+              ? "M151 285l-4-29 63-8 3 21 17-2M168 253l3 23 25-2m-5-23 1 11"
+              : activity === "write"
+                ? "M152 250l54-6m-50 17 64-7m-62 18 42-5m-38 15 58-6"
+                : "M151 275l21-24 23 18 14-16 17 14M160 285l23-4m21-2 17-2"
+          }
+          pathLength="100"
+          className="ck-ink"
+          fill="none"
+          stroke="#894330"
+          strokeWidth="3.5"
+        />
+      </g>
       <Glove x={243} y={265} mirrored />
       <g className="ck-brush">
         <path d="M102 201L163 274" stroke="#461a33" strokeWidth="7" />
@@ -625,7 +689,7 @@ function Sketch({ activity }: { activity: Activity }) {
 }
 function Lute() {
   return (
-    <g>
+    <g className="ck-instrument">
       <path d="M296 169l15 25m-5-31 16 24" stroke="#ffbf7d" strokeWidth="6" />
       <path d="M181 264L301 176" stroke="#562733" strokeWidth="21" />
       <path d="M207 258L308 183" stroke="#bb6e40" strokeWidth="3" />
@@ -698,6 +762,175 @@ function Lute() {
           fill="#ffe993"
         />
       ))}
+    </g>
+  );
+}
+
+// Tiny decorative preview. Never load a remote source or render full-size artwork.
+function Offering({ reply }: { reply: Message }) {
+  const thumb = reply.images?.[0]?.thumb;
+  const network = reply.map?.network;
+  const nodes = Array.isArray(network?.nodes)
+    ? network.nodes
+        .slice(0, 64)
+        .map((n) =>
+          n &&
+          !n.secret &&
+          (n.level ?? 0) === (reply.map?.floor ?? 0) &&
+          Number.isFinite(n.x) &&
+          Number.isFinite(n.y) &&
+          n.x >= 0 &&
+          n.x <= 100 &&
+          n.y >= 0 &&
+          n.y <= 100
+            ? n
+            : null,
+        )
+    : [];
+  const route = Array.isArray(network?.links)
+    ? network.links
+        .slice(0, 256)
+        .map((pair) => {
+          if (!Array.isArray(pair)) return "";
+          const a = nodes[pair[0]],
+            b = nodes[pair[1]];
+          return a && b ? "M" + a.x + " " + a.y + "L" + b.x + " " + b.y : "";
+        })
+        .join("")
+    : "";
+  return (
+    <g className="ck-offering">
+      <ellipse cx="180" cy="252" rx="98" ry="57" fill="#ffc352" opacity=".11" />
+      {reply.map ? (
+        <g>
+          <path
+            d="M118 216l41-6 44 7 39-8v81l-39 9-44-8-41 7Z"
+            stroke="#984829"
+            strokeWidth="4"
+            fill="#ffe2a1"
+          />
+          <path d="M159 210l44 7v82l-44-8Z" fill="#e9b470" />
+          {route ? (
+            <g transform="translate(134 225) scale(.92 .59)" fill="#9d4228">
+              <path d={route} fill="none" stroke="#9d4228" strokeWidth="6" />
+              {nodes.map(
+                (n, i) => n && <circle key={i} cx={n.x} cy={n.y} r="5" />,
+              )}
+            </g>
+          ) : (
+            <>
+              <path
+                d="M132 274q35-25 46-13c11 12 52 5 38-28"
+                stroke="#8f492e"
+                strokeWidth="4"
+                strokeDasharray="4 7"
+                fill="none"
+              />
+              <path
+                d="M140 245l14-20 13 20Zm18-2 15-15 12 20Z"
+                fill="#975136"
+              />
+              <path
+                d="M208 229l15 12m-13 1 11-14"
+                stroke="#d13628"
+                strokeWidth="4"
+              />
+            </>
+          )}
+        </g>
+      ) : reply.media?.kind === "audio" ? (
+        <g>
+          <rect
+            x="127"
+            y="208"
+            width="106"
+            height="90"
+            rx="6"
+            fill="#843d5f"
+            stroke="#ffa758"
+            strokeWidth="4"
+          />
+          <circle cx="180" cy="253" r="44" fill="#231c37" />
+          <g className="ck-record">
+            <path
+              d="M146 237q6-14 20-18m47 50q-7 14-20 18"
+              fill="none"
+              stroke="#6b557e"
+              strokeWidth="7"
+            />
+            <circle
+              cx="180"
+              cy="253"
+              r="28"
+              fill="none"
+              stroke="#a47996"
+              strokeWidth="2"
+            />
+          </g>
+          <circle cx="180" cy="253" r="20" fill="#ffb059" />
+          <path
+            d="M176 260v-16l12-3v6l-12 3"
+            fill="#703042"
+            stroke="#703042"
+            strokeWidth="3"
+          />
+          <ellipse cx="172" cy="260" rx="6" ry="4" fill="#703042" />
+        </g>
+      ) : (
+        <g>
+          <rect
+            x="121"
+            y="205"
+            width="118"
+            height="94"
+            rx="5"
+            fill="#9f4d36"
+            stroke="#4d2434"
+            strokeWidth="4"
+          />
+          <rect
+            x="126"
+            y="210"
+            width="108"
+            height="84"
+            rx="3"
+            fill="#331c30"
+            stroke="#ffd889"
+            strokeWidth="4"
+          />
+          {typeof thumb === "string" &&
+          thumb.length <= 300000 &&
+          /^data:image\/(?:png|jpeg|webp);base64,/.test(thumb) ? (
+            <image
+              href={thumb}
+              x="129"
+              y="213"
+              width="102"
+              height="78"
+              preserveAspectRatio="xMidYMid meet"
+            />
+          ) : (
+            <>
+              <circle cx="203" cy="233" r="12" fill="#ffd26f" />
+              <path
+                d="M129 274l38-43 27 35 17-17 20 24v18H129Z"
+                fill="#a96ab0"
+              />
+              <path
+                d="M129 285l22-20 28 10 29-8 23 14v10H129Z"
+                fill="#6a4788"
+              />
+            </>
+          )}
+        </g>
+      )}
+      <Glove x={116} y={265} />
+      <Glove x={244} y={265} mirrored />
+      <g fill="#fff2a1">
+        <path d={glint} transform="translate(98 220) scale(1.4)" />
+        <path d={glint} transform="translate(262 221)" />
+        <path d={glint} transform="translate(275 207) scale(.55)" />
+      </g>
     </g>
   );
 }

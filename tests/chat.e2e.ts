@@ -6335,7 +6335,19 @@ for (const width of [580, 1440])
     ).toBe(0);
     await page.screenshot({ path: info.outputPath("camp.png") });
     const input = page.getByLabel("Message Ashkeeper");
+    const scene = page.locator(".camp-backdrop");
+    await page
+      .getByRole("button", { name: "Pet the fox" })
+      .click({ timeout: 4000 });
+    await expect(scene).toHaveAttribute("data-visitor", "fox");
+    await page
+      .getByRole("button", { name: "Greet the owl" })
+      .click({ timeout: 4000 });
+    await expect(scene).toHaveAttribute("data-visitor", "owl");
     await input.fill("Hi, how is your evening?");
+    await expect(
+      page.getByRole("button", { name: "Greet the owl" }),
+    ).toHaveCount(0);
     await input.press("Enter");
     await expect(
       page.getByText("Example reply", { exact: true }),
@@ -6362,9 +6374,15 @@ for (const width of [580, 1440])
     await expect(
       page.getByRole("button", { name: "Stop generation" }),
     ).toBeInViewport();
+    await expect(keeper.locator(".ck-sketchbook")).toBeVisible();
     await page.screenshot({ path: info.outputPath("draw.png") });
     await page.getByRole("button", { name: "Stop generation" }).click();
     await expect(keeper).toHaveAttribute("data-activity", "rest");
+    await page.evaluate(() => localStorage.removeItem("waitRender"));
+    await page.getByText("Retry remaining").click();
+    await expect(scene).toHaveAttribute("data-presenting", "image");
+    await expect(keeper.locator(".ck-offering")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("present.png") });
   });
 for (const width of [580, 1440])
   test("Campsite ambience at " + width, async ({ page }, info) => {
@@ -6412,6 +6430,14 @@ for (const width of [580, 1440])
     await expect(scene).toHaveAttribute("data-rain", "false");
     await expect(page.locator(".camp-snow")).toBeVisible();
     await page.screenshot({ path: info.outputPath("snow.png") });
+    await page.clock.setFixedTime(new Date(2026, 1, 1, 18, 20, 0));
+    await page.getByLabel("Lighting · day").click();
+    await expect(scene).toHaveAttribute("data-twilight", "true");
+    const changing = page.getByLabel("Changing weather");
+    await changing.click();
+    await expect(changing).toHaveAttribute("aria-pressed", "true");
+    await expect(changing).toBeInViewport();
+    await page.screenshot({ path: info.outputPath("dusk.png") });
     await page.keyboard.press("Escape");
     await expect(page.getByLabel("Snow", { exact: true })).toBeHidden();
     await page.getByLabel("More tools", { exact: true }).click();
@@ -6525,6 +6551,10 @@ for (const width of [580, 1440]) {
     await expect(map).toBeVisible();
     await map.scrollIntoViewIfNeeded();
     await expect(map).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator(".camp-backdrop")).toHaveAttribute(
+      "data-presenting",
+      "map",
+    );
     await page.screenshot({ path: info.outputPath("map.png") });
     await input.fill("Keep this draft");
     await page.getByRole("button", { name: "Journal", exact: true }).click();
