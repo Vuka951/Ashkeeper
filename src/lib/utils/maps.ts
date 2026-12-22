@@ -1,4 +1,4 @@
-import { editFixture } from "./mapFixtures";
+import { afterBranch, editFixture } from "./mapFixtures";
 import {
   addFloor,
   changeRoom,
@@ -190,11 +190,16 @@ export function editMap(
   previous: MapRecipe[],
 ): MapRecipe | undefined {
   const clauses = text.split(
-    /(?:,?\s+(?:and(?: then)?|then)\s+|[.;,]\s*(?:then )?)(?=(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|extend|switch|connect|vary|lock|unlock)\b)/i,
+    /(?:,?\s+(?:and(?: then)?|then)\s+|[.;,]\s*(?:then )?)(?=(?:please )?(?:rename|add|put|place|make|move|remove|keep|change|turn|extend|switch|connect|vary|lock|unlock)\b)/i,
   );
+  if (clauses.length > 12) return;
   const versions = [...previous];
   for (const clause of clauses) {
-    const next = editOne(clause, versions);
+    const command =
+      versions.length > previous.length
+        ? afterBranch(clause, versions.at(-2), versions.at(-1))
+        : clause;
+    const next = editOne(command, versions);
     if (!next) return;
     versions.push(next);
   }
@@ -209,7 +214,7 @@ function editOne(text: string, previous: MapRecipe[]) {
       .replace(/[.!?]+$/, "");
   if (
     !source ||
-    !/^(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary|lock|unlock)\b/.test(
+    !/^(?:please )?(?:rename|add|put|place|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary|lock|unlock)\b/.test(
       q,
     )
   )

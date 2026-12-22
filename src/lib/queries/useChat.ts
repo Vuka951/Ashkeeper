@@ -795,6 +795,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     request: string,
     results: import("./creative").Output[],
     position?: number,
+    saved?: () => void,
   ) {
     const next = results[0]?.projectId;
     const base = next ? undefined : active;
@@ -856,11 +857,14 @@ export function useChat(project?: Project, defaults: number[] = []) {
       setCinder(null);
     }
     if (!temporary)
-      persist.mutate({
-        chat,
-        uploads,
-        planScope: file?.images?.length ? undefined : (project?.id ?? ""),
-      });
+      persist.mutate(
+        {
+          chat,
+          uploads,
+          planScope: file?.images?.length ? undefined : (project?.id ?? ""),
+        },
+        { onSuccess: saved },
+      );
   }
   function recordTool(
     request: string,
@@ -868,6 +872,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     fields: Pick<Message, "map" | "media">,
     preserve = false,
     edited?: import("../types/chat").Picture,
+    saved?: () => void,
   ) {
     const timestamp = Date.now();
     const result: Chat = {
@@ -904,10 +909,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
     if (!preserve) drafts.begin(result.id)(true);
     setActive(result);
     if (!temporary)
-      persist.mutate({
-        chat: result,
-        uploads: edited?.png ? [{ id: edited.id, png: edited.png }] : [],
-      });
+      persist.mutate(
+        {
+          chat: result,
+          uploads: edited?.png ? [{ id: edited.id, png: edited.png }] : [],
+        },
+        { onSuccess: saved },
+      );
   }
   return {
     recordPlan,

@@ -36,6 +36,7 @@ export function Vault({ children }: { children: ReactNode }) {
   const blocked = locked || data?.locked;
   useEffect(() => {
     if (blocked) {
+      window.dispatchEvent(new Event("voice-lock"));
       if (locked) void invoke("lock_screen");
       modal.current?.showModal();
       return;

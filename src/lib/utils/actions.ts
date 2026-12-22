@@ -1,7 +1,7 @@
 import { buildingGrounds } from "./buildings";
 import { steps, type Task } from "./plan";
 import { networkFor, features, type MapRecipe } from "./maps";
-import { editFixture } from "./mapFixtures";
+import { afterBranch, editFixture } from "./mapFixtures";
 import type { Cinder } from "../types/chat";
 export type MediaSearch = {
   kind: "search";
@@ -128,8 +128,15 @@ export function mapRequest(q: string): MapRecipe {
     // Count rooms and junctions in the layout only. A placement may refer to a
     // room several times. Apply the whole chain or leave it to the designer.
     let recipe: MapRecipe | null | undefined = basicMap(layout);
+    let prior: MapRecipe | undefined;
     for (const change of changes) {
-      recipe = editFixture(recipe, change.trim().toLowerCase(), features);
+      const current: MapRecipe = recipe;
+      recipe = editFixture(
+        current,
+        afterBranch(change.trim(), prior, current).toLowerCase(),
+        features,
+      );
+      prior = current;
       if (!recipe) break;
     }
     if (recipe) return { ...recipe, lock: true };

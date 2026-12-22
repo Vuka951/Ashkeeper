@@ -77,6 +77,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
+import { useVoiceFollowup } from "./components/voice/useVoiceFollowup";
 import type { VoiceTurn } from "./components/voice/Conversation";
 import type { ChatSummary, Panel } from "./lib/types/chat";
 import { ACTION, BUTTON, ICON } from "./lib/constants/styles";
@@ -266,7 +267,30 @@ export default function App() {
     ].includes(panel ?? "");
   const [rendering, setRendering] = useState(false);
   const [craft, work] = useState<Activity>("think");
-  const voiceTray = camp && panel === "conversation" && !!model;
+  const continuation = useVoiceFollowup(
+    {
+      draft: chat.draftId,
+      project: project?.id ?? "",
+      chat: chat.active?.id,
+      model: model?.id,
+    },
+    panel,
+    !camp ||
+      home ||
+      !ready.data ||
+      !model ||
+      chat.temporary ||
+      !!chat.error ||
+      !!chat.unsaved ||
+      chat.load.isPending ||
+      chat.erase.isPending ||
+      mode !== "Automatic" ||
+      (panel === null && !!chat.text.trim()),
+    chat.retrying,
+    () => setPanel("conversation"),
+  );
+  const voiceTray =
+    camp && (panel === "conversation" || continuation.waiting) && !!model;
   const [conversationActivity, setConversationActivity] =
     useState<Activity | null>(null);
   const journal = panel === "journal";
@@ -303,6 +327,7 @@ export default function App() {
     voice.dictate.isPending ||
       voice.speak.isPending ||
       panel === "conversation" ||
+      continuation.waiting ||
       panel === "voice" ||
       panel === "studio",
   );
@@ -377,6 +402,10 @@ export default function App() {
     function down(e: KeyboardEvent) {
       if (
         e.code !== "Space" ||
+        document.hidden ||
+        document.querySelector(
+          "dialog[open], [role=dialog][aria-modal=true]",
+        ) ||
         !e.altKey ||
         e.repeat ||
         panel ||
@@ -930,7 +959,25 @@ export default function App() {
     ) {
       // Transfer control before switching panels. Unmounting Conversation
       // must never stop the new plan or leave a hot mic behind.
-      speech.release();
+      if (
+        speech.pause &&
+        mode === "Automatic" &&
+        !chat.temporary &&
+        !queue.head &&
+        (choice.kind === "map" ||
+          (choice.kind === "plan" &&
+            !pendingPlan.data &&
+            pendingPlan.isSuccess &&
+            !background.run.isPending &&
+            choice.tasks.length > 0 &&
+            choice.tasks.every(
+              (t) =>
+                !t.after &&
+                ["image", "music", "sfx", "song", "map"].includes(t.type),
+            )))
+      )
+        speech.pause(continuation.hold());
+      else speech.release();
       setPanel(null);
       if (
         choice.kind === "plan" ||
@@ -1038,7 +1085,14 @@ export default function App() {
         ...action,
         seed: action.seed ?? Math.floor(Math.random() * 2147483647),
       };
-      chat.recordTool(original, map.theme + " · " + map.layout, { map });
+      chat.recordTool(
+        original,
+        map.theme + " · " + map.layout,
+        { map },
+        false,
+        undefined,
+        continuation.complete(),
+      );
       return;
     }
     if (action) {
@@ -1326,6 +1380,7 @@ export default function App() {
       )}
       {panel === "action" && action?.kind === "plan" && (
         <CreativePlan
+          endVoice={continuation.cancel}
           sideBusy={sideBusy || !!chat.unsaved}
           rendering={setRendering}
           pose={work}
@@ -1373,6 +1428,7 @@ export default function App() {
               recovered?.request ?? chat.text,
               results,
               insertion,
+              continuation.complete(),
             );
             if (chat.file) chat.setFile(null);
             close();
@@ -2021,7 +2077,7 @@ export default function App() {
                 </MessageList>
               </Suspense>
             )}
-            {panel === "conversation" && model && (
+            {(panel === "conversation" || continuation.waiting) && model && (
               <Suspense
                 fallback={
                   <p
@@ -2033,10 +2089,18 @@ export default function App() {
                 }
               >
                 <Conversation
+                  key={JSON.stringify([
+                    scope,
+                    chat.draftId,
+                    model.id,
+                    chat.temporary,
+                    camp,
+                  ])}
+                  allowFollowup={mode === "Automatic" && !chat.temporary}
                   inline={voiceTray}
                   onActivity={setConversationActivity}
                   voice={voice}
-                  close={close}
+                  close={continuation.waiting ? continuation.cancel : close}
                   setup={() => setPanel("voice")}
                   stop={() => {
                     // Invalidate route callbacks even if native cancellation races a completed plan.

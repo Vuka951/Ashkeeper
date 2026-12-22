@@ -111,6 +111,10 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.101 · Continue by voice, revise a portrait or expand a map in
+            chat.
+          </p>
+          <p>
             0.100 · Watch the Keeper sketch, perform and show you finished work.
           </p>
           <p>

@@ -29,6 +29,7 @@ import Sheet, { InlineSheet } from "../shared/Sheet";
 export default function CreativePlan({
   tasks,
   sideBusy,
+  endVoice,
   rendering,
   pose,
   setup,
@@ -47,6 +48,7 @@ export default function CreativePlan({
 }: {
   tasks: Task[];
   sideBusy?: boolean;
+  endVoice?: () => void;
   rendering?: (active: boolean) => void;
   pose?: (activity: import("../shared/Hearth").Activity) => void;
   setup: (target: "canvas" | "studio") => void;
@@ -221,6 +223,7 @@ export default function CreativePlan({
       if (notify) void invoke("job_attention").catch(() => {});
     },
     onError: async () => {
+      endVoice?.();
       if (scope === undefined || attached) return;
       const saved = await readWork<PlanRecord>(scope, "pending-plan").catch(
         () => null,
@@ -301,6 +304,7 @@ export default function CreativePlan({
       list.every((t) => t.type !== "world" && t.type !== "project")
     )
       run.mutate();
+    else endVoice?.();
   }, []);
   const stopRun = () => {
     if (cancel.current) return;
@@ -321,6 +325,10 @@ export default function CreativePlan({
       );
     }
     void stop();
+  };
+  const stopCreation = () => {
+    endVoice?.();
+    stopRun();
   };
   if (inline && run.isSuccess) return <p role="status">Saving result…</p>;
   if (inline && run.isPending)
@@ -345,7 +353,7 @@ export default function CreativePlan({
           frame={draftFrame?.index === current ? draftFrame.png : undefined}
           index={current}
           total={list.length}
-          stop={stopRun}
+          stop={stopCreation}
         />
       </div>
     );
@@ -729,7 +737,7 @@ export default function CreativePlan({
           {pending && !run.isPending ? (
             <span role="status">Saving…</span>
           ) : pending ? (
-            <button className={ACTION} onClick={stopRun}>
+            <button className={ACTION} onClick={stopCreation}>
               Stop generation
             </button>
           ) : (

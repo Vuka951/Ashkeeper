@@ -10,7 +10,10 @@ export function creationSummary(m: Message) {
     return [
       m.map.theme,
       m.map.layout,
-      ...(m.map.network?.nodes ?? []).slice(0, 8).map((n) => n.label),
+      ...(m.map.network?.nodes ?? [])
+        .filter((n) => !n.secret)
+        .slice(0, 8)
+        .map((n) => n.label),
     ]
       .filter(Boolean)
       .join(", ");
@@ -130,4 +133,16 @@ export function replyRecovery(error: unknown, partial: boolean) {
   if (/fill this context|context length exceeded/i.test(message))
     return "This request may be too long. Shorten it or increase Context size in Model controls.";
   return message;
+}
+
+// The selected composition can still guide an edit when its cast changes.
+export function replacesSubject(request: string) {
+  return (
+    /\b(?:(?:replace|remove) (?:the |this |that )?|(?:different|new|another) )(?:character|person|subject|cast|hero|heroine)\b/i.test(
+      request,
+    ) ||
+    /\breplace\s+(?!the\s|this\s|that\s|background\b|sky\b|lighting\b|clothes\b|outfit\b|scene\b|hat\b|cloak\b|costume\b|setting\b)[\p{L}'-]+\s+with\b/iu.test(
+      request,
+    )
+  );
 }

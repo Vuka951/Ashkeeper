@@ -1,3 +1,4 @@
+import { replacesSubject } from "../utils/companion";
 import { memoryReview } from "./memory";
 import { characterReference } from "./characterReference";
 import { specialists } from "../constants/cinders";
@@ -128,9 +129,16 @@ export async function groundTasks(
 ) {
   // Explicit edits follow the picture selected by the planner, even after
   // intervening conversation. New generations require an immediate follow-up.
+  // A change of scenery, lighting or clothes does not change the cast.
+  // Keep the conservative exclusion for ambiguous subject replacements.
+  const subjectRequest = request.replace(
+    /\b(?:different|another|replace) (?:the |a |an )?(?:background|scene|location|setting|outfit|clothes|costume|pose|lighting|light|weather|style|sky|hat|cloak|scarf|armor|armour)\b/gi,
+    " ",
+  );
   const excluded =
+    replacesSubject(request) ||
     /\b(?:without|replace|remove|instead|different|another|not)\b/i.test(
-      request,
+      subjectRequest,
     );
   function castFor(t: Task) {
     if (excluded || t.additionalImageIds?.length) return;

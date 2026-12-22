@@ -37,21 +37,49 @@ export function recallCreations(
     "earlier",
   ];
   generic.forEach((t) => words.delete(t));
+  const recent = /\b(?:last|latest|most recent|previous|earlier)\b/i.test(
+    question,
+  );
+  const families: Record<string, string[]> = {
+    image: [
+      "picture",
+      "portrait",
+      "illustration",
+      "photo",
+      "drawing",
+      "artwork",
+      "image",
+    ],
+    map: ["map", "layout", "floorplan"],
+    music: ["music", "song", "score", "soundtrack", "melody"],
+    sfx: ["sound", "effect", "ambience", "sfx"],
+  };
+  const filter = Object.keys(families).filter((k) =>
+    families[k].some((word) => words.has(word)),
+  );
+  const seen = new Set<string>();
   const items = rows
-    .map(([title, type, text], index) => {
+    .flatMap(([title, type, text], index) => {
+      if (!text.trim()) return [];
+      const key = type + "\n" + text.trim().toLowerCase();
+      if (seen.has(key)) return [];
+      seen.add(key);
       const label = type + " · " + text + " (chat " + title + ")";
-      const terms = new Set(label.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
-      return {
-        label,
-        index,
-        hits: [...words].filter((t) => terms.has(t)).length,
-      };
+      const terms = new Set(
+        (text + " " + title).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu),
+      );
+      const same = filter.includes(type);
+      const hits = [...words].filter((t) => terms.has(t)).length;
+      if (!hits && !(recent && same)) return [];
+      if (recent && filter.length && !same) return [];
+      return [{ label, index, hits: hits * 2 + Number(same) }];
     })
-    .filter((x) => x.hits > 0)
     .sort((a, b) => b.hits - a.hits || a.index - b.index);
-  return items.slice(0, 2).flatMap(({ label }) => {
-    if (label.length + 4 > budget) return [];
-    budget -= label.length + 4;
-    return [label];
-  });
+  return items
+    .flatMap(({ label }) => {
+      if (label.length + 4 > budget) return [];
+      budget -= label.length + 4;
+      return [label];
+    })
+    .slice(0, recent && filter.length === 1 ? 1 : 2);
 }

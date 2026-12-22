@@ -3866,6 +3866,87 @@ for (const width of [580, 1440]) {
     },
   );
 }
+for (const width of [580, 1440]) {
+  test(
+    "Fireside opt-in voice resumes only after a saved creation at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("test-fireside", "1");
+        sessionStorage.setItem("useDefaults", "yes");
+        localStorage.removeItem("chat.view");
+        localStorage.removeItem("creation.mode");
+        localStorage.setItem("art", '["dreamshaper"]');
+        localStorage.setItem("utterance", "Top down house");
+      });
+      await page.reload();
+      const open = page.getByRole("button", {
+        name: "Voice chat",
+        exact: true,
+      });
+      const tray = page.getByRole("region", { name: "Voice chat" });
+      const start = tray.getByRole("button", { name: "Start conversation" });
+      const opt = tray.getByLabel("Listen after creations");
+      await open.click();
+      await expect(opt).not.toBeChecked();
+      await checkFormControls(tray, true);
+      await opt.focus();
+      await checkFormControls(tray, true);
+      await opt.check();
+      await start.click();
+      await expect(
+        page.getByRole("img", { name: /Top down house/ }),
+      ).toBeVisible();
+      await expect(tray.getByText("Listening…")).toBeVisible();
+      await tray.getByRole("button", { name: "End", exact: true }).click();
+      await expect(tray).not.toBeVisible();
+      await page.evaluate(() => {
+        localStorage.setItem("waitRender", "yes");
+        localStorage.setItem("utterance", "Top down house");
+      });
+      await open.click();
+      await expect(opt).not.toBeChecked();
+      await opt.check();
+      await start.click();
+      await expect(page.getByAltText("Live image draft")).toBeVisible();
+      await expect(tray.getByText(/Mic off/)).toBeVisible();
+      await page.screenshot({ path: info.outputPath("voice-hold.png") });
+      if (width === 580) {
+        await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+        await expect(tray).toBeHidden();
+        await expect(page.getByAltText("Live image draft")).toBeVisible();
+      }
+      await page.getByRole("button", { name: "Stop generation" }).click();
+      await expect(tray).toBeHidden();
+      await expect(page.getByText("Retry remaining")).toBeVisible();
+    },
+  );
+}
+test("Fireside voice stays off after a failed save", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem("utterance", "Top down house");
+    localStorage.setItem("saveFailure", "1");
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Voice chat", exact: true }).click();
+  await page.getByLabel("Listen after creations").check();
+  await page.getByRole("button", { name: "Start conversation" }).click();
+  await expect(page.getByText("Retry save")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Voice chat" })).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("ipc")!).filter(
+        (x: string) => x === "dictate",
+      ),
+    ),
+  ).toHaveLength(1);
+});
+
 test("Fireside leaving voice chat cancels a late tool plan", async ({
   page,
 }) => {

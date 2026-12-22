@@ -11,12 +11,20 @@ import { voiceRecovery } from "../../lib/utils/speech";
 export type VoiceTurn = {
   onToken: (chunk: string) => void;
   release: () => void;
+  pause?: (until: Promise<boolean>) => void;
 };
 
 type Phase =
-  "ready" | "starting" | "recording" | "transcribing" | "thinking" | "speaking";
+  | "ready"
+  | "working"
+  | "starting"
+  | "recording"
+  | "transcribing"
+  | "thinking"
+  | "speaking";
 const labels = {
   ready: "Ready",
+  working: "Creating · Mic off",
   starting: "Opening microphone…",
   recording: "Listening…",
   transcribing: "Transcribing…",
@@ -31,9 +39,11 @@ export default function Conversation({
   setup,
   problem,
   inline = false,
+  allowFollowup = false,
   onActivity,
 }: {
   inline?: boolean;
+  allowFollowup?: boolean;
   onActivity?: (pose: Activity | null) => void;
   voice: Voice;
   ask: (
@@ -49,6 +59,9 @@ export default function Conversation({
   const [overlap, setOverlap] = useState(
     localStorage.getItem("voice.overlap") === "yes",
   );
+  const [continuous, keepListening] = useState(false);
+  const closeLatest = useRef(close);
+  closeLatest.current = close;
   const [heard, show] = useState("");
   const [reply, answer] = useState("");
   const [error, fail] = useState("");
@@ -71,8 +84,8 @@ export default function Conversation({
           ? "speak"
           : "think";
   useEffect(() => {
-    onActivity?.(pose);
-  }, [onActivity, pose]);
+    onActivity?.(phase === "working" ? null : pose);
+  }, [onActivity, pose, phase]);
   useEffect(() => () => onActivity?.(null), [onActivity]);
   function change(p: Phase) {
     current.current = p;
@@ -82,14 +95,11 @@ export default function Conversation({
     if (!running.current) return;
     running.current = false;
     if (generating.current) stop();
-    voice.cancel();
+    if (current.current !== "working") voice.cancel();
   }
   useEffect(() => {
     function hide() {
-      if (document.hidden) {
-        end();
-        close();
-      }
+      if (document.hidden) leave();
     }
     function escape(event: KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented) {
@@ -97,9 +107,18 @@ export default function Conversation({
         leave();
       }
     }
+    window.addEventListener("voice-lock", leave);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("blur", loseFocus);
+    function loseFocus() {
+      if (running.current) leave();
+    }
     if (inline) document.addEventListener("keydown", escape);
     document.addEventListener("visibilitychange", hide);
     return () => {
+      window.removeEventListener("voice-lock", leave);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("blur", loseFocus);
       document.removeEventListener("visibilitychange", hide);
       document.removeEventListener("keydown", escape);
       end();
@@ -181,7 +200,16 @@ export default function Conversation({
         cut.current = interruptGeneration;
         generating.current = true;
         try {
+          let waiting: Promise<boolean> | undefined;
           const chat = await latest.current(text, {
+            pause:
+              inline && allowFollowup && continuous
+                ? (until) => {
+                    waiting = until;
+                    generating.current = false;
+                    change("working");
+                  }
+                : undefined,
             release: () => {
               generating.current = false;
               running.current = false;
@@ -196,6 +224,14 @@ export default function Conversation({
             },
           });
           generating.current = false;
+          if (waiting) {
+            await flow.finish(true);
+            if (!(await waiting) || !running.current) break;
+            // Let the new history and tray commit before the next turn.
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            if (document.hidden || !document.hasFocus()) break;
+            continue;
+          }
           if (!chat && !interrupted) {
             if (running.current) voice.cancel();
             await flow.finish(true);
@@ -222,12 +258,13 @@ export default function Conversation({
       if (warm)
         void invoke("voice_session", { session, open: false }).catch(() => {});
       running.current = false;
+      keepListening(false);
       change("ready");
     }
   }
   function leave() {
     end();
-    close();
+    closeLatest.current();
   }
   const content = (
     <div className={inline ? "space-y-2 text-sm" : "space-y-4 text-sm"}>
@@ -268,6 +305,20 @@ export default function Conversation({
               }}
             />
             Talk over replies
+          </label>
+        )}
+        {inline && allowFollowup && phase === "ready" && ready && (
+          <label
+            className="flex items-center gap-2"
+            title="This session only. The microphone stays off while creating."
+          >
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={continuous}
+              onChange={(event) => keepListening(event.target.checked)}
+            />
+            Listen after creations
           </label>
         )}
         <div className="flex flex-wrap items-center gap-3">
@@ -331,12 +382,15 @@ export default function Conversation({
           {error || problem}
         </p>
       )}
-      {ready && (
+      {ready && phase !== "working" && (
         <p className="text-caption text-muted">
           {phase === "ready"
-            ? overlap
-              ? "Mic stays on during replies. Use headphones. Tools end voice chat."
-              : "Pause to send. Mic off during replies. Tools end voice chat."
+            ? (overlap
+                ? "Mic stays on during replies. Use headphones. "
+                : "Pause to send. Mic off during replies. ") +
+              (continuous
+                ? "Mic resumes after saved creations within 3 minutes."
+                : "Tools end voice chat.")
             : "Say “stop listening” on your turn or press Esc to end."}
         </p>
       )}

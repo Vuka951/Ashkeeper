@@ -88,7 +88,14 @@ export function useVoice(
       setPhase("starting");
       const notify = new Channel<Phase>(setPhase);
       const text = await invoke<string | null>("dictate", { lang, notify });
-      if (!text || aborted.current) return;
+      if (
+        !text ||
+        aborted.current ||
+        field !== input.current ||
+        !field.isConnected ||
+        document.hidden
+      )
+        return;
       const next = insertSpeech(value, text, selectionStart, selectionEnd);
       change(next.value);
       requestAnimationFrame(() => {
@@ -133,6 +140,14 @@ export function useVoice(
     aborted.current = true;
     control.mutate(true);
   };
+  useEffect(() => {
+    function lock() {
+      aborted.current = true;
+      void invoke("voice_control", { cancel: true }).catch(() => {});
+    }
+    window.addEventListener("voice-lock", lock);
+    return () => window.removeEventListener("voice-lock", lock);
+  }, []);
   return {
     status,
     exportSpeech,

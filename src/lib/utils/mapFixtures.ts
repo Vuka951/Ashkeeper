@@ -1,9 +1,13 @@
 import type { Feature, MapRecipe, Network, Node } from "./maps";
 
+function canonical(label: string) {
+  return label.trim().toLowerCase().replace(/^the /, "");
+}
+
 // Match exact room names or their unique furnishing on this floor. Never
 // silently select one of several bedrooms or reveal an unnamed secret point.
 function point(net: Network, floor: number, name: string) {
-  let target = name.replace(/^the /, "");
+  let target = canonical(name).replace(/^t[- ]?(\d+)$/, "t $1");
   const t = target.match(
     /^(first|second|third|fourth|fifth|\d+)(?:st|nd|rd|th)? (?:t[- ])?junction$/,
   );
@@ -14,7 +18,7 @@ function point(net: Network, floor: number, name: string) {
         ["", "first", "second", "third", "fourth", "fifth"].indexOf(t[1]));
   const matches = net.nodes.flatMap((n, i) => {
     if ((n.level ?? 0) !== floor || n.secret) return [];
-    const label = n.label.toLowerCase();
+    const label = canonical(n.label);
     return [
       label,
       label.replace(/ · \d+$/, ""),
@@ -24,6 +28,10 @@ function point(net: Network, floor: number, name: string) {
       : [];
   });
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+function roomLabel(name: string) {
+  return name.replace(/(?:^|[ -])\p{L}/gu, (part) => part.toUpperCase());
 }
 
 // Resolve a named branch on one floor. If the requested side is full,
@@ -38,13 +46,13 @@ function branch(source: MapRecipe, floor: number, match: RegExpMatchArray) {
   if (from === undefined || nodes[from].inlineFixture) return;
   const parent = nodes[from];
   const label = name
-    ? name.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    ? roomLabel(name)
     : (secret ? "Secret room " : "Room ") + (nodes.length + 1);
   if (
+    point(net, floor, label.toLowerCase()) !== undefined ||
     nodes.some(
       (n) =>
-        (n.level ?? 0) === floor &&
-        n.label.toLowerCase() === label.toLowerCase(),
+        (n.level ?? 0) === floor && canonical(n.label) === canonical(label),
     )
   )
     return;
@@ -119,6 +127,31 @@ function branch(source: MapRecipe, floor: number, match: RegExpMatchArray) {
   }
 }
 
+// Resolve a pronoun only when this very request just added one visible
+// room. The last point in an arbitrary saved map is not a reliable target.
+export function afterBranch(
+  text: string,
+  before: MapRecipe | undefined,
+  after: MapRecipe | undefined,
+) {
+  const net = after?.network;
+  const room = net?.nodes.at(-1);
+  if (
+    !net ||
+    !before?.network ||
+    before.network.nodes.length + 1 !== net.nodes.length ||
+    !room?.radius ||
+    room.secret
+  )
+    return text;
+  return text
+    .replace(
+      /^(.*?) there([.!?]*)$/i,
+      (_, action, punctuation) => action + " in " + room.label + punctuation,
+    )
+    .replace(/\b(?:it|that room|the new room)\b/i, () => room.label);
+}
+
 // Null means this is not a fixture request. Undefined means we recognised
 // one but cannot safely apply it. Avoid falling through to broad edits like
 // adding a new room when the user asked to put a key in an existing room.
@@ -138,10 +171,78 @@ export function editFixture(
         )) - 1
     : (source.floor ?? 0);
   const request = level ? q.slice(0, level.index) : q;
-  const sideRoom = request.match(
-    /^(?:add|put|place) (?:a |another |a new )?(secret )?(?:room|chamber)(?: (?:called|named) ([\p{L}\d][\p{L}\d '-]{0,36}?))? (?:to the )?(north|south|west|east) (?:of|from) (.+)$/u,
+  // Named room operations must resolve exactly once. Never fall through to
+  // a generic edit of the last room, or to a theme change ("Ice cave").
+  const rename = request.match(
+    /^rename (.+?) to ([\p{L}\d][\p{L}\d '-]{0,36})$/u,
   );
+  const resize = request.match(/^make (.+?) (larger|bigger|smaller)$/);
+  const shift = request.match(
+    /^move (.+?) (?:further )?(north|south|east|west)$/,
+  );
+  if (rename || (resize && !/^(?:the )?room$/.test(resize[1])) || shift) {
+    if (!source.network) return;
+    const net = source.network;
+    const index = point(net, floor, (rename ?? resize ?? shift)![1]);
+    if (index === undefined) return;
+    const n = net.nodes[index];
+    if (n.inlineFixture || n.feature === "Stairs") return;
+    const next = structuredClone(net);
+    const target = next.nodes[index];
+    if (rename) {
+      if (
+        !n.radius ||
+        point(net, floor, rename[2]) !== undefined ||
+        net.nodes.some(
+          (other) =>
+            (other.level ?? 0) === floor &&
+            canonical(other.label) === canonical(rename[2]),
+        )
+      )
+        return;
+      target.label = roomLabel(rename[2]);
+    } else {
+      if (resize && n.radius)
+        target.radius = Math.min(
+          22,
+          Math.max(4, n.radius * (resize[2] === "smaller" ? 0.65 : 1.5)),
+        );
+      else if (shift) {
+        const d = shift[2];
+        target.x += d === "east" ? 10 : d === "west" ? -10 : 0;
+        target.y += d === "south" ? 10 : d === "north" ? -10 : 0;
+      } else return;
+      const { x, y, radius = 1 } = target;
+      if (
+        Math.min(x, y, 100 - x, 100 - y) < radius ||
+        net.nodes.some(
+          (other) =>
+            other !== n &&
+            (other.level ?? 0) === floor &&
+            Math.hypot(x - other.x, y - other.y) < radius + (other.radius ?? 1),
+        )
+      )
+        return;
+    }
+    return { ...source, floor, network: next };
+  }
+  // Accept both "a room called Vault east of T 2" and "a room east
+  // of T 2 called Vault". Resolve the origin before creating anything.
+  const sideRoom = request
+    .replace(
+      /^((?:add|put|place) (?:a |another |a new )?(?:secret )?)side (room|chamber)\b/,
+      "$1$2",
+    )
+    .replace(
+      /^((?:add|put|place) (?:a |another |a new )?(?:secret )?(?:room|chamber)) ((?:to the )?(?:north|south|west|east) (?:of|from) .+?) (?:called|named) (.+)$/,
+      "$1 called $3 $2",
+    )
+    .match(
+      /^(?:add|put|place) (?:a |another |a new )?(secret )?(?:room|chamber)(?: (?:called|named) ([\p{L}\d][\p{L}\d '-]{0,36}?))? (?:to the )?(north|south|west|east) (?:of|from) (.+)$/u,
+    );
   if (sideRoom) return branch(source, floor, sideRoom);
+  if (/^(?:add|put|place) .*(?:room|chamber) (?:named|called) /.test(request))
+    return;
   const join = request.match(/^connect (.+?) (?:to|with) (.+)$/);
   const door = request.match(
     /^(?:add|put|place) (?:a |the )?(locked door|door|bridge) between (.+?) and (.+)$/,
