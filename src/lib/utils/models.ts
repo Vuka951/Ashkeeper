@@ -19,7 +19,7 @@ export function chooseRoleModel(
         /qwen|instruct|gemma|llama/i.test(m.name) &&
         !/embed|vision|coder|rerank|base\b/i.test(m.name) &&
         m.size >= 1e9 &&
-        m.size <= Math.min(ram * 0.32, 7e9),
+        m.size <= Math.min(ram * (ram <= 8 * 2 ** 30 ? 0.29 : 0.32), 7e9),
     )
     .sort((a, b) => a.size - b.size);
   return role === "planner" ? candidates[0] : candidates.at(-1);
@@ -37,7 +37,7 @@ export function specialistModel(
         (m) =>
           /coder|codegemma|codellama/i.test(m.name) &&
           !/(embed|rerank|base\b)/i.test(m.name) &&
-          m.size <= Math.min(ram * 0.32, 7e9),
+          m.size <= Math.min(ram * (ram <= 8 * 2 ** 30 ? 0.29 : 0.32), 7e9),
       )
       .sort((a, b) => b.size - a.size)[0];
   if (

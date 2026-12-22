@@ -1,7 +1,7 @@
 import { toolCatalogue } from "../../lib/queries/creative";
 import { useEffect, useRef, useState } from "react";
 import { reply } from "../../lib/queries/desktop";
-import { instructions, routingInput, decide } from "../../lib/utils/router";
+import { plannerGuide, routingInput, decide } from "../../lib/utils/router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
@@ -71,6 +71,7 @@ export default function ModelControls({
       cancelled.current = false;
       report([]);
       const available = await toolCatalogue();
+      const { instructions: _user, ...planner } = readProfile(model.id);
       for (const [request, expected] of scenarios) {
         if (cancelled.current) return;
         const start = performance.now();
@@ -79,9 +80,9 @@ export default function ModelControls({
           model: model.id,
           route: true,
           thinking: false,
-          settings: readProfile(model.id),
+          settings: planner,
           messages: [
-            { role: "system", content: instructions },
+            { role: "system", content: plannerGuide(planner.runtime.context) },
             {
               role: "user",
               content: routingInput(
@@ -92,6 +93,7 @@ export default function ModelControls({
                 undefined,
                 undefined,
                 available,
+                planner.runtime.context,
               ),
             },
           ],

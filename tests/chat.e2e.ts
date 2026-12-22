@@ -5397,7 +5397,7 @@ for (const width of [580, 1440]) {
     ).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
-  test("Chat while rendering at " + width, async ({ page }) => {
+  test("Chat while rendering at " + width, async ({ page }, info) => {
     await page.evaluate(() => sessionStorage.setItem("roomForChat", "yes"));
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {
@@ -5411,6 +5411,7 @@ for (const width of [580, 1440]) {
     await input.fill("Top down house");
     await input.press("Enter");
     await expect(page.getByText("Creating image…")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("drawing.png") });
     await expect(
       page.locator('.hearth[data-activity="draw"]').first(),
     ).toBeVisible();
@@ -5760,3 +5761,51 @@ for (const width of [580, 1440]) {
     await expect(page.getByText("Save and open locally")).toHaveCount(5);
   });
 }
+
+for (const width of [580, 1440])
+  test(
+    "Choose conflicting memories in chat at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "memories",
+          JSON.stringify(
+            ["Favorite color: red", "Favorite color: blue"].map((text, id) => ({
+              text,
+              id: id + 1,
+              project: null,
+            })),
+          ),
+        ),
+      );
+      await page.reload();
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("What color do I like?");
+      await input.press("Enter");
+      const review = page
+        .getByRole("button", { name: "Review conflicting memories" })
+        .last();
+      await expect(review).toBeEnabled();
+      await review.click();
+      const choice = page.getByRole("button", { name: "Favorite color: blue" });
+      await expect(choice).toBeVisible();
+      await page.screenshot({ path: info.outputPath("choices.png") });
+      await choice.click();
+      await expect(choice).toHaveCount(0);
+      await page.evaluate(() => localStorage.removeItem("lastRequest"));
+      await page.getByLabel("Regenerate response").last().click();
+      await page.waitForFunction(() => !!localStorage.getItem("lastRequest"));
+      const prompt = await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("lastRequest")!).messages[0].content,
+      );
+      expect(prompt).toContain("Favorite color: blue");
+      expect(prompt).not.toContain("Favorite color: red");
+      expect(
+        await page.evaluate(
+          () => JSON.parse(localStorage.getItem("memories")!).length,
+        ),
+      ).toBe(2);
+    },
+  );

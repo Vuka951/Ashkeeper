@@ -490,7 +490,7 @@ export default function App() {
     const history = chat.active?.messages ?? [];
     setSideBusy(true);
     try {
-      const { instructions, routingInput, decide } =
+      const { plannerGuide, routingInput, decide } =
         await import("./lib/utils/router");
       const { instructions: _user, ...settings } = readProfile(model.id);
       let plan = "";
@@ -504,7 +504,7 @@ export default function App() {
           {
             role: "system",
             content:
-              instructions +
+              plannerGuide(settings.runtime.context) +
               " A generation is still running. Requests to change it should use the appropriate edit tool. Only use chat for independent questions.",
           },
           {
@@ -517,6 +517,10 @@ export default function App() {
               ],
               project?.name,
               chat.cinder?.name,
+              undefined,
+              undefined,
+              undefined,
+              settings.runtime.context,
             ),
           },
         ],
@@ -588,7 +592,7 @@ export default function App() {
           ? []
           : await invoke<Cinder[]>("load_cinders").catch(() => []);
       if (id !== routeId.current || stamp !== latest.current) return;
-      const [available, { instructions, routingInput, decide }] =
+      const [available, { plannerGuide, routingInput, decide }] =
         await Promise.all([toolCatalogue(true), import("./lib/utils/router")]);
       if (id !== routeId.current || stamp !== latest.current) return;
       let repair = "";
@@ -604,7 +608,10 @@ export default function App() {
           model: planner.id,
           thinking: false,
           messages: [
-            { role: "system", content: instructions + repair },
+            {
+              role: "system",
+              content: plannerGuide(settings.runtime.context) + repair,
+            },
             {
               role: "user",
               content: routingInput(
@@ -619,6 +626,7 @@ export default function App() {
                     : "document reference"
                   : undefined,
                 available,
+                settings.runtime.context,
               ),
             },
           ],
@@ -1562,6 +1570,7 @@ export default function App() {
                 }
               >
                 <MessageList
+                  chooseMemory={chat.chooseMemory}
                   undoTurn={
                     canUndo && !queue.head && !chat.file && !chat.text.trim()
                       ? () => goBack()
@@ -1684,7 +1693,12 @@ export default function App() {
                       <div className="ml-auto w-fit max-w-[90%] rounded-2xl bg-raised px-4 py-3 whitespace-pre-wrap">
                         {clarification.prefix.trim()}
                       </div>
-                      <p role="status">{clarification.question}</p>
+                      <div role="status" className="flex items-center gap-2">
+                        <span className="avatar-scene shrink-0">
+                          <Hearth compact />
+                        </span>
+                        {clarification.question}
+                      </div>
                       <div className="flex gap-3">
                         <button
                           className={BUTTON + " min-h-control text-ember"}

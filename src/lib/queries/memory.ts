@@ -68,13 +68,22 @@ function describe(text: string) {
     .replace(/’/g, "'")
     .replace(/\s+/g, " ")
     .replace(/[.!]$/, "");
+  // Normalize only fact labels. Never rewrite a person's name or stored value.
+  const keyOf = (s: string) =>
+    s
+      .trim()
+      .replace(/^my /, "")
+      .replace(/\bcolour\b/g, "color")
+      .replace(/\bfavourite\b/g, "favorite")
+      .replace(/\btime zone\b/g, "timezone");
   // Only compare values under a shared key. Two arbitrary sentences that
   // mention the same character are not necessarily about the same fact.
   const assignment =
     normal.match(/^([^:=.!?\n]{1,60}?)\s*[:=]\s*(.+)$/) ??
     normal.match(
-      /^(.{0,55}?(?:name|age|colour|color|units|timezone|time zone|language|location|birthday|capital|pronouns)) (?:is|are) (.+)$/,
+      /^(.{0,55}?(?:name|age|colour|color|units|timezone|time zone|language|location|birthday|capital|pronouns|occupation|status|home|role|species|currency)) (?:is|are) (.+)$/,
     );
+  if (assignment) assignment[1] = keyOf(assignment[1]);
   const words =
     normal
       .replace(/\b(?:don't|doesn't|isn't|aren't|cannot|can't)\b/g, "not")
@@ -106,7 +115,15 @@ function describe(text: string) {
         "without",
       ].includes(w),
   );
-  return { normal, assignment, negative, subject };
+  const key = assignment?.[1];
+  const value = assignment?.[2];
+  const bucket = key
+    ? "key:" + key
+    : "words:" +
+      subject
+        .map((w) => opposites.find((group) => group.includes(w))?.[0] ?? w)
+        .join(" ");
+  return { normal, assignment, negative, subject, key, value, bucket };
 }
 // Keep tokenized text only as long as the original query object is live.
 const descriptions = new WeakMap<
@@ -135,7 +152,11 @@ function compare(
   b: ReturnType<typeof describe>,
 ): Review["kind"] | undefined {
   if (!a.normal || !b.normal) return;
-  if (a.normal === b.normal) return "Duplicate";
+  if (
+    a.normal === b.normal ||
+    (a.key && a.key === b.key && a.value === b.value)
+  )
+    return "Duplicate";
   if (
     a.assignment &&
     b.assignment &&
@@ -187,38 +208,85 @@ export function memoryReview(
   );
 }
 
-// Surface relevant disagreements to the local model without changing notes.
+// Filter scopes and resolve overrides before reporting conflicts. Grouping by
+// fact key or subject avoids comparing every unordered pair on each reply.
 export function resolveNotes(
   notes: Memory[],
   project: string | undefined,
   request: string,
 ) {
-  const active = notes.filter((n) =>
-    visible(n, project ?? null, Date.now() / 1000),
+  const now = Date.now() / 1000;
+  const groups = new Map<string, Memory[]>();
+  const skip = new Set<number>();
+  const references = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/\bcolour\b/g, "color")
+      .replace(/\bfavourite\b/g, "favorite")
+      .replace(/\btime zone\b/g, "timezone")
+      .match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const ignored = new Set([
+    "what",
+    "how",
+    "when",
+    "why",
+    "where",
+    "are",
+    "the",
+    "can",
+    "was",
+    "does",
+    "you",
+    "for",
+    "our",
+    "with",
+    "that",
+    "and",
+    "use",
+    "please",
+    "not",
+  ]);
+  const terms = new Set(references(request).filter((w) => !ignored.has(w)));
+  const active = notes.filter(
+    (n) => visible(n, project ?? null, now) && stored(n).normal,
   );
-  const skip = new Set<number>(),
-    pairs: string[] = [];
-  const words = new Set(
-    request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
-  );
-  for (const item of active) {
-    for (const { note, kind } of memoryReview(item, active)) {
-      if (kind === "Similar") continue;
-      if (item.project !== null && note.project === null) {
-        skip.add(note.id);
-        continue;
-      }
-      if (
-        kind === "Possible conflict" &&
-        item.project === note.project &&
-        item.id < note.id &&
-        pairs.length < 3 &&
-        (item.text + " " + note.text)
-          .toLowerCase()
-          .match(/[\p{L}\p{N}]{3,}/gu)
-          ?.some((w) => words.has(w))
-      ) {
-        pairs.push(item.id + " and " + note.id);
+  for (const note of active) {
+    const key = stored(note).bucket;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(note);
+  }
+  const pairs: string[] = [];
+  for (const group of groups.values()) {
+    const keep: Memory[] = [];
+    for (const n of group
+      .slice()
+      .sort((x, y) => Number(!!y.project) - Number(!!x.project))) {
+      const duplicate = keep.some((other) => {
+        const match = compare(stored(n), stored(other));
+        return (
+          match === "Duplicate" ||
+          (match === "Possible conflict" && other.project !== n.project)
+        );
+      });
+      if (duplicate) skip.add(n.id);
+      else keep.push(n);
+    }
+    if (pairs.length >= 3 || keep.length < 2) continue;
+    const relevant = keep.filter((n) =>
+      references(n.text).some((w) => terms.has(w)),
+    );
+    for (const item of relevant) {
+      if (pairs.length >= 3) break;
+      for (const other of keep) {
+        if (pairs.length >= 3) break;
+        if (
+          item.project !== other.project ||
+          item === other ||
+          compare(stored(item), stored(other)) !== "Possible conflict"
+        )
+          continue;
+        const id = [item.id, other.id].sort((a, b) => a - b).join(" and ");
+        if (!pairs.includes(id)) pairs.push(id);
       }
     }
   }
@@ -232,4 +300,48 @@ export function resolveNotes(
         ? "\nPotentially conflicting saved preferences. Ask which version applies if the answer depends on them."
         : ""),
   };
+}
+
+// A chat stores IDs only. Recheck the live notes when expanding an old reply.
+// Expired, edited, excluded or other assistants' memories must not resurface.
+export function conflictOptions(
+  notes: Memory[],
+  project: string | undefined,
+  assistant: string | undefined,
+  pairs: string[],
+  excluded: number[],
+) {
+  const eligible = notes.filter(
+    (n) => forAssistant(n, assistant) && !excluded.includes(n.id),
+  );
+  const { chosen } = resolveNotes(eligible, project, "");
+  return pairs.flatMap((pair) => {
+    const ids = pair.split(" and ").map(Number);
+    const [a, b] = ids.map((id) => chosen.find((n) => n.id === id));
+    return ids.length === 2 &&
+      a &&
+      b &&
+      a.project === b.project &&
+      compare(stored(a), stored(b)) === "Possible conflict"
+      ? [[a, b] as const]
+      : [];
+  });
+}
+
+// A second copy of the rejected fact must not silently take effect next turn.
+export function equivalentNoteIds(
+  notes: Memory[],
+  omit: Memory,
+  assistant?: string,
+) {
+  const now = Date.now() / 1000;
+  return notes
+    .filter(
+      (n) =>
+        n.project === omit.project &&
+        visible(n, omit.project, now) &&
+        forAssistant(n, assistant) &&
+        compare(stored(n), stored(omit)) === "Duplicate",
+    )
+    .map((n) => n.id);
 }

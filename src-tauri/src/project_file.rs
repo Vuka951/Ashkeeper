@@ -145,6 +145,19 @@ fn import(db: &mut Connection) -> ResultFile<String> {
         c["id"] = json!(new);
         c["project"] = json!(id);
         for msg in c["messages"].as_array_mut().ok_or("Invalid messages")? {
+            if let Some(pairs) = msg.get_mut("memoryConflicts").and_then(Value::as_array_mut) {
+                pairs.retain_mut(|v| {
+                    let Some((a, b)) = v.as_str().and_then(|s| s.split_once(" and ")) else {
+                        return false;
+                    };
+                    let lookup = |s: &str| s.parse::<i64>().ok().and_then(|id| memories.get(&id));
+                    let (Some(a), Some(b)) = (lookup(a), lookup(b)) else {
+                        return false;
+                    };
+                    *v = json!(format!("{a} and {b}"));
+                    a != b
+                });
+            }
             if let Some(excluded) = msg
                 .pointer_mut("/preferences/excluded")
                 .and_then(Value::as_array_mut)
@@ -513,7 +526,7 @@ fn round_trip_and_rollback() {
  INSERT INTO books(name,shelf) VALUES('map','trails'), ('secret','private');
  INSERT INTO memories(project,text) VALUES('a','green'),(NULL,'private');
  INSERT INTO canvas_images(created,seconds,settings,thumbnail,png) VALUES(1,1,'{"project":"a"}',x'01',x'02');
- INSERT INTO chats VALUES('c','{"id":"c","title":"Path","project":"a","messages":[{"books":[1],"memoryIds":[1]}]}',1),('z','{"id":"z","title":"Secret","messages":[]}',2);
+ INSERT INTO chats VALUES('c','{"id":"c","title":"Path","project":"a","messages":[{"books":[1],"memoryIds":[1],"memoryConflicts":["1 and 2"]}]}',1),('z','{"id":"z","title":"Secret","messages":[]}',2);
  "#).unwrap();
     db.execute(
         "UPDATE canvas_images SET settings=json_set(?1,'$.project','a')",
@@ -547,6 +560,7 @@ fn round_trip_and_rollback() {
         );
     }
     import(&mut db).unwrap();
+    assert_eq!(db.query_row("SELECT json_array_length(data,'$.messages[0].memoryConflicts') FROM chats WHERE id NOT IN ('c','z')",[],|row|row.get::<_,i64>(0)).unwrap(),0);
     let raw: String = db
         .query_row("SELECT data FROM main.projects WHERE id!='a'", [], |r| {
             r.get(0)

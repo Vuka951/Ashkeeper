@@ -1,4 +1,5 @@
 import Hearth from "../shared/Hearth";
+import ConflictChoices from "./ConflictChoices";
 import { CampaignUndo, EntryLink } from "../projects/Campaign";
 import SceneCard from "./SceneCard";
 import MediaCard from "./MediaCard";
@@ -96,6 +97,7 @@ function Recording({ id, chat }: { id: number; chat: string }) {
 export default function MessageList({
   children,
   undoTurn,
+  chooseMemory,
   insertion,
   regenerate,
   playAction,
@@ -119,6 +121,9 @@ export default function MessageList({
   open: (panel: Panel) => void;
   children?: React.ReactNode;
   undoTurn?: () => void;
+  chooseMemory?: ReturnType<
+    typeof import("../../lib/queries/useChat").useChat
+  >["chooseMemory"];
   insertion?: number;
   regenerate: (prompt: string) => void;
   playAction: import("./AudioTools").PlayAction;
@@ -384,15 +389,21 @@ export default function MessageList({
           {m.undoEventId && project && !temporary && (
             <CampaignUndo id={m.undoEventId} scope={project} />
           )}
-          {!!m.memoryConflicts?.length && (
-            <button
-              className={BUTTON + " text-ember min-h-control"}
-              disabled={busy}
-              title={"Check notes " + m.memoryConflicts.join(", ")}
-              onClick={() => open("memories")}
-            >
-              Review conflicting memories
-            </button>
+          {!!m.memoryConflicts?.length && chooseMemory && !temporary && (
+            <ConflictChoices
+              key={chatId + "-" + m.timestamp}
+              project={project}
+              assistant={m.cinder}
+              pairs={m.memoryConflicts.filter((pair) =>
+                pair
+                  .split(" and ")
+                  .every((id) => m.memoryIds?.includes(Number(id))),
+              )}
+              excluded={messages[0]?.preferences?.excluded ?? []}
+              busy={busy}
+              choose={chooseMemory}
+              manage={() => open("memories")}
+            />
           )}
           {!!m.worldSources?.length && (
             <details className="text-sm text-muted">

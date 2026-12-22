@@ -12,7 +12,14 @@ import {
 import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
-import { memories, resolveNotes, forAssistant } from "./memory";
+import {
+  memories,
+  resolveNotes,
+  forAssistant,
+  conflictOptions,
+  equivalentNoteIds,
+  type Memory,
+} from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
 import { invoke, Channel } from "@tauri-apps/api/core";
@@ -293,12 +300,18 @@ export function useChat(project?: Project, defaults: number[] = []) {
       let passages: Passage[] | undefined =
         sections ?? (revision && !revision.text ? answer?.passages : undefined);
       const timestamp = Date.now();
-      const preferences = temporary ? undefined : prior[0]?.preferences;
+      const preferences = temporary
+        ? undefined
+        : (prior[0]?.preferences ??
+          (original?.preferences
+            ? { ...original.preferences, summary: undefined }
+            : undefined));
       const worldEntryIds: string[] = [];
       let worldSources: string[] = [];
       let memoryIds: number[] = [];
       let memoryConflicts: string[] = [];
       const question: Message = {
+        preferences: prior.length ? undefined : preferences,
         timestamp,
         ignoreMemory: !useMemory,
         depth,
@@ -611,6 +624,62 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
     },
   });
+  const pickMemory = useMutation({
+    mutationFn: async ({
+      omit,
+      keep,
+      assistant,
+    }: {
+      omit: Memory;
+      keep: Memory;
+      assistant?: string;
+    }) => {
+      if (
+        !active ||
+        temporary ||
+        !useMemory ||
+        lock.current ||
+        !active.messages.length
+      )
+        return;
+      lock.current = true;
+      try {
+        const prefs = active.messages[0].preferences ?? {};
+        const current = await memories(active.project);
+        const [pair] = conflictOptions(
+          current,
+          active.project,
+          assistant,
+          [omit.id + " and " + keep.id],
+          prefs.excluded ?? [],
+        );
+        if (!pair || pair[0].text !== omit.text || pair[1].text !== keep.text)
+          throw Error("Notes changed. Close and reopen the memory review.");
+        const preferences = {
+          ...prefs,
+          excluded: [
+            ...new Set([
+              ...(prefs.excluded ?? []),
+              ...equivalentNoteIds(current, pair[0], assistant),
+            ]),
+          ],
+        };
+        const updated = {
+          ...active,
+          messages: active.messages.map((m, i) =>
+            i ? m : { ...m, preferences },
+          ),
+        };
+        await save(updated, []);
+        setActive((latest) => (latest === active ? updated : latest));
+        await update();
+        return true;
+      } finally {
+        lock.current = false;
+      }
+    },
+    onError: (e) => setError(String(e)),
+  });
   const mark = useMutation({
     mutationFn: async (index: number) => {
       if (!active || lock.current) return;
@@ -754,7 +823,14 @@ export function useChat(project?: Project, defaults: number[] = []) {
     temporary,
     unsaved,
     saveError,
-    retrying: persist.isPending,
+    retrying: persist.isPending || pickMemory.isPending,
+    chooseMemory:
+      useMemory && !temporary && !cinder?.noMemory
+        ? (omit: Memory, keep: Memory, assistant?: string) =>
+            pickMemory
+              .mutateAsync({ omit, keep, assistant })
+              .then(Boolean, () => false)
+        : undefined,
     discard: () => {
       draftStorage.removeItem(recoveryKey);
       keep(undefined);
