@@ -110,7 +110,7 @@ export default function Workspace({
           Beside chat
         </button>
         <DetachNotes id={p.id} />
-        <ProjectHistory project={p} disabled={detached || editing} />
+        <ProjectHistory settings project={p} disabled={detached || editing} />
         <button
           className={BUTTON}
           disabled={detached}

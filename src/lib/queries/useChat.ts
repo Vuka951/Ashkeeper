@@ -389,7 +389,15 @@ export function useChat(project?: Project, defaults: number[] = []) {
           },
         ],
       });
+      let pendingFrame: number | undefined;
+      let closed = false;
+      const closeStream = () => {
+        closed = true;
+        if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+        pendingFrame = undefined;
+      };
       async function finish(complete: boolean) {
+        closeStream();
         finishDraft?.(!!content);
         if (!content) {
           if (branching) drafts.switchTo(active?.id, project?.id);
@@ -654,9 +662,14 @@ export function useChat(project?: Project, defaults: number[] = []) {
           library: passages ? true : undefined,
           messages,
           emit: (chunk) => {
+            if (closed || cancelled.current) return;
             content += chunk;
-            if (!cancelled.current) onToken?.(chunk);
-            setActive(render());
+            onToken?.(chunk);
+            if (pendingFrame === undefined && !cancelled.current)
+              pendingFrame = requestAnimationFrame(() => {
+                pendingFrame = undefined;
+                if (!cancelled.current) setActive(render());
+              });
           },
         });
         if (complete?.context)
@@ -673,6 +686,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         if (interrupted) setError(replyRecovery(e, !!content));
         return await finish(false);
       } finally {
+        closeStream();
         lock.current = false;
       }
     },

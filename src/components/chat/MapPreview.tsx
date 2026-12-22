@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import RoomHandles from "./RoomHandles";
 import { useMutation } from "@tanstack/react-query";
 import { addFloor } from "../../lib/utils/buildings";
@@ -50,10 +51,17 @@ export function MapPreview({ recipe, save, project }: Props) {
   const [visible, show] = useState(false),
     [edit, open] = useState(""),
     [floor, view] = useState(recipe.floor ?? 0);
-  const floors = [
-    ...new Set(recipe.network?.nodes.map((n) => n.level ?? 0) ?? []),
-  ].sort((a, b) => a - b);
-  const current = floor === (recipe.floor ?? 0) ? recipe : { ...recipe, floor };
+  const floors = useMemo(
+    () =>
+      [...new Set(recipe.network?.nodes.map((n) => n.level ?? 0) ?? [])].sort(
+        (a, b) => a - b,
+      ),
+    [recipe.network],
+  );
+  const current = useMemo(
+    () => (floor === (recipe.floor ?? 0) ? recipe : { ...recipe, floor }),
+    [recipe, floor],
+  );
   useEffect(() => {
     const observer = new IntersectionObserver(
       ([entry]) => show(entry.isIntersecting),

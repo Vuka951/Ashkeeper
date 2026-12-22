@@ -70,7 +70,8 @@ export default function Sidebar({
   const update = useQuery({
     enabled: check,
     queryKey: ["latest-release"],
-    queryFn: () => invoke<string>("latest_release"),
+    queryFn: () =>
+      invoke<{ version: string; signed: boolean }>("latest_release"),
   });
   const [exporting, exportChat] = useState<string>();
   const [limit, setLimit] = useState(40);
@@ -389,14 +390,15 @@ export default function Sidebar({
           )}
         </nav>
         {update.data &&
-          update.data.localeCompare(version, undefined, { numeric: true }) >
-            0 && (
+          update.data.version.localeCompare(version, undefined, {
+            numeric: true,
+          }) > 0 && (
             <button
               className={ROW}
               disabled={busy}
               onClick={() => panel("settings")}
             >
-              Update available · v{update.data}
+              Update available · v{update.data.version}
             </button>
           )}
         <div className="mt-1 flex items-center gap-1 border-t border-line pt-1">

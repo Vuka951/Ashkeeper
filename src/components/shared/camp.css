@@ -52,12 +52,32 @@ main[data-view="fireside"] {
   width: 118%;
   left: -9%;
   top: 72%;
+  aspect-ratio: 480 / 250;
+}
+/* Separate flame layers can move without repainting the hearth. */
+.camp-fire > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
 }
 .camp-tongue {
-  transform-origin: 240px 199px;
+  transform-origin: 50% 79.6%;
 }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"])
+    .camp-backdrop[data-activity="rest"]
+    .camp-keeper {
+    transform-origin: 50% 87%;
+    animation: camp-rest 4.3s ease-in-out infinite alternate;
+    .ck-breathe,
+    .ck-reflection,
+    .ck-bell,
+    .ck-steam {
+      animation: none;
+    }
+  }
   :root:not([data-motion="Reduced"]) .camp-tongue {
     animation: camp-burn 1.24s ease-in-out infinite alternate;
   }
@@ -70,6 +90,11 @@ main[data-view="fireside"] {
   }
   :root:not([data-motion="Reduced"]) .camp-light {
     animation: camp-warmth 1.76s ease-in-out infinite alternate;
+  }
+}
+@keyframes camp-rest {
+  to {
+    transform: scaleY(1.009) rotate(0.35deg);
   }
 }
 @keyframes camp-float {
@@ -497,7 +522,8 @@ main[data-journal="true"] > :not(.camp-backdrop, .camp-journal) {
 main[data-view="fireside"] .camp-journal {
   width: min(59%, 36rem);
   margin-left: max(38%, calc(64% - 18rem));
-  margin-block: auto;
+  /* Anchor search and tabs while a filter changes the result count. */
+  margin-block: 6vh auto;
   max-height: 88%;
 }
 .camp-journal [aria-pressed="true"] {
@@ -509,7 +535,7 @@ main[data-view="fireside"] .camp-journal {
   background: var(--color-hover);
 }
 @container camp (width < 700px) {
-  .camp-journal [aria-pressed] {
+  .camp-journal [role="group"] [aria-pressed] {
     flex-direction: column;
     gap: 0.25rem;
     font-size: 0.8rem;
@@ -522,7 +548,7 @@ main[data-view="fireside"] .camp-journal {
 }
 @container camp (width < 550px) {
   main[data-view="fireside"] .camp-journal {
-    margin: auto;
+    margin-inline: auto;
     width: 94%;
   }
 }

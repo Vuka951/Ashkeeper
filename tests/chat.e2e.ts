@@ -344,6 +344,43 @@ test.beforeEach(async ({ page }) => {
               const { project } = args as unknown as {
                 project: { id: string };
               };
+              const { expected, undo } = args as unknown as {
+                expected: unknown;
+                undo?: { op: string; token: string | null };
+              };
+              const undoKey = "work." + project.id + ".project-undo-v1";
+              const saved: {
+                past: unknown[];
+                future: unknown[];
+                present: unknown;
+                token: string;
+              } | null = JSON.parse(localStorage.getItem(undoKey) ?? "null");
+              if (undo?.op === "disable") localStorage.removeItem(undoKey);
+              else if (undo?.op === "enable" || undo?.op === "clear")
+                localStorage.setItem(
+                  undoKey,
+                  JSON.stringify({
+                    token: crypto.randomUUID(),
+                    past: [],
+                    future: [],
+                    present: null,
+                  }),
+                );
+              else if (saved) {
+                if (undo?.op === "undo") {
+                  saved.past.pop();
+                  saved.future.unshift(expected);
+                } else if (undo?.op === "redo") {
+                  saved.past.push(expected);
+                  saved.future.shift();
+                } else {
+                  saved.past.push(expected);
+                  saved.future = [];
+                }
+                saved.present = project;
+                saved.token = crypto.randomUUID();
+                localStorage.setItem(undoKey, JSON.stringify(saved));
+              }
               const rows = JSON.parse(localStorage.getItem("projects") ?? "[]");
               localStorage.setItem(
                 "projects",
@@ -867,12 +904,67 @@ test.beforeEach(async ({ page }) => {
               return;
             case "creation_notes_for_chat":
               return [["Mountain trip", "image", "blue owl watching"]];
-            case "journal_maps":
-              return chats.flatMap((c) =>
-                c.messages.flatMap((m, i) =>
-                  m.map ? [[c.id, i, m.content]] : [],
-                ),
+            case "latest_release":
+              return { version: "1.2.3", signed: true };
+            case "download_update": {
+              return new Promise((resolve) => {
+                window.addEventListener(
+                  "cancel-installer",
+                  () => resolve(false),
+                  { once: true },
+                );
+                (
+                  args.progress as unknown as {
+                    onmessage: (bytes: number[]) => void;
+                  }
+                ).onmessage([1048576, 2097152]);
+              });
+            }
+            case "cancel_update":
+              window.dispatchEvent(new Event("cancel-installer"));
+              return;
+            case "journal_page": {
+              const { shelf, index } = args as typeof args & {
+                shelf: string;
+                index: number;
+              };
+              const needle = args.query?.trim().toLowerCase() ?? "";
+              const records: unknown[] =
+                shelf === "Maps"
+                  ? chats.flatMap((c) =>
+                      c.messages.flatMap((m, hit) =>
+                        m.map
+                          ? [
+                              {
+                                id: c.id,
+                                hit,
+                                caption: m.content,
+                                title: c.title,
+                                archived: c.archived,
+                              },
+                            ]
+                          : [],
+                      ),
+                    )
+                  : shelf === "Chats"
+                    ? chats
+                    : JSON.parse(
+                        localStorage.getItem(
+                          shelf === "Pictures"
+                            ? "gallery"
+                            : shelf === "Audio"
+                              ? "takes"
+                              : "projects",
+                        ) ?? "[]",
+                      );
+              const rows = records.filter((row) =>
+                JSON.stringify(row).toLowerCase().includes(needle),
               );
+              return {
+                items: rows.slice(index * 12, (index + 1) * 12),
+                more: rows.length > (index + 1) * 12,
+              };
+            }
             case "history": {
               const query = args?.query?.toLowerCase() ?? "";
               return chats
@@ -919,6 +1011,11 @@ test.beforeEach(async ({ page }) => {
                 });
               if (localStorage.getItem("interrupt")) {
                 args.tokens.onmessage("Partial response");
+                window.addEventListener(
+                  "late-token",
+                  () => args.tokens.onmessage("late reply"),
+                  { once: true },
+                );
                 return new Promise((_, reject) =>
                   window.addEventListener(
                     "interrupt",
@@ -1121,6 +1218,14 @@ for (const width of [1440, 580]) {
       "Check GitHub for new releases on startup",
     );
     await expect(startup).not.toBeChecked();
+    await settings.getByText("Check GitHub Releases").click();
+    await settings.getByText("Save verified installer").click();
+    await expect(settings.getByLabel("Installer download")).toHaveAttribute(
+      "value",
+      "1048576",
+    );
+    await settings.getByText("Cancel download").click();
+    await expect(settings.getByText("Save verified installer")).toBeEnabled();
     await startup.focus();
     await expect(startup).toBeFocused();
     await checkFormControls(settings, true);
@@ -4446,6 +4551,13 @@ test("chat reliability preserves interrupted replies and both drafts", async ({
   await expect(input).toHaveValue("Follow-up");
   await page.getByText("New chat").click();
   await input.fill("Unrelated draft");
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("late-token"));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  });
+  await expect(page.getByText(/late reply/)).toHaveCount(0);
   await page.getByRole("navigation").getByText("First question").click();
   await expect(input).toHaveValue("Follow-up");
   await expect(page.getByText("Partial response")).toBeVisible();
@@ -5426,6 +5538,19 @@ for (const width of [580, 1440]) {
       exact: true,
     });
     await expect(space).toBeVisible();
+    const historyMenu = space.getByText("Undo history", { exact: true });
+    await historyMenu.click();
+    const settings = space
+      .locator("details")
+      .filter({ hasText: "Undo history" });
+    const keep = space.getByLabel("Keep undo history after restart");
+    await expect(keep).not.toBeChecked();
+    await checkFormControls(settings, true);
+    await keep.focus();
+    await checkFormControls(settings, true);
+    await keep.click();
+    await expect(keep).toBeChecked();
+    await historyMenu.click();
     const card = space.getByRole("button", {
       name: "Draw the old pier",
       exact: true,
@@ -5440,8 +5565,18 @@ for (const width of [580, 1440]) {
     await expect(boardTitle).toHaveText("Creative board · 1");
     await space.getByLabel("Undo workspace edit").click();
     await expect(boardTitle).toHaveText("Creative board · 0");
+    await page.reload();
+    await send("Open my workspace");
+    await expect(boardTitle).toHaveText("Creative board · 0");
     await space.getByLabel("Redo workspace edit").click();
     await expect(boardTitle).toHaveText("Creative board · 1");
+    await historyMenu.click();
+    await expect(keep).toBeChecked();
+    await space.getByText("Clear undo history", { exact: true }).click();
+    await expect(space.getByLabel("Undo workspace edit")).toHaveCount(0);
+    await keep.click();
+    await expect(keep).not.toBeChecked();
+    await historyMenu.click();
     if (width > 580) {
       await page.getByRole("button", { name: "Float workspace" }).click();
       const move = page.getByRole("button", { name: "Move workspace" });
@@ -6169,6 +6304,13 @@ for (const width of [580, 1440])
     const keeper = page.locator(".camp-keeper");
     await expect(keeper).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    const fire = page.locator(".camp-fire");
+    await expect(fire.locator(".camp-tongue").first()).toBeInViewport();
+    expect(
+      await fire.evaluate(
+        (node) => node.getAnimations({ subtree: true }).length,
+      ),
+    ).toBe(0);
     await page.screenshot({ path: info.outputPath("camp.png") });
     const input = page.getByLabel("Message Ashkeeper");
     await input.fill("Hi, how is your evening?");
@@ -6260,6 +6402,90 @@ for (const width of [580, 1440])
       .toBe(0);
   });
 for (const width of [580, 1440]) {
+  test(
+    "Fireside journal search and pagination at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("test-fireside", "1");
+        localStorage.removeItem("chat.view");
+        localStorage.setItem(
+          "priorChats",
+          JSON.stringify(
+            Array.from({ length: 42 }, (_, i) => ({
+              id: "h-" + i,
+              title: "Cave " + i,
+              archived: i === 41,
+              messages:
+                i === 0
+                  ? [
+                      {
+                        role: "assistant",
+                        content: "Old journal entry",
+                        timestamp: 1e17,
+                      },
+                    ]
+                  : [],
+            })),
+          ),
+        );
+        localStorage.setItem(
+          "takes",
+          JSON.stringify(
+            Array.from({ length: 15 }, (_, i) => ({
+              id: i + 1,
+              prompt: "Wind " + i,
+              seconds: 4,
+              kind: "sfx",
+              seed: i,
+              elapsed: 1,
+              created: 1,
+            })),
+          ),
+        );
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "Journal", exact: true }).click();
+      const journal = page.getByRole("region", { name: "Journal" });
+      const search = journal.getByLabel("Search journal");
+      await journal.getByLabel("Next page").click();
+      await expect(journal.getByText("Cave 12", { exact: true })).toBeVisible();
+      const searchTop = (await search.boundingBox())!.y;
+      await search.fill("CAVE 41");
+      await expect(
+        journal.getByText("Archived", { exact: true }),
+      ).toBeVisible();
+      await expect(journal.getByLabel("Next page")).toHaveCount(0);
+      expect(
+        Math.abs((await search.boundingBox())!.y - searchTop),
+      ).toBeLessThan(2);
+      await search.fill("");
+      await journal.getByLabel("Creations", { exact: true }).click();
+      await journal.getByLabel("Creation type").selectOption("Audio");
+      await expect(
+        journal.getByText("Wind 0", { exact: true }),
+      ).toBeInViewport();
+      await page.screenshot({ path: info.outputPath("journal-audio.png") });
+      await journal.getByLabel("Next page").click();
+      await expect(
+        journal.getByText("Wind 14", { exact: true }),
+      ).toBeInViewport();
+      await journal.getByLabel("Previous page").click();
+      await search.fill("Wind 13");
+      await expect(
+        journal.getByText("Wind 13", { exact: true }),
+      ).toBeInViewport();
+      await expect(journal.getByText("Wind 0", { exact: true })).toHaveCount(0);
+      await search.fill("Unmatched");
+      await expect(journal.getByText("No matches in audio.")).toBeVisible();
+      await search.fill("");
+      await journal.getByLabel("Chats", { exact: true }).click();
+      await journal.getByText("Cave 0", { exact: true }).click();
+      await expect(
+        page.getByText("Old journal entry", { exact: true }),
+      ).toBeVisible();
+    },
+  );
   test("Fireside journal and map at " + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -6284,10 +6510,17 @@ for (const width of [580, 1440]) {
     await expect(journal).toBeInViewport();
     await expect(input).toBeHidden();
     await expect(journal.getByLabel("Close journal")).toBeFocused();
+    await checkFormControls(journal);
+    const search = journal.getByLabel("Search journal");
+    await search.focus();
+    await checkFormControls(journal);
     await page.screenshot({ path: info.outputPath("journal.png") });
     await journal.getByLabel("Projects", { exact: true }).click();
     await expect(journal.getByText("Manage projects")).toBeVisible();
     await journal.getByLabel("Creations", { exact: true }).click();
+    await checkFormControls(journal);
+    await journal.getByLabel("Creation type").focus();
+    await checkFormControls(journal);
     await expect(journal.getByText("Open Studio")).toBeVisible();
     await expect(
       journal.getByRole("button", { name: /House · Connected/ }),
@@ -6328,7 +6561,41 @@ test("Fireside performance sample", async ({ page, browserName }) => {
   await page.reload();
   const input = page.getByLabel("Message Ashkeeper");
   await expect(page.locator(".camp-keeper")).toBeVisible();
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "priorChats",
+      JSON.stringify([
+        {
+          id: "long",
+          title: "Long conversation",
+          messages: Array.from({ length: 120 }, (_, i) => [
+            {
+              role: "user",
+              timestamp: 1700100000000 + i * 10000,
+              content: "Describe site " + i,
+            },
+            {
+              role: "assistant",
+              timestamp: 1700100002000 + i * 10000,
+              content:
+                "**Site " +
+                i +
+                "** is a quiet clearing. A trail winds through the pines.",
+            },
+          ]).flat(),
+        },
+      ]),
+    ),
+  );
+  await page.reload();
+  await page.getByLabel("Journal", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Long conversation", exact: true })
+    .click();
+  await expect(page.locator('[data-speaker="keeper"]')).toHaveCount(120);
+  await input.fill("Draft ");
   await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(1000);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const metrics = async () =>
@@ -6344,12 +6611,15 @@ test("Fireside performance sample", async ({ page, browserName }) => {
     const times = [];
     let last = await frame();
     const t = last;
-    while (last - t < 2200) {
+    while (last - t < 4600) {
       const next = await frame();
       times.push(next - last);
       last = next;
     }
     return {
+      p95: Math.round(
+        [...times].sort((a, b) => a - b)[Math.floor(times.length * 0.95)],
+      ),
       fps: Math.round((1000 * times.length) / (last - t)),
       slow: times.filter((x) => x > 34).length,
       active: document.getAnimations().filter((a) => a.playState === "running")

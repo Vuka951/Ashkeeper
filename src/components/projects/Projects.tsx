@@ -1,4 +1,8 @@
-import { ProjectHistory, editProject } from "./EditHistory";
+import {
+  ProjectHistory,
+  editProject,
+  forgetProjectHistory,
+} from "./EditHistory";
 import { presets } from "../../lib/constants/canvas";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -108,6 +112,7 @@ export default function Projects({
   async function remove() {
     if (!form) return;
     await invoke("delete_project", { id: form.id });
+    forgetProjectHistory(client, form.id);
     await Promise.all(
       [projectOptions, historyOptions].map((q) =>
         client.invalidateQueries({ queryKey: q.queryKey }),

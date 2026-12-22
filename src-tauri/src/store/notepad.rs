@@ -232,6 +232,7 @@ fn edit(db: &mut Connection, id: &str, change: Option<Change>) -> Result<Notes, 
         if change.revision != revision {
             return Err("Workspace changed. Refresh before editing.".into());
         }
+        let previous = super::undo::detached_before(&tx, id)?;
         match change.edit {
             Edit::Prompts { prompts } => {
                 if prompts.chars().count() > 6000 {
@@ -309,6 +310,9 @@ fn edit(db: &mut Connection, id: &str, change: Option<Change>) -> Result<Notes, 
             params![id, encoded],
         )
         .map_err(err)?;
+        if let Some(before) = previous {
+            super::undo::commit(&tx, &before, &super::project_by_id(&tx, id)?, None)?;
+        }
     }
     let pages = {
         let mut q = tx
@@ -369,6 +373,62 @@ pub async fn finish_notepad(window: WebviewWindow, quit: bool) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opted_in_detached_edit_can_be_undone_after_closing() {
+        use super::super::{
+            project_by_id, put_history,
+            undo::{Command, Op, KEY},
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store(folder.path().into());
+        store.init().unwrap();
+        let raw = serde_json::json!({"id":"p","name":"Rules","instructions":"","shelves":[],"canvas":"","studio":"","notes":"old"});
+        super::super::put(&store, serde_json::from_value(raw).unwrap()).unwrap();
+        let mut db = store.open().unwrap();
+        let mut old = project_by_id(&db, "p").unwrap();
+        put_history(
+            &store,
+            old.clone(),
+            Some(old.clone()),
+            Some(Command {
+                op: Op::Enable,
+                token: None,
+            }),
+        )
+        .unwrap();
+        let change = Change {
+            revision: None,
+            edit: Edit::Page {
+                page: Page {
+                    id: String::new(),
+                    text: "new".into(),
+                    title: "Project notes".into(),
+                },
+                new: false,
+            },
+        };
+        let latest = edit(&mut db, "p", Some(change)).unwrap();
+        let current = project_by_id(&db, "p").unwrap();
+        let token = db
+            .query_row(
+                "SELECT data->>'token' FROM work WHERE scope='p' AND kind=?1",
+                [KEY],
+                |r| r.get(0),
+            )
+            .unwrap();
+        old.notes_revision = latest.revision;
+        put_history(
+            &store,
+            old,
+            Some(current),
+            Some(Command {
+                op: Op::Undo,
+                token: Some(token),
+            }),
+        )
+        .unwrap();
+        assert_eq!(edit(&mut db, "p", None).unwrap().notes, "old");
+    }
     #[test]
     fn detached_edit_preserves_metadata_and_rejects_stale_saves() {
         let folder = tempfile::tempdir().unwrap();

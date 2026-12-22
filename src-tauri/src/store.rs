@@ -1,5 +1,7 @@
 pub mod branches;
+pub mod journal;
 pub mod notepad;
+pub mod undo;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -236,41 +238,6 @@ fn memory_filters_other_projects_and_private_turns() {
     assert!(creation_notes(&db, Some("p"), "a").unwrap().is_empty());
     assert!(creation_notes(&db, None, "d").unwrap().is_empty());
 }
-// Only inspect recent, visible chats on demand. Return links, never entire recipes.
-fn recent_maps(db: &Connection) -> Result<Vec<(String, usize, String)>, String> {
-    let mut stmt = db
-        .prepare(
-            "WITH recent AS (
- SELECT id,updated FROM chat_list WHERE archived=0 AND id NOT IN (SELECT id FROM chat_trash)
- ORDER BY updated DESC LIMIT 40)
- SELECT r.id, m.key, substr(coalesce(m.value->>'content',''),1,100)
- FROM recent r JOIN chats c ON c.id=r.id, json_each(c.data,'$.messages') m
- WHERE json_type(m.value,'$.map')='object' AND m.value->>'role'='assistant'
- ORDER BY r.updated DESC, m.key DESC LIMIT 12",
-        )
-        .map_err(err)?;
-    let rows = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(err)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err)
-}
-#[tauri::command]
-pub async fn journal_maps(store: State<'_, Store>) -> Result<Vec<(String, usize, String)>, String> {
-    recent_maps(&store.open()?)
-}
-#[test]
-fn journal_omits_archived_and_trashed_maps() {
-    let db = Connection::open_in_memory().unwrap();
-    db.execute_batch(r#"CREATE TABLE chat_list(id TEXT,archived INTEGER,updated INTEGER);
- CREATE TABLE chat_trash(id TEXT); CREATE TABLE chats(id TEXT,data TEXT);
- INSERT INTO chat_list VALUES ('a',0,1),('b',1,2),('c',0,3);
- INSERT INTO chat_trash VALUES('c');
- INSERT INTO chats SELECT id,'{"messages":[{"role":"user","content":"make a map"},{"role":"assistant","content":"Castle","map":{}}]}' FROM chat_list;"#).unwrap();
-    assert_eq!(
-        recent_maps(&db).unwrap(),
-        vec![("a".to_owned(), 1, "Castle".to_owned())]
-    );
-}
 pub(crate) fn load(db: &Connection, id: &str) -> Result<Chat, String> {
     let data: String = db
         .query_row(
@@ -472,7 +439,7 @@ pub fn save_cinders(store: State<Store>, items: Vec<serde_json::Value>) -> Resul
         .map_err(|e| e.to_string())?;
     Ok(())
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     notes_revision: Option<String>,
@@ -493,7 +460,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<Workspace>,
 }
-#[derive(Deserialize, Serialize, Default)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(default)]
 struct Workspace {
     icon: String,
@@ -503,7 +470,7 @@ struct Workspace {
     style: String,
     kind: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 struct Page {
     id: String,
     title: String,
@@ -557,7 +524,26 @@ pub(crate) fn put_tx(db: &Connection, mut p: Project) -> Result<(), String> {
 fn put(s: &Store, p: Project) -> Result<(), String> {
     put_checked(s, p, None)
 }
+fn project_by_id(db: &Connection, id: &str) -> Result<Project, String> {
+    use rusqlite::OptionalExtension;
+    let raw:Option<String>=db.query_row("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data) ORDER BY rowid) FROM pages WHERE project=p.id))) ELSE data END FROM projects p WHERE id=?1",[id],|r|r.get(0)).optional().map_err(err)?;
+    let current: Project = serde_json::from_str(&raw.ok_or("Project no longer exists.")?)
+        .map_err(|e| e.to_string())?;
+    Ok(current)
+}
+#[cfg(test)]
 fn put_checked(s: &Store, p: Project, expected: Option<Project>) -> Result<(), String> {
+    put_history(s, p, expected, None)
+}
+fn put_history(
+    s: &Store,
+    p: Project,
+    expected: Option<Project>,
+    undo: Option<undo::Command>,
+) -> Result<(), String> {
+    if undo.is_some() && expected.is_none() {
+        return Err("Reopen the workspace first.".into());
+    }
     let mut db = s.open()?;
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -565,14 +551,13 @@ fn put_checked(s: &Store, p: Project, expected: Option<Project>) -> Result<(), S
     // Compare inside the same transaction as the write, including the full
     // notebook. Never resurrect a removed project with an undo operation.
     if let Some(expected) = expected {
-        use rusqlite::OptionalExtension;
-        let raw:Option<String>=tx.query_row("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data) ORDER BY rowid) FROM pages WHERE project=p.id))) ELSE data END FROM projects p WHERE id=?1",[&p.id],|r|r.get(0)).optional().map_err(err)?;
-        let current: Project = serde_json::from_str(&raw.ok_or("Project no longer exists.")?)
-            .map_err(|e| e.to_string())?;
-        if serde_json::to_value(current).map_err(|e| e.to_string())?
-            != serde_json::to_value(expected).map_err(|e| e.to_string())?
-        {
+        let current = project_by_id(&tx, &p.id)?;
+        if current != expected {
             return Err("Workspace changed. Reopen it before editing again.".into());
+        }
+        undo::commit(&tx, &current, &p, undo)?;
+        if current == p {
+            return tx.commit().map_err(err);
         }
         let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id!=?1 AND lower(trim(data->>'name'))=lower(trim(?2)))",params![&p.id,&p.name],|r|r.get(0)).map_err(err)?;
         if taken {
@@ -605,6 +590,7 @@ pub async fn workspace_record(
         use rusqlite::OptionalExtension;
         let mut db = root.open()?;
         if let Some(value) = data {
+            if kind==undo::KEY{return Err("Change undo history from the workspace.".into());}
             if value.len() > crate::paint_store::limit(&kind)
                 || serde_json::from_str::<serde_json::Value>(&value).is_err()
             {
@@ -635,9 +621,10 @@ pub fn save_project(
     store: State<Store>,
     project: Project,
     expected: Option<Project>,
+    undo: Option<undo::Command>,
 ) -> Result<(), String> {
     let _lease = notepad::available(&project.id)?;
-    put_checked(&store, project, expected)
+    put_history(&store, project, expected, undo)
 }
 fn ungroup(s: &Store, id: &str) -> Result<(), String> {
     let mut db = s.open()?;

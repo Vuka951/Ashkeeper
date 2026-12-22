@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { CHECKBOX } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
 import { useMutation } from "@tanstack/react-query";
 import { version } from "../../../package.json";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Channel } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import {
   WandSparkles,
@@ -60,21 +60,38 @@ export default function Settings({
   const release = useQuery({
     enabled: false,
     queryKey: ["latest-release"],
-    queryFn: () => invoke<string>("latest_release"),
+    queryFn: () =>
+      invoke<{ version: string; signed: boolean }>("latest_release"),
   });
-  const trusted = useQuery({
-    enabled: !!release.data,
-    queryKey: ["trusted-installer"],
-    queryFn: () => invoke<boolean>("signed_updates"),
-    retry: false,
-  });
+  const [progress, track] = useState<[number, number | null]>();
+  const pending = useRef(false);
+  useEffect(
+    () => () => {
+      if (pending.current) void invoke("cancel_update").catch(() => {});
+    },
+    [],
+  );
   const download = useMutation({
-    mutationFn: (release: string) =>
-      invoke<boolean>("download_update", { release }),
+    mutationFn: async (release: string) => {
+      pending.current = true;
+      track(undefined);
+      const channel = new Channel<[number, number | null]>();
+      channel.onmessage = track;
+      try {
+        return await invoke<boolean>("download_update", {
+          release,
+          progress: channel,
+        });
+      } finally {
+        pending.current = false;
+        channel.onmessage = () => {};
+      }
+    },
   });
   const newer =
     release.data &&
-    release.data.localeCompare(version, undefined, { numeric: true }) > 0;
+    release.data.version.localeCompare(version, undefined, { numeric: true }) >
+      0;
   const device = useQuery({
     enabled: about,
     queryKey: ["about-device"],
@@ -93,15 +110,19 @@ export default function Settings({
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
-          <p>0.94 · Open the Journal for chats, projects and creations.</p>
-          <p>0.93 · Interrupt a spoken reply and keep talking.</p>
-          <p>0.92 · Set the light, rain and sounds at your campsite.</p>
           <p>
-            0.91 · Sit across the fire from the Keeper or switch to Classic
-            chat.
+            0.98 · Search the Journal or opt in to workspace undo across
+            restarts.
           </p>
+          <p>0.97 · Watch image drafts appear and mix a soundscape.</p>
+          <p>0.96 · Ask for creations by voice. Choose what to remember.</p>
+          <p>0.95 · Try snow at the campsite and meet the fox and owl.</p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.91–0.94 · Sit by the fire, open your Journal and talk to the
+              Keeper.
+            </p>
             <p>
               0.87–0.90 · Choose memories, play adventures and detach your
               workspace.
@@ -280,36 +301,60 @@ export default function Settings({
           <div className="my-2 space-y-2">
             <p role="status">
               {newer ? "Update available" : "No newer release"} · v
-              {release.data}
+              {release.data.version}
             </p>
             {newer &&
-              (trusted.data ? (
+              (release.data.signed ? (
                 <>
                   <button
                     type="button"
                     className={ROW + " text-ember"}
                     disabled={download.isPending}
-                    onClick={() => download.mutate(release.data!)}
+                    onClick={() => download.mutate(release.data!.version)}
                   >
                     <Download size={16} />
                     {download.isPending
                       ? "Downloading and verifying…"
                       : "Save verified installer"}
                   </button>
-                  {download.variables === release.data && download.data && (
-                    <p role="status">
-                      Signature verified. Back up your data and open the saved
-                      installer to update.
-                    </p>
+                  {download.isPending && (
+                    <div className="flex flex-wrap gap-2 items-center">
+                      {progress && (
+                        <>
+                          <progress
+                            aria-label="Installer download"
+                            max={progress[1] ?? undefined}
+                            value={progress[1] ? progress[0] : undefined}
+                          />
+                          <span>{Math.floor(progress[0] / 1048576)} MB</span>
+                        </>
+                      )}
+                      <button
+                        className={ROW}
+                        onClick={() =>
+                          void invoke("cancel_update").catch(() => {})
+                        }
+                      >
+                        Cancel download
+                      </button>
+                    </div>
                   )}
-                  {download.variables === release.data && download.error && (
-                    <p role="alert">{String(download.error)}</p>
-                  )}
+                  {download.variables === release.data.version &&
+                    download.data && (
+                      <p role="status">
+                        Signature verified. Back up your data and open the saved
+                        installer to update.
+                      </p>
+                    )}
+                  {download.variables === release.data.version &&
+                    download.error && (
+                      <p role="alert">{String(download.error)}</p>
+                    )}
                 </>
               ) : (
                 <p className="text-muted">
-                  See github.com/Vuka951/Ashkeeper/releases for installers. Back
-                  up before upgrading.
+                  Verified downloads are unavailable for this build or release.
+                  Check GitHub Releases and back up before upgrading.
                 </p>
               ))}
           </div>

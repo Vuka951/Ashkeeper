@@ -1,5 +1,5 @@
 import { recallEnabled, setRecall } from "../../lib/utils/creationRecall";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -12,14 +12,27 @@ import {
   Search,
   X,
   Sparkles,
+  Brain,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { ROW, ICON, BUTTON } from "../../lib/constants/styles";
+import { ROW, ICON, BUTTON, FIELD } from "../../lib/constants/styles";
 import type { Artwork } from "../../lib/queries/useCanvas";
 import type { RecordTake } from "../../lib/queries/useStudio";
 import type { Navigation } from "./Home";
 
 const sections = ["Chats", "Projects", "Creations"] as const;
 const icons = [MessagesSquare, FolderOpen, Sparkles];
+const kinds = ["Maps", "Pictures", "Audio"] as const;
+type Link = {
+  id: string;
+  title: string;
+  archived: boolean;
+  caption: string;
+  hit: number | null;
+};
+type Item = Link | { id: string; name: string } | Artwork | RecordTake;
+type Page = { items: Item[]; more: boolean };
 
 export function Journal({
   nav,
@@ -34,29 +47,25 @@ export function Journal({
 }) {
   const [section, select] = useState<(typeof sections)[number]>("Chats");
   const [recall, changeRecall] = useState(() => recallEnabled(project));
+  const [kind, pick] = useState<(typeof kinds)[number]>("Maps");
+  const [text, search] = useState("");
+  const [index, turn] = useState(0);
+  const [query, settle] = useState("");
   const creations = section === "Creations";
-  const maps = useQuery({
-    enabled: creations,
-    queryKey: ["journal-maps"],
+  const shelf = section === "Creations" ? kind : section;
+  const waiting = query !== text.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => settle(text.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const result = useQuery({
+    queryKey: ["journal", shelf, query, index],
+    enabled: !waiting,
     gcTime: 0,
-    staleTime: 0,
-    queryFn: () => invoke<[string, number, string][]>("journal_maps"),
+    retry: false,
+    queryFn: () => invoke<Page>("journal_page", { shelf, query, index }),
   });
-  const pictures = useQuery({
-    enabled: creations,
-    queryKey: ["journal-images"],
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: () => invoke<Artwork[]>("canvas_history", { limit: 12 }),
-  });
-  const audio = useQuery({
-    enabled: creations,
-    queryKey: ["journal-sounds"],
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: () => invoke<RecordTake[]>("studio_history", { limit: 12 }),
-  });
-  const chats = nav.chats.filter((c) => !c.archived).slice(0, 40);
+  const page = waiting ? undefined : result.data;
   return (
     <section aria-label="Journal" className="camp-journal">
       <div className="flex items-center gap-2">
@@ -91,7 +100,10 @@ export function Journal({
           return (
             <button
               key={s}
-              onClick={() => select(s)}
+              onClick={() => {
+                select(s);
+                turn(0);
+              }}
               className={BUTTON + " min-h-control flex-1 text-sm"}
               aria-pressed={section === s}
               aria-label={s}
@@ -103,160 +115,223 @@ export function Journal({
           );
         })}
       </div>
-      <div
-        key={section}
-        className="mt-2 overflow-auto min-h-0"
-        inert={disabled}
-      >
-        {section === "Chats" && (
-          <>
-            {!chats.length && (
-              <p className="text-muted text-sm my-4">
-                Saved chats will appear here.
-              </p>
-            )}
-            {chats.map((c) => (
-              <button
-                key={c.id}
-                title={c.title}
-                className={ROW}
-                onClick={() => nav.chat(c)}
-              >
-                <MessagesSquare size={16} className="shrink-0 text-ember" />
-                <span className="truncate">{c.title || "New chat"}</span>
-              </button>
-            ))}
-            <button
-              className={ROW + " text-ember"}
-              onClick={() => nav.open("explore")}
-            >
-              <Search size={16} />
-              Find older chats
-            </button>
-          </>
-        )}
-        {section === "Projects" && (
-          <>
-            {nav.projects.slice(0, 40).map((p) => (
-              <button
-                key={p.id}
-                title={p.name}
-                className={ROW}
-                onClick={() =>
-                  p.id === project ? nav.open("workspace") : nav.project(p.id)
-                }
-              >
-                <FolderOpen size={16} className="shrink-0 text-ember" />
-                <span className="truncate">{p.name}</span>
-              </button>
-            ))}
-            <button
-              className={ROW + " text-ember"}
-              onClick={() => nav.open("projects")}
-            >
-              Manage projects
-            </button>
-          </>
-        )}
+      <div className="flex gap-2">
+        <div className="min-w-0 flex-1">
+          <input
+            type="search"
+            aria-label="Search journal"
+            placeholder={"Search " + shelf.toLowerCase()}
+            maxLength={256}
+            className={FIELD}
+            value={text}
+            onChange={(event) => {
+              search(event.target.value);
+              turn(0);
+            }}
+          />
+        </div>
         {creations && (
-          <>
-            <button
-              type="button"
-              className={ROW + " text-sm aria-pressed:text-ember"}
-              title="Use descriptions of new creations in future chats here. Temporary chats and chats without memory stay separate."
-              aria-pressed={recall}
-              onClick={() => {
-                setRecall(project, !recall);
-                changeRecall(!recall);
+          <div className="w-32 max-w-[46%]">
+            <select
+              className={FIELD}
+              aria-label="Creation type"
+              value={kind}
+              onChange={(event) => {
+                pick(kinds[event.target.selectedIndex]);
+                turn(0);
               }}
             >
-              <Sparkles size={16} />
-              Remember new creations · {recall ? "On" : "Off"}
-            </button>
-            {maps.isError && <p role="alert">Couldn’t load maps.</p>}
-            {maps.data?.map(([id, hit, label]) => {
-              const chat = nav.chats.find((c) => c.id === id && !c.archived);
-              return (
-                chat && (
-                  <button
-                    className={ROW}
-                    key={id + ":" + hit}
-                    title={chat.title}
-                    onClick={() => nav.chat({ ...chat, hit })}
-                  >
-                    <MapIcon className="shrink-0 text-ember" size={16} />
-                    <span className="truncate">
-                      {label || "Map"} · {chat.title}
-                    </span>
-                  </button>
-                )
-              );
-            })}
+              {kinds.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <div
+        key={JSON.stringify([shelf, query, index])}
+        className="overflow-auto min-h-0"
+        inert={disabled}
+        aria-busy={waiting || result.isFetching}
+      >
+        {waiting || result.isPending ? (
+          <p role="status" className="text-sm text-muted">
+            Searching…
+          </p>
+        ) : result.isError ? (
+          <div role="alert">
+            Couldn’t load the journal.{" "}
             <button
-              className={ROW + " text-ember"}
-              onClick={() => nav.open("canvas")}
+              className={BUTTON + " text-ember min-h-control"}
+              onClick={() => void result.refetch()}
             >
-              <Paintbrush size={16} />
-              Open Canvas
+              Try again
             </button>
-            {pictures.isError ? (
-              <p role="alert">Couldn’t load pictures.</p>
-            ) : pictures.isPending ? (
-              <p role="status">Finding pictures…</p>
-            ) : pictures.data.length === 0 ? (
-              <p className="text-sm text-muted">No saved pictures yet.</p>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                {pictures.data.slice(0, 12).map((i) => (
+          </div>
+        ) : !page?.items.length ? (
+          <p role="status" className="text-sm text-muted">
+            {query
+              ? "No matches in " + shelf.toLowerCase() + "."
+              : shelf === "Pictures"
+                ? "No pictures in Canvas history."
+                : shelf === "Audio"
+                  ? "No recordings in Studio history."
+                  : "No " + shelf.toLowerCase() + " on this page."}
+          </p>
+        ) : (
+          <div
+            className={
+              shelf === "Pictures" ? "grid grid-cols-3 gap-2" : undefined
+            }
+          >
+            {page.items.map((item) => {
+              if ("request" in item) {
+                const description =
+                  item.request.description ||
+                  item.request.prompt ||
+                  "Saved picture";
+                return (
                   <button
-                    className="rounded-lg overflow-hidden"
-                    key={i.id}
-                    onClick={() => nav.image(i)}
-                    title={i.request.description || i.request.prompt}
+                    className="rounded-lg overflow-hidden focus-visible:outline-2 focus-visible:outline-ember"
+                    key={item.id}
+                    onClick={() => nav.image(item)}
+                    title={description}
                   >
                     <img
                       loading="lazy"
                       className="aspect-square object-cover w-full"
-                      src={"data:image/png;base64," + i.thumbnail}
-                      alt={
-                        i.request.description ||
-                        i.request.prompt ||
-                        "Saved picture"
-                      }
+                      src={"data:image/png;base64," + item.thumbnail}
+                      alt={description}
                     />
                   </button>
-                ))}
-              </div>
-            )}
-            <button
-              className={ROW + " text-ember"}
-              onClick={() => nav.open("studio")}
-            >
-              <Music2 size={16} />
-              Open Studio
-            </button>
-            {audio.isError ? (
-              <p role="alert">Couldn’t load audio.</p>
-            ) : audio.isPending ? (
-              <p role="status">Finding audio…</p>
-            ) : audio.data.length === 0 ? (
-              <p className="text-sm text-muted">No saved audio yet.</p>
-            ) : (
-              audio.data.slice(0, 12).map((t) => (
+                );
+              }
+              if ("prompt" in item)
+                return (
+                  <button
+                    key={item.id}
+                    title={item.prompt}
+                    className={ROW}
+                    onClick={() => nav.sound(item)}
+                  >
+                    <Music2 size={16} className="shrink-0 text-ember" />
+                    <span className="truncate">
+                      {item.prompt || "Saved audio"}
+                    </span>
+                  </button>
+                );
+              if ("name" in item)
+                return (
+                  <button
+                    key={item.id}
+                    title={item.name}
+                    className={ROW}
+                    onClick={() =>
+                      item.id === project
+                        ? nav.open("workspace")
+                        : nav.project(item.id)
+                    }
+                  >
+                    <FolderOpen size={16} className="shrink-0 text-ember" />
+                    <span className="truncate">{item.name}</span>
+                  </button>
+                );
+              const Symbol = shelf === "Maps" ? MapIcon : MessagesSquare;
+              const title =
+                (shelf === "Maps" ? (item.caption || "Map") + " · " : "") +
+                (item.title || "New chat");
+              const chat = nav.chats.find((c) => c.id === item.id);
+              return (
                 <button
-                  key={t.id}
-                  title={t.prompt}
+                  key={item.id + ":" + item.hit}
+                  title={title}
                   className={ROW}
-                  onClick={() => nav.sound(t)}
+                  disabled={!chat}
+                  onClick={() => chat && nav.chat({ ...chat, hit: item.hit })}
                 >
-                  <Music2 size={16} className="shrink-0" />
-                  <span className="truncate">{t.prompt || "Saved audio"}</span>
+                  <Symbol size={16} className="shrink-0 text-ember" />
+                  <span className="truncate">{title}</span>
+                  {item.archived && (
+                    <span className="text-muted text-caption">Archived</span>
+                  )}
                 </button>
-              ))
-            )}
-          </>
+              );
+            })}
+          </div>
         )}
       </div>
+      {(index > 0 || page?.more) && (
+        <div className="flex items-center justify-between">
+          <button
+            className={ICON}
+            aria-label="Previous page"
+            title="Previous page"
+            disabled={!index || waiting}
+            onClick={() => turn(index - 1)}
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <span role="status" className="text-sm text-muted">
+            Page {index + 1}
+          </span>
+          <button
+            className={ICON}
+            aria-label="Next page"
+            title="Next page"
+            disabled={!page?.more}
+            onClick={() => turn(index + 1)}
+          >
+            <ChevronRight size={17} />
+          </button>
+        </div>
+      )}
+      {section === "Projects" && (
+        <button
+          className={ROW + " text-ember"}
+          disabled={disabled}
+          onClick={() => nav.open("projects")}
+        >
+          Manage projects
+        </button>
+      )}
+      {creations && (
+        <div
+          inert={disabled}
+          className="flex flex-wrap gap-x-3 items-center justify-between"
+        >
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={() => nav.open("canvas")}
+          >
+            <Paintbrush size={16} />
+            Open Canvas
+          </button>
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={() => nav.open("studio")}
+          >
+            <Music2 size={16} />
+            Open Studio
+          </button>
+          <button
+            type="button"
+            className={
+              BUTTON +
+              " min-h-control text-muted hover:text-ink aria-pressed:text-ember"
+            }
+            title="Remember new creations in future chats here. Temporary chats and chats without memory stay separate."
+            aria-label={"Remember new creations · " + (recall ? "On" : "Off")}
+            aria-pressed={recall}
+            onClick={() => {
+              setRecall(project, !recall);
+              changeRecall(!recall);
+            }}
+          >
+            <Brain size={16} />
+            <span className="text-caption">{recall ? "On" : "Off"}</span>
+          </button>
+        </div>
+      )}
     </section>
   );
 }

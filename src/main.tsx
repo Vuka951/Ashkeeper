@@ -80,6 +80,7 @@ createRoot(document.getElementById("root")!).render(
 
 if (isTauri() && !audience && !notepad) {
   void listen("notepad-changed", () => {
+    void client.invalidateQueries({ queryKey: ["project-undo-v1"] });
     void client.invalidateQueries({ queryKey: ["notepad-project"] });
     void client.invalidateQueries({ queryKey: ["projects"] });
   });

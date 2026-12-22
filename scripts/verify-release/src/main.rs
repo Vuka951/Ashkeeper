@@ -37,15 +37,47 @@ fn verify(public: &PublicKey, release: &str, name: &str) -> Result<(), String> {
         .map_err(|_| format!("Invalid signature for {name}"))
 }
 
+const SUFFIXES: [&str; 3] = ["_aarch64.dmg", "_x64-setup.exe", "_amd64.deb"];
+
+fn names(release: &str, platform: Option<&str>) -> Result<Vec<String>, String> {
+    signing::version(release)?;
+    let choices: &[&str] = match platform {
+        None => &SUFFIXES,
+        Some("dmg") => &SUFFIXES[..1],
+        Some("nsis") => &SUFFIXES[1..2],
+        Some("deb") => &SUFFIXES[2..],
+        _ => return Err("Expected dmg, nsis or deb".into()),
+    };
+    Ok(choices
+        .iter()
+        .map(|suffix| format!("Ashkeeper_{release}{suffix}"))
+        .collect())
+}
+
 fn main() -> Result<(), String> {
-    let release = std::env::args().nth(1).ok_or("Missing version")?;
-    signing::version(&release)?;
+    let mut args = std::env::args().skip(1);
+    let release = args.next().ok_or("Missing version")?;
+    let files = names(&release, args.next().as_deref())?;
+    if args.next().is_some() {
+        return Err("Unexpected arguments".into());
+    }
     let public = signing::key()?;
-    for suffix in ["_aarch64.dmg", "_x64-setup.exe", "_amd64.deb"] {
-        let name = format!("Ashkeeper_{release}{suffix}");
+    for name in files {
         verify(&public, &release, &name)?;
         println!("{name}");
         println!("{name}.sig");
     }
     Ok(())
+}
+
+#[test]
+fn preview_selection_cannot_skip_a_platform_in_full_mode() {
+    let all = names("0.98.0", None).unwrap();
+    assert_eq!(all.len(), 3);
+    for (i, p) in ["dmg", "nsis", "deb"].iter().enumerate() {
+        assert_eq!(names("0.98.0", Some(p)).unwrap(), all[i..=i]);
+    }
+    assert!(names("0.98.0", Some("")).is_err());
+    assert!(names("0.98.0", Some("../other")).is_err());
+    assert!(names("v0.98.0", None).is_err());
 }

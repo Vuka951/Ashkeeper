@@ -62,6 +62,7 @@ fn main() {
 
             app.manage(voice::Voice::default());
             app.manage(engine::Engine::default());
+            app.manage(installer::Update::default());
             Ok(())
         })
         .on_window_event(|w, e| {
@@ -115,8 +116,8 @@ fn main() {
             transfer::transfer_finish,
             diagnostics::offline_example,
             diagnostics::latest_release,
-            installer::signed_updates,
             installer::download_update,
+            installer::cancel_update,
             diagnostics::resources,
             diagnostics::job_attention,
             diagnostics::check_budget,
@@ -216,7 +217,7 @@ fn main() {
             store::save_cinders,
             store::history,
             store::load_chat,
-            store::journal_maps,
+            store::journal::journal_page,
             store::creation_notes_for_chat,
             store::organize_chat,
             store::undo_delete,

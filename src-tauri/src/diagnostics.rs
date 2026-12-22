@@ -147,7 +147,7 @@ pub async fn offline_example(
 }
 
 #[tauri::command]
-pub async fn latest_release() -> Result<String, String> {
+pub async fn latest_release() -> Result<crate::installer::metadata::Release, String> {
     let response = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .user_agent("Ashkeeper release check")
@@ -166,14 +166,7 @@ pub async fn latest_release() -> Result<String, String> {
         .json::<serde_json::Value>()
         .await
         .map_err(|_| "Invalid release information.")?;
-    let tag = body["tag_name"]
-        .as_str()
-        .ok_or("Missing release tag")?
-        .trim_start_matches('v');
-    if tag.split('.').count() != 3 || !tag.split('.').all(|s| s.parse::<u32>().is_ok()) {
-        return Err("Unrecognised release version".into());
-    }
-    Ok(tag.to_owned())
+    crate::installer::metadata::release_info(&body)
 }
 
 #[tauri::command]
