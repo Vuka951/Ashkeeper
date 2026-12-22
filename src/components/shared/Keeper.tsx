@@ -16,7 +16,13 @@ const gradients = {
   hem: ["#d86442", "#742e44", "#e36d42"],
   gold: ["#fff5ba", "#ffcb58", "#ed6f2e"],
 };
-export default memo(function Keeper({ activity }: { activity: Activity }) {
+export default memo(function Keeper({
+  activity,
+  pleased,
+}: {
+  activity: Activity;
+  pleased: boolean;
+}) {
   const base = useId().replace(/:/g, "");
   const fill = (
     k: keyof typeof gradients | "shadow" | "cheek" | "light" | "eye" | "face",
@@ -273,16 +279,26 @@ export default memo(function Keeper({ activity }: { activity: Activity }) {
                   stroke="#ffaf84"
                   strokeWidth="1.8"
                 />
-                <g className="ck-blink">
-                  <ellipse
-                    cx={x}
-                    cy="153"
-                    rx={listen ? 13 : 11}
-                    ry={listen ? 22 : 19}
-                    fill={fill("eye")}
+                {pleased ? (
+                  <path
+                    d={"M" + (x - 12) + " 157 q12 -23 24 0"}
+                    stroke="#ffedaa"
+                    strokeLinecap="round"
+                    strokeWidth="7"
+                    fill="none"
                   />
-                  <circle cx={x - 3} cy="145" r="4" fill="#fff" />
-                </g>
+                ) : (
+                  <g className="ck-blink">
+                    <ellipse
+                      cx={x}
+                      cy="153"
+                      rx={listen ? 13 : 11}
+                      ry={listen ? 22 : 19}
+                      fill={fill("eye")}
+                    />
+                    <circle cx={x - 3} cy="145" r="4" fill="#fff" />
+                  </g>
+                )}
               </g>
             ))}
             {activity === "speak" ? (
@@ -301,7 +317,9 @@ export default memo(function Keeper({ activity }: { activity: Activity }) {
                 d={
                   think
                     ? "M174 180Q178 176 186 177"
-                    : "M169 176Q179 190 191 176"
+                    : pleased
+                      ? "M165 175Q179 197 195 175"
+                      : "M169 176Q179 190 191 176"
                 }
                 stroke="#ffd889"
                 strokeWidth="4"

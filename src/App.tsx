@@ -1,4 +1,6 @@
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
+import { useCampWeather } from "./components/shared/CampWeather";
+import { Trees } from "lucide-react";
 import Camp from "./components/shared/Camp";
 import type { Activity } from "./components/shared/Hearth";
 import { Flame, MessagesSquare } from "lucide-react";
@@ -174,6 +176,7 @@ export default function App() {
   function changeView() {
     localStorage.setItem("chat.view", camp ? "classic" : "fireside");
     setCamp(!camp);
+    showWeather(false);
     if (!camp) setOpen(false);
   }
   const [override, overrideModel] = useState<string>();
@@ -279,6 +282,16 @@ export default function App() {
               : studio.render.isPending
                 ? "music"
                 : "rest";
+  const [weatherOpen, showWeather] = useState(false);
+  const weather = useCampWeather(
+    camp && !home,
+    voice.dictate.isPending ||
+      voice.speak.isPending ||
+      panel === "conversation" ||
+      panel === "voice" ||
+      panel === "studio",
+  );
+  const lastReply = chat.active?.messages.at(-1);
   const [sideBusy, setSideBusy] = useState(false);
   const [insertion, setInsertion] = useState<number>();
   const [follow, setFollow] = useState("");
@@ -1449,7 +1462,21 @@ export default function App() {
             data-engaged={sceneActive}
             className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}
           >
-            {camp && !home && <Camp activity={activity} />}
+            {camp && !home && (
+              <Camp
+                activity={activity}
+                day={weather.day}
+                rain={weather.rain}
+                hidden={weather.hidden}
+                result={
+                  lastReply?.role === "assistant" &&
+                  lastReply.content &&
+                  !lastReply.stopped
+                    ? lastReply.timestamp
+                    : undefined
+                }
+              />
+            )}
             {focus ? (
               <button
                 className={BUTTON + " self-end m-2 text-muted"}
@@ -1483,26 +1510,45 @@ export default function App() {
                     </button>
                   </>
                 )}
-                <ModelMenu
-                  imageDownloading={canvas.download.isPending}
-                  install={install}
-                  models={models.data}
-                  selected={model}
-                  select={select}
-                  manage={manage}
-                  busy={blocked}
-                />
-                {project && (
-                  <button
-                    disabled={blocked}
-                    className={BUTTON + " min-w-0 text-ember"}
-                    title="Project workspace"
-                    onClick={() => setPanel("workspace")}
-                  >
-                    Workspace <span className="truncate">{project.name}</span>
-                  </button>
+                {camp && weatherOpen ? (
+                  weather.controls
+                ) : (
+                  <>
+                    <ModelMenu
+                      imageDownloading={canvas.download.isPending}
+                      install={install}
+                      models={models.data}
+                      selected={model}
+                      select={select}
+                      manage={manage}
+                      busy={blocked}
+                    />
+                    {project && (
+                      <button
+                        disabled={blocked}
+                        className={BUTTON + " min-w-0 text-ember"}
+                        title="Project workspace"
+                        onClick={() => setPanel("workspace")}
+                      >
+                        Workspace{" "}
+                        <span className="truncate">{project.name}</span>
+                      </button>
+                    )}
+                  </>
                 )}
                 <div className="ml-auto flex items-center">
+                  {camp && (
+                    <button
+                      type="button"
+                      className={ICON}
+                      title="Campsite light, rain and sound"
+                      aria-label="Campsite settings"
+                      aria-expanded={weatherOpen}
+                      onClick={() => showWeather(!weatherOpen)}
+                    >
+                      <Trees size={18} />
+                    </button>
+                  )}
                   <button
                     className={ICON}
                     aria-label={camp ? "Classic chat" : "Fireside view"}

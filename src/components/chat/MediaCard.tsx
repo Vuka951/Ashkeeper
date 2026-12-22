@@ -143,7 +143,7 @@ export default function MediaCard({
       ? "data:image/png;base64," + data.data
       : picture?.thumb;
   return (
-    <div ref={ref} className="space-y-2 min-h-16">
+    <div ref={ref} data-creation={m.kind} className="space-y-2 min-h-16">
       {data.error && (
         <p role="alert">Could not load saved media. {String(data.error)}</p>
       )}

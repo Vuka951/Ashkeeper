@@ -192,11 +192,11 @@ main[data-view="fireside"] {
   }
   &[data-engaged="true"] .camp-actor {
     --size: min(41cqh, 30cqw);
-    left: calc(18% - var(--size) * 0.5);
+    left: calc(21% - var(--size) * 0.5);
     top: calc(48% - var(--size) * 0.5);
   }
   [data-transcript] {
-    margin-left: 34%;
+    margin-left: 36%;
     padding-inline: 1.2rem;
     scroll-padding-block: 1rem;
   }
@@ -312,5 +312,122 @@ main[data-view="fireside"] {
     flex-wrap: wrap;
     height: auto;
     min-height: 3.5rem;
+  }
+}
+.camp-settings {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.camp-settings > button {
+  min-height: 2.4rem;
+  padding-inline: 0.85rem;
+}
+.camp-settings > button[aria-pressed="true"],
+main[data-view="fireside"] > header button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px #ffbd7c;
+}
+.camp-settings > [role="status"] {
+  position: absolute;
+  top: 3.75rem;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  z-index: 3;
+}
+@container camp (width < 700px) {
+  .camp-settings > button span {
+    display: none;
+  }
+  .camp-settings > button {
+    padding-inline: 0.6rem;
+  }
+}
+.camp-backdrop[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+.camp-backdrop[data-rain="true"] .keeper-forest {
+  filter: brightness(0.7) saturate(0.72);
+}
+.camp-heart {
+  position: absolute;
+  right: 9%;
+  top: 19%;
+  font-size: clamp(1.25rem, 3cqw, 2.4rem);
+  color: #ff9796;
+  text-shadow: 0 2px 6px #fd763888;
+  transform: rotate(12deg);
+}
+.camp-rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#30395f59, transparent);
+}
+.camp-rain svg {
+  position: absolute;
+  top: -138px;
+  height: calc(100% + 138px);
+  width: calc(100% + 42px);
+}
+main[data-view="fireside"] [data-creation="image"] img {
+  box-shadow:
+    0 6px 24px #12091644,
+    0 0 0 2px var(--glass-edge);
+}
+@media (hover: hover) {
+  main[data-view="fireside"]
+    [data-speaker="you"]:not(:hover):not(:focus-within)
+    > button {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) {
+    .camp-rain svg {
+      animation: drizzle 0.7s linear infinite;
+    }
+    .camp-heart {
+      animation: heart-rise 2.2s ease-out both;
+    }
+    main[data-view="fireside"]
+      [data-transcript]
+      [data-rich="true"]:last-child
+      [data-creation] {
+      animation: pass-over 0.45s ease-out both;
+    }
+    .camp-actor {
+      transition:
+        top 0.55s ease,
+        left 0.55s ease,
+        width 0.55s ease;
+    }
+  }
+}
+@keyframes drizzle {
+  to {
+    transform: translate(-41.4px, 138px);
+  }
+}
+@keyframes heart-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-12px, 12px) scale(0.5);
+  }
+  20%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) rotate(15deg);
+  }
+}
+@keyframes pass-over {
+  from {
+    opacity: 0;
+    transform: translate(-8px, 6px) scale(0.98);
   }
 }

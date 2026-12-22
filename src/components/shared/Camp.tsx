@@ -1,4 +1,5 @@
-import { memo, useId } from "react";
+import { Rain } from "./CampWeather";
+import { memo, useId, useEffect, useRef, useState } from "react";
 import Keeper from "./Keeper";
 import Forest from "./Forest";
 import type { Activity } from "./Hearth";
@@ -168,13 +169,49 @@ const Fire = memo(function Fire() {
   );
 });
 
-export default memo(function Camp({ activity }: { activity: Activity }) {
+export default memo(function Camp({
+  activity,
+  day,
+  rain,
+  hidden,
+  result,
+}: {
+  activity: Activity;
+  day: boolean;
+  rain: boolean;
+  hidden: boolean;
+  result?: number;
+}) {
+  const lastRest = useRef(result);
+  const [pleased, celebrate] = useState(false);
+  useEffect(() => {
+    const finished =
+      activity === "rest" && !!result && result !== lastRest.current;
+    if (activity === "rest") lastRest.current = result;
+    if (!finished) {
+      celebrate(false);
+      return;
+    }
+    celebrate(true);
+    const id = window.setTimeout(() => celebrate(false), 2200);
+    return () => clearTimeout(id);
+  }, [activity, result]);
   return (
-    <div className="camp-backdrop" aria-hidden="true" data-activity={activity}>
-      <Forest />
+    <div
+      className="camp-backdrop"
+      aria-hidden="true"
+      data-paused={hidden}
+      data-rain={rain}
+      data-day={day}
+      data-pleased={pleased}
+      data-activity={activity}
+    >
+      <Forest day={day} />
+      {rain && <Rain />}
       <div className="camp-actor">
         <div className="camp-seat" />
-        <Keeper activity={activity} />
+        <Keeper activity={activity} pleased={pleased} />
+        {pleased && <span className="camp-heart">♥</span>}
         <Fire />
       </div>
     </div>

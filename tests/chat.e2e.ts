@@ -5981,3 +5981,50 @@ for (const width of [580, 1440])
     await page.getByRole("button", { name: "Stop generation" }).click();
     await expect(keeper).toHaveAttribute("data-activity", "rest");
   });
+for (const width of [580, 1440])
+  test("Campsite ambience at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.addInitScript(() => {
+      const Original = window.AudioContext;
+      window.AudioContext = class extends Original {
+        constructor(opts?: AudioContextOptions) {
+          super(opts);
+          const report = () =>
+            (document.documentElement.dataset.sound = this.state);
+          report();
+          this.addEventListener("statechange", report);
+        }
+      };
+    });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const settings = page.getByLabel("Campsite settings");
+    const scene = page.locator(".camp-backdrop");
+    await settings.click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-sound", /./);
+    await page.getByLabel("Lighting · night").click();
+    await expect(scene).toHaveAttribute("data-day", "true");
+    await page.getByLabel("Rain", { exact: true }).click();
+    await expect(scene).toHaveAttribute("data-rain", "true");
+    await page.getByLabel("Camp sounds · off").click();
+    await expect(page.locator("html")).toHaveAttribute("data-sound", "running");
+    await page.screenshot({ path: info.outputPath("day.png") });
+    await page.getByLabel("Camp sounds · fire").click();
+    await page.getByLabel("Camp sounds · forest").click();
+    await expect(page.locator("html")).toHaveAttribute("data-sound", "closed");
+    await page.reload();
+    await expect(scene).toHaveAttribute("data-day", "true");
+    await expect(scene).toHaveAttribute("data-rain", "true");
+    await expect(page.locator("html")).not.toHaveAttribute("data-sound", /./);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect
+      .poll(() =>
+        scene.evaluate((el) => el.getAnimations({ subtree: true }).length),
+      )
+      .toBe(0);
+  });
