@@ -440,6 +440,30 @@ test.beforeEach(async ({ page }) => {
               localStorage.setItem(key, JSON.stringify([...art, args.variant]));
               return;
             }
+            case "keep_map": {
+              const { data, request } = args as unknown as {
+                data: string;
+                request: unknown;
+              };
+              const entries = JSON.parse(
+                localStorage.getItem("gallery") ?? "[]",
+              );
+              const id = Date.now();
+              localStorage.setItem(
+                "gallery",
+                JSON.stringify([
+                  { id, request, thumbnail: data, created: id, seconds: 0 },
+                  ...entries,
+                ]),
+              );
+              const prefs = JSON.parse(
+                localStorage.getItem("prefs.canvas") ??
+                  '{"limit":20,"favourites":[]}',
+              );
+              prefs.favourites.push(id);
+              localStorage.setItem("prefs.canvas", JSON.stringify(prefs));
+              return id;
+            }
             case "canvas_history":
               return JSON.parse(localStorage.getItem("gallery") ?? "[]");
             case "canvas_image":
@@ -4610,6 +4634,28 @@ for (const width of [580, 1440]) {
       d.getByRole("textbox", { name: "Instructions", exact: true }),
     ).toHaveValue("Example reply");
     await click("Back");
+    await send("Generate a cave corridor with a T-junction");
+    await checkFormControls(d);
+    await d.getByLabel("Map theme").focus();
+    await checkFormControls(d);
+    await expect(
+      d.getByRole("img", { name: "Basalt cave · T junction" }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        d
+          .getByRole("img")
+          .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+      )
+      .toBe(768);
+    await click("Vary textures");
+    await d.getByLabel("Map theme").selectOption("Forest trail");
+    await click("Keep in favourites");
+    await expect(d.getByRole("status")).toHaveText(
+      "Saved to Canvas favourites",
+    );
+    await click("Done");
+    await expect(input).toHaveValue("");
     expect(
       await page.evaluate(() => localStorage.getItem("lastRequest")),
     ).toContain("explain poetry");

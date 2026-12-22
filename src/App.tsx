@@ -1,3 +1,4 @@
+const MapAction = lazy(() => import("./components/chat/MapAction"));
 import { cinders } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
@@ -929,6 +930,17 @@ export default function App() {
             <ModelControls model={model} manage={manage} close={close} />
           )}
           {panel === "settings" && <Settings close={close} open={setPanel} />}
+          {panel === "action" && action?.kind === "map" && (
+            <MapAction
+              initial={action}
+              project={project?.id}
+              close={close}
+              done={() => {
+                chat.setText("");
+                close();
+              }}
+            />
+          )}
           {panel === "action" && action?.kind === "project" && (
             <ProjectAction
               initial={action.name}

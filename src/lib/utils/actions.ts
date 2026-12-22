@@ -1,5 +1,6 @@
 import type { Cinder } from "../types/chat";
 export type ChatAction =
+  | { kind: "map"; theme: string; layout: string; grid: boolean; width: number }
   | { kind: "assistant"; profile: Cinder }
   | { kind: "use"; name: string }
   | { kind: "project"; name: string };
@@ -52,4 +53,40 @@ export function chatAction(text: string): ChatAction | undefined {
   );
   if (project)
     return { kind: "project", name: clean(project[1] ?? "").slice(0, 70) };
+  if (
+    /^(?:draw|make|generate|build|create|render|paint)\b/i.test(q) &&
+    /\b(?:battle ?map|map|corr?idor|cave path|forest (?:path|trail)|t[- ]junction)\b/i.test(
+      q,
+    ) &&
+    /\b(?:cave|cavern|basalt|dungeon|forest|woods|woodland|sci[- ]?fi|facility|corr?idor|t[- ]junction|top[- ]down|battle ?map)\b/i.test(
+      q,
+    ) &&
+    !/\b(?:story|description|prompt|code|script|poem)\b/i.test(q)
+  ) {
+    return {
+      kind: "map",
+      theme: /forest|wood/i.test(q)
+        ? "Forest trail"
+        : /sci[- ]?fi|facility/i.test(q)
+          ? "Research facility"
+          : /dungeon|stone/i.test(q)
+            ? "Stone dungeon"
+            : "Basalt cave",
+      layout: /t[- ]junction|three[- ]way/i.test(q)
+        ? "T junction"
+        : /crossroad|four[- ]way/i.test(q)
+          ? "Crossroads"
+          : /bend|corner/i.test(q)
+            ? "Bend"
+            : /winding|curved/i.test(q)
+              ? "Winding path"
+              : /chamber|room/i.test(q)
+                ? "Chamber"
+                : /floor plan/i.test(q)
+                  ? "Floor plan"
+                  : "Straight",
+      grid: /\bgrid\b/i.test(q) && !/(no|without) (a )?grid/i.test(q),
+      width: /narrow/i.test(q) ? 12 : /wide/i.test(q) ? 26 : 18,
+    };
+  }
 }

@@ -28,3 +28,19 @@ test("Assistant names and instructions", () => {
     name: "Bard",
   });
 });
+test("Layout requests preserve supported geometry", () => {
+  expect(
+    chatAction("Generate a cave corridor with a T-junction."),
+  ).toMatchObject({
+    kind: "map",
+    theme: "Basalt cave",
+    layout: "T junction",
+    grid: false,
+  });
+  expect(chatAction("Draw a winding forest path with a grid")).toMatchObject({
+    theme: "Forest trail",
+    layout: "Winding path",
+    grid: true,
+  });
+  expect(chatAction("Create a prompt for a cave map")).toBeUndefined();
+});

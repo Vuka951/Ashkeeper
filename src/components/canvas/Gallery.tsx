@@ -312,9 +312,11 @@ function Detail({
   });
   const status = canvas.status.data;
   const missing = [
-    !(r.checkpoint
-      ? canvas.checkpoints.some((m) => m.id === r.checkpoint)
-      : status?.installed.includes(r.variant)) && r.model_name,
+    r.model_name !== "Map renderer" &&
+      !(r.checkpoint
+        ? canvas.checkpoints.some((m) => m.id === r.checkpoint)
+        : status?.installed.includes(r.variant)) &&
+      r.model_name,
     r.community &&
       !status?.community?.some((a) => a.id === r.community) &&
       r.lora_name,
@@ -417,11 +419,17 @@ function Detail({
               className={ACTION}
               disabled={!image.data || busy}
               onClick={() => {
-                canvas.restore(entry, image.data!, !missing.length);
+                canvas.restore(
+                  entry,
+                  image.data!,
+                  r.model_name !== "Map renderer" && !missing.length,
+                );
                 close();
               }}
             >
-              {missing.length ? "Reuse prompt and seed" : "Reuse settings"}
+              {r.model_name === "Map renderer" || missing.length
+                ? "Reuse prompt and seed"
+                : "Reuse settings"}
             </button>
             <button
               className={BUTTON + " min-h-control text-ember"}

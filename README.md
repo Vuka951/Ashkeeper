@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+Try “Generate a cave corridor with a T-junction” or “Draw a winding forest path with a grid”. The local map renderer makes a 768 × 768 image without downloading an image model. Choose the theme, paths, width and grid. **Vary textures** keeps the layout. Export a PNG or choose **Keep in favourites** to save in Canvas.
+
 Type “Create a project for my D&D campaign” or “Start a project called Coast” in chat. Check the name, add optional instructions and choose **Create project** to start a chat there. Cancel keeps your draft. Direct actions work without a chat model and only run from an unattached composer message.
 
 Try “Where are the assistants?” or “How do I make a cave map in Ashkeeper?” in chat. Use `/help` before any other guide question. The local chat model gets matching handbook sections, with no Library download. Expand the citations to check an answer. Clear attachments before using `/help`.
