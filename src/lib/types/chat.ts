@@ -54,6 +54,7 @@ export type Message = {
   bookmarked?: boolean;
   memoryIds?: number[];
   memoryConflicts?: string[];
+  shareCreation?: boolean;
   ignoreMemory?: boolean;
   depth?: number;
   projectSources?: boolean;

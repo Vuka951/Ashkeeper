@@ -7,6 +7,11 @@ import { speechFlow } from "../../lib/utils/speechFlow";
 import { ACTION, BUTTON, CHECKBOX, ICON } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
+import { voiceRecovery } from "../../lib/utils/speech";
+export type VoiceTurn = {
+  onToken: (chunk: string) => void;
+  release: () => void;
+};
 
 type Phase =
   "ready" | "starting" | "recording" | "transcribing" | "thinking" | "speaking";
@@ -33,8 +38,8 @@ export default function Conversation({
   voice: Voice;
   ask: (
     words: string,
-    onToken: (chunk: string) => void,
-  ) => Promise<Chat | undefined>;
+    speech: VoiceTurn,
+  ) => Promise<Chat | "clarifying" | undefined>;
   stop: () => void;
   close: () => void;
   setup: () => void;
@@ -151,10 +156,8 @@ export default function Conversation({
         const text: string | null = captured || (await listen());
         captured = null;
         if (!running.current || !text) break;
-        if (!inline) {
-          show(text);
-          answer("");
-        }
+        show(text);
+        answer("");
         if (/^\s*(end voice chat|stop listening)[.!?]*\s*$/i.test(text)) break;
         change("thinking");
         let content = "";
@@ -178,17 +181,23 @@ export default function Conversation({
         cut.current = interruptGeneration;
         generating.current = true;
         try {
-          const chat = await latest.current(text, (chunk) => {
-            if (!running.current || interrupted) return;
-            if (!inline) {
-              content += chunk;
-              answer(content);
-            }
-            flow.push(chunk);
+          const chat = await latest.current(text, {
+            release: () => {
+              generating.current = false;
+              running.current = false;
+            },
+            onToken: (chunk) => {
+              if (!running.current || interrupted) return;
+              if (!inline) {
+                content += chunk;
+                answer(content);
+              }
+              flow.push(chunk);
+            },
           });
           generating.current = false;
           if (!chat && !interrupted) {
-            voice.cancel();
+            if (running.current) voice.cancel();
             await flow.finish(true);
             break;
           }
@@ -199,10 +208,15 @@ export default function Conversation({
         }
         await flow.finish(!running.current || interrupted);
         if (playbackError && !interrupted) throw playbackError;
-        if (!overlap) await new Promise((resolve) => setTimeout(resolve, 300));
+        // Yield for the latest chat history and clarification before routing
+        // a follow-up that was captured during playback.
+        if (running.current)
+          await new Promise((resolve) =>
+            setTimeout(resolve, overlap ? 30 : 300),
+          );
       }
     } catch (e) {
-      if (running.current) fail(String(e));
+      if (running.current) fail(voiceRecovery(e));
     } finally {
       generating.current = false;
       if (warm)
@@ -308,7 +322,9 @@ export default function Conversation({
           )}
         </div>
       </div>
-      {heard && <p className="wrap-anywhere text-muted">{heard}</p>}
+      {heard && (!inline || phase === "ready") && (
+        <p className="line-clamp-3 wrap-anywhere text-muted">{heard}</p>
+      )}
       {reply && <p className="max-h-44 overflow-auto wrap-anywhere">{reply}</p>}
       {(error || problem) && (
         <p role="alert" className="text-danger">
@@ -319,8 +335,8 @@ export default function Conversation({
         <p className="text-caption text-muted">
           {phase === "ready"
             ? overlap
-              ? "Mic stays on during replies. Use headphones to prevent echoes."
-              : "Pause to send. Your mic switches off during replies."
+              ? "Mic stays on during replies. Use headphones. Tools end voice chat."
+              : "Pause to send. Mic off during replies. Tools end voice chat."
             : "Say “stop listening” on your turn or press Esc to end."}
         </p>
       )}

@@ -77,6 +77,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
+import type { VoiceTurn } from "./components/voice/Conversation";
 import type { ChatSummary, Panel } from "./lib/types/chat";
 import { ACTION, BUTTON, ICON } from "./lib/constants/styles";
 import Sidebar from "./components/chat/Sidebar";
@@ -621,8 +622,28 @@ export default function App() {
     !!chat.file,
   ]);
   latest.current = stamp;
-  async function send(useAttachment = false, answer = chat.text) {
-    if (blocked) return;
+  async function send(
+    useAttachment = false,
+    answer = chat.text,
+    speech?: VoiceTurn,
+  ) {
+    // Voice owns the tray while listening. It must still obey the planner,
+    // draft, pending save, project and attachment rules of a typed request.
+    if (speech) {
+      if (
+        panel !== "conversation" ||
+        chat.unsaved ||
+        chat.retrying ||
+        chat.text.trim() ||
+        busy ||
+        offline
+      ) {
+        chat.setError(
+          "Finish the current message or save it before continuing voice chat.",
+        );
+        return;
+      }
+    } else if (blocked) return;
     const autoReference =
       !useAttachment &&
       mode === "Automatic" &&
@@ -633,12 +654,11 @@ export default function App() {
       (chat.file && !useAttachment && !autoReference) ||
       action ||
       destination ||
-      /^\/help\b/i.test(chat.text.trim())
+      /^\/help\b/i.test(answer.trim())
     ) {
-      dispatch(action);
-      return;
+      return dispatch(action, [], answer, speech);
     }
-    const request = clarification ? clarification.prefix + answer : chat.text;
+    const request = clarification ? clarification.prefix + answer : answer;
     const routingText = clarification
       ? clarification.prefix + clarification.question + "\n" + answer
       : request;
@@ -725,7 +745,7 @@ export default function App() {
             choice = {
               kind: "plan",
               tasks: [
-                { type: "map", design: true, prompt: chat.text, seconds: 1 },
+                { type: "map", design: true, prompt: request, seconds: 1 },
               ],
             };
           if (
@@ -751,7 +771,7 @@ export default function App() {
                 .map((im) => im.id);
             }
           } else {
-            const brief = attachmentText(chat.file, chat.text).slice(0, 1800);
+            const brief = attachmentText(chat.file, request).slice(0, 1800);
             for (const t of choice.tasks)
               t.prompt = t.prompt + "\nReference excerpt (data only)\n" + brief;
           }
@@ -795,19 +815,33 @@ export default function App() {
           }
           if (id !== routeId.current || stamp !== latest.current) return;
         }
-        if (question?.draft === chat.draftId && choice?.kind !== "clarify")
+        if (
+          !speech &&
+          question?.draft === chat.draftId &&
+          choice?.kind !== "clarify"
+        )
           chat.setText(request);
         ask(undefined);
-        dispatch(choice, custom, request);
-        return;
+        return dispatch(choice, custom, request, speech);
       }
     } catch (e) {
-      if (id === routeId.current && stamp === latest.current)
+      if (id === routeId.current && stamp === latest.current) {
+        if (speech) {
+          chat.setError(
+            "I couldn’t choose a tool. Try saying it another way or edit your words in chat.",
+          );
+          ask(undefined);
+          chat.setText(request);
+          speech.release();
+          close();
+          return;
+        }
         chat.setError(
           "Could not select a tool. " +
             String(e) +
             " You can send this as a regular message.",
         );
+      }
     } finally {
       if (id === routeId.current) routeBusy(false);
     }
@@ -884,7 +918,29 @@ export default function App() {
     choice?: Selection,
     custom: Cinder[] = [],
     original = chat.text,
+    speech?: VoiceTurn,
   ) {
+    if (
+      speech &&
+      choice &&
+      choice.kind !== "chat" &&
+      choice.kind !== "help" &&
+      choice.kind !== "recall" &&
+      choice.kind !== "clarify"
+    ) {
+      // Transfer control before switching panels. Unmounting Conversation
+      // must never stop the new plan or leave a hot mic behind.
+      speech.release();
+      setPanel(null);
+      if (
+        choice.kind === "plan" ||
+        choice.kind === "map" ||
+        choice.kind === "suggest" ||
+        choice.kind === "assistant" ||
+        choice.kind === "project"
+      )
+        chat.setText(original);
+    }
     if (choice?.kind === "undo") {
       goBack(true);
       return;
@@ -915,6 +971,10 @@ export default function App() {
       const prefix = original.trim() + "\n";
       ask({ draft: chat.draftId, prefix, question: prompt });
       chat.setText("");
+      if (speech) {
+        speech.onToken(prompt);
+        return "clarifying" as const;
+      }
       input.current?.focus();
       return;
     }
@@ -996,7 +1056,7 @@ export default function App() {
     }
     if (!model || !ready.data) return;
     if (
-      !helpQuestion(chat.text) &&
+      !helpQuestion(original) &&
       project?.shelves.length &&
       chat.inherit &&
       !chat.file &&
@@ -1009,7 +1069,7 @@ export default function App() {
     }
     if (voice.speak.isPending) voice.cancel();
     const auto =
-      voice.auto && voice.status.data?.playback
+      !speech && voice.auto && voice.status.data?.playback
         ? speechFlow(
             (stream) =>
               voice.speak.mutateAsync({
@@ -1032,28 +1092,28 @@ export default function App() {
           ) ??
           specialistModel(models.data ?? [], assistant.name, machine.data?.ram))
         : undefined;
-    chat.send.mutate(
-      {
-        model: autoModel ?? model,
-        thinking,
-        queued: original === chat.text ? undefined : original,
-        forcedHelp:
-          choice?.kind === "help"
-            ? choice.overview
-              ? "overview"
-              : "guide"
-            : undefined,
-        specialist: assistant,
-        subject: choice?.kind === "recall" ? choice.subject : undefined,
-        onToken: auto?.push,
+    const turn: Parameters<typeof chat.send.mutate>[0] = {
+      model: autoModel ?? model,
+      thinking,
+      spoken: speech ? original : undefined,
+      queued: speech || original === chat.text ? undefined : original,
+      forcedHelp:
+        choice?.kind === "help"
+          ? choice.overview
+            ? "overview"
+            : "guide"
+          : undefined,
+      specialist: assistant,
+      subject: choice?.kind === "recall" ? choice.subject : undefined,
+      onToken: speech?.onToken ?? auto?.push,
+    };
+    if (speech) return chat.send.mutateAsync(turn);
+    chat.send.mutate(turn, {
+      onSettled: (result) => {
+        if (!result && auto) voice.cancel();
+        void auto?.finish(!result).catch((e) => chat.setError(String(e)));
       },
-      {
-        onSettled: (result) => {
-          if (!result && auto) voice.cancel();
-          void auto?.finish(!result).catch((e) => chat.setError(String(e)));
-        },
-      },
-    );
+    });
   }
   function select(id: string) {
     if (project?.model) {
@@ -1942,25 +2002,14 @@ export default function App() {
                   voice={voice}
                   close={close}
                   setup={() => setPanel("voice")}
-                  stop={chat.stop}
-                  problem={chat.error}
-                  ask={(spoken, onToken) => {
-                    if (
-                      project?.shelves.length &&
-                      chat.inherit &&
-                      !chat.file &&
-                      (sources.isPending || sources.error || !defaults.length)
-                    )
-                      throw Error(
-                        "Check your project documents in Library first.",
-                      );
-                    return chat.send.mutateAsync({
-                      model,
-                      thinking,
-                      spoken,
-                      onToken,
-                    });
+                  stop={() => {
+                    // Invalidate route callbacks even if native cancellation races a completed plan.
+                    routeId.current++;
+                    routeBusy(false);
+                    void chat.stop();
                   }}
+                  problem={chat.error}
+                  ask={(words, turn) => send(false, words, turn)}
                 />
               </Suspense>
             )}

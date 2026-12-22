@@ -188,6 +188,54 @@ pub async fn history(
 ) -> Result<Vec<Summary>, String> {
     summaries(&store, &query.unwrap_or_default())
 }
+// No transcript bodies, file names, lyrics, thumbnails or tool instructions leave the store.
+fn creation_notes(
+    db: &Connection,
+    project: Option<&str>,
+    current: &str,
+) -> Result<Vec<(String, String, String)>, String> {
+    let mut stmt=db.prepare("WITH recent AS (
+ SELECT id,updated,title FROM chat_list WHERE archived=0 AND project IS ?1 AND id<>?2
+ AND id NOT IN(SELECT id FROM chat_trash) ORDER BY updated DESC LIMIT 20)
+ SELECT substr(r.title,1,80), CASE WHEN json_type(m.value,'$.map')='object' THEN 'map'
+ ELSE coalesce(m.value->>'$.audio[0].kind',m.value->>'$.media.kind') END,
+ substr(coalesce(m.value->>'$.media.prompt',(m.value->>'$.map.theme')||' '||(m.value->>'$.map.layout'),''),1,180)
+ FROM recent r JOIN chats c ON c.id=r.id, json_each(c.data,'$.messages') m
+ WHERE m.value->>'role'='assistant' AND m.value->>'tool'=1
+ AND m.value->>'shareCreation'=1 AND coalesce(m.value->>'ignoreMemory',0)=0 AND coalesce(m.value->>'interrupted',0)=0
+ AND coalesce(m.value->>'stopped',0)=0
+ AND (json_type(m.value,'$.map')='object' OR m.value->>'$.media.kind' IN ('image','audio'))
+ ORDER BY r.updated DESC, m.key DESC LIMIT 18").map_err(err)?;
+    let rows = stmt
+        .query_map(params![project, current], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+#[tauri::command]
+pub async fn creation_notes_for_chat(
+    store: State<'_, Store>,
+    project: Option<String>,
+    current: String,
+) -> Result<Vec<(String, String, String)>, String> {
+    creation_notes(&store.open()?, project.as_deref(), &current)
+}
+#[test]
+fn memory_filters_other_projects_and_private_turns() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(r#"CREATE TABLE chat_list(id TEXT,title TEXT,project TEXT,archived INTEGER,updated INTEGER);
+ CREATE TABLE chat_trash(id TEXT); CREATE TABLE chats(id TEXT,data TEXT);
+ INSERT INTO chat_list VALUES ('a','A','p',0,1),('b','B','p',1,2),('c','C','p',0,3),('d','D',null,0,4);
+ INSERT INTO chat_trash VALUES('c');
+ INSERT INTO chats SELECT id,'{"messages":[{"role":"assistant","tool":true,"ignoreMemory":true,"media":{"kind":"image","prompt":"private"}},{"role":"assistant","tool":true,"shareCreation":true,"media":{"kind":"image","prompt":"owl"}}]}' FROM chat_list;"#).unwrap();
+    assert_eq!(
+        creation_notes(&db, Some("p"), "z").unwrap(),
+        vec![("A".to_owned(), "image".to_owned(), "owl".to_owned())]
+    );
+    assert!(creation_notes(&db, Some("p"), "a").unwrap().is_empty());
+    assert!(creation_notes(&db, None, "d").unwrap().is_empty());
+}
 // Only inspect recent, visible chats on demand. Return links, never entire recipes.
 fn recent_maps(db: &Connection) -> Result<Vec<(String, usize, String)>, String> {
     let mut stmt = db

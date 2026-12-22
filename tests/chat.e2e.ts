@@ -59,6 +59,14 @@ test.beforeEach(async ({ page }) => {
             args.request.route
           ) {
             const q = JSON.parse(args.request.messages.at(-1)!.content).request;
+            if (sessionStorage.getItem("delayVoiceTool")) {
+              sessionStorage.setItem("routingVoice", "yes");
+              await new Promise<void>((resolve) =>
+                window.addEventListener("releaseVoiceRoute", () => resolve(), {
+                  once: true,
+                }),
+              );
+            }
             const canned: Record<string, string[][]> = {
               "what tools do you have access to": [["help", "overview"]],
               "Make something": [["clarify", "Which medium?"]],
@@ -847,6 +855,8 @@ test.beforeEach(async ({ page }) => {
             case "save_cinders":
               localStorage.setItem("cinders", JSON.stringify(args.items));
               return;
+            case "creation_notes_for_chat":
+              return [["Mountain trip", "image", "blue owl watching"]];
             case "journal_maps":
               return chats.flatMap((c) =>
                 c.messages.flatMap((m, i) =>
@@ -3672,6 +3682,83 @@ for (const width of [580, 1440]) {
   });
 }
 
+for (const width of [580, 1440]) {
+  test(
+    "Fireside spoken creation and follow-up at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("test-fireside", "1");
+        sessionStorage.setItem("useDefaults", "yes");
+        localStorage.removeItem("chat.view");
+        localStorage.removeItem("creation.mode");
+        localStorage.setItem("art", '["dreamshaper"]');
+        localStorage.setItem("utterance", "Top down house");
+      });
+      await page.reload();
+      const open = page.getByRole("button", {
+        name: "Voice chat",
+        exact: true,
+      });
+      const tray = page.getByRole("region", { name: "Voice chat" });
+      const start = tray.getByRole("button", { name: "Start conversation" });
+      await open.click();
+      await start.click();
+      await expect(tray).toBeHidden();
+      await expect(
+        page.getByRole("img", { name: /Top down house/ }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Message Ashkeeper")).toHaveValue("");
+      await page.evaluate(() => {
+        localStorage.setItem("utterance", "Make something");
+        localStorage.setItem("talkOver", "Use your best judgment");
+      });
+      await open.click();
+      await tray.getByLabel("Talk over replies").check();
+      await start.click();
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem("spokenChunk")))
+        .toBe("Which medium?");
+      await expect(
+        page.getByText("Draw on map", { exact: true }),
+      ).toBeVisible();
+      await expect(tray).toBeHidden();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    },
+  );
+}
+test("Fireside leaving voice chat cancels a late tool plan", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    sessionStorage.setItem("delayVoiceTool", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem(
+      "utterance",
+      "Generate a cave corridor with a T-junction",
+    );
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Voice chat", exact: true }).click();
+  await page.getByRole("button", { name: "Start conversation" }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("routingVoice")))
+    .toBe("yes");
+  await page.getByRole("button", { name: "End", exact: true }).click();
+  await page.evaluate(() => {
+    sessionStorage.removeItem("delayVoiceTool");
+    window.dispatchEvent(new Event("releaseVoiceRoute"));
+  });
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Hi again");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-map-scroll]")).toHaveCount(0);
+});
+
 test("voice starts before the reply finishes", async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem("slowSpeech", "yes");
@@ -6250,4 +6337,38 @@ test("Fireside performance sample", async ({ page, browserName }) => {
     }),
   );
   await expect(input).toHaveValue(/owl watching/);
+});
+test("Fireside optional creation recall", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+  });
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  async function recall() {
+    await page.getByLabel("Journal", { exact: true }).click();
+    await page.getByLabel("Creations", { exact: true }).click();
+    const toggle = page.getByRole("button", { name: /Remember new creations/ });
+    return toggle;
+  }
+  const opt = await recall();
+  await expect(opt).toHaveAttribute("aria-pressed", "false");
+  await opt.click();
+  await page.keyboard.press("Escape");
+  await input.fill("What color was my owl?");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("lastRequest")))
+    .toContain("blue owl watching");
+  await (await recall()).click();
+  await page.keyboard.press("Escape");
+  await input.fill("What color is that owl again?");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply", { exact: true })).toHaveCount(2);
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).not.toContain("blue owl watching");
 });

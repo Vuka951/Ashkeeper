@@ -1,3 +1,4 @@
+import { recallEnabled, setRecall } from "../../lib/utils/creationRecall";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -32,6 +33,7 @@ export function Journal({
   disabled: boolean;
 }) {
   const [section, select] = useState<(typeof sections)[number]>("Chats");
+  const [recall, changeRecall] = useState(() => recallEnabled(project));
   const creations = section === "Creations";
   const maps = useQuery({
     enabled: creations,
@@ -158,6 +160,19 @@ export function Journal({
         )}
         {creations && (
           <>
+            <button
+              type="button"
+              className={ROW + " text-sm aria-pressed:text-ember"}
+              title="Use descriptions of new creations in future chats here. Temporary chats and chats without memory stay separate."
+              aria-pressed={recall}
+              onClick={() => {
+                setRecall(project, !recall);
+                changeRecall(!recall);
+              }}
+            >
+              <Sparkles size={16} />
+              Remember new creations · {recall ? "On" : "Off"}
+            </button>
             {maps.isError && <p role="alert">Couldn’t load maps.</p>}
             {maps.data?.map(([id, hit, label]) => {
               const chat = nav.chats.find((c) => c.id === id && !c.archived);

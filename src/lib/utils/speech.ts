@@ -21,3 +21,18 @@ export function insertSpeech(
     caret: left.length,
   };
 }
+
+export function voiceRecovery(error: unknown) {
+  const reason = String(error).replace(/^Error: /, "");
+  if (/no speech detected/i.test(reason))
+    return "I didn’t hear anything. Check your microphone and try again.";
+  if (/transcription failed/i.test(reason))
+    return "I couldn’t transcribe that. Check Whisper in Voice settings.";
+  if (
+    /lost the microphone|unsupported microphone|couldn.t read your microphone/i.test(
+      reason,
+    )
+  )
+    return "I lost the microphone. Check your default input device, then restart voice chat.";
+  return reason;
+}
