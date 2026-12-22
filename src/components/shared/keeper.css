@@ -263,3 +263,48 @@
     transform: translateY(-5px) rotate(-1deg) scale(1.05);
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) {
+    .camp-keeper .ck-tada {
+      transform-origin: 180px 256px;
+      animation: ck-flourish 1.6s 0.15s ease-out both;
+    }
+    .camp-backdrop[data-presenting] .camp-keeper {
+      transform-origin: 50% 87%;
+      animation: ck-bow 0.76s ease-in-out;
+    }
+    .camp-backdrop[data-activity="music"] .ck-breathe {
+      animation: ck-sway 1.8s ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes ck-flourish {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  24%,
+  52% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-13px) scale(1.25);
+  }
+}
+@keyframes ck-bow {
+  28% {
+    transform: rotate(-1.5deg) scale(0.98, 0.96);
+  }
+  65% {
+    transform: rotate(1deg) scale(1.03);
+  }
+}
+@keyframes ck-sway {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg) translateY(-4px);
+  }
+}

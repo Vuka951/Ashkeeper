@@ -459,13 +459,48 @@ main[data-view="fireside"] [data-creation="image"] img {
       [data-transcript]
       [data-rich="true"]:last-child
       [data-creation] {
-      animation: pass-over 0.45s ease-out both;
+      animation: pass-over 0.42s 0.12s ease-out backwards;
     }
-    .camp-actor {
-      transition:
-        top 0.55s ease,
-        left 0.55s ease,
-        width 0.55s ease;
+    /* The actor changes size only once, then glides on a single layer. */
+    @supports (transform: scale(calc(1px / 1px))) {
+      main[data-view="fireside"] .camp-actor {
+        --home-size: min(41cqh, 54cqw);
+        --home-y: 44cqh;
+        --home-x: 50cqw;
+        --side-size: min(41cqh, 30cqw);
+        --side-y: 48cqh;
+        --side-x: 21cqw;
+        width: var(--home-size);
+        left: calc(var(--home-x) - var(--home-size) * 0.5);
+        top: calc(var(--home-y) - var(--home-size) * 0.57);
+        transition: transform 0.48s cubic-bezier(0.21, 0.72, 0.24, 1);
+      }
+      @container camp (height < 720px) {
+        main[data-view="fireside"] .camp-actor {
+          --home-size: min(35cqh, 42cqw);
+          --home-y: calc(42cqh - var(--home-size) * 0.01);
+        }
+      }
+      @container camp (width < 820px) {
+        main[data-view="fireside"] .camp-actor {
+          --side-size: 25cqw;
+          --side-x: 13.5cqw;
+        }
+      }
+      @container camp (width < 550px) {
+        main[data-view="fireside"] .camp-actor {
+          --side-size: 20cqw;
+          --side-x: 10.5cqw;
+          --side-y: calc(35cqh + 10cqw);
+        }
+      }
+      main[data-view="fireside"][data-engaged="true"] .camp-actor {
+        transform: translate(
+            calc(var(--side-x) - var(--home-x)),
+            calc(var(--side-y) - var(--home-y) + var(--home-size) * 0.07)
+          )
+          scale(calc(var(--side-size) / var(--home-size)));
+      }
     }
   }
 }
@@ -674,4 +709,22 @@ main[data-economy="true"] .camp-backdrop * {
 }
 main[data-economy="true"] .camp-spark {
   display: none;
+}
+
+/* Keep the whole drawing visible above the composer in its resting size.
+   Open the full-width artwork in place when the reader chooses to zoom. */
+main[data-view="fireside"]
+  [data-creation="image"]:not([data-creation-large])
+  > button
+  img {
+  max-height: min(24rem, max(10rem, calc(100cqh - 22rem)));
+}
+main[data-view="fireside"] [data-speaker="keeper"]:has([data-creation-large]) {
+  width: 100%;
+}
+main[data-view="fireside"] [data-creation-large] [data-map-scroll] {
+  width: 100%;
+}
+main[data-view="fireside"] [data-creation="image"] > button img {
+  object-fit: contain;
 }

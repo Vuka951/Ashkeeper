@@ -111,6 +111,10 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.105 · Compare drawings, expand maps and keep more space for the
+            fire.
+          </p>
+          <p>
             0.104 · Plan illustrations locally and check the render prompt in
             Details.
           </p>

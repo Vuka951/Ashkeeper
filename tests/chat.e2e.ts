@@ -7049,13 +7049,11 @@ for (const width of [580, 1440])
         0,
       );
       await page.getByRole("button", { name: /Try DreamShaper/ }).click();
-      await expect
-        .poll(last)
-        .toMatchObject({
-          variant: "dreamshaper",
-          seed: first.seed,
-          prompt: first.prompt,
-        });
+      await expect.poll(last).toMatchObject({
+        variant: "dreamshaper",
+        seed: first.seed,
+        prompt: first.prompt,
+      });
       await expect(
         page.getByRole("button", { name: /Try SD-Turbo/ }),
       ).toBeVisible();
@@ -7113,3 +7111,72 @@ for (const width of [580, 1440])
       expect(result.prompt).toContain("top-down map of a city");
     },
   );
+
+for (const width of [580, 1440])
+  test("Fireside compare and zoom at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+      const canvas = document.createElement("canvas");
+      canvas.width = 500;
+      canvas.height = 500;
+      const ctx = canvas.getContext("2d")!;
+      const messages = [1, 2].map((n) => {
+        ctx.fillStyle = n === 1 ? "#ff7844" : "#7952ac";
+        ctx.fillRect(0, 0, 500, 500);
+        const thumb = canvas.toDataURL();
+        localStorage.setItem("art-" + n, thumb.split(",")[1]);
+        return {
+          role: "assistant",
+          content: "",
+          tool: true,
+          media: { kind: "image", id: n, prompt: "Cottage " + n, seed: n },
+          images: [{ id: String(n), name: "drawing", thumb }],
+        };
+      });
+      localStorage.setItem(
+        "priorChats",
+        JSON.stringify([{ id: "art", title: "Art", messages }]),
+      );
+    });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    await expect(input).toBeVisible();
+    await page.getByLabel("Journal", { exact: true }).click();
+    await page
+      .getByRole("region", { name: "Journal" })
+      .getByText("Art", { exact: true })
+      .click();
+    const last = page.locator('[data-creation="image"]').last();
+    await last.getByRole("button", { name: "Compare", exact: true }).click();
+    const compare = last.getByRole("region", { name: "Compare drawings" });
+    await expect(compare.locator("img")).toHaveCount(2);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: info.outputPath("compare.png") });
+    await compare.getByRole("button", { name: "Earlier" }).click();
+    await expect(compare.locator("img")).toHaveCount(1);
+    await compare.getByRole("button", { name: "Current" }).click();
+    await expect(compare.getByAltText("Cottage 2")).toBeVisible();
+    await last.getByRole("button", { name: "Close comparison" }).click();
+    const expand = last.getByTitle("Enlarge image in chat");
+    await expand.click();
+    await expect(last.getByTitle("Reduce image")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await last.getByRole("button", { name: "Edit image", exact: true }).click();
+    await last.getByLabel("Close image editor").click();
+    await input.fill("Make a three floor house map");
+    await input.press("Enter");
+    const map = page.getByTitle("Enlarge map in chat");
+    await map.click();
+    const big = page.getByTitle("Reduce map");
+    await expect(big.locator("canvas")).toHaveAttribute("width", "768");
+    await big.click();
+    await expect(map.locator("canvas")).toHaveAttribute("width", "384");
+    await expect(input).toBeInViewport();
+  });

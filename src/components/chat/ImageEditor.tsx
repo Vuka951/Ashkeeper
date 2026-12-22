@@ -31,7 +31,11 @@ import {
   ICON,
   LABELED_FIELD,
 } from "../../lib/constants/styles";
-import { imageModels, type ImageModel } from "../../lib/constants/canvas";
+import { imageScene } from "../../lib/utils/mediaPlan";
+import {
+  readChoices,
+  type ImageInventory,
+} from "../../lib/utils/toolPreferences";
 import {
   cropArea,
   patchBounds,
@@ -60,12 +64,18 @@ async function generate(
   prompt: string,
   denoise = 0.87,
 ) {
-  const status = await invoke<{ installed: ImageModel[]; ready: boolean }>(
+  const status = await invoke<ImageInventory & { ready: boolean }>(
     "canvas_status",
   );
-  const model = imageModels.find((m) => status.installed.includes(m.id));
-  if (!status.ready || !model)
+  if (!status.ready)
     throw Error("Install a Canvas image model to fill selected areas.");
+  const scene = imageScene(
+    { type: "image", engine: readChoices().image, prompt, seconds: 1 },
+    prompt,
+    crypto.getRandomValues(new Uint32Array(1))[0] >>> 1,
+    status.installed,
+    status.checkpoints,
+  );
   const { left, top, w, h } = patchBounds(
       selection.getContext("2d")!.getImageData(0, 0, base.width, base.height)
         .data,
@@ -91,14 +101,8 @@ async function generate(
   };
   const result = await renderImage(
     {
+      ...scene,
       controls,
-      variant: model.id,
-      quick: false,
-      preset: "No preset",
-      model_name: model.name,
-      prompt,
-      description: prompt,
-      seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1,
     },
     true,
   );
@@ -404,6 +408,7 @@ export default function ImageEditor({
       prompt,
       model_name: sourceScene.model_name,
       variant: sourceScene.variant,
+      checkpoint: sourceScene.checkpoint,
       preset: sourceScene.preset,
       seed: sourceScene.seed,
       quick: false,

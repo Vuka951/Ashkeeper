@@ -61,7 +61,9 @@ export function useTranscriptWindow(
             !keep(n) &&
             (Number(n.dataset.message) === speaking ||
               n.contains(document.activeElement) ||
-              n.querySelector("[data-scene-playing=true]") ||
+              n.querySelector(
+                "[data-scene-playing=true],[data-creation-editing=true]",
+              ) ||
               Array.from(n.querySelectorAll("audio,video")).some(
                 (m) => m instanceof HTMLMediaElement && !m.paused,
               )),

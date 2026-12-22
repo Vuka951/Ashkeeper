@@ -50,6 +50,7 @@ export function MapPreview({ recipe, save, project }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false),
     [edit, open] = useState(""),
+    [large, expand] = useState(false),
     [floor, view] = useState(recipe.floor ?? 0);
   const floors = useMemo(
     () =>
@@ -73,7 +74,12 @@ export function MapPreview({ recipe, save, project }: Props) {
   const close = () => open("");
   const pack = useMutation({ mutationFn: () => exportFloors(recipe) });
   return (
-    <div ref={ref} className="w-full">
+    <div
+      ref={ref}
+      data-creation-editing={!!edit || undefined}
+      data-creation-large={large || !!edit || undefined}
+      className="w-full"
+    >
       {edit === "advanced" ? (
         <InlineSheet.Provider value={true}>
           <Suspense fallback={<p role="status">Opening map…</p>}>
@@ -107,10 +113,27 @@ export function MapPreview({ recipe, save, project }: Props) {
           }}
         />
       ) : (
-        <div className="max-w-sm">
-          <div className="aspect-square" data-map-scroll="">
-            {visible && <Preview recipe={current} />}
-          </div>
+        <div className={large ? "w-full" : "max-w-sm"}>
+          <button
+            type="button"
+            className={
+              BUTTON +
+              " block! w-full aspect-square " +
+              (large ? "cursor-zoom-out!" : "cursor-zoom-in!")
+            }
+            data-map-scroll=""
+            aria-expanded={large}
+            aria-label={large ? "Reduce map" : "Enlarge map in chat"}
+            title={large ? "Reduce map" : "Enlarge map in chat"}
+            onClick={() => {
+              expand(!large);
+              requestAnimationFrame(() =>
+                ref.current?.scrollIntoView({ block: "start" }),
+              );
+            }}
+          >
+            {visible && <Preview recipe={current} side={large ? 768 : 384} />}
+          </button>
           <div className="flex flex-wrap gap-x-4 text-ember">
             <button
               className={BUTTON + " min-h-control"}
@@ -199,23 +222,29 @@ function NewFloor({ recipe, save, close }: Props & { close: () => void }) {
     </div>
   );
 }
-const Preview = memo(function Preview({ recipe }: { recipe: MapRecipe }) {
+const Preview = memo(function Preview({
+  recipe,
+  side = 384,
+}: {
+  recipe: MapRecipe;
+  side?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       ref.current
         ?.getContext("2d")
-        ?.drawImage(renderMap(recipe, "player", 384), 0, 0);
+        ?.drawImage(renderMap(recipe, "player", side), 0, 0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [recipe]);
+  }, [recipe, side]);
   return (
     <canvas
       ref={ref}
       role="img"
       aria-label={recipe.theme + " · " + recipe.layout}
-      width={384}
-      height={384}
+      width={side}
+      height={side}
       className="w-full rounded-lg"
     />
   );

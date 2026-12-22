@@ -253,6 +253,21 @@ export default function Composer({
         }
       }}
       data-over={over || undefined}
+      data-compact-compose={
+        !!(
+          ready &&
+          model &&
+          !during &&
+          !listening &&
+          !creating &&
+          !read.isPending &&
+          !file &&
+          !cinder &&
+          !voice.error &&
+          !dropError &&
+          !read.isError
+        )
+      }
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -388,11 +403,7 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder={
-          during
-            ? "Ask a follow-up…"
-            : "Ask anything, create an image or compose music…"
-        }
+        placeholder={during ? "Ask a follow-up…" : "Ask or create…"}
         title="Enter to send · Shift + Enter for a new line · /help for local guidance"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}

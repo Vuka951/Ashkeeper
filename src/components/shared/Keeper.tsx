@@ -63,6 +63,8 @@ export default memo(function Keeper({
           ? "7 4"
           : "0 0";
   const gesture = listen || activity === "speak";
+  const presenting = !!reply && pleased;
+  const humming = music && !pleased;
   return (
     <svg
       viewBox="0 0 360 360"
@@ -327,7 +329,28 @@ export default memo(function Keeper({
                   stroke="#ffaf84"
                   strokeWidth="1.8"
                 />
-                {pleased ? (
+                {presenting ? (
+                  <g
+                    className="ck-delight"
+                    transform={"translate(" + x + " 154)"}
+                  >
+                    <ellipse rx="13" ry="18" fill={fill("eye")} />
+                    <path
+                      d={glint}
+                      transform="translate(-1 -2) scale(1.1)"
+                      fill="#ce672b"
+                    />
+                    <circle cx="7" cy="-10" r="3" fill="white" />
+                    <circle cx="-6" cy="8" r="2" fill="white" />
+                  </g>
+                ) : humming ? (
+                  <path
+                    d={"M" + (x - 12) + " 153q12 11 24 0"}
+                    fill="none"
+                    stroke="#ffe699"
+                    strokeWidth="6"
+                  />
+                ) : pleased ? (
                   <path
                     d={"M" + (x - 12) + " 157 q12 -23 24 0"}
                     stroke="#ffedaa"
@@ -349,7 +372,20 @@ export default memo(function Keeper({
                 )}
               </g>
             ))}
-            {activity === "speak" ? (
+            {presenting ? (
+              <g className="ck-smile">
+                <path
+                  d="M166 176Q179 182 194 176Q181 205 166 176Z"
+                  fill="#79223e"
+                  stroke="#fff1a7"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M174 185Q180 182 186 185Q180 191 174 185Z"
+                  fill="#ff9572"
+                />
+              </g>
+            ) : activity === "speak" ? (
               <g className="ck-mouth">
                 <ellipse
                   cx="180"
@@ -461,7 +497,14 @@ export default memo(function Keeper({
         </g>
       ))}
       {reply ? (
-        <Offering reply={reply} />
+        <>
+          <Offering reply={reply} />
+          <g className="ck-tada" fill="#ffe89b">
+            <path d={glint} transform="translate(97 210) scale(1.2)" />
+            <path d={glint} transform="translate(82 224) scale(.63)" />
+            <path d={glint} transform="translate(263 220) scale(.95)" />
+          </g>
+        </>
       ) : writing ? (
         <Sketch activity={activity} />
       ) : music ? (

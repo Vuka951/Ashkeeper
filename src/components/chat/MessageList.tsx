@@ -4,6 +4,7 @@ import ConflictChoices from "./ConflictChoices";
 import { CampaignUndo, EntryLink } from "../projects/Campaign";
 import SceneCard from "./SceneCard";
 import MediaCard from "./MediaCard";
+import { picturePairs } from "../../lib/utils/picturePairs";
 import { MapPreview } from "./MapPreview";
 import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
@@ -274,6 +275,10 @@ export default function MessageList({
         ?.scrollIntoView({ block: "center" });
     }
   }, [jump]);
+  const pairs = useMemo(
+    () => picturePairs(messages, start, end),
+    [messages, start, end],
+  );
   const sources = useMemo(() => {
     let group: Picture[] = [];
     for (let i = start - 1; i >= 0; i--) {
@@ -470,6 +475,7 @@ export default function MessageList({
                   act={playAction}
                   regenerate={busy ? undefined : regenerate}
                   reuse={reuse}
+                  previousImage={pairs[i - start]}
                   eager={i >= eagerFrom}
                   chat={chatId}
                   message={m}
@@ -851,6 +857,7 @@ export default function MessageList({
       speak,
       exportVoice,
       sources,
+      pairs,
     ],
   );
   const rows = hasPending ? [...cachedRows] : cachedRows;

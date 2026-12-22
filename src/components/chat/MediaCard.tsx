@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 const ImageEditor = lazy(() => import("./ImageEditor"));
+import PairView from "./PairView";
 import AudioTools, { type PlayAction } from "./AudioTools";
 import { lyricSubtitles } from "../../lib/utils/plan";
 import { exportFile } from "../../lib/utils/export";
@@ -11,6 +12,7 @@ import type { Message } from "../../lib/types/chat";
 import { mediaDrag } from "./MediaDrag";
 import { beginDrag, clearDrag } from "./shelfDrag";
 import {
+  Columns2,
   GripVertical,
   Brush,
   Download,
@@ -33,6 +35,7 @@ export default function MediaCard({
   chat,
   message,
   eager,
+  previousImage,
   temporary,
 }: {
   post?: (
@@ -44,12 +47,14 @@ export default function MediaCard({
   act: PlayAction;
   chat: string;
   message: Message;
+  previousImage?: import("../../lib/types/chat").Picture;
   eager: boolean;
   temporary: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false),
     [editing, edit] = useState(false),
+    [comparing, compare] = useState(false),
     [large, expand] = useState(false);
   const [url, set] = useState("");
   const m = message.media!,
@@ -73,7 +78,7 @@ export default function MediaCard({
     };
   }, [audio]);
   // Moving to an empty query releases the full PNG when its last viewer leaves.
-  const active = visible || eager || editing || large;
+  const active = visible || eager || editing;
   const data = useQuery({
     enabled: active,
     queryKey: [
@@ -160,7 +165,13 @@ export default function MediaCard({
       ? "data:image/png;base64," + data.data
       : picture?.thumb;
   return (
-    <div ref={ref} data-creation={m.kind} className="space-y-2 min-h-16">
+    <div
+      ref={ref}
+      data-creation={m.kind}
+      data-creation-editing={editing || undefined}
+      data-creation-large={large || comparing || editing || undefined}
+      className="space-y-2 min-h-16"
+    >
       {data.error && (
         <p role="alert">Could not load saved media. {String(data.error)}</p>
       )}
@@ -176,10 +187,14 @@ export default function MediaCard({
               chat={temporary ? undefined : chat}
             />
           )
-        : src && (
+        : src &&
+          !editing &&
+          !(comparing && previousImage) && (
             <button
               className={
-                large ? "block cursor-zoom-out w-full" : "block cursor-zoom-in"
+                large
+                  ? "block cursor-zoom-out w-full"
+                  : "block cursor-zoom-in max-w-full"
               }
               draggable={!!picture && typeof data.data === "string"}
               onDragEnd={clearDrag}
@@ -211,7 +226,12 @@ export default function MediaCard({
               }}
               aria-expanded={large}
               title={large ? "Reduce image" : "Enlarge image in chat"}
-              onClick={() => expand(!large)}
+              onClick={() => {
+                expand(!large);
+                requestAnimationFrame(() =>
+                  ref.current?.scrollIntoView({ block: "start" }),
+                );
+              }}
             >
               <img
                 className={large ? "w-full rounded-lg" : "max-h-96 rounded-lg"}
@@ -222,14 +242,52 @@ export default function MediaCard({
               />
             </button>
           )}
-      {typeof data.data === "string" && !editing && (
-        <button
-          className={BUTTON + " min-h-control text-ember"}
-          title="Crop, restore, replace, or keep a character in a new scene"
-          onClick={() => edit(true)}
-        >
-          <Brush size={16} /> Edit image
-        </button>
+      {comparing && previousImage && src && !editing && (
+        <PairView
+          key={previousImage.id}
+          chat={chat}
+          active={active}
+          previous={previousImage}
+          currentModel={picture?.canvas?.scene?.model_name}
+          source={src}
+          prompt={m.prompt}
+        />
+      )}
+      {!audio && !editing && (
+        <div className="flex flex-wrap items-center gap-x-4 text-ember">
+          {typeof data.data === "string" && (
+            <button
+              className={BUTTON + " min-h-control text-ember"}
+              title="Crop, restore, replace, or keep a character in a new scene"
+              onClick={() => {
+                compare(false);
+                edit(true);
+                requestAnimationFrame(() =>
+                  ref.current?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              <Brush size={16} /> Edit image
+            </button>
+          )}
+          {previousImage && src && (
+            <button
+              type="button"
+              className={BUTTON + " min-h-control"}
+              title="Compare this picture with the previous drawing in this chat"
+              aria-pressed={comparing}
+              onClick={() => {
+                compare(!comparing);
+                requestAnimationFrame(() =>
+                  ref.current?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              <Columns2 size={16} />{" "}
+              {comparing ? "Close comparison" : "Compare"}
+            </button>
+          )}
+        </div>
       )}
       {typeof data.data === "string" && editing && (
         <Suspense fallback={<span role="status">Opening editor…</span>}>

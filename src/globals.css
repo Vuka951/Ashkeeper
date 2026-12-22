@@ -267,6 +267,28 @@
 main[data-view="fireside"] [data-composer-area] form textarea:not(.form-field) {
   min-height: 2.55rem;
 }
+/* Keep the composer fluid. Attachments, voice status and the tool tray
+   stay in the full stacked layout. */
+@container camp (width >= 520px) {
+  main[data-view="fireside"]
+    [data-composer-area]
+    form[data-compact-compose="true"] {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: 0.45rem;
+    > textarea {
+      min-width: 0;
+      flex: 1;
+    }
+    > div {
+      flex: none;
+    }
+    [role="switch"] > span:first-of-type {
+      display: none;
+    }
+  }
+}
 .fireside {
   background: radial-gradient(
     ellipse at 50% 49%,
