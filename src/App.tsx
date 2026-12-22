@@ -1,7 +1,7 @@
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
 import { useCampWeather } from "./components/shared/CampWeather";
 import { Journal } from "./components/shared/Journal";
-import { BookOpenText, Trees } from "lucide-react";
+import { BookOpenText, Trees, Ellipsis } from "lucide-react";
 import Camp from "./components/shared/Camp";
 import type { Activity } from "./components/shared/Hearth";
 import { Flame, MessagesSquare } from "lucide-react";
@@ -176,6 +176,8 @@ export default function App() {
   const [open, setOpen] = useState(() => !camp && window.innerWidth >= 768);
   function changeView() {
     localStorage.setItem("chat.view", camp ? "classic" : "fireside");
+    showMoreTools(false);
+    showWeather(false);
     setCamp(!camp);
     showWeather(false);
     if (!camp) setOpen(false);
@@ -293,6 +295,7 @@ export default function App() {
               : studio.render.isPending
                 ? "music"
                 : "rest";
+  const [moreTools, showMoreTools] = useState(false);
   const [weatherOpen, showWeather] = useState(false);
   const weather = useCampWeather(
     camp && !home,
@@ -1112,6 +1115,24 @@ export default function App() {
         setPanel(panel ? null : "palette");
         return;
       }
+      if (
+        camp &&
+        (weatherOpen || moreTools) &&
+        !panel &&
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e
+          .composedPath()
+          .some(
+            (el) =>
+              el instanceof HTMLElement &&
+              el.matches('[role="dialog"], [role="menu"]'),
+          )
+      ) {
+        showWeather(false);
+        showMoreTools(false);
+        return;
+      }
       if (journal && e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
         close();
@@ -1496,6 +1517,7 @@ export default function App() {
                 }
                 day={weather.day}
                 rain={weather.rain}
+                snow={weather.snow}
                 hidden={weather.hidden}
                 result={
                   lastReply?.role === "assistant" &&
@@ -1589,12 +1611,26 @@ export default function App() {
                     <button
                       type="button"
                       className={ICON}
-                      title="Campsite light, rain and sound"
+                      title="Campsite light, weather and sound"
                       aria-label="Campsite settings"
                       aria-expanded={weatherOpen}
-                      onClick={() => showWeather(!weatherOpen)}
+                      onClick={() => {
+                        showWeather(!weatherOpen);
+                        showMoreTools(false);
+                      }}
                     >
                       <Trees size={18} />
+                    </button>
+                  )}
+                  {camp && !weatherOpen && (
+                    <button
+                      className={ICON}
+                      aria-label="More tools"
+                      title="Explore, downloads and system load"
+                      aria-expanded={moreTools}
+                      onClick={() => showMoreTools(!moreTools)}
+                    >
+                      <Ellipsis size={18} />
                     </button>
                   )}
                   <button
@@ -1605,17 +1641,19 @@ export default function App() {
                   >
                     {camp ? <MessagesSquare size={18} /> : <Flame size={18} />}
                   </button>
-                  <button
-                    className={ICON}
-                    title="Explore"
-                    aria-label="Explore"
-                    disabled={blocked}
-                    onClick={() => setPanel("explore")}
-                  >
-                    <Search size={17} />
-                  </button>
-                  <Downloads always />
-                  <LocalStatus />
+                  {(!camp || moreTools) && (
+                    <button
+                      className={ICON}
+                      title="Explore"
+                      aria-label="Explore"
+                      disabled={blocked}
+                      onClick={() => setPanel("explore")}
+                    >
+                      <Search size={17} />
+                    </button>
+                  )}
+                  <Downloads always={!camp || moreTools} />
+                  {(!camp || moreTools) && <LocalStatus />}
                 </div>
               </header>
             )}

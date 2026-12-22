@@ -527,7 +527,22 @@ export default function MessageList({
             </p>
           )
         ) : (
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <div
+            data-reply-tools={
+              simple &&
+              more !== i &&
+              !m.tool &&
+              !m.stopped &&
+              !m.interrupted &&
+              !m.truncated &&
+              !messages[i - 1]?.audio?.length &&
+              voice.playing !== i &&
+              !sources[i].some((p) => p.canvas)
+                ? "compact"
+                : "full"
+            }
+            className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted"
+          >
             {!!m.content && !m.tool && !!messages[i - 1]?.audio?.length && (
               <button
                 className={BUTTON + " min-h-control text-ember"}

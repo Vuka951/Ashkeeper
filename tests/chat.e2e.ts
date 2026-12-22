@@ -6052,6 +6052,12 @@ for (const width of [580, 1440])
     ).toBeVisible();
     await expect(page.locator("[data-inline]:empty")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("reply.png") });
+    const bubble = page.locator('[data-speaker="keeper"]').last();
+    await bubble.hover();
+    await expect(bubble.getByLabel("More reply actions")).toBeInViewport();
+    await bubble.getByLabel("More reply actions").click();
+    await expect(bubble.getByLabel("Read aloud")).toBeVisible();
+    await bubble.getByLabel("More reply actions").click();
     await page.getByLabel("Classic chat").click();
     await expect(keeper).toHaveCount(0);
     await expect(
@@ -6106,6 +6112,16 @@ for (const width of [580, 1440])
     await expect(scene).toHaveAttribute("data-day", "true");
     await expect(scene).toHaveAttribute("data-rain", "true");
     await expect(page.locator("html")).not.toHaveAttribute("data-sound", /./);
+    await settings.click();
+    await page.getByLabel("Snow", { exact: true }).click();
+    await expect(scene).toHaveAttribute("data-snow", "true");
+    await expect(scene).toHaveAttribute("data-rain", "false");
+    await expect(page.locator(".camp-snow")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("snow.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByLabel("Snow", { exact: true })).toBeHidden();
+    await page.getByLabel("More tools", { exact: true }).click();
+    await expect(page.getByLabel("Show system load")).toBeInViewport();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect
       .poll(() =>
@@ -6165,3 +6181,73 @@ for (const width of [580, 1440]) {
     await expect(map).toBeInViewport();
   });
 }
+
+test("Fireside performance sample", async ({ page, browserName }) => {
+  test.skip(
+    !process.env.ASHKEEPER_BENCH || browserName !== "chromium",
+    "Run explicitly on a production preview",
+  );
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+  });
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  await expect(page.locator(".camp-keeper")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const metrics = async () =>
+    Object.fromEntries(
+      (await cdp.send("Performance.getMetrics")).metrics.map((m) => [
+        m.name,
+        m.value,
+      ]),
+    );
+  const start = await metrics();
+  const sample = await page.evaluate(async () => {
+    const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
+    const times = [];
+    let last = await frame();
+    const t = last;
+    while (last - t < 2200) {
+      const next = await frame();
+      times.push(next - last);
+      last = next;
+    }
+    return {
+      fps: Math.round((1000 * times.length) / (last - t)),
+      slow: times.filter((x) => x > 34).length,
+      active: document.getAnimations().filter((a) => a.playState === "running")
+        .length,
+      nodes: document.querySelectorAll(".camp-backdrop *").length,
+    };
+  });
+  const idle = await metrics();
+  await input.focus();
+  await page.keyboard.type(
+    "Draw me a quiet campsite under the stars, with an owl watching.",
+  );
+  await page.evaluate(
+    () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  const end = await metrics();
+  console.log(
+    "CampSample",
+    JSON.stringify({
+      ...sample,
+      idleMainMsPerSec: Math.round(
+        (1000 * (idle.TaskDuration - start.TaskDuration)) /
+          (idle.Timestamp - start.Timestamp),
+      ),
+      typingMainMs: Math.round(1000 * (end.TaskDuration - idle.TaskDuration)),
+      heapMB: Math.round(end.JSHeapUsedSize / 1048576),
+    }),
+  );
+  await expect(input).toHaveValue(/owl watching/);
+});

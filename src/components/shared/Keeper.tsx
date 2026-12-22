@@ -32,8 +32,27 @@ export default memo(function Keeper({
   const think = activity === "think",
     listen = activity === "listen";
   const music = activity === "music";
-  const tilt = think ? -6 : listen ? 6 : writing ? 3 : 0;
-  const gaze = think ? "8 -8" : writing ? "-1 10" : "0 0";
+  const tilt = think
+    ? -6
+    : listen
+      ? 6
+      : writing
+        ? 3
+        : music
+          ? -4
+          : pleased
+            ? -3
+            : 0;
+  const gaze = think
+    ? "8 -8"
+    : writing
+      ? "-1 10"
+      : listen
+        ? "-4 -1"
+        : music
+          ? "7 4"
+          : "0 0";
+  const gesture = listen || activity === "speak";
   return (
     <svg
       viewBox="0 0 360 360"
@@ -253,7 +272,27 @@ export default memo(function Keeper({
             fill="#ff9e59"
             opacity=".8"
           />
+          <path
+            className="ck-reflection"
+            fill="#ff9940"
+            opacity=".36"
+            d="M92 179Q179 252 269 179Q243 222 180 222Q111 219 92 179Z"
+          />
           <g transform={"translate(" + gaze + ")"}>
+            {(think || listen || writing) && (
+              <path
+                d={
+                  think
+                    ? "M128 128q8 2 17 -2M204 124q9 -5 19 1"
+                    : listen
+                      ? "M130 125Q140 117 150 122M207 121Q219 117 227 126"
+                      : "M129 128l17 4M212 132l15 -4"
+                }
+                fill="none"
+                stroke="#fdad6e"
+                strokeWidth="3.6"
+              />
+            )}
             {[142, 218].map((x, i) => (
               <g key={x}>
                 <ellipse
@@ -262,7 +301,6 @@ export default memo(function Keeper({
                   rx="29"
                   ry="32"
                   fill={fill("light")}
-                  className="ck-reflection"
                   opacity=".38"
                 />
                 <ellipse
@@ -293,7 +331,7 @@ export default memo(function Keeper({
                       cx={x}
                       cy="153"
                       rx={listen ? 13 : 11}
-                      ry={listen ? 22 : 19}
+                      ry={listen ? 22 : writing ? 15 : music ? 13 : 19}
                       fill={fill("eye")}
                     />
                     <circle cx={x - 3} cy="145" r="4" fill="#fff" />
@@ -302,16 +340,21 @@ export default memo(function Keeper({
               </g>
             ))}
             {activity === "speak" ? (
-              <ellipse
-                className="ck-mouth"
-                cx="180"
-                cy="178"
-                rx="10"
-                ry="9"
-                stroke="#ffdb88"
-                strokeWidth="3"
-                fill="#822b42"
-              />
+              <g className="ck-mouth">
+                <ellipse
+                  cx="180"
+                  cy="178"
+                  rx="10"
+                  ry="9"
+                  stroke="#ffdb88"
+                  strokeWidth="3"
+                  fill="#822b42"
+                />
+                <path
+                  d="M174 182Q180 177 186 182Q180 189 174 182Z"
+                  fill="#ff906f"
+                />
+              </g>
             ) : (
               <path
                 d={
@@ -327,6 +370,13 @@ export default memo(function Keeper({
               />
             )}
           </g>
+          <path
+            d="M187 26q34 -1 56 13M223 37l4 -8m4 10 5 -7"
+            fill="none"
+            stroke="#edb7db"
+            opacity=".58"
+            strokeWidth="2"
+          />
           <g className="ck-bell">
             <path d="M286 61V91" stroke="#f8bd73" strokeWidth="2" />
             <circle
@@ -360,29 +410,44 @@ export default memo(function Keeper({
           key={String(right)}
           transform={right ? "translate(360) scale(-1 1)" : undefined}
         >
-          <path
-            d="M103 208Q59 233 78 258Q90 276 136 281L150 243L110 238Z"
-            fill={fill("arm")}
-            stroke="#381932"
-            strokeWidth="4"
-          />
-          <path
-            d="M98 218Q80 225 79 247Q90 233 110 236Z"
-            fill="#ae70b0"
-            opacity=".55"
-          />
-          <path
-            d="M111 238Q97 237 88 241Q107 244 117 253L103 250L116 263Z"
-            fill="#a967a1"
-            opacity=".56"
-          />
-          <path
-            d="M126 238L114 274L128 281L142 241Z"
-            fill={fill("hem")}
-            stroke="#ffad5c"
-            strokeWidth="2"
-          />
-          <circle cx="127" cy="257" r="4" fill={fill("gold")} />
+          <g
+            transform={
+              right && gesture
+                ? listen
+                  ? "rotate(-124 97 227)"
+                  : "rotate(-149 97 227)"
+                : undefined
+            }
+          >
+            <path
+              d="M103 208Q59 233 78 258Q90 276 136 281L150 243L110 238Z"
+              fill={fill("arm")}
+              stroke="#381932"
+              strokeWidth="4"
+            />
+            <path
+              d="M98 218Q80 225 79 247Q90 233 110 236Z"
+              fill="#ae70b0"
+              opacity=".55"
+            />
+            <path
+              d="M111 238Q97 237 88 241Q107 244 117 253L103 250L116 263Z"
+              fill="#a967a1"
+              opacity=".56"
+            />
+            <path
+              d="M126 238L114 274L128 281L142 241Z"
+              fill={fill("hem")}
+              stroke="#ffad5c"
+              strokeWidth="2"
+            />
+            <circle cx="127" cy="257" r="4" fill={fill("gold")} />
+            {right && gesture && (
+              <g className={listen ? "ck-cup-ear" : "ck-gesture"}>
+                <Glove x={149} y={260} />
+              </g>
+            )}
+          </g>
         </g>
       ))}
       {writing ? (
@@ -419,18 +484,8 @@ export default memo(function Keeper({
             strokeWidth="1.8"
           />
           <path d={glint} transform="translate(180 268)" fill="#ffda91" />
-          {[141, 219].map((x) => (
-            <ellipse
-              key={x}
-              cx={x}
-              cy="263"
-              rx="18"
-              ry="16"
-              stroke="#fc9953"
-              strokeWidth="3"
-              fill={fill("face")}
-            />
-          ))}
+          <Glove x={141} y={263} />
+          {!gesture && <Glove x={219} y={263} mirrored />}
           {[0, 1].map((i) => (
             <path
               key={i}
@@ -471,6 +526,43 @@ export default memo(function Keeper({
   );
 });
 
+// Firelit mittens keep the thumb on the tool-facing side of each grip.
+function Glove({
+  x,
+  y,
+  mirrored = false,
+}: {
+  x: number;
+  y: number;
+  mirrored?: boolean;
+}) {
+  return (
+    <g
+      transform={
+        "translate(" + x + " " + y + ") scale(" + (mirrored ? -1 : 1) + " 1)"
+      }
+    >
+      <path
+        d="M-17 3Q-19 -12 -6 -15L4 -16Q17 -17 18 -6Q24 4 14 12Q4 19 -8 14Q-16 12 -17 3Z"
+        fill="#391831"
+        stroke="#f59b57"
+        strokeWidth="3"
+      />
+      <path
+        d="M-14 3Q-4 12 14 5L18 2Q14 15 1 14Q-13 13 -14 3Z"
+        fill="#933d43"
+      />
+      <path
+        d="M0 -8Q-4 -18 6 -19Q17 -19 18 -8Q15 -4 9 -3"
+        fill="#4a213a"
+        stroke="#ffb766"
+        strokeWidth="2.6"
+      />
+      <path d="M17 3l-8 1m6 5 -6 1" stroke="#da6b4c" strokeWidth="2" />
+      <path d="M-6 10q8 4 15 0" stroke="#ffc071" strokeWidth="2" fill="none" />
+    </g>
+  );
+}
 function Sketch({ activity }: { activity: Activity }) {
   return (
     <g>
@@ -512,17 +604,11 @@ function Sketch({ activity }: { activity: Activity }) {
         stroke="#894330"
         strokeWidth="3.5"
       />
-      <ellipse
-        cx="243"
-        cy="265"
-        rx="14"
-        ry="17"
-        stroke="#ee935a"
-        strokeWidth="3"
-        fill="#37172b"
-      />
+      <Glove x={243} y={265} mirrored />
       <g className="ck-brush">
         <path d="M102 201L163 274" stroke="#461a33" strokeWidth="7" />
+        <path d="M102 201L163 274" stroke="#ffce72" strokeWidth="2" />
+        <path d="M159 262L171 279L161 275L155 269Z" fill="#603b32" />
         <path d="M152 260L169 278L159 257Z" fill="#d36a35" />
         <path
           d="M126 232Q108 238 95 226L106 225L91 223Q79 214 81 188Q114 195 121 213L119 221L123 217Z"
@@ -532,15 +618,7 @@ function Sketch({ activity }: { activity: Activity }) {
         />
         <path d="M84 195Q99 215 123 228Q105 214 95 212" fill="#8762c5" />
         <path d="M90 199L139 247" stroke="#fdd899" strokeWidth="2.5" />
-        <ellipse
-          cx="139"
-          cy="254"
-          rx="19"
-          ry="17"
-          fill="#3c1736"
-          stroke="#ffa752"
-          strokeWidth="3"
-        />
+        <Glove x={139} y={254} />
       </g>
     </g>
   );
@@ -550,6 +628,7 @@ function Lute() {
     <g>
       <path d="M296 169l15 25m-5-31 16 24" stroke="#ffbf7d" strokeWidth="6" />
       <path d="M181 264L301 176" stroke="#562733" strokeWidth="21" />
+      <path d="M207 258L308 183" stroke="#bb6e40" strokeWidth="3" />
       <path
         d="M293 176L318 162L329 180L301 192Z"
         fill="#ed9042"
@@ -582,6 +661,16 @@ function Lute() {
         stroke="#ffbe63"
         strokeWidth="4"
       />
+      <circle
+        cx="185"
+        cy="259"
+        r="20"
+        fill="none"
+        stroke="#ffe494"
+        strokeWidth="3"
+        strokeDasharray="1 6"
+      />
+      <path d="M147 273l12 16" stroke="#7b3334" strokeWidth="7" />
       {[0, 1, 2].map((n) => (
         <path
           key={n}
@@ -590,25 +679,10 @@ function Lute() {
           strokeWidth="1.5"
         />
       ))}
-      <ellipse
-        cx="243"
-        cy="224"
-        rx="14"
-        ry="17"
-        stroke="#ee935a"
-        strokeWidth="3"
-        fill="#37172b"
-      />
-      <ellipse
-        className="ck-strum"
-        cx="148"
-        cy="271"
-        rx="18"
-        ry="16"
-        stroke="#fca765"
-        strokeWidth="3"
-        fill="#37172b"
-      />
+      <Glove x={243} y={224} mirrored />
+      <g className="ck-strum">
+        <Glove x={148} y={271} />
+      </g>
       {[0, 1, 2].map((n) => (
         <path
           key={n}

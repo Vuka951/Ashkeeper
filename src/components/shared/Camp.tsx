@@ -1,4 +1,4 @@
-import { Rain } from "./CampWeather";
+import { Rain, Snow } from "./CampWeather";
 import { memo, useId, useEffect, useRef, useState } from "react";
 import Keeper from "./Keeper";
 import Forest from "./Forest";
@@ -41,14 +41,7 @@ const Fire = memo(function Fire() {
         fill="#180f22"
         opacity=".66"
       />
-      <ellipse
-        className="camp-light"
-        cx="240"
-        cy="195"
-        rx="240"
-        ry="65"
-        fill={fill("halo")}
-      />
+      <ellipse cx="240" cy="195" rx="240" ry="65" fill={fill("halo")} />
       <ellipse cx="240" cy="206" rx="109" ry="17" fill="#391726" />
       {Array.from({ length: 26 }, (_, i) => (
         <ellipse
@@ -151,19 +144,25 @@ const Fire = memo(function Fire() {
           />
         </g>
       ))}
-      {Array.from({ length: 15 }, (_, i) => (
-        <circle
-          key={i}
+      {Array.from({ length: 3 }, (_, k) => (
+        <g
+          key={k}
           className="camp-spark"
-          cx={196 + ((i * 37) % 88)}
-          cy={120 + ((i * 11) % 48)}
-          r={1 + (i % 3) * 0.6}
-          fill={i % 2 ? "#ffd98b" : "#ff9b46"}
           style={{
-            animationDelay: -i * 0.58 + "s",
-            animationDuration: 2 + (i % 5) * 0.49 + "s",
+            animationDelay: -k * 0.71 + "s",
+            animationDuration: 2 + k * 0.49 + "s",
           }}
-        />
+        >
+          {[k, k + 3, k + 6, k + 9, k + 12].map((i) => (
+            <circle
+              key={i}
+              cx={196 + ((i * 37) % 88)}
+              cy={120 + ((i * 11) % 48)}
+              r={1 + (i % 3) * 0.6}
+              fill={i % 2 ? "#ffd98b" : "#ff9b46"}
+            />
+          ))}
+        </g>
       ))}
     </svg>
   );
@@ -173,12 +172,14 @@ export default memo(function Camp({
   activity,
   day,
   rain,
+  snow = false,
   hidden,
   result,
 }: {
   activity: Activity;
   day: boolean;
   rain: boolean;
+  snow?: boolean;
   hidden: boolean;
   result?: number;
 }) {
@@ -202,11 +203,13 @@ export default memo(function Camp({
       aria-hidden="true"
       data-paused={hidden}
       data-rain={rain}
+      data-snow={snow}
       data-day={day}
       data-pleased={pleased}
       data-activity={activity}
     >
-      <Forest day={day} />
+      <Forest day={day} snow={snow} />
+      {snow && <Snow />}
       {rain && <Rain />}
       <div className="camp-actor">
         <div className="camp-seat" />

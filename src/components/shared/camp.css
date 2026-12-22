@@ -298,6 +298,18 @@ main[data-view="fireside"] {
     padding-inline: 0.45rem;
   }
 }
+@container camp (width < 740px) {
+  main[data-view="fireside"] > header:has([aria-expanded="true"]) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 3.5rem;
+    padding-block: 0.25rem;
+  }
+  main[data-view="fireside"] > header > div:last-child {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 @container camp (width < 550px) {
   main[data-view="fireside"] :is([data-routing], [data-speaking]) {
     position: static;
@@ -307,10 +319,12 @@ main[data-view="fireside"] {
     overflow: visible;
   }
   main[data-view="fireside"] [data-transcript] {
-    margin-left: 0;
+    margin-left: 21%;
   }
   main[data-view="fireside"][data-engaged="true"] .camp-actor {
-    display: none;
+    --size: 20cqw;
+    left: 0.5%;
+    top: 35%;
   }
   main[data-view="fireside"] [data-composer-area] {
     padding-inline: 0.5rem;
@@ -384,7 +398,24 @@ main[data-view="fireside"] [data-creation="image"] img {
     0 6px 24px #12091644,
     0 0 0 2px var(--glass-edge);
 }
-@media (hover: hover) {
+@media (hover: hover) and (min-width: 580px) {
+  main[data-view="fireside"] [data-reply-tools="compact"] {
+    position: absolute;
+    inset: auto 0.6rem -1.32rem auto;
+    margin: 0;
+    z-index: 2;
+    gap: 0;
+    border-radius: 1.5rem;
+    background: var(--color-raised);
+    border: 1px solid var(--glass-edge);
+    box-shadow: 0 3px 8px #170f2455;
+  }
+  main[data-view="fireside"]
+    [data-speaker="keeper"]:not(:hover):not(:focus-within)
+    [data-reply-tools="compact"] {
+    pointer-events: none;
+    opacity: 0;
+  }
   main[data-view="fireside"]
     [data-speaker="you"]:not(:hover):not(:focus-within)
     > button {

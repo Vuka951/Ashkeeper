@@ -172,3 +172,34 @@
     opacity: 0.53;
   }
 }
+.ck-cup-ear {
+  transform: translate(11px, -3px);
+}
+.ck-gesture {
+  transform-origin: 124px 258px;
+  transform: rotate(21deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .camp-keeper .ck-gesture {
+    animation: ck-explain 2.2s ease-in-out infinite;
+  }
+}
+@keyframes ck-explain {
+  0%,
+  100% {
+    transform: rotate(21deg);
+  }
+  22% {
+    transform: rotate(42deg);
+  }
+  32% {
+    transform: rotate(24deg);
+  }
+  43% {
+    transform: rotate(37deg);
+  }
+  65%,
+  86% {
+    transform: rotate(18deg);
+  }
+}

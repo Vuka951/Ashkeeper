@@ -5,14 +5,33 @@
   background: #18112b;
 }
 
+.forest-lantern {
+  position: absolute;
+  left: 64.2%;
+  top: 53.4%;
+  width: 8%;
+  height: 13%;
+  background: radial-gradient(
+    ellipse,
+    #ffb14391,
+    #ff88301a 43%,
+    transparent 72%
+  );
+}
+.forest-fireflies {
+  position: absolute;
+  left: 23%;
+  top: 59%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffdf89;
+  box-shadow:
+    0 0 8px 2px #ffc459,
+    23px -27px 0 -1px #ffcb82;
+}
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="Reduced"]) .keeper-forest {
-    .forest-starlight {
-      animation: forest-dim 4.7s ease-in-out infinite alternate;
-    }
-    .forest-reflection {
-      animation: forest-dim 3.2s ease-in-out infinite alternate-reverse;
-    }
+  :root:not([data-motion="Reduced"]) {
     .forest-fireflies {
       animation: forest-float 7s ease-in-out infinite alternate;
     }
@@ -55,5 +74,136 @@ main[data-engaged="true"] .keeper-forest {
   }
   .forest-left-brush {
     opacity: 0;
+  }
+}
+.forest-fox,
+.forest-owl {
+  position: absolute;
+  pointer-events: none;
+}
+.forest-owl {
+  width: min(11cqh, 8.2cqw);
+  left: 10.1%;
+  top: 34%;
+}
+main[data-engaged="true"] .forest-owl {
+  display: none;
+}
+.forest-fox {
+  width: min(19cqh, 13cqw);
+  left: 72%;
+  top: 62.6%;
+}
+.forest-tail {
+  transform-origin: 146px 63px;
+}
+.forest-owl-head {
+  transform-origin: 73px 68px;
+}
+.forest-eyes {
+  transform-origin: 72px 51px;
+}
+.camp-snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#49658740, transparent 55%);
+}
+.camp-snow svg {
+  position: absolute;
+  left: -16px;
+  top: -192px;
+  width: calc(100% + 32px);
+  height: calc(100% + 192px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) {
+    .forest-tail {
+      animation: forest-twitch 6.8s ease-in-out infinite;
+    }
+    .forest-owl-head {
+      animation: forest-tilt 9.1s ease-in-out infinite;
+    }
+    .forest-eyes {
+      animation: forest-blink 7.3s ease-in-out infinite;
+    }
+    .camp-snow svg {
+      animation: forest-fall 8.3s linear infinite;
+    }
+  }
+}
+@keyframes forest-fall {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(10px, 48px);
+  }
+  50% {
+    transform: translate(-3px, 96px);
+  }
+  75% {
+    transform: translate(-12px, 144px);
+  }
+  100% {
+    transform: translate(0, 192px);
+  }
+}
+@keyframes forest-twitch {
+  0%,
+  62%,
+  88%,
+  100% {
+    transform: rotate(0);
+  }
+  73%,
+  79% {
+    transform: rotate(3deg);
+  }
+  76% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes forest-tilt {
+  0%,
+  21%,
+  56%,
+  100% {
+    transform: rotate(0);
+  }
+  28%,
+  48% {
+    transform: rotate(-9deg);
+  }
+  73%,
+  84% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes forest-blink {
+  0%,
+  56%,
+  62%,
+  100% {
+    transform: scaleY(1);
+  }
+  59% {
+    transform: scaleY(0.04);
+  }
+}
+@container camp (width<860px) {
+  main[data-view="fireside"] .camp-settings button span {
+    display: none;
+  }
+  main[data-view="fireside"] .camp-settings button {
+    padding-inline: 0.6rem;
+  }
+}
+
+@container camp (height < 665px) {
+  main[data-engaged="false"] .forest-fox {
+    top: 59.6%;
+    width: min(15cqh, 12cqw);
+    left: 71%;
   }
 }
