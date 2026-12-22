@@ -3604,6 +3604,61 @@ for (const width of [1440, 580]) {
   );
 }
 
+for (const width of [580, 1440]) {
+  test("Fireside voice conversation at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("utterance", "tell me a story");
+    });
+    await page.reload();
+    const open = page.getByRole("button", { name: "Voice chat", exact: true });
+    const tray = page.getByRole("region", { name: "Voice chat" });
+    const keeper = page.locator(".camp-keeper");
+    const composer = page.getByLabel("Message Ashkeeper");
+    await open.click();
+    await expect(tray).toBeInViewport();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(composer).toBeHidden();
+    const overlap = tray.getByLabel("Talk over replies");
+    await expect(overlap).not.toBeChecked();
+    await checkFormControls(tray, true);
+    await overlap.focus();
+    await checkFormControls(tray, true);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("utterance")))
+      .toBe("tell me a story");
+    await tray.getByRole("button", { name: "Close voice chat" }).click();
+    await expect(composer).toBeFocused();
+    await open.click();
+    await tray.getByRole("button", { name: "Start conversation" }).click();
+    await expect(tray.getByText("Speaking…")).toBeVisible();
+    await expect(keeper).toHaveAttribute("data-activity", "speak");
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeInViewport();
+    await page.screenshot({
+      path: info.outputPath("camp-voice-" + width + ".png"),
+    });
+    await tray.getByRole("button", { name: "Interrupt" }).click();
+    await expect(tray.getByText("Listening…")).toBeVisible();
+    await expect(keeper).toHaveAttribute("data-activity", "listen");
+    await page.keyboard.press("Escape");
+    await expect(tray).toHaveCount(0);
+    await expect(composer).toBeFocused();
+    await expect(keeper).toHaveAttribute("data-activity", "rest");
+    await expect(
+      page
+        .locator("main")
+        .getByText("tell me a story", { exact: true })
+        .first(),
+    ).toBeVisible();
+  });
+}
+
 test("voice starts before the reply finishes", async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem("slowSpeech", "yes");

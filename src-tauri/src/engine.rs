@@ -428,8 +428,12 @@ async fn fit_history(
 ) -> Result<usize, String> {
     let mut dropped = 0;
     let limit = settings.runtime.context as usize;
+    // Route and prompt-revision requests may override the chat token count.
+    let reserve = body["max_tokens"]
+        .as_u64()
+        .unwrap_or(u64::from(settings.max_tokens)) as usize;
     while let Some(size) = prompt_size(server, body).await {
-        if size + settings.max_tokens as usize <= limit {
+        if size + reserve <= limit {
             break;
         }
         let messages = body["messages"]
@@ -448,7 +452,7 @@ async fn fit_history(
         }
         // Remove whole exchanges, preserving the system and current user messages.
         let pairs = (messages.len() - 2) / 2;
-        let count = (pairs * (size + settings.max_tokens as usize - limit))
+        let count = (pairs * (size + reserve - limit))
             .div_ceil(size)
             .clamp(1, pairs);
         messages.drain(1..1 + count * 2);
@@ -575,15 +579,7 @@ pub async fn reply(
     during: Option<bool>,
 ) -> Result<Option<Completion>, String> {
     request.settings.check()?;
-    let mut runtime = request.settings.runtime;
-    // Keep an explicit idle preference. Release default models sooner on small machines.
-    if runtime.idle == Runtime::default().idle {
-        let mut sys = sysinfo::System::new();
-        sys.refresh_memory();
-        if sys.total_memory() <= 8 * (1 << 30) {
-            runtime.idle = 60;
-        }
-    }
+    let runtime = request.settings.runtime;
     let during = during.unwrap_or(false);
     let mut cancel = if during {
         engine.stop_during.subscribe()
@@ -638,11 +634,61 @@ pub async fn reply(
             };
             if restart{
                 if let Some(mut old)=guard.take(){let _=old.child.kill().await;}
-                *guard=Some(launch(&model,projector.as_deref(),None,runtime).await?);
+                *guard=Some(launch_chat(&model,projector.as_deref(),runtime).await?);
             }
             generate(guard.as_ref().unwrap(),request,model.thinking,|s|{let _=tokens.send(s);}).await.map(Some)
         }=>res
     }
+}
+// Keep the requested runtime as the cache key. The effective schedule can
+// depend on free memory at launch, which fluctuates as the model loads.
+// Rechecking it during follow-ups would continuously restart the server.
+fn schedule(mut runtime: Runtime, total: u64, free: u64, weights: u64) -> Runtime {
+    const GIB: u64 = 1 << 30;
+    if (1..=8 * GIB).contains(&total) && runtime.idle == Runtime::default().idle {
+        runtime.idle = if weights >= 2 * GIB || free < GIB {
+            30
+        } else {
+            60
+        };
+    }
+    runtime
+}
+fn cpu_retry(requested: Runtime, total: u64, error: &str) -> bool {
+    requested.gpu_layers.is_none()
+        && (1..=8 * (1 << 30)).contains(&total)
+        && error.starts_with("llama-server stopped during startup.")
+}
+
+async fn launch_chat(
+    model: &Model,
+    projector: Option<&std::path::Path>,
+    requested: Runtime,
+) -> Result<Server, String> {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    let total = sys.total_memory();
+    let effective = schedule(requested, total, sys.available_memory(), model.size);
+    let mut server = match launch(model, projector, None, effective).await {
+        Ok(s) => s,
+        // The first process has already exited. Only retry before any prompt
+        // is sent. Never override an explicit GPU setting or replay a turn.
+        Err(err) if cpu_retry(requested, total, &err) => {
+            launch(
+                model,
+                projector,
+                None,
+                Runtime {
+                    gpu_layers: Some(0),
+                    ..effective
+                },
+            )
+            .await?
+        }
+        Err(err) => return Err(err),
+    };
+    server.runtime = requested;
+    Ok(server)
 }
 // Limit concurrent inference to modest text models. Leave space for the
 // diffusion process to grow after loading its weights and for the OS.
@@ -703,6 +749,26 @@ pub async fn example(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn small_device_schedule_preserves_manual_settings() {
+        let g = 1u64 << 30;
+        let runtime = Runtime::default();
+        assert_eq!(schedule(runtime, 8 * g, 3 * g, g).idle, 60);
+        assert_eq!(schedule(runtime, 8 * g, 3 * g, 3 * g).idle, 30);
+        assert_eq!(schedule(runtime, 8 * g, g / 2, g).idle, 30);
+        let explicit = Runtime {
+            idle: 300,
+            gpu_layers: Some(12),
+            ..runtime
+        };
+        assert_eq!(schedule(explicit, 8 * g, g / 2, 3 * g), explicit);
+        assert_eq!(schedule(runtime, 16 * g, g / 2, 3 * g), runtime);
+        let stop = "llama-server stopped during startup.";
+        assert!(cpu_retry(runtime, 8 * g, stop));
+        assert!(!cpu_retry(explicit, 8 * g, stop));
+        assert!(!cpu_retry(runtime, 16 * g, stop));
+        assert!(!cpu_retry(runtime, 8 * g, "Connection lost"));
+    }
     #[test]
     fn concurrent_chat_preserves_headroom() {
         let g = 1 << 30;

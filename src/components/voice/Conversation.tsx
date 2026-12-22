@@ -1,10 +1,10 @@
-import Hearth from "../shared/Hearth";
+import Hearth, { type Activity } from "../shared/Hearth";
 import { useRef, useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { AudioLines, Mic, Volume2, Square } from "lucide-react";
+import { AudioLines, Mic, Volume2, Square, X } from "lucide-react";
 import Sheet from "../shared/Sheet";
 import { speechFlow } from "../../lib/utils/speechFlow";
-import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
+import { ACTION, BUTTON, CHECKBOX, ICON } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
 
@@ -25,7 +25,11 @@ export default function Conversation({
   close,
   setup,
   problem,
+  inline = false,
+  onActivity,
 }: {
+  inline?: boolean;
+  onActivity?: (pose: Activity | null) => void;
   voice: Voice;
   ask: (
     words: string,
@@ -53,6 +57,18 @@ export default function Conversation({
     voice.status.data?.whisper &&
     voice.status.data.model &&
     voice.status.data.playback;
+  const pose: Activity =
+    phase === "ready"
+      ? "rest"
+      : phase === "recording"
+        ? "listen"
+        : phase === "speaking"
+          ? "speak"
+          : "think";
+  useEffect(() => {
+    onActivity?.(pose);
+  }, [onActivity, pose]);
+  useEffect(() => () => onActivity?.(null), [onActivity]);
   function change(p: Phase) {
     current.current = p;
     set(p);
@@ -70,9 +86,17 @@ export default function Conversation({
         close();
       }
     }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        leave();
+      }
+    }
+    if (inline) document.addEventListener("keydown", escape);
     document.addEventListener("visibilitychange", hide);
     return () => {
       document.removeEventListener("visibilitychange", hide);
+      document.removeEventListener("keydown", escape);
       end();
     };
   }, []);
@@ -83,9 +107,11 @@ export default function Conversation({
     voice.clear();
     const session = crypto.randomUUID();
     const warm = voice.speaker.startsWith("kokoro:");
-    const listen = (stream?: string) => {
+    let recording = 0;
+    const listen = async (stream?: string) => {
+      const turn = ++recording;
       const notify = new Channel<Phase>((p) => {
-        if (!running.current) return;
+        if (!running.current || turn !== recording) return;
         if (warm && stream && p === "recording")
           void invoke("voice_session", { session, open: true }).catch(() => {});
         if (
@@ -97,19 +123,23 @@ export default function Conversation({
           cut.current();
         change(p);
       });
-      return invoke<string | null>("dictate", {
-        automatic: true,
-        lang: voice.lang,
-        notify,
-        reply: stream
-          ? {
-              stream,
-              text: "",
-              speed: voice.speed,
-              speaker: voice.speaker || null,
-            }
-          : null,
-      });
+      try {
+        return await invoke<string | null>("dictate", {
+          automatic: true,
+          lang: voice.lang,
+          notify,
+          reply: stream
+            ? {
+                stream,
+                text: "",
+                speed: voice.speed,
+                speaker: voice.speaker || null,
+              }
+            : null,
+        });
+      } finally {
+        recording++;
+      }
     };
     try {
       let captured: string | null = null;
@@ -121,8 +151,10 @@ export default function Conversation({
         const text: string | null = captured || (await listen());
         captured = null;
         if (!running.current || !text) break;
-        show(text);
-        answer("");
+        if (!inline) {
+          show(text);
+          answer("");
+        }
         if (/^\s*(end voice chat|stop listening)[.!?]*\s*$/i.test(text)) break;
         change("thinking");
         let content = "";
@@ -130,7 +162,7 @@ export default function Conversation({
         let interrupted = false;
         const flow = speechFlow(
           async (stream) => {
-            if (!running.current) return;
+            if (!running.current || interrupted) return;
             change("speaking");
             if (overlap) captured = await listen(stream);
             else await voice.speak.mutateAsync({ stream, text: "", index: -1 });
@@ -148,8 +180,10 @@ export default function Conversation({
         try {
           const chat = await latest.current(text, (chunk) => {
             if (!running.current || interrupted) return;
-            content += chunk;
-            answer(content);
+            if (!inline) {
+              content += chunk;
+              answer(content);
+            }
             flow.push(chunk);
           });
           generating.current = false;
@@ -164,7 +198,7 @@ export default function Conversation({
           throw e;
         }
         await flow.finish(!running.current || interrupted);
-        if (playbackError) throw playbackError;
+        if (playbackError && !interrupted) throw playbackError;
         if (!overlap) await new Promise((resolve) => setTimeout(resolve, 300));
       }
     } catch (e) {
@@ -181,109 +215,131 @@ export default function Conversation({
     end();
     close();
   }
-  return (
+  const content = (
+    <div className={inline ? "space-y-2 text-sm" : "space-y-4 text-sm"}>
+      {!inline && (
+        <div className="work-scene">
+          <Hearth compact activity={pose} />
+        </div>
+      )}
+      <div
+        className={
+          inline
+            ? "flex flex-wrap items-center justify-between gap-2"
+            : "space-y-4"
+        }
+      >
+        <div role="status" className="flex items-center gap-2 text-ember">
+          {phase === "recording" ? (
+            <Mic size={20} />
+          ) : phase === "speaking" ? (
+            <Volume2 size={20} />
+          ) : (
+            <AudioLines size={20} />
+          )}
+          {phase === "speaking" && overlap
+            ? "Speaking · Mic on"
+            : labels[phase]}
+        </div>
+        {phase === "ready" && ready && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={overlap}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setOverlap(enabled);
+                localStorage.setItem("voice.overlap", enabled ? "yes" : "no");
+              }}
+            />
+            Talk over replies
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {phase !== "ready" ? (
+            <>
+              <button autoFocus={inline} className={ACTION} onClick={leave}>
+                <Square size={15} />
+                End
+              </button>
+              {(phase === "speaking" || phase === "thinking") && (
+                <button
+                  className={BUTTON + " text-ember min-h-control"}
+                  onClick={() => {
+                    cut.current();
+                    voice.cancel();
+                  }}
+                >
+                  Interrupt
+                </button>
+              )}
+              {phase === "recording" && (
+                <button
+                  className={BUTTON + " text-ember min-h-control"}
+                  onClick={voice.finish}
+                >
+                  Send now
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {ready ? (
+                <button autoFocus={inline} className={ACTION} onClick={start}>
+                  Start conversation
+                </button>
+              ) : (
+                <button autoFocus={inline} className={ACTION} onClick={setup}>
+                  Set up Voice
+                </button>
+              )}
+              {inline && (
+                <button
+                  className={ICON}
+                  onClick={leave}
+                  aria-label="Close voice chat"
+                  title="Close voice chat (Esc)"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {heard && <p className="wrap-anywhere text-muted">{heard}</p>}
+      {reply && <p className="max-h-44 overflow-auto wrap-anywhere">{reply}</p>}
+      {(error || problem) && (
+        <p role="alert" className="text-danger">
+          {error || problem}
+        </p>
+      )}
+      {ready && (
+        <p className="text-caption text-muted">
+          {phase === "ready"
+            ? overlap
+              ? "Mic stays on during replies. Use headphones to prevent echoes."
+              : "Pause to send. Your mic switches off during replies."
+            : "Say “stop listening” on your turn or press Esc to end."}
+        </p>
+      )}
+    </div>
+  );
+  return inline ? (
+    <section
+      aria-label="Voice chat"
+      className="relative mx-auto mt-auto mb-3 max-h-[45%] w-[calc(100%_-_2rem)] max-w-3xl shrink-0 overflow-auto rounded-3xl border border-[var(--glass-edge)] bg-[var(--glass)] p-4 text-sm shadow-lg"
+    >
+      {content}
+    </section>
+  ) : (
     <Sheet
       title="Voice chat"
       description="Pause after speaking to send your words to this chat."
       close={leave}
     >
-      <div className="space-y-4 text-sm">
-        <div className="work-scene">
-          <Hearth
-            compact
-            activity={
-              phase === "ready"
-                ? "rest"
-                : phase === "recording"
-                  ? "listen"
-                  : phase === "speaking"
-                    ? "speak"
-                    : "think"
-            }
-          />
-        </div>
-        <div role="status" className="flex items-center gap-3 text-ember">
-          {phase === "recording" ? (
-            <Mic size={22} />
-          ) : phase === "speaking" ? (
-            <Volume2 size={22} />
-          ) : (
-            <AudioLines size={22} />
-          )}{" "}
-          {phase === "speaking" && overlap
-            ? "Speaking · Mic on"
-            : labels[phase]}
-        </div>
-        {phase === "ready" && (
-          <div>
-            <label className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                className={CHECKBOX}
-                checked={overlap}
-                onChange={(event) => {
-                  const enabled = event.target.checked;
-                  setOverlap(enabled);
-                  localStorage.setItem("voice.overlap", enabled ? "yes" : "no");
-                }}
-              />
-              Talk over replies
-            </label>
-            <p className="mt-1 text-caption text-muted">
-              The microphone stays on while the Keeper speaks. Use headphones so
-              the reply won’t interrupt itself.
-            </p>
-          </div>
-        )}
-        {heard && <p className="wrap-anywhere text-muted">{heard}</p>}
-        {reply && (
-          <p className="max-h-44 overflow-auto wrap-anywhere">{reply}</p>
-        )}
-        {(error || problem) && (
-          <p role="alert" className="text-danger">
-            {error || problem}
-          </p>
-        )}
-        {!ready ? (
-          <button className={ACTION} onClick={setup}>
-            Set up Voice
-          </button>
-        ) : phase === "ready" ? (
-          <button className={ACTION} onClick={start}>
-            Start conversation
-          </button>
-        ) : (
-          <div className="flex items-center gap-4">
-            <button className={ACTION} onClick={leave}>
-              <Square size={15} />
-              End
-            </button>
-            {phase === "speaking" && (
-              <button
-                className={BUTTON + " text-ember min-h-control"}
-                onClick={() => {
-                  cut.current();
-                  voice.cancel();
-                }}
-              >
-                Interrupt
-              </button>
-            )}
-            {phase === "recording" && (
-              <button
-                className={BUTTON + " text-ember min-h-control"}
-                onClick={voice.finish}
-              >
-                Send now
-              </button>
-            )}
-          </div>
-        )}
-        <p className="text-caption text-muted">
-          Say “stop listening” during your turn or press Escape to end. Try
-          asking for a two-sentence story about a lost key.
-        </p>
-      </div>
+      {content}
     </Sheet>
   );
 }

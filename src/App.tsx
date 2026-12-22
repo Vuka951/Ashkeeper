@@ -262,6 +262,9 @@ export default function App() {
     ].includes(panel ?? "");
   const [rendering, setRendering] = useState(false);
   const [craft, work] = useState<Activity>("think");
+  const voiceTray = camp && panel === "conversation" && !!model;
+  const [conversationActivity, setConversationActivity] =
+    useState<Activity | null>(null);
   const sceneActive = !!(chat.active || inline || clarification || visual);
   const activity: Activity = voice.dictate.isPending
     ? voice.phase === "transcribing"
@@ -302,6 +305,7 @@ export default function App() {
     chat.temporary,
   );
   const blocked =
+    voiceTray ||
     inline ||
     chat.retrying ||
     chat.fork.isPending ||
@@ -681,7 +685,12 @@ export default function App() {
           return;
         let choice: Selection;
         try {
-          choice = decide(answer, routingText, history);
+          choice = decide(
+            answer,
+            request,
+            history,
+            !!((useAttachment || autoReference) && chat.file?.images?.length),
+          );
         } catch (e) {
           if (attempt) throw e;
           repair =
@@ -718,16 +727,18 @@ export default function App() {
             return;
           }
           if (photo) {
-            const task = choice.tasks.find((t) => t.type === "image");
-            if (!task) {
+            const targets = choice.tasks.filter((t) => t.type === "image");
+            if (!targets.length) {
               chat.setError("Ask for an image variation to use this picture.");
               return;
             }
-            task.edit = true;
-            task.imageId = photo.id;
-            task.additionalImageIds = chat.file.images
-              ?.slice(1, 4)
-              .map((im) => im.id);
+            for (const task of targets) {
+              task.edit = true;
+              task.imageId = photo.id;
+              task.additionalImageIds = chat.file.images
+                ?.slice(1, 4)
+                .map((im) => im.id);
+            }
           } else {
             const brief = attachmentText(chat.file, chat.text).slice(0, 1800);
             for (const t of choice.tasks)
@@ -767,7 +778,7 @@ export default function App() {
         if (choice?.kind === "map" && choice.design) {
           const basic = choice;
           try {
-            choice = await designLayout(planner.id, chat.text, basic);
+            choice = await designLayout(planner.id, request, basic);
           } catch {
             choice = basic;
           }
@@ -1071,7 +1082,8 @@ export default function App() {
     setRevision(undefined);
     setReview(undefined);
     setPanel(null);
-    input.current?.focus();
+    if (voiceTray) requestAnimationFrame(() => input.current?.focus());
+    else input.current?.focus();
   }
   const install = useModelInstall((id) => {
     select(id);
@@ -1350,7 +1362,7 @@ export default function App() {
     <ProjectContext.Provider value={project}>
       <Suspense fallback={<p role="status">Opening…</p>}>
         <AppFrame chat={chat}>
-          <div className="contents" inert={inline}>
+          <div className="contents" inert={inline || voiceTray}>
             <Sidebar
               open={open && !focus}
               collapse={() => setOpen(false)}
@@ -1464,7 +1476,7 @@ export default function App() {
           >
             {camp && !home && (
               <Camp
-                activity={activity}
+                activity={conversationActivity ?? activity}
                 day={weather.day}
                 rain={weather.rain}
                 hidden={weather.hidden}
@@ -1486,7 +1498,7 @@ export default function App() {
               </button>
             ) : (
               <header
-                inert={inline}
+                inert={inline || voiceTray}
                 className="flex h-16 shrink-0 items-center gap-1 px-4"
               >
                 {!open && (
@@ -1839,21 +1851,62 @@ export default function App() {
                 </MessageList>
               </Suspense>
             )}
+            {panel === "conversation" && model && (
+              <Suspense
+                fallback={
+                  <p
+                    role="status"
+                    className="mx-auto mt-auto mb-4 rounded-xl bg-raised p-3"
+                  >
+                    Opening voice chat…
+                  </p>
+                }
+              >
+                <Conversation
+                  inline={voiceTray}
+                  onActivity={setConversationActivity}
+                  voice={voice}
+                  close={close}
+                  setup={() => setPanel("voice")}
+                  stop={chat.stop}
+                  problem={chat.error}
+                  ask={(spoken, onToken) => {
+                    if (
+                      project?.shelves.length &&
+                      chat.inherit &&
+                      !chat.file &&
+                      (sources.isPending || sources.error || !defaults.length)
+                    )
+                      throw Error(
+                        "Check your project documents in Library first.",
+                      );
+                    return chat.send.mutateAsync({
+                      model,
+                      thinking,
+                      spoken,
+                      onToken,
+                    });
+                  }}
+                />
+              </Suspense>
+            )}
             <div
               data-composer-area=""
-              hidden={inline && !composingDuring}
+              hidden={voiceTray || (inline && !composingDuring)}
               className={
-                inline
-                  ? composingDuring
-                    ? "max-h-[48%] overflow-auto px-6 py-3"
-                    : "hidden"
-                  : visual
-                    ? chat.active || clarification
-                      ? "max-h-[85%] overflow-auto px-6 py-3"
-                      : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
-                    : chat.active || clarification
-                      ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
-                      : "fireside flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-10 [@media(max-height:600px)]:pb-3"
+                voiceTray
+                  ? "hidden"
+                  : inline
+                    ? composingDuring
+                      ? "max-h-[48%] overflow-auto px-6 py-3"
+                      : "hidden"
+                    : visual
+                      ? chat.active || clarification
+                        ? "max-h-[85%] overflow-auto px-6 py-3"
+                        : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
+                      : chat.active || clarification
+                        ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
+                        : "fireside flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-10 [@media(max-height:600px)]:pb-3"
               }
             >
               <div
@@ -2289,32 +2342,6 @@ export default function App() {
               <Settings news={panel === "news"} close={close} open={setPanel} />
             )}
             {panel === "guide" && <Guide close={close} />}
-            {panel === "conversation" && model && (
-              <Conversation
-                voice={voice}
-                close={close}
-                setup={() => setPanel("voice")}
-                stop={chat.stop}
-                problem={chat.error}
-                ask={(spoken, onToken) => {
-                  if (
-                    project?.shelves.length &&
-                    chat.inherit &&
-                    !chat.file &&
-                    (sources.isPending || sources.error || !defaults.length)
-                  )
-                    throw Error(
-                      "Check your project documents in Library first.",
-                    );
-                  return chat.send.mutateAsync({
-                    model,
-                    thinking,
-                    spoken,
-                    onToken,
-                  });
-                }}
-              />
-            )}
             {panel === "workspace" && project && (
               <WorkspaceDock>
                 <Workspace

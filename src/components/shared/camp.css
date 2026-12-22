@@ -299,6 +299,13 @@ main[data-view="fireside"] {
   }
 }
 @container camp (width < 550px) {
+  main[data-view="fireside"] :is([data-routing], [data-speaking]) {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
   main[data-view="fireside"] [data-transcript] {
     margin-left: 0;
   }

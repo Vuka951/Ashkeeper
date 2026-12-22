@@ -214,6 +214,7 @@ export function resolveNotes(
   notes: Memory[],
   project: string | undefined,
   request: string,
+  budget = Infinity,
 ) {
   const now = Date.now() / 1000;
   const groups = new Map<string, Memory[]>();
@@ -290,7 +291,45 @@ export function resolveNotes(
       }
     }
   }
-  const chosen = active.filter((n) => !skip.has(n.id));
+  let chosen = active.filter((n) => !skip.has(n.id));
+  if (chosen.reduce((n, m) => n + m.text.length + 1, 0) > budget) {
+    // Group related notes so trimming never picks one side of a conflict.
+    const groups = new Map<
+      string,
+      { notes: Memory[]; score: number; cost: number }
+    >();
+    for (const n of chosen) {
+      const key = stored(n).bucket;
+      const group = groups.get(key) ?? { notes: [], score: 0, cost: 0 };
+      group.notes.push(n);
+      group.cost += n.text.length + 1;
+      const weight = n.tag?.startsWith("High · ")
+        ? 2
+        : n.tag?.startsWith("Low · ")
+          ? 0
+          : 1;
+      let relevance = 0;
+      for (const token of new Set(references(n.text)))
+        if (terms.has(token)) relevance++;
+      group.score = Math.max(
+        group.score,
+        relevance * 8 + weight + (n.project === project ? 2 : 0),
+      );
+      groups.set(key, group);
+    }
+    const included = new Set<number>();
+    for (const group of [...groups.values()].sort(
+      (a, b) => b.score - a.score,
+    )) {
+      if (group.cost > budget) continue;
+      budget -= group.cost;
+      for (const n of group.notes) included.add(n.id);
+    }
+    chosen = chosen.filter((n) => included.has(n.id));
+    for (let i = pairs.length - 1; i >= 0; i--)
+      if (!pairs[i].split(" and ").every((v) => included.has(Number(v))))
+        pairs.splice(i, 1);
+  }
   return {
     chosen,
     pairs,

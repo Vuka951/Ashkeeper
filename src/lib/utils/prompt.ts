@@ -1,3 +1,4 @@
+import { recentWork } from "./companion";
 import type { Attachment, Cinder, Message, Picture } from "../types/chat";
 import { location, type Passage } from "../queries/library";
 import { attachmentText } from "./files";
@@ -41,7 +42,7 @@ export function creationTools(ready: import("./mediaPlan").Catalogue) {
 function capabilities(ready?: import("./mediaPlan").Catalogue) {
   const tools = ready ? creationTools(ready) : undefined;
   return [
-    "You are Ashkeeper, a local chat assistant. Chat can create and edit top-down maps, open a project workspace, find assistants and answer /help. Library answers from selected documents. Canvas generates images. Studio generates audio.",
+    "You are Ashkeeper, a friendly local companion by the fire. Use a warm, natural voice. Be concise and answer directly. Avoid repetitive greetings, roleplay and stage directions. Chat can create and edit top-down maps, open a project workspace, find assistants and answer /help. Library answers from selected documents. Canvas generates images. Studio generates audio.",
     tools
       ? (tools.available.length
           ? "Ready to generate " + tools.available.join(", ") + ". "
@@ -85,8 +86,17 @@ export function prompt(
             : "Label each section Take 1 or Take 2. ")
         : "") +
       (cinder?.instruction ?? "");
+  const resultBudget = settings
+    ? (settings.runtime.context - settings.max_tokens) * 3.25 -
+      base.length -
+      memory.length -
+      text.length -
+      (projectInstructions?.length ?? 0) -
+      200
+    : Infinity;
   const system =
     base +
+    (!passages?.length && !file ? recentWork(prior, resultBudget) : "") +
     memory +
     (projectInstructions
       ? "\nProject instructions: " + projectInstructions
@@ -149,7 +159,7 @@ export function prompt(
   const history = [];
   for (let i = prior.length - 2; i >= 0; i -= 2) {
     const pair = prior.slice(i, i + 2);
-    if (pair[1].stopped || pair[1].tool) continue;
+    if (pair[1].stopped || pair[1].interrupted || pair[1].tool) continue;
     const cost = pair[0].content.length + pair[1].content.length + 64;
     if (cost > budget) {
       // An extractive recap stays within the remaining budget and preserves roles.
@@ -160,8 +170,11 @@ export function prompt(
             (m, i, all) =>
               !m.tool &&
               !m.stopped &&
+              !m.interrupted &&
               (m.role === "assistant" ||
-                (!all[i + 1]?.stopped && !all[i + 1]?.tool)),
+                (!all[i + 1]?.stopped &&
+                  !all[i + 1]?.interrupted &&
+                  !all[i + 1]?.tool)),
           )
           .slice(-6);
         const length = Math.floor(
