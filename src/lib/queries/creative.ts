@@ -36,7 +36,7 @@ export async function runTask(
   context: string,
   reference?: () => Promise<string | undefined>,
 ): Promise<Output> {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+  const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   const prompt = t.prompt.trim();
   if (!prompt) throw Error("Give this step a prompt.");
   if (t.type === "project") {
@@ -153,6 +153,8 @@ export async function runTask(
         request,
         lyrics: t.lyrics,
         language: t.language ?? "en",
+        tempo: t.tempo,
+        key: t.key,
       })
     : await renderTake(request);
   if (!take) throw Error("Audio cancelled.");
@@ -174,6 +176,9 @@ export async function runTask(
       prompt,
       seed,
       lyrics: song ? t.lyrics : undefined,
+      tempo: t.tempo,
+      key: t.key,
+      language: t.language,
     },
   };
 }

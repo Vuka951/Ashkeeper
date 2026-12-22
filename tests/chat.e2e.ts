@@ -4821,6 +4821,10 @@ for (const width of [580, 1440]) {
     ).toHaveCount(0);
     await send("Generate a song with vocals about caves. Lyrics: Walk with me");
     await checkFormControls(d);
+    await d.getByText("Generation settings", { exact: true }).click();
+    await d.getByLabel("Tempo (BPM)").fill("90");
+    await d.getByLabel("Musical key").selectOption("G minor");
+    await checkFormControls(d);
     await d.getByRole("textbox", { name: "Lyrics", exact: true }).focus();
     await checkFormControls(d);
     await expect(
@@ -4829,10 +4833,17 @@ for (const width of [580, 1440]) {
     await d.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByLabel("Generated audio").last()).toBeVisible();
     await expect(page.getByText(/Save lyrics SRT/)).toBeVisible();
+    await page.getByText("Trim and export", { exact: true }).last().click();
+    await checkFormControls(d);
+    await d.getByLabel("Output format").focus();
+    await checkFormControls(d);
+    await d.getByRole("button", { name: "Close", exact: true }).click();
+
     await send(
       "Generate an image of a forest and then compose 10 seconds of music and generate a sound effect of thunder",
     );
     await expect(d.getByText("Review plan")).toBeVisible();
+    await d.getByLabel("Arrange tracks as a Studio soundscape").check();
     await d.getByRole("button", { name: "Run plan" }).click();
     await expect(
       page.getByRole("img", { name: /Generate an image of a forest/ }),

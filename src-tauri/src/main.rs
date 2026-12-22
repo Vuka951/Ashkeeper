@@ -120,6 +120,7 @@ fn main() {
             studio::studio_install,
             studio::song_ready,
             studio::sing,
+            studio::export_audio,
             studio::studio_render,
             studio::studio_save,
             studio::studio_history,

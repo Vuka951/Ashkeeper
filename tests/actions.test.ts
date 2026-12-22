@@ -192,3 +192,39 @@ test("Stairs connect floors while rendering only local corridors", () => {
     "Stairs 1 is unreachable from the entrance.",
   );
 });
+
+test("Model-directed audio edits preserve lyrics and use the new tempo", () => {
+  const selected = decide(
+    JSON.stringify({
+      steps: [{ tool: "editAudio", args: "slow violin", seconds: 0 }],
+    }),
+    "Try 70 bpm",
+    [
+      {
+        role: "assistant",
+        content: "",
+        media: {
+          id: 5,
+          prompt: "Folk",
+          seed: 15,
+          kind: "audio",
+          lyrics: "Sing",
+        },
+        audio: [
+          {
+            id: 5,
+            prompt: "Folk",
+            seconds: 42,
+            analysis: "",
+            kind: "music",
+            seed: 15,
+          },
+        ],
+      },
+    ],
+  );
+  expect(selected).toMatchObject({
+    kind: "plan",
+    tasks: [{ type: "song", lyrics: "Sing", tempo: 70, seconds: 42 }],
+  });
+});

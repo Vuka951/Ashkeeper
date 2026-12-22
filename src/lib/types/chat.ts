@@ -26,6 +26,9 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  tempo?: number;
+  key?: string;
+  language?: string;
   lyrics?: string;
   kind: "audio" | "image";
   id: number;

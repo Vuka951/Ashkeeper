@@ -897,6 +897,55 @@ export default function App() {
             )}
             {chat.active && (
               <MessageList
+                playAction={(message, action) => {
+                  if (blocked) return;
+                  const t = message.audio![0],
+                    m = message.media!;
+                  if (action === "studio") {
+                    nav.sound({
+                      ...t,
+                      elapsed: 0,
+                      created: message.timestamp ?? Date.now(),
+                    });
+                    return;
+                  }
+                  if (
+                    chat.text.trim() ||
+                    chat.file ||
+                    (!chat.temporary &&
+                      (pendingPlan.data ||
+                        pendingPlan.isPending ||
+                        pendingPlan.error))
+                  ) {
+                    chat.setError(
+                      "Finish your draft or paused plan before starting a variation.",
+                    );
+                    return;
+                  }
+                  const instrumental = action === "instrumental";
+                  const prompt = instrumental
+                    ? "Instrumental arrangement, no singing. " + m.prompt
+                    : m.prompt;
+                  chat.setText("Make a variation of " + m.prompt);
+                  dispatch({
+                    kind: "plan",
+                    tasks: [
+                      {
+                        type: instrumental
+                          ? "music"
+                          : m.lyrics
+                            ? "song"
+                            : t.kind,
+                        prompt,
+                        seconds: t.seconds,
+                        lyrics: instrumental ? undefined : m.lyrics,
+                        language: m.language,
+                        tempo: m.tempo,
+                        key: m.key,
+                      },
+                    ],
+                  });
+                }}
                 project={project?.id}
                 saveMap={(map) =>
                   chat.recordTool(

@@ -571,6 +571,8 @@ pub async fn sing(
     mut request: Request,
     lyrics: String,
     language: String,
+    tempo: Option<u32>,
+    key: Option<String>,
 ) -> Result<Option<Take>, String> {
     request.validate()?;
     if !(10..=120).contains(&request.seconds)
@@ -584,7 +586,18 @@ pub async fn sing(
     let exe = crate::engine::executable("ace-synth")
         .ok_or("Install the optional ACE-Step engine first.")?;
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let json = serde_json::json!({"caption":request.prompt,"lyrics":lyrics,"duration":request.seconds,"seed":request.seed,"lm_seed":request.seed,"bpm":110,"keyscale":"C major","timesignature":"4","vocal_language":language,"inference_steps":8,"shift":3.0,"guidance_scale":1.0,"output_format":"wav16","synth_model":"acestep-v15-turbo-Q4_K_M.gguf"});
+    let bpm = tempo.unwrap_or(110);
+    let scale = key.unwrap_or_else(|| "C major".into());
+    if !(40..=240).contains(&bpm)
+        || ![
+            "C major", "D major", "E major", "F major", "G major", "A major", "B major", "A minor",
+            "B minor", "C minor", "D minor", "E minor", "F minor", "G minor",
+        ]
+        .contains(&scale.as_str())
+    {
+        return Err("Choose a supported key and 40–240 BPM.".into());
+    }
+    let json = serde_json::json!({"caption":request.prompt,"lyrics":lyrics,"duration":request.seconds,"seed":request.seed,"lm_seed":request.seed,"bpm":bpm,"keyscale":scale,"timesignature":"4","vocal_language":language,"inference_steps":8,"shift":3.0,"guidance_scale":1.0,"output_format":"wav16","synth_model":"acestep-v15-turbo-Q4_K_M.gguf"});
     std::fs::write(dir.path().join("song.json"), json.to_string()).map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     let wav = engine
@@ -666,4 +679,177 @@ fn accepts_ace_pcm() {
     wav[40..44].copy_from_slice(&192000u32.to_le_bytes());
     assert_eq!(studio_pcm(&wav, 1).unwrap().len(), 176444);
     assert!(studio_pcm(&wav[..45], 1).is_err());
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AudioExport {
+    id: i64,
+    chat: Option<String>,
+    format: String,
+    start: f64,
+    end: f64,
+    repeats: u32,
+    fade: bool,
+    normalize: bool,
+    denoise: bool,
+    trim: bool,
+    speed: f64,
+}
+impl AudioExport {
+    fn check(&self) -> Result<(), String> {
+        if !matches!(
+            self.format.as_str(),
+            "wav" | "mp3" | "flac" | "m4a" | "ogg" | "srt"
+        ) || !self.start.is_finite()
+            || !self.end.is_finite()
+            || self.start < 0.
+            || self.end > 360.
+            || self.end - self.start < 0.1
+            || !(0.5..=2.).contains(&self.speed)
+            || !(1..=100).contains(&self.repeats)
+            || (self.end - self.start) * self.repeats as f64 / self.speed > 3600.
+        {
+            return Err("Check the range and keep exports under one hour.".into());
+        }
+        Ok(())
+    }
+}
+async fn run_audio(command: &mut Command) -> Result<(), String> {
+    let status = tokio::time::timeout(
+        Duration::from_secs(600),
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .status(),
+    )
+    .await
+    .map_err(|_| "Audio processing timed out.")?
+    .map_err(|e| format!("Check your local FFmpeg or Whisper installation. {e}"))?;
+    if !status.success() {
+        return Err("Audio processing failed. Check codec support and disk space.".into());
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn export_audio(store: State<'_, Store>, options: AudioExport) -> Result<bool, String> {
+    let o = options;
+    o.check()?;
+    let clip: Vec<u8> = if let Some(ref chat) = o.chat {
+        store
+            .open()?
+            .query_row(
+                "SELECT wav FROM chat_audio WHERE chat=?1 AND id=?2",
+                rusqlite::params![chat, o.id],
+                |r| r.get(0),
+            )
+            .map_err(|_| "Chat recording unavailable")?
+    } else {
+        read_take(&store, o.id)?
+    };
+    if !clip.starts_with(b"RIFF") || clip.get(8..16) != Some(b"WAVEfmt ") {
+        return Err("Expected a Studio recording".into());
+    }
+    let ext = &o.format;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name(format!("Ashkeeper.{ext}"))
+        .add_filter(ext, [ext.as_str()].as_slice())
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    if file.path().extension().is_none_or(|v| v != ext.as_str()) {
+        return Err(format!("Save with a .{ext} extension."));
+    }
+    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let input = tmp.path().join("input.wav");
+    let output = tmp.path().join(format!("result.{ext}"));
+    std::fs::write(&input, clip).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    let bin = if Path::new("/opt/homebrew/bin/ffmpeg").exists() {
+        "/opt/homebrew/bin/ffmpeg"
+    } else {
+        "/usr/local/bin/ffmpeg"
+    };
+    #[cfg(not(target_os = "macos"))]
+    let bin = "ffmpeg";
+    let speech = ext == "srt";
+    let mut filters = vec![format!(
+        "atrim=start={}:end={},asetpts=PTS-STARTPTS",
+        o.start, o.end
+    )];
+    if o.denoise {
+        filters.push("afftdn=nf=-28".into())
+    }
+    if o.trim {
+        filters.push("silenceremove=start_periods=1:start_threshold=-48dB:stop_periods=-1:stop_duration=0.6:stop_threshold=-48dB".into())
+    }
+    filters.push(format!("atempo={}", o.speed));
+    if o.normalize {
+        filters.push("loudnorm=I=-16:TP=-1.5:LRA=11".into())
+    }
+    if o.fade {
+        let d = (o.end - o.start) / o.speed;
+        let f = (d / 3.).min(1.5);
+        filters.push(format!("afade=in:d={f},afade=out:st={}:d={f}", d - f))
+    }
+    let processed = tmp.path().join("processed.wav");
+    run_audio(
+        Command::new(bin)
+            .args(["-nostdin", "-protocol_whitelist", "file", "-f", "wav", "-i"])
+            .arg(input)
+            .args([
+                "-af",
+                &filters.join(","),
+                "-ar",
+                if speech { "16000" } else { "44100" },
+                "-ac",
+                if speech { "1" } else { "2" },
+            ])
+            .arg(&processed),
+    )
+    .await?;
+    if speech {
+        let model = store.0.join("models").join(crate::voice::FILE);
+        if !model.is_file() {
+            return Err("Install Whisper in Voice first.".into());
+        }
+        run_audio(
+            Command::new(crate::engine::executable("whisper-cli").ok_or("Whisper engine missing")?)
+                .arg("-m")
+                .arg(model)
+                .args(["-l", "auto", "-osrt", "-of"])
+                .arg(tmp.path().join("result"))
+                .arg("-f")
+                .arg(processed),
+        )
+        .await?;
+    } else {
+        let mut encode = Command::new(bin);
+        encode
+            .args([
+                "-nostdin",
+                "-stream_loop",
+                &(o.repeats - 1).to_string(),
+                "-i",
+            ])
+            .arg(processed);
+        if ext == "ogg" {
+            encode.args(["-c:a", "vorbis", "-strict", "experimental"]);
+        }
+        run_audio(encode.arg(&output)).await?;
+    }
+    if std::fs::metadata(&output).map_err(|e| e.to_string())?.len() == 0 {
+        return Err(
+            "No output. Check your selected range and whether the recording contains speech."
+                .into(),
+        );
+    }
+    tokio::fs::copy(output, file.path())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
 }

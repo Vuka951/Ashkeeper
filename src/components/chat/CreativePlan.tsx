@@ -1,3 +1,6 @@
+import { clip } from "../../lib/utils/timeline";
+import { readWork } from "../../lib/queries/work";
+import { CHECKBOX } from "../../lib/constants/styles";
 import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stop } from "../../lib/queries/desktop";
@@ -33,6 +36,7 @@ export default function CreativePlan({
   close: () => void;
   finish: (results: Output[]) => void;
 }) {
+  const [mix, combine] = useState(false);
   const client = useQueryClient();
   const [list, set] = useState(tasks);
   const [completed, update] = useState<Output[]>(restored ?? []);
@@ -87,6 +91,25 @@ export default function CreativePlan({
         if (result.projectId)
           await client.invalidateQueries({ queryKey: ["projects"] });
       }
+      if (mix && scope !== undefined) {
+        const location = results[0]?.projectId ?? scope;
+        const mixes = await readWork<{ value: unknown[] }>(location, "mixes");
+        const sounds = results.flatMap((r) => r.audio ?? []);
+        const tracks = sounds.map((sound, i) => ({
+          ...clip(sound.id, sound.seconds),
+          gain: sound.kind === "music" ? 40 : 65,
+          start: sound.kind === "sfx" ? i * 2 : 0,
+          fadeIn: 0.25,
+          fadeOut: 0.4,
+        }));
+        if (tracks.length)
+          await writeWork(location, "mixes", {
+            value: [
+              { name: request.slice(0, 60), tracks },
+              ...(mixes?.value ?? []),
+            ],
+          });
+      }
       return results;
     },
     onSuccess: (results) => {
@@ -125,6 +148,11 @@ export default function CreativePlan({
     list.some(
       (t, i) =>
         !t.prompt.trim() ||
+        (t.seed !== undefined &&
+          (!Number.isInteger(t.seed) || t.seed < 0 || t.seed > 2147483647)) ||
+        (t.type === "song" &&
+          t.tempo !== undefined &&
+          (!Number.isInteger(t.tempo) || t.tempo < 40 || t.tempo > 240)) ||
         !Number.isInteger(t.seconds) ||
         t.seconds < 1 ||
         t.seconds > 120 ||
@@ -136,10 +164,24 @@ export default function CreativePlan({
   return (
     <Sheet
       title={list.length > 1 ? "Review plan" : "Generate in chat"}
-      description="Check the steps before running. Media goes to local history, including in temporary chats. Completed work is kept if you stop."
+      description="Variations generate a new performance. Media goes to local history, including in temporary chats. Completed work is kept if you stop."
       close={back}
     >
       <div className="space-y-4 text-sm">
+        {scope !== undefined &&
+          list.filter((t) => ["music", "sfx", "song"].includes(t.type)).length >
+            1 && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                checked={mix}
+                disabled={pending}
+                onChange={(e) => combine(e.target.checked)}
+              />
+              Arrange tracks as a Studio soundscape
+            </label>
+          )}
         {list.map((task, i) => (
           <fieldset
             key={i}
@@ -199,6 +241,67 @@ export default function CreativePlan({
                     />
                   </label>
                 </div>
+                <details>
+                  <summary className="cursor-pointer">
+                    Generation settings
+                  </summary>
+                  <label className="block">
+                    Audio seed
+                    <input
+                      className={LABELED_FIELD}
+                      type="number"
+                      placeholder="Random"
+                      min={0}
+                      max={2147483647}
+                      value={task.seed ?? ""}
+                      onChange={(e) =>
+                        change(i, {
+                          seed:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                  {task.type === "song" && (
+                    <>
+                      <label className="block">
+                        Tempo (BPM)
+                        <input
+                          className={LABELED_FIELD}
+                          type="number"
+                          min={40}
+                          max={240}
+                          value={task.tempo ?? 110}
+                          onChange={(e) =>
+                            change(i, { tempo: Number(e.target.value) })
+                          }
+                        />
+                      </label>
+                      <label className="block">
+                        Musical key
+                        <select
+                          className={LABELED_FIELD}
+                          value={task.key ?? "C major"}
+                          onChange={(e) => change(i, { key: e.target.value })}
+                        >
+                          {["major", "minor"].flatMap((mode) =>
+                            Array.from("CDEFGAB", (note) => (
+                              <option key={note + mode}>
+                                {note + " " + mode}
+                              </option>
+                            )),
+                          )}
+                        </select>
+                      </label>
+                      <p>
+                        Include genre, instruments, mood and voice in your
+                        prompt. Use [Verse], [Chorus] and [Bridge] in lyrics.
+                      </p>
+                    </>
+                  )}
+                </details>
                 {task.type === "song" && (
                   <>
                     <label className="block">

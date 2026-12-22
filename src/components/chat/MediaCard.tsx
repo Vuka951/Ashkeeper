@@ -1,3 +1,4 @@
+import AudioTools, { type PlayAction } from "./AudioTools";
 import { lyricSubtitles } from "../../lib/utils/plan";
 import { exportFile } from "../../lib/utils/export";
 import { useEffect, useRef, useState } from "react";
@@ -8,11 +9,13 @@ import type { Message } from "../../lib/types/chat";
 import Sheet from "../shared/Sheet";
 
 export default function MediaCard({
+  act,
   chat,
   message,
   eager,
   temporary,
 }: {
+  act: PlayAction;
   chat: string;
   message: Message;
   eager: boolean;
@@ -98,13 +101,15 @@ export default function MediaCard({
         <p role="alert">Could not load saved media. {String(data.error)}</p>
       )}
       {audio
-        ? url && (
-            <audio
-              aria-label="Generated audio"
-              controls
-              preload="metadata"
-              className="w-full"
-              src={url}
+        ? url &&
+          message.audio?.[0] &&
+          data.data instanceof ArrayBuffer && (
+            <AudioTools
+              act={act}
+              source={data.data}
+              url={url}
+              message={message}
+              chat={temporary ? undefined : chat}
             />
           )
         : src && (
