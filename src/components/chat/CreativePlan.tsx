@@ -687,17 +687,15 @@ export default function CreativePlan({
               ))}
             </select>
           </label>
-          {navigator.userAgent.includes("Mac") && (
-            <label className="flex gap-2 items-center">
-              <input
-                type="checkbox"
-                className={CHECKBOX}
-                checked={ac}
-                onChange={(e) => plug(e.target.checked)}
-              />
-              Pause between steps on battery
-            </label>
-          )}
+          <label className="flex gap-2 items-center">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={ac}
+              onChange={(e) => plug(e.target.checked)}
+            />
+            Pause between steps on battery
+          </label>
           <label className="flex gap-2 items-center">
             <input
               type="checkbox"

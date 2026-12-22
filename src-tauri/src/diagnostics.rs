@@ -268,16 +268,10 @@ pub fn job_attention(window: tauri::WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 pub async fn check_budget(ac: bool, reserve: u32) -> Result<(), String> {
     if ac {
-        #[cfg(target_os = "macos")]
-        {
-            let output = tokio::process::Command::new("/usr/bin/pmset")
-                .args(["-g", "batt"])
-                .output()
-                .await
-                .map_err(|e| e.to_string())?;
-            if !String::from_utf8_lossy(&output.stdout).contains("AC Power") {
-                return Err("Paused. Connect power or disable the battery preference.".into());
-            }
+        match crate::power::detect().await {
+            Some(true) => return Err("Paused. Connect power or disable the battery preference.".into()),
+            None => return Err("Paused. Couldn’t verify power. Check the power source or disable the battery preference.".into()),
+            Some(false) => {}
         }
     }
     if reserve > 0 {

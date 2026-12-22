@@ -260,7 +260,7 @@ Chat by the fire
 Choose Just chat, Study or Create during setup. Start typing beside the fire or enter /help for a list of tools and what is installed. The Keeper thinks when choosing a tool, writes while replying and sketches while drawing. Ask a follow-up while a picture is rendering. To keep the fire still, set Motion to Reduced in Appearance and shortcuts.
 
 Fireside view and campsite settings
-Start across the fire from the Keeper. Use the trees in the top bar to choose daylight, night or your local clock, rain or snow and optional sound. More tools opens search, downloads and system load. Sound starts off and pauses during voice chat. Choose Classic chat for a plain transcript. Switch back with Fireside view. The sidebar button opens your tools.
+Use the trees in the top bar for daylight, night, local time, weather and sound. Changing cycles between clear skies, rain and snow every 20 minutes offline. Greet the owl or pet the fox before chatting. More tools opens search, downloads and system load. Sound starts off and pauses during voice chat. Choose Classic chat for a plain transcript. Switch back with Fireside view. The sidebar button opens your tools.
 
 Open the Journal
 Choose the book in Fireside or say “Open my journal” in text chat. Chats returns to a saved conversation. Projects opens a workspace. Search within Chats, Projects or Creations. Choose Maps, Pictures or Audio to find saved work. Choose a map to jump back to its chat. Use the magnifier for a wider search or Escape to return to your draft.
@@ -275,7 +275,7 @@ Workspace board and undo
 Drag a notebook page, project chat, prompt or document onto the board. Undo and Redo track recent workspace changes in this session. In Undo history, turn on Keep undo history after restart to save up to eight recent changes for this project, including detached saves. This starts off. Keep snapshots for lasting checkpoints.
 
 Ask for a creation by voice
-In Voice chat try “Draw a little house in the forest”. The Keeper chooses a tool as in typed chat. Answer a follow-up aloud if needed. When a tool takes over, the microphone stops. Open Voice chat again for another turn.
+In Voice chat try “Draw a little house in the forest”. The Keeper chooses a tool as in typed chat. Answer a follow-up aloud if needed. The mic stops while creating. In Automatic Fireside chat, turn on Listen after creations before you start to resume after a saved result within three minutes. This applies to one session. End, switching away or locking cancels the follow-up.
 
 Remember new creations
 In Journal → Creations, turn on Remember new creations to include matching descriptions of new work in replies in other chats here. It starts off. General chats and each project have separate settings. It skips archived, deleted and temporary chats. It does not share the original pictures or audio. Turn it off to stop recall.
@@ -288,6 +288,15 @@ Ask “Mix cavern music, dripping ambience and a bat screech”. When the music 
 
 Add a named map branch
 After making a connected cave, ask “Add a room called Moon Vault south of the second junction and put a chest in Moon Vault”. Open the map to inspect the connections. If there is no space or the room is ambiguous, give another direction or a more specific name.
+
+Save power by the fire
+Choose Appearance and shortcuts → Fireside power. Automatic rests the scene on battery. Saver keeps the campsite still and Full keeps animations available. Reduced motion always takes precedence. A model change releases the previous idle chat engine without interrupting an active reply.
+
+Read a long conversation
+Scroll up to read older messages. Long chats display part of the transcript at a time. Use Earlier messages or Latest to move through a long thread. Search in the Journal to jump to a match.
+
+Edit a connected floor plan
+Ask “Add a room called The Vault south of the second junction and put a torch in it”. Follow with “Rename The Vault to Crystal Hall”. Use unambiguous room names on the current floor.
 
 Resize tools and find models
 Open Settings → Model library. Use Filters to narrow the results. Drag the divider between tools and chat to resize the panel when there is room. Use the arrow keys for fine control or double-click to reset. Dismiss notices with the close button. Undo and Redo appear after supported edits in Appearance or the project workspace.

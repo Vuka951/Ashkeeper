@@ -5,6 +5,7 @@ export const choices = {
   reading: ["Chat width", "Default", "Narrow", "Wide"],
   spacing: ["Spacing", "Comfortable", "Compact"],
   motion: ["Motion", "System", "Reduced"],
+  energy: ["Fireside power", "Automatic", "Saver", "Full"],
   start: ["Open on startup", "Chat", "Home"],
   order: [
     "Sidebar order",

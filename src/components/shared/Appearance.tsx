@@ -55,9 +55,9 @@ export default function Appearance({ close }: { close: () => void }) {
       <div className="grid grid-cols-2 gap-3 text-sm">
         {(
           [
-            ["Look and feel", Palette, keys.slice(0, 6)],
-            ["Navigation", LayoutPanelLeft, keys.slice(6, 8)],
-            ["Shortcuts · " + mod + " + key", Keyboard, keys.slice(8)],
+            ["Look and feel", Palette, keys.slice(0, 7)],
+            ["Navigation", LayoutPanelLeft, keys.slice(7, 9)],
+            ["Shortcuts · " + mod + " + key", Keyboard, keys.slice(9)],
           ] as const
         ).map(([name, Icon, fields]) => (
           <section className="col-span-2 grid grid-cols-2 gap-3" key={name}>
@@ -75,7 +75,11 @@ export default function Appearance({ close }: { close: () => void }) {
                   />
                 )}
                 <select
-                  title={choices[k][0] + " · " + preference(k)}
+                  title={
+                    k === "energy"
+                      ? "Automatic pauses decorative motion on battery. Saver always pauses it. Full respects your motion settings."
+                      : choices[k][0] + " · " + preference(k)
+                  }
                   value={preference(k)}
                   className={LABELED_FIELD}
                   onChange={(e) => {

@@ -331,6 +331,22 @@ export default function App() {
       panel === "voice" ||
       panel === "studio",
   );
+  const [energy, setEnergy] = useState(() => preference("energy"));
+  useEffect(() => {
+    const sync = () => setEnergy(preference("energy"));
+    window.addEventListener("appearance", sync);
+    return () => window.removeEventListener("appearance", sync);
+  }, []);
+  const battery = useQuery({
+    queryKey: ["on-battery"],
+    enabled: camp && !home && !weather.hidden && energy === "Automatic",
+    queryFn: () => invoke<boolean>("on_battery"),
+    staleTime: 30000,
+    refetchInterval: 60000,
+    retry: false,
+  });
+  const savingPower =
+    energy === "Saver" || (energy === "Automatic" && battery.data === true);
   const lastReply = chat.active?.messages.at(-1);
   const [sideBusy, setSideBusy] = useState(false);
   const [insertion, setInsertion] = useState<number>();
@@ -356,6 +372,14 @@ export default function App() {
     studio.improve.isPending ||
     canvas.generate.isPending ||
     canvas.improve.isPending;
+  const lastModel = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!models.isSuccess || blocked) return;
+    const selected = model?.id ?? "";
+    if (lastModel.current !== undefined && selected !== lastModel.current)
+      void invoke("release_inactive_model", { selected }).catch(() => {});
+    lastModel.current = selected;
+  }, [model?.id, models.isSuccess, blocked]);
   // Drain one message through the same planner as a manual submit.
   useEffect(() => {
     if (
@@ -1623,6 +1647,7 @@ export default function App() {
           <main
             data-view={camp ? "fireside" : "classic"}
             data-engaged={sceneActive}
+            data-economy={camp && savingPower}
             data-journal={journal}
             className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}
           >

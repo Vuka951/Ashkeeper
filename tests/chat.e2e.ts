@@ -803,6 +803,14 @@ test.beforeEach(async ({ page }) => {
               localStorage.setItem("testLibrary", JSON.stringify(library));
               return args.variant;
             }
+            case "on_battery":
+              return sessionStorage.getItem("testBattery") === "yes";
+            case "release_inactive_model":
+              sessionStorage.setItem(
+                "releasedFor",
+                (args as unknown as { selected: string }).selected,
+              );
+              return true;
             case "models":
               if (localStorage.getItem("testLibrary"))
                 return JSON.parse(localStorage.getItem("testLibrary")!);
@@ -947,7 +955,14 @@ test.beforeEach(async ({ page }) => {
                       ),
                     )
                   : shelf === "Chats"
-                    ? chats
+                    ? chats.map((chat) => {
+                        const hit = needle
+                          ? chat.messages.findIndex((m) =>
+                              m.content.toLowerCase().includes(needle),
+                            )
+                          : -1;
+                        return { ...chat, hit: hit < 0 ? null : hit };
+                      })
                     : JSON.parse(
                         localStorage.getItem(
                           shelf === "Pictures"
@@ -4862,6 +4877,9 @@ test("model controls persist by model, validate context and show reply statistic
   expect(request.messages[0].content).toContain("Use metric units.");
   await page.getByText("Qwen 3.5 2B", { exact: true }).first().click();
   await page.getByRole("menuitem", { name: "Other", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("releasedFor")))
+    .toBe("other");
   await open();
   await expect(page.getByLabel("Context size")).toHaveValue("4096");
   await expect(page.getByLabel("Model instructions")).toHaveValue("");
@@ -5345,6 +5363,11 @@ for (const width of [580, 1440])
     await d.getByLabel("Find a command").press("Enter");
     await expect(d.getByRole("combobox", { name: "Theme" })).toBeVisible();
     await checkFormControls(d);
+    const power = d.getByRole("combobox", { name: "Fireside power" });
+    await power.focus();
+    await checkFormControls(d);
+    await power.selectOption("Saver");
+    await expect(power).toHaveValue("Saver");
     await d.getByRole("combobox", { name: "Theme" }).focus();
     await checkFormControls(d);
     await d.getByRole("combobox", { name: "Theme" }).selectOption("Light");
@@ -6700,10 +6723,123 @@ test("Explicit stop survives restart without another render", async ({
   expect(await page.evaluate(() => localStorage.getItem("render"))).toBeNull();
 });
 
+for (const width of [580, 1440])
+  test("Fireside long chat navigation at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      localStorage.removeItem("chat.view");
+      localStorage.setItem(
+        "priorChats",
+        JSON.stringify([
+          {
+            id: "long",
+            title: "Long chat",
+            messages: Array.from({ length: 240 }, (_, i) => ({
+              role: i % 2 ? "assistant" : "user",
+              content: "Entry " + i,
+              timestamp: 1700000000000 + i,
+            })),
+          },
+        ]),
+      );
+    });
+    await page.reload();
+    await page.getByLabel("Journal", { exact: true }).click();
+    await page.getByText("Long chat", { exact: true }).click();
+    const list = page.locator("[data-transcript]");
+    await expect(list.locator('[data-message="239"]')).toBeInViewport();
+    await expect(list.locator("[data-message]")).toHaveCount(60);
+    await list.evaluate((e) => (e.scrollTop = 0));
+    await expect(list.locator('[data-message="150"]')).toHaveCount(1);
+    await expect(list.locator('[data-message="180"]')).toBeInViewport();
+    await list
+      .getByRole("button", { name: "Earlier messages" })
+      .evaluate((e) => (e as HTMLButtonElement).click());
+    await expect(list.locator('[data-message="120"]')).toHaveCount(1);
+    await list.getByRole("button", { name: "Latest", exact: true }).click();
+    await expect(list.locator('[data-message="239"]')).toBeInViewport();
+    await expect(list.locator("[data-message]")).toHaveCount(60);
+    await list.evaluate((e) => (e.scrollTop = 0));
+    await expect(list.locator('[data-message="150"]')).toHaveCount(1);
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Hi, how is your evening?");
+    await input.press("Enter");
+    await expect(
+      list.getByText("Example reply", { exact: true }),
+    ).toBeInViewport();
+  });
+test("Fireside Journal finds an older message and returns to a new reply", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    localStorage.removeItem("chat.view");
+    localStorage.setItem(
+      "priorChats",
+      JSON.stringify([
+        {
+          id: "long",
+          title: "Long chat",
+          messages: Array.from({ length: 240 }, (_, i) => ({
+            role: i % 2 ? "assistant" : "user",
+            content: "Entry " + i,
+            timestamp: 1700000000000 + i,
+          })),
+        },
+        { id: "second", title: "Other chat", messages: [] },
+      ]),
+    );
+  });
+  await page.reload();
+  await page.getByLabel("Journal", { exact: true }).click();
+  const journal = page.getByRole("region", { name: "Journal" });
+  await expect(journal.getByText("Other chat")).toBeVisible();
+  await journal.getByLabel("Search journal").fill("Entry 83");
+  await expect(journal.getByText("Other chat")).toHaveCount(0);
+  await journal.getByText("Long chat", { exact: true }).click();
+  const list = page.locator("[data-transcript]");
+  await expect(list.locator('[data-message="83"]')).toBeInViewport();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Hi again");
+  await input.press("Enter");
+  await expect(
+    list.getByText("Example reply", { exact: true }),
+  ).toBeInViewport();
+});
+test("Fireside automatically rests on battery and respects overrides", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("testBattery", "yes");
+    localStorage.removeItem("chat.view");
+  });
+  await page.reload();
+  const scene = page.locator(".camp-backdrop");
+  await expect(page.getByRole("main")).toHaveAttribute("data-economy", "true");
+  await expect(scene).toBeVisible();
+  expect(
+    await scene.evaluate((n) => n.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+  await page.evaluate(() => localStorage.setItem("appearance.energy", "Full"));
+  await page.reload();
+  await expect(page.getByRole("main")).toHaveAttribute("data-economy", "false");
+  await expect
+    .poll(() =>
+      scene.evaluate((n) => n.getAnimations({ subtree: true }).length),
+    )
+    .toBeGreaterThan(0);
+});
 test("Fireside performance sample", async ({ page, browserName }) => {
   test.skip(
     !process.env.ASHKEEPER_BENCH || browserName !== "chromium",
     "Run explicitly on a production preview",
+  );
+  await page.evaluate(
+    (on) => sessionStorage.setItem("testBattery", on ? "yes" : "no"),
+    process.env.ASHKEEPER_ECO === "yes",
   );
   await page.setViewportSize({ width: 1440, height: 860 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -6747,7 +6883,8 @@ test("Fireside performance sample", async ({ page, browserName }) => {
   await page
     .getByRole("button", { name: "Long conversation", exact: true })
     .click();
-  await expect(page.locator('[data-speaker="keeper"]')).toHaveCount(120);
+  await expect(page.locator('[data-message="239"]')).toBeVisible();
+  expect(await page.locator("[data-message]").count()).toBeLessThanOrEqual(60);
   await input.fill("Draft ");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1000);
@@ -6779,6 +6916,7 @@ test("Fireside performance sample", async ({ page, browserName }) => {
       slow: times.filter((x) => x > 34).length,
       active: document.getAnimations().filter((a) => a.playState === "running")
         .length,
+      rows: document.querySelectorAll("[data-message]").length,
       nodes: document.querySelectorAll(".camp-backdrop *").length,
     };
   });

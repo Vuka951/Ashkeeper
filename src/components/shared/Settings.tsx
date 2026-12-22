@@ -111,6 +111,9 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.102 · Read long chats more smoothly and save power on battery.
+          </p>
+          <p>
             0.101 · Continue by voice, revise a portrait or expand a map in
             chat.
           </p>
@@ -120,15 +123,12 @@ export default function Settings({
           <p>
             0.99 · Stop a render safely or play recordings from Studio history.
           </p>
-          <p>
-            0.98 · Search the Journal or opt in to workspace undo across
-            restarts.
-          </p>
-          <p>0.97 · Watch image drafts appear and mix a soundscape.</p>
-          <p>0.96 · Ask for creations by voice. Choose what to remember.</p>
-          <p>0.95 · Try snow at the campsite and meet the fox and owl.</p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.95–0.98 · Explore snow, voice creation, live drafts and Journal
+              search.
+            </p>
             <p>
               0.91–0.94 · Sit by the fire, open your Journal and talk to the
               Keeper.

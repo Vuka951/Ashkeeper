@@ -51,6 +51,30 @@ impl Engine {
         }
     }
 
+    // The main chat lock is held for an entire reply or Canvas job. Never
+    // queue behind a busy server: a delayed selection can already be stale
+    // by the time the reply finishes. Leave the parallel server untouched.
+    async fn release_inactive(&self, selected: &str) -> bool {
+        let mut old = {
+            let Ok(mut guard) = self.server.try_lock() else {
+                return false;
+            };
+            // Signal only this child while the slot is still ours. If it
+            // exited independently, reap it and clear the stale slot too.
+            let Some(old) = guard.take_if(|server| {
+                server.id != selected
+                    && (server.child.start_kill().is_ok()
+                        || matches!(server.child.try_wait(), Ok(Some(_))))
+            }) else {
+                return false;
+            };
+            old
+        };
+        // Release the slot before awaiting exit so a concurrent send can start.
+        let _ = old.child.wait().await;
+        true
+    }
+
     fn end_during(&self) {
         self.stop_during.send_modify(|v| *v += 1);
         if let Ok(mut guard) = self.during.try_lock() {
@@ -700,6 +724,13 @@ fn room_for_chat(total: u64, free: u64, model: u64, context: u64, warm: bool) ->
         && free >= (if warm { 3 * GIB } else { model + 6 * GIB })
 }
 #[tauri::command]
+pub async fn release_inactive_model(
+    engine: State<'_, Engine>,
+    selected: String,
+) -> Result<bool, String> {
+    Ok(engine.release_inactive(&selected).await)
+}
+#[tauri::command]
 pub fn end_during(engine: State<Engine>) {
     engine.end_during();
 }
@@ -784,11 +815,49 @@ mod tests {
         assert!(!regular.has_changed().unwrap());
     }
     #[tokio::test]
+    async fn releasing_a_different_model_never_interrupts_chat() {
+        let engine = Engine::default();
+        let regular = engine.stop.subscribe();
+        let parallel = engine.stop_during.subscribe();
+        assert!(!engine.release_inactive("other").await);
+        // A short-lived stand-in, no installed model or network required.
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--list", "--exact", "no_such_test"])
+            .stdout(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut active = engine.server.try_lock().unwrap();
+        *active = Some(Server {
+            runtime: Runtime::default(),
+            vision: false,
+            child,
+            id: "current".into(),
+            endpoint: String::new(),
+            key: String::new(),
+            client: reqwest::Client::new(),
+        });
+        assert!(
+            !tokio::time::timeout(Duration::from_secs(2), engine.release_inactive("other"))
+                .await
+                .unwrap()
+        );
+        assert!(active.is_some());
+        drop(active);
+        assert!(!engine.release_inactive("current").await);
+        assert!(engine.server.try_lock().unwrap().is_some());
+        assert!(engine.release_inactive("other").await);
+        assert!(engine.server.try_lock().unwrap().is_none());
+        assert!(!regular.has_changed().unwrap());
+        assert!(!parallel.has_changed().unwrap());
+    }
+    #[tokio::test]
     async fn canvas_excludes_another_job_and_cancels_cleanly() {
         let engine = Engine::default();
         let render = engine.with_canvas::<()>(std::future::pending());
         let cancel = async {
             assert!(engine.server.try_lock().is_err());
+            assert!(!engine.release_inactive("other").await);
             assert!(engine.with_canvas(async { Ok(()) }).await.is_err());
             engine.shutdown();
         };

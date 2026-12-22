@@ -14,6 +14,7 @@ mod library;
 mod memory;
 mod models;
 mod paint_store;
+mod power;
 mod privacy;
 mod project_file;
 mod retention;
@@ -121,6 +122,7 @@ fn main() {
             diagnostics::resources,
             diagnostics::job_attention,
             diagnostics::check_budget,
+            power::on_battery,
             voice::offline_mic,
             setup::install_python,
             discover::discover,
@@ -203,6 +205,7 @@ fn main() {
             engine::ready,
             engine::reply,
             engine::end_during,
+            engine::release_inactive_model,
             engine::stop,
             memory::memories,
             memory::save_memory,

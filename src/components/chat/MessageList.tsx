@@ -1,3 +1,4 @@
+import { useTranscriptWindow } from "./useTranscriptWindow";
 import Hearth from "../shared/Hearth";
 import ConflictChoices from "./ConflictChoices";
 import { CampaignUndo, EntryLink } from "../projects/Campaign";
@@ -216,7 +217,40 @@ export default function MessageList({
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const hasPending = Children.toArray(children).length > 0;
-  const nearBottom = useRef(true);
+  const {
+    start,
+    end,
+    pinned: nearBottom,
+    scroll,
+    move,
+    latest,
+  } = useTranscriptWindow(
+    region,
+    messages.length,
+    jump,
+    !!editing,
+    voice.playing,
+  );
+  const previous = useRef({
+    streaming,
+    hasPending,
+    jump,
+    count: messages.length,
+  });
+  useLayoutEffect(() => {
+    const last = previous.current;
+    previous.current = { streaming, hasPending, jump, count: messages.length };
+    if (editing) return;
+    if (
+      (streaming && !last.streaming) ||
+      (hasPending && !last.hasPending) ||
+      (messages.length > last.count &&
+        !last.streaming &&
+        !last.hasPending &&
+        last.jump === jump)
+    )
+      latest();
+  }, [streaming, hasPending, messages.length, jump, editing]);
   const simple = localStorage.getItem("creation.mode") !== "Manual";
   const [more, expand] = useState<number>();
   const [copied, setCopied] = useState(-1);
@@ -228,20 +262,32 @@ export default function MessageList({
     if (pending && insertion === undefined)
       pending.scrollIntoView({ block: "nearest" });
     else if (nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, hasPending, insertion]);
+  }, [messages, hasPending, insertion, start]);
   useLayoutEffect(() => {
-    if (jump)
+    if (jump) {
+      const index =
+        messages[jump.index]?.continuation && messages[jump.index + 1]?.tool
+          ? jump.index + 1
+          : jump.index;
       region.current
-        ?.querySelector('[data-message="' + jump.index + '"]')
+        ?.querySelector('[data-message="' + index + '"]')
         ?.scrollIntoView({ block: "center" });
+    }
   }, [jump]);
   const sources = useMemo(() => {
     let group: Picture[] = [];
-    return messages.map((m) => {
+    for (let i = start - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === "user" && m.images) {
+        group = m.images;
+        break;
+      }
+    }
+    return messages.slice(start, end).map((m) => {
       if (m.role === "user" && m.images) group = m.images;
       return group;
     });
-  }, [messages]);
+  }, [messages, start, end]);
   // Count results, not the hidden continuation turns between them.
   // Keep the first picture of a mixed scene ready on small screens.
   let eagerFrom = messages.length;
@@ -253,10 +299,11 @@ export default function MessageList({
   }
   const cachedRows = useMemo(
     () =>
-      messages.map((m, i) =>
-        m.role === "user" &&
-        m.continuation &&
-        messages[i + 1]?.tool ? null : editing?.index === i ? (
+      messages.slice(start, end).map((m, offset) => {
+        const i = start + offset;
+        return m.role === "user" &&
+          m.continuation &&
+          messages[i + 1]?.tool ? null : editing?.index === i ? (
           <InlineSheet.Provider
             key={i}
             value={localStorage.getItem("creation.mode") !== "Manual"}
@@ -584,7 +631,7 @@ export default function MessageList({
                   !m.truncated &&
                   !messages[i - 1]?.audio?.length &&
                   voice.playing !== i &&
-                  !sources[i].some((p) => p.canvas)
+                  !sources[i - start].some((p) => p.canvas)
                     ? "compact"
                     : "full"
                 }
@@ -743,22 +790,26 @@ export default function MessageList({
                     <Ellipsis size={17} />
                   </button>
                 )}
-                {!!m.content && !m.tool && sources[i].some((p) => p.canvas) && (
-                  <button
-                    className={BUTTON + " min-h-control text-ember"}
-                    disabled={busy}
-                    onClick={() => revise(sources[i], m.content)}
-                  >
-                    <Paintbrush size={16} />
-                    Send to Canvas
-                  </button>
-                )}
+                {!!m.content &&
+                  !m.tool &&
+                  sources[i - start].some((p) => p.canvas) && (
+                    <button
+                      className={BUTTON + " min-h-control text-ember"}
+                      disabled={busy}
+                      onClick={() => revise(sources[i - start], m.content)}
+                    >
+                      <Paintbrush size={16} />
+                      Send to Canvas
+                    </button>
+                  )}
               </div>
             )}
           </article>
-        ),
-      ),
+        );
+      }),
     [
+      start,
+      end,
       messages,
       busy,
       streaming,
@@ -798,7 +849,9 @@ export default function MessageList({
   const rows = hasPending ? [...cachedRows] : cachedRows;
   if (hasPending)
     rows.splice(
-      insertion ?? rows.length,
+      insertion === undefined || insertion < start
+        ? rows.length
+        : insertion - start,
       0,
       <div key="pending" data-inline className="space-y-4 pb-2">
         {children}
@@ -809,11 +862,8 @@ export default function MessageList({
       data-transcript=""
       ref={region}
       className="min-h-0 flex-1 overflow-y-auto px-6"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        nearBottom.current =
-          el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
+      onScroll={scroll}
+      style={{ overflowAnchor: "none" }}
     >
       {citation?.book && (
         <Reader
@@ -823,7 +873,41 @@ export default function MessageList({
         />
       )}
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
+        {start > 0 && (
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={!!editing}
+            onClick={() => move(-1)}
+          >
+            Earlier messages
+          </button>
+        )}
         {rows}
+        {end < messages.length && (
+          <div className="flex items-center justify-between gap-3">
+            <button
+              className={BUTTON + " min-h-control text-ember"}
+              disabled={!!editing}
+              onClick={() => move(1)}
+            >
+              Newer messages
+            </button>
+          </div>
+        )}
+        {end < messages.length && (
+          <div className="sticky bottom-1 flex justify-end pointer-events-none">
+            <button
+              className={
+                BUTTON +
+                " min-h-control px-3 pointer-events-auto bg-raised shadow-lg border border-edge text-ember"
+              }
+              disabled={!!editing}
+              onClick={latest}
+            >
+              Latest
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

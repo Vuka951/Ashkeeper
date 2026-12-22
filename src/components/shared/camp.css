@@ -666,3 +666,12 @@ main[data-view="fireside"] .creation-stage .draft-frame {
     width: 4rem;
   }
 }
+
+/* Keep the Keeper's activity poses, weather and controls in battery mode. */
+main[data-economy="true"] .camp-backdrop * {
+  animation: none !important;
+  transition: none !important;
+}
+main[data-economy="true"] .camp-spark {
+  display: none;
+}
