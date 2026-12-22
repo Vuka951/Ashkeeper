@@ -1,9 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { enqueuePlan, type PlanRecord } from "../../lib/queries/creative";
+import {
+  advance,
+  enqueuePlan,
+  type PlanRecord,
+} from "../../lib/queries/creative";
 import { clip } from "../../lib/utils/timeline";
 import { readWork } from "../../lib/queries/work";
 import { CHECKBOX } from "../../lib/constants/styles";
-import { useState, useRef } from "react";
+import { useEffect, useContext, useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stop } from "../../lib/queries/desktop";
 import { writeWork } from "../../lib/queries/work";
@@ -15,7 +19,14 @@ import {
 } from "../../lib/queries/creative";
 import type { Task } from "../../lib/utils/plan";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
-import Sheet from "../shared/Sheet";
+import {
+  Image as Picture,
+  AudioLines,
+  Map as MapIcon,
+  PenLine,
+  Square,
+} from "lucide-react";
+import Sheet, { InlineSheet } from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
@@ -53,7 +64,12 @@ export default function CreativePlan({
     [ac, plug] = useState(pref?.ac ?? false),
     [reserve, budget] = useState(pref?.reserve ?? 0);
   const preferences = { ac, reserve, notify, model: pref?.model ?? model };
-  const waiting = !!backlog && !restored;
+  const inline = useContext(InlineSheet);
+  const [jobId] = useState(
+    () => (restored && backlog?.jobId) || crypto.randomUUID(),
+  );
+  const waiting = !!backlog && !restored && backlog.jobId !== jobId;
+  const started = useRef(false);
   const client = useQueryClient();
   const [list, set] = useState(tasks);
   const [completed, update] = useState<Output[]>(restored ?? []);
@@ -79,6 +95,7 @@ export default function CreativePlan({
     mutationFn: async () => {
       if (scope === undefined) return;
       const record = enqueuePlan(backlog, {
+        jobId,
         request,
         preferences,
         tasks: list,
@@ -99,6 +116,7 @@ export default function CreativePlan({
         if (scope === undefined || attached) return;
         const record = {
           ...checkpoint(request, list, results),
+          jobId,
           preferences,
           chatId,
           mix,
@@ -170,11 +188,26 @@ export default function CreativePlan({
     },
   });
   const pending = run.isPending || draft.isPending || schedule.isPending;
-  function back() {
+  async function back() {
     if (pending) return;
     if (restored && !run.isSuccess && !run.error) {
       close();
       return;
+    }
+    if (
+      !completed.length &&
+      !restored &&
+      scope !== undefined &&
+      backlog?.jobId === jobId
+    ) {
+      const next = advance(backlog);
+      try {
+        await writeWork(scope, "pending-plan", next);
+        client.setQueryData(["pending-plan", scope], next);
+      } catch {
+        close();
+        return;
+      }
     }
     if (completed.length) finish(completed);
     else close();
@@ -200,6 +233,49 @@ export default function CreativePlan({
         (t.type === "project" && i > 0) ||
         (t.type === "song" && !t.lyrics?.trim()),
     );
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    if (
+      inline &&
+      localStorage.getItem("creation.mode") !== "Guided" &&
+      !restored &&
+      !waiting &&
+      !invalid &&
+      scope !== undefined &&
+      list.every((t) => t.type !== "world" && t.type !== "project")
+    )
+      run.mutate();
+  }, []);
+  const stopRun = () => {
+    cancel.current = true;
+    void stop();
+  };
+  if (inline && run.isPending)
+    return (
+      <div className="space-y-3">
+        {completed.map((r, i) => (
+          <div key={i} className="text-sm text-muted">
+            {r.images?.[0]?.png ? (
+              <img
+                className="max-h-60 rounded-lg"
+                alt={r.media?.prompt}
+                src={"data:image/png;base64," + r.images[0].png}
+              />
+            ) : (
+              <p className="line-clamp-3">✓ {r.content}</p>
+            )}
+          </div>
+        ))}
+        <Progress
+          key={current}
+          task={list[current]}
+          index={current}
+          total={list.length}
+          stop={stopRun}
+        />
+      </div>
+    );
   return (
     <Sheet
       title={list.length > 1 ? "Review plan" : "Generate in chat"}
@@ -207,6 +283,11 @@ export default function CreativePlan({
       close={back}
     >
       <div className="space-y-4 text-sm">
+        {inline && run.error && (
+          <p role="alert" className="text-ember">
+            {String(run.error)}
+          </p>
+        )}
         {attached && (
           <p>
             The first attached image is fitted to a square. Finish the edit now.
@@ -477,7 +558,7 @@ export default function CreativePlan({
             )}
           </fieldset>
         ))}
-        {(run.error || draft.error) && (
+        {((!inline && run.error) || draft.error) && (
           <p role="alert" className="text-danger">
             {String(run.error || draft.error)}
           </p>
@@ -551,14 +632,10 @@ export default function CreativePlan({
                 Pause and resume later
               </button>
             )}
-          {pending ? (
-            <button
-              className={ACTION}
-              onClick={() => {
-                cancel.current = true;
-                void stop();
-              }}
-            >
+          {pending && !run.isPending ? (
+            <span role="status">Saving…</span>
+          ) : pending ? (
+            <button className={ACTION} onClick={stopRun}>
               Stop generation
             </button>
           ) : (
@@ -590,5 +667,86 @@ export default function CreativePlan({
         </div>
       </div>
     </Sheet>
+  );
+}
+
+function Progress({
+  task,
+  index,
+  total,
+  stop,
+}: {
+  task: Task;
+  index: number;
+  total: number;
+  stop: () => void;
+}) {
+  const [seconds, set] = useState(0),
+    [stopping, halt] = useState(false);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(
+      () => set(Math.floor((Date.now() - start) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  const image = task.type === "image" || task.type === "map";
+  const Icon =
+    task.type === "map"
+      ? MapIcon
+      : image
+        ? Picture
+        : task.type === "text"
+          ? PenLine
+          : AudioLines;
+  return (
+    <div className="space-y-2">
+      <div
+        role="status"
+        className={
+          "grid place-content-center rounded-2xl border border-line bg-gradient-to-br from-raised to-sidebar text-center " +
+          (image ? "aspect-square w-full max-w-[min(24rem,43vh)]" : "min-h-32")
+        }
+      >
+        <Icon
+          size={34}
+          aria-hidden
+          className="mx-auto mb-3 text-ember motion-safe:animate-pulse"
+        />
+        <span>{stopping ? "Stopping…" : "Creating " + task.type + "…"}</span>
+        <span className="text-muted text-caption">
+          {total > 1 && index + 1 + " / " + total + " · "}
+          {task.expert && task.expert + " · "}
+          {seconds}s
+        </span>
+      </div>
+      <div className="flex items-start gap-4 text-sm">
+        <button
+          className={BUTTON + " min-h-control"}
+          disabled={stopping}
+          title="Stop this step and keep completed results"
+          onClick={() => {
+            halt(true);
+            stop();
+          }}
+        >
+          <Square size={14} />
+          Stop generation
+        </button>
+        <details className="flex-1 min-w-0">
+          <summary
+            className="cursor-pointer min-h-control flex items-center text-ember"
+            title="Show the prompt and settings"
+          >
+            Details
+          </summary>
+          {task.prompt}
+          {task.lyrics && (
+            <pre className="whitespace-pre-wrap">{task.lyrics}</pre>
+          )}
+        </details>
+      </div>
+    </div>
   );
 }

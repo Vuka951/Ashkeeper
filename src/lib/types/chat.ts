@@ -37,6 +37,7 @@ export type MediaResult = {
   seed: number;
 };
 export type Message = {
+  continuation?: boolean;
   worldSources?: string[];
   map?: import("../utils/maps").MapRecipe;
   media?: MediaResult;

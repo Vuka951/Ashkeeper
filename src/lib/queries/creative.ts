@@ -342,6 +342,7 @@ export async function runTask(
 }
 
 export type PlanRecord = {
+  jobId?: string;
   preferences?: {
     ac: boolean;
     reserve: number;

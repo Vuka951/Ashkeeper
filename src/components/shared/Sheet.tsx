@@ -1,3 +1,5 @@
+import { createContext, useContext } from "react";
+export const InlineSheet = createContext(false);
 import Downloads from "../models/Downloads";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -20,6 +22,28 @@ export default function Sheet({
   full?: boolean;
 }) {
   const reduced = useReducedMotion();
+  const inline = useContext(InlineSheet);
+  if (inline)
+    return (
+      <InlineSheet.Provider value={false}>
+        <section aria-label={title} className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xl" title={description}>
+              {title}
+            </h2>
+            <button
+              className={ICON}
+              title="Close"
+              aria-label="Close"
+              onClick={close}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          {children}
+        </section>
+      </InlineSheet.Provider>
+    );
   return (
     <Dialog.Root
       open

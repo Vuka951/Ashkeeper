@@ -1,8 +1,19 @@
 import ImageTools, { useVision } from "./ImageTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
+  Plus,
+  Image,
+  Map,
+  Music2,
+  MicVocal,
+  Volume2,
+  Paintbrush,
+  SlidersHorizontal,
+  UsersRound,
+  BookOpen,
+  PanelsTopLeft,
   Paperclip,
   AudioLines,
   ArrowUp,
@@ -16,8 +27,23 @@ import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import { attachmentText, readAttachment } from "../../lib/utils/files";
-import type { Attachment, Model, Cinder } from "../../lib/types/chat";
+import type { Attachment, Model, Cinder, Panel } from "../../lib/types/chat";
+const ideas = [
+  ["Image", Image, "Create an image of "],
+  ["Map", Map, "Generate a top-down map of "],
+  ["Music", Music2, "Compose instrumental music for "],
+  ["Song", MicVocal, "Generate a song with vocals about "],
+  ["Sound", Volume2, "Create a sound effect of "],
+] as const;
+const tools = [
+  ["canvas", Paintbrush, "Canvas", "Paint a reference or edit images"],
+  ["studio", SlidersHorizontal, "Studio", "Mix tracks and edit audio"],
+  ["workspace", PanelsTopLeft, "Workspace", "Open your project workspace"],
+  ["library", BookOpen, "Library", "Connect documents to this chat"],
+  ["cinders", UsersRound, "Assistants", "Choose or create an assistant"],
+] as const;
 interface Props {
+  open?: (panel: Panel) => void;
   voice: Voice;
   setup: () => void;
   talk: () => void;
@@ -40,6 +66,7 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
+  open,
   voice,
   setup,
   talk,
@@ -61,6 +88,14 @@ export default function Composer({
   manage,
   ready,
 }: Props) {
+  const [creating, create] = useState(false);
+  const tray = useId();
+  useEffect(() => {
+    if (!creating) return;
+    const tools = document.getElementById(tray);
+    tools?.querySelector("button")?.focus({ preventScroll: true });
+    tools?.scrollIntoView({ block: "nearest" });
+  }, [creating, tray]);
   const upload = useRef<HTMLInputElement>(null);
   const [preview, expand] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -119,14 +154,28 @@ export default function Composer({
     !text.trim() ||
     read.isPending ||
     busy;
+  function begin(starter: string) {
+    const draft = ideas.find(([, , prompt]) => text.startsWith(prompt));
+    change(starter + (draft ? text.slice(draft[2].length) : text));
+    create(false);
+    input.current?.focus();
+  }
   function submit() {
     if (!disabled) {
+      create(false);
       if (!localAction && (!model || !ready)) manage();
       else send();
     }
   }
   return (
     <form
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && creating) {
+          e.stopPropagation();
+          create(false);
+          input.current?.focus();
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -259,7 +308,8 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder="Ask Ashkeeper… Try “Create a project for my campaign” or /help"
+        placeholder="Ask anything, create an image or compose music…"
+        title="Enter to send · Shift + Enter for a new line · /help for local guidance"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onPaste={(e) => {
@@ -284,7 +334,27 @@ export default function Composer({
           }
         }}
       />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1">
+        {!listening && (
+          <button
+            type="button"
+            className={
+              ICON + " aria-expanded:bg-hover aria-expanded:text-ember"
+            }
+            disabled={busy || read.isPending}
+            onClick={() => create(!creating)}
+            title={
+              creating
+                ? "Hide creation tools"
+                : "Create images, maps or audio and open editors"
+            }
+            aria-label="Create and explore"
+            aria-expanded={creating}
+            aria-controls={creating ? tray : undefined}
+          >
+            {creating ? <X size={19} /> : <Plus size={20} />}
+          </button>
+        )}
         <input
           type="file"
           multiple
@@ -315,11 +385,12 @@ export default function Composer({
               " h-9 px-2 text-muted hover:bg-hover data-[state=checked]:bg-hover data-[state=checked]:text-ember"
             }
             title="Allow more time for reasoning"
+            aria-label="Reasoning"
             checked={thinking}
             onCheckedChange={think}
           >
             <Brain size={17} />
-            Reasoning
+            <span className="hidden lg:inline">Reasoning</span>
             <Switch.Thumb className="flex h-4 w-7 items-center rounded-full bg-edge p-0.5 data-[state=checked]:justify-end data-[state=checked]:bg-ember">
               <span className="size-3 rounded-full bg-ink in-data-[state=checked]:bg-coal" />
             </Switch.Thumb>
@@ -359,7 +430,7 @@ export default function Composer({
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}
             disabled={disabled}
-            title="Send message"
+            title="Send message · Enter"
             aria-label="Send message"
           >
             <ArrowUp size={21} />
@@ -370,6 +441,52 @@ export default function Composer({
           </button>
         )}
       </div>
+      {creating && !listening && !busy && (
+        <div id={tray}>
+          <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
+            {ideas.map(([name, Glyph, prompt]) => (
+              <button
+                type="button"
+                className={BUTTON + " min-h-control px-2 hover:bg-hover"}
+                key={name}
+                title={prompt + "…"}
+                onClick={() => begin(prompt)}
+              >
+                <Glyph size={17} className="text-ember" />
+                {name}
+              </button>
+            ))}
+          </div>
+          {open && (
+            <div className="flex flex-wrap gap-1">
+              {tools.map(([panel, Glyph, name, hint]) => (
+                <button
+                  type="button"
+                  className={
+                    BUTTON +
+                    " min-h-control px-2 text-muted hover:text-ink hover:bg-hover"
+                  }
+                  key={panel}
+                  title={hint}
+                  aria-label={"Open " + name}
+                  onClick={() => {
+                    if (
+                      (panel === "canvas" || panel === "studio") &&
+                      voice.speak.isPending
+                    )
+                      voice.cancel();
+                    create(false);
+                    open(panel);
+                  }}
+                >
+                  <Glyph size={16} />
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </form>
   );
 }

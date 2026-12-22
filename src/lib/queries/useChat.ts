@@ -614,7 +614,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
         return image;
       });
       messages.push(
-        { role: "user", timestamp, content: i ? "Step " + (i + 1) : request },
+        {
+          role: "user",
+          timestamp,
+          content: i ? (results[i].media?.prompt ?? request) : request,
+          continuation: i > 0,
+        },
         {
           role: "assistant",
           timestamp,

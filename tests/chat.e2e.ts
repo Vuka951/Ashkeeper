@@ -5,6 +5,11 @@ import type { Chat } from "../src/lib/types/chat";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
+    if (!sessionStorage.getItem("useDefaults")) {
+      localStorage.setItem("creation.mode", "Manual");
+      if (!localStorage.getItem("compact.navigation"))
+        localStorage.setItem("compact.navigation", "no");
+    }
     if (!sessionStorage.getItem("firstRun"))
       localStorage.setItem("setup.complete", "yes");
     let chats: Chat[] = JSON.parse(localStorage.getItem("priorChats") ?? "[]");
@@ -53,6 +58,7 @@ test.beforeEach(async ({ page }) => {
           ) {
             const q = JSON.parse(args.request.messages.at(-1)!.content).request;
             const canned: Record<string, string[][]> = {
+              "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Open my workspace": [["open", "workspace"]],
               "Open projects": [["open", "projects"]],
@@ -4881,6 +4887,43 @@ for (const width of [580, 1440]) {
       page.getByText("Example reply", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Review finished plan")).toBeVisible();
+  });
+  test("Inline creation at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.removeItem("compact.navigation");
+      localStorage.setItem("art", '["dreamshaper"]');
+      localStorage.setItem("waitRender", "yes");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await input.fill("a cottage");
+    await page.getByRole("button", { name: "Create and explore" }).click();
+    await page.getByRole("button", { name: "Image", exact: true }).click();
+    await expect(input).toHaveValue("Create an image of a cottage");
+    await input.fill("Top down house");
+    await input.press("Enter");
+    await expect(page.getByText("Creating image…")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(/Another plan is paused/)).toHaveCount(0);
+    const form = page.locator("main form:visible").last();
+    await checkFormControls(form);
+    await input.fill("My next idea");
+    await checkFormControls(form);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("render")))
+      .toBeTruthy();
+    await page.getByRole("button", { name: "Stop generation" }).click();
+    await expect(page.getByText("Retry remaining")).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("waitRender"));
+    await page.getByText("Retry remaining").click();
+    await expect(
+      page.getByRole("img", { name: /Top down house/ }),
+    ).toBeVisible();
+    await expect(input).toHaveValue("My next idea");
+    await expect(page.getByText("Review paused plan")).toHaveCount(0);
   });
   test("Chat media at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

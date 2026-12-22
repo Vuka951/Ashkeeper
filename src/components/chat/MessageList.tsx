@@ -85,6 +85,8 @@ function Recording({ id, chat }: { id: number; chat: string }) {
   );
 }
 export default function MessageList({
+  children,
+  regenerate,
   playAction,
   saveMap,
   project,
@@ -104,6 +106,8 @@ export default function MessageList({
   fork,
 }: {
   open: (panel: Panel) => void;
+  children?: React.ReactNode;
+  regenerate: (prompt: string) => void;
   playAction: import("./AudioTools").PlayAction;
   saveMap: (map: import("../../lib/utils/maps").MapRecipe) => void;
   project?: string;
@@ -145,7 +149,7 @@ export default function MessageList({
   useLayoutEffect(() => {
     const el = region.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, !!children]);
   useLayoutEffect(() => {
     if (jump)
       region.current
@@ -207,7 +211,9 @@ export default function MessageList({
       )}
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
         {messages.map((m, i) =>
-          m.role === "user" ? (
+          m.role === "user" &&
+          m.continuation &&
+          messages[i + 1]?.tool ? null : m.role === "user" ? (
             <div
               data-message={i}
               key={i}
@@ -317,6 +323,8 @@ export default function MessageList({
                 {m.media && (
                   <MediaCard
                     act={playAction}
+                    regenerate={busy ? undefined : regenerate}
+                    reuse={reuse}
                     eager={i >= messages.length - 8}
                     chat={chatId}
                     message={m}
@@ -342,7 +350,15 @@ export default function MessageList({
                       : "Collapse answer"}
                   </button>
                 )}
-                {!collapsed.includes(i) && <Answer content={m.content} />}
+                {!collapsed.includes(i) &&
+                  (m.media ? (
+                    <details className="text-sm text-muted">
+                      <summary className="cursor-pointer">Details</summary>
+                      <Answer content={m.content} />
+                    </details>
+                  ) : (
+                    <Answer content={m.content} />
+                  ))}
                 {!!m.worldSources?.length && (
                   <details className="text-sm text-muted">
                     <summary>Project sources · {m.worldSources.length}</summary>
@@ -568,6 +584,7 @@ export default function MessageList({
             </article>
           ),
         )}
+        {children}
       </div>
     </div>
   );

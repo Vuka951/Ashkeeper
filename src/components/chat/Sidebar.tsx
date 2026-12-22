@@ -4,10 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import ExportChat from "./ExportChat";
-import Sheet from "../shared/Sheet";
+
 import { useEffect, useState } from "react";
 import {
   Command,
+  ChevronDown,
+  ChevronUp,
+  PanelsTopLeft,
+  X,
   Settings,
   FolderKanban,
   BookOpen,
@@ -61,6 +65,7 @@ export default function Sidebar({
     queryFn: () => invoke<string>("latest_release"),
   });
   const [exporting, exportChat] = useState<string>();
+  const [limit, setLimit] = useState(40);
   const [search, setSearch] = useState("");
   const [archived, archive] = useState(false);
   const [renaming, rename] = useState<Chat>();
@@ -75,6 +80,11 @@ export default function Sidebar({
     request("");
     archive(false);
   }, [projectId]);
+  useEffect(() => {
+    setLimit(40);
+    rename(undefined);
+    fail("");
+  }, [projectId, archived, query, open]);
   const [order, reorder] = useState(preference("order"));
   useEffect(() => {
     const update = () => reorder(preference("order"));
@@ -102,7 +112,7 @@ export default function Sidebar({
     }
   }
   const [simple, simplify] = useState(
-    () => localStorage.getItem("compact.navigation") === "yes",
+    () => localStorage.getItem("compact.navigation") !== "no",
   );
   if (!open) return null;
   return (
@@ -117,7 +127,7 @@ export default function Sidebar({
           <button
             className={ROW + " flex-1 min-w-0 px-0!"}
             aria-label="Home"
-            title="Home"
+            title="Home · recent projects and tools"
             disabled={busy}
             onClick={() => panel("home")}
           >
@@ -129,7 +139,11 @@ export default function Sidebar({
           <button
             className={ICON}
             aria-label="Command palette"
-            title="Command palette"
+            title={
+              "Find a command · " +
+              (navigator.platform.includes("Mac") ? "⌘ " : "Ctrl ") +
+              preference("commands")
+            }
             disabled={busy}
             onClick={() => panel("palette")}
           >
@@ -152,7 +166,8 @@ export default function Sidebar({
               setSearch("");
               select();
             }}
-            className={ROW + " bg-hover"}
+            title="Start a new chat"
+            className={ROW + " bg-ember/10"}
           >
             <SquarePen size={17} className="text-ember" />
             New chat
@@ -163,7 +178,7 @@ export default function Sidebar({
           </button>
           <button
             className={ICON}
-            title="Temporary chat"
+            title="Temporary chat · chat clears when you leave, generated media may stay in history"
             aria-label="Temporary chat"
             disabled={busy}
             onClick={temporary}
@@ -205,12 +220,14 @@ export default function Sidebar({
               </button>
             ))}
         </div>
-        {simple && (
+        {simple && projectName && (
           <button
             disabled={busy}
             className={ROW}
-            onClick={() => panel(projectName ? "workspace" : "projects")}
+            title="Open notes and assets for this project"
+            onClick={() => panel("workspace")}
           >
+            <PanelsTopLeft size={17} className="text-ember" />
             Workspace
           </button>
         )}
@@ -245,7 +262,17 @@ export default function Sidebar({
             {String(hits.error ?? error)}
           </p>
         )}
-        <nav className="min-h-control flex-1 overflow-y-auto">
+        <nav
+          className="min-h-control flex-1 overflow-y-auto"
+          onScroll={(e) => {
+            const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+            if (
+              limit < list.length &&
+              scrollHeight - clientHeight - scrollTop < 120
+            )
+              setLimit(limit + 40);
+          }}
+        >
           {pending && (
             <p role="status" className="px-3 text-sm text-muted">
               Searching…
@@ -260,86 +287,153 @@ export default function Sidebar({
                   : "Your first chat will appear here."}
             </p>
           )}
-          {list.map((c) => (
-            <div
-              key={c.id}
-              className={
-                "group flex items-center rounded-lg hover:bg-raised " +
-                (active === c.id ? "bg-raised" : "")
-              }
-            >
-              <button
-                disabled={busy}
-                className={ROW + " min-w-0 flex-1 hover:bg-transparent!"}
-                aria-current={active === c.id}
-                onClick={() => select(c)}
+          {list.slice(0, limit).map((c) =>
+            renaming?.id === c.id ? (
+              <form
+                key={c.id}
+                role="dialog"
+                aria-label="Rename chat"
+                className="rounded-lg bg-raised p-2 text-sm"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    fail("");
+                    rename(undefined);
+                  }
+                }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (renaming.title.trim())
+                    void change({ ...renaming, title: renaming.title.trim() });
+                }}
               >
-                {c.pinned ? (
-                  <Pin size={15} className="shrink-0 text-ember" />
-                ) : (
-                  <MessageSquare size={15} className="shrink-0 text-muted" />
+                <label className="block">
+                  Chat title
+                  <input
+                    autoFocus
+                    onFocus={(e) => e.currentTarget.select()}
+                    className={LABELED_FIELD}
+                    maxLength={160}
+                    value={renaming.title}
+                    onChange={(e) =>
+                      rename({ ...renaming, title: e.target.value })
+                    }
+                  />
+                </label>
+                {error && (
+                  <p role="alert" className="text-danger wrap-anywhere">
+                    {error}
+                  </p>
                 )}
-                <span className="min-w-0 text-left">
-                  <span className="block truncate">{c.title}</span>
-                  {c.preview && (
-                    <span className="block truncate text-caption text-muted">
-                      {c.preview}
-                    </span>
-                  )}
-                </span>
-              </button>
-              <Menu.Root>
-                <Menu.Trigger
-                  disabled={busy}
-                  aria-label={"Options for " + c.title}
-                  className={ICON}
-                >
-                  <Ellipsis size={16} />
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <Menu.Content
-                    sideOffset={4}
-                    className="z-30 w-44 rounded-xl border border-edge bg-raised p-1 shadow-xl"
+                <div className="mt-2 flex items-center gap-1">
+                  <button
+                    className={ACTION + " flex-1"}
+                    disabled={busy || !renaming.title.trim()}
                   >
-                    <Menu.Item
-                      className={ROW}
-                      onSelect={() => {
-                        fail("");
-                        rename(c);
-                      }}
+                    Save title
+                  </button>
+                  <button
+                    type="button"
+                    className={ICON}
+                    title="Cancel rename"
+                    aria-label="Cancel rename"
+                    onClick={() => {
+                      fail("");
+                      rename(undefined);
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div
+                key={c.id}
+                className={
+                  "group flex items-center rounded-lg hover:bg-raised " +
+                  (active === c.id ? "bg-raised" : "")
+                }
+              >
+                <button
+                  disabled={busy}
+                  className={ROW + " min-w-0 flex-1 hover:bg-transparent!"}
+                  aria-current={active === c.id}
+                  title={c.title}
+                  onClick={() => select(c)}
+                >
+                  {c.pinned ? (
+                    <Pin size={15} className="shrink-0 text-ember" />
+                  ) : (
+                    <MessageSquare size={15} className="shrink-0 text-muted" />
+                  )}
+                  <span className="min-w-0 text-left">
+                    <span className="block truncate">{c.title}</span>
+                    {c.preview && (
+                      <span className="block truncate text-caption text-muted">
+                        {c.preview}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                <Menu.Root>
+                  <Menu.Trigger
+                    disabled={busy}
+                    title="Rename, pin, archive, export or delete"
+                    aria-label={"Options for " + c.title}
+                    className={ICON}
+                  >
+                    <Ellipsis size={16} />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content
+                      sideOffset={4}
+                      className="z-30 w-44 rounded-xl border border-edge bg-raised p-1 shadow-xl"
                     >
-                      Rename
-                    </Menu.Item>
-                    <Menu.Item
-                      className={ROW}
-                      onSelect={() => change({ ...c, pinned: !c.pinned })}
-                    >
-                      {c.pinned ? "Unpin" : "Pin"}
-                    </Menu.Item>
-                    <Menu.Item
-                      className={ROW}
-                      onSelect={() => change({ ...c, archived: !c.archived })}
-                    >
-                      {c.archived ? "Unarchive" : "Archive"}
-                    </Menu.Item>
-                    <Menu.Item
-                      className={ROW}
-                      onSelect={() => exportChat(c.id)}
-                    >
-                      Export chat
-                    </Menu.Item>
-                    <Menu.Item
-                      className={ROW + " text-danger!"}
-                      onSelect={() => remove(c)}
-                    >
-                      <Trash2 size={15} />
-                      Delete
-                    </Menu.Item>
-                  </Menu.Content>
-                </Menu.Portal>
-              </Menu.Root>
-            </div>
-          ))}
+                      <Menu.Item
+                        className={ROW}
+                        onSelect={() => {
+                          fail("");
+                          rename(c);
+                        }}
+                      >
+                        Rename
+                      </Menu.Item>
+                      <Menu.Item
+                        className={ROW}
+                        onSelect={() => change({ ...c, pinned: !c.pinned })}
+                      >
+                        {c.pinned ? "Unpin" : "Pin"}
+                      </Menu.Item>
+                      <Menu.Item
+                        className={ROW}
+                        onSelect={() => change({ ...c, archived: !c.archived })}
+                      >
+                        {c.archived ? "Unarchive" : "Archive"}
+                      </Menu.Item>
+                      <Menu.Item
+                        className={ROW}
+                        onSelect={() => exportChat(c.id)}
+                      >
+                        Export chat
+                      </Menu.Item>
+                      <Menu.Item
+                        className={ROW + " text-danger!"}
+                        onSelect={() => remove(c)}
+                      >
+                        <Trash2 size={15} />
+                        Delete
+                      </Menu.Item>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu.Root>
+              </div>
+            ),
+          )}
+          {list.length > limit && (
+            <button className={ROW} onClick={() => setLimit(limit + 40)}>
+              Show more chats
+            </button>
+          )}
         </nav>
         {update.data &&
           update.data.localeCompare(version, undefined, { numeric: true }) >
@@ -354,17 +448,25 @@ export default function Sidebar({
           )}
         <button
           className={ROW + " text-caption text-muted"}
+          aria-expanded={!simple}
+          title={
+            simple
+              ? "Show Canvas and Studio here"
+              : "Keep Canvas and Studio under + in chat"
+          }
           onClick={() => {
             localStorage.setItem("compact.navigation", simple ? "no" : "yes");
             simplify(!simple);
           }}
         >
+          {simple ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
           {simple ? "Show creative tools" : "Simplify sidebar"}
         </button>
-        <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+        <div className="mt-1 flex items-center gap-1 border-t border-line pt-1">
           <button
             className={ROW}
             disabled={busy}
+            title="Models, appearance, privacy and system tools"
             onClick={() => panel("settings")}
           >
             <Settings size={18} className="text-muted" />
@@ -417,38 +519,6 @@ export default function Sidebar({
       </div>
       {exporting && (
         <ExportChat id={exporting} close={() => exportChat(undefined)} />
-      )}
-      {renaming && (
-        <Sheet
-          title="Rename chat"
-          description="Choose a title for this conversation."
-          close={() => rename(undefined)}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (renaming.title.trim())
-                void change({ ...renaming, title: renaming.title.trim() });
-            }}
-          >
-            <label className="block text-sm">
-              Chat title
-              <input
-                className={LABELED_FIELD}
-                maxLength={160}
-                value={renaming.title}
-                onChange={(e) => rename({ ...renaming, title: e.target.value })}
-              />
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button
-              className={ACTION + " mt-4"}
-              disabled={busy || !renaming.title.trim()}
-            >
-              Save title
-            </button>
-          </form>
-        </Sheet>
       )}
     </>
   );

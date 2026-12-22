@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CHECKBOX } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
 import { useMutation } from "@tanstack/react-query";
@@ -61,9 +62,14 @@ export default function Settings({
       description="Choose your tools and what the Keeper remembers."
       close={close}
     >
+      {!news && <GenerationMode />}
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
+          <p>
+            0.75 · Generate in chat. Choose Automatic, Guided or Manual in
+            Settings.
+          </p>
           <p>
             0.74 · Advance campaign time from chat, browse backups and check
             storage in Data and storage. Large Paint layers now share storage
@@ -214,5 +220,48 @@ export default function Settings({
         </button>
       </details>
     </Sheet>
+  );
+}
+
+function GenerationMode() {
+  const [mode, set] = useState(
+    localStorage.getItem("creation.mode") ?? "Automatic",
+  );
+  const modes = {
+    Automatic:
+      "Start local creations in chat. Ask before changing project records.",
+    Guided: "Review prompts in chat before generating.",
+    Manual: "Use the full review dialog for each request.",
+  };
+  return (
+    <section className="mb-4 space-y-2">
+      <h2 className="font-semibold">Creating in chat</h2>
+      <div
+        className="flex flex-wrap gap-1"
+        role="group"
+        aria-label="Generation mode"
+      >
+        {Object.entries(modes).map(([m, title]) => (
+          <button
+            key={m}
+            className={
+              ROW +
+              " flex-1 justify-center! aria-pressed:bg-hover aria-pressed:text-ember"
+            }
+            title={title}
+            aria-pressed={mode === m}
+            onClick={() => {
+              localStorage.setItem("creation.mode", m);
+              set(m);
+            }}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+      <p className="text-muted text-caption">
+        {modes[mode as keyof typeof modes]}
+      </p>
+    </section>
   );
 }

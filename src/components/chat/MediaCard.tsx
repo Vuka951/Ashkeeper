@@ -9,12 +9,16 @@ import type { Message } from "../../lib/types/chat";
 import Sheet from "../shared/Sheet";
 
 export default function MediaCard({
+  regenerate,
+  reuse,
   act,
   chat,
   message,
   eager,
   temporary,
 }: {
+  regenerate?: (prompt: string) => void;
+  reuse: (images: NonNullable<Message["images"]>) => void;
   act: PlayAction;
   chat: string;
   message: Message;
@@ -138,6 +142,26 @@ export default function MediaCard({
         </Sheet>
       )}
       <div className="flex flex-wrap gap-4 text-ember">
+        {!audio && picture && (
+          <>
+            <button
+              className={BUTTON + " min-h-control"}
+              disabled={!regenerate}
+              onClick={() => regenerate?.(m.prompt)}
+              title="New version with a fresh seed"
+            >
+              Regenerate
+            </button>
+            <button
+              className={BUTTON + " min-h-control"}
+              disabled={!regenerate}
+              onClick={() => reuse([picture])}
+              title="Attach this image and describe your changes"
+            >
+              Use as reference
+            </button>
+          </>
+        )}
         <button
           className={BUTTON + " min-h-control"}
           disabled={!data.data || save.isPending}
@@ -161,7 +185,10 @@ export default function MediaCard({
             Save lyrics SRT · estimated timing
           </button>
         )}
-        <span className="self-center text-caption text-muted">
+        <span
+          className="self-center text-caption text-muted"
+          title="Reusing a seed helps reproduce a result"
+        >
           Seed {m.seed}
         </span>
       </div>
