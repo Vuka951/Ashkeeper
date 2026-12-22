@@ -1,6 +1,6 @@
 import WorkspaceDock from "./components/chat/WorkspaceDock";
 import QueueControls from "./components/chat/QueueControls";
-import { useBackground } from "./lib/queries/background";
+import { canRecover, useBackground } from "./lib/queries/background";
 import { attachmentText, pixels } from "./lib/utils/files";
 import { advance, toolCatalogue } from "./lib/queries/creative";
 import {
@@ -37,6 +37,7 @@ import type { Navigation } from "./components/shared/Home";
 import Reader from "./components/library/Reader";
 const Home = lazy(() => import("./components/shared/Home"));
 import { invoke } from "@tauri-apps/api/core";
+import { chooseRoleModel } from "./lib/utils/models";
 import { readProfile } from "./lib/utils/inference";
 import { Search } from "lucide-react";
 const Explore = lazy(() => import("./components/chat/Explore"));
@@ -178,9 +179,26 @@ export default function App() {
     models.data?.find((m) => m.id === project?.model)?.id ??
     generalModel;
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
+  const machine = useQuery({
+    queryKey: ["controls-device"],
+    queryFn: () => invoke<{ ram: number }>("setup_device"),
+    enabled: modeForModels() && (models.data?.length ?? 0) > 1,
+    staleTime: Infinity,
+  });
+  function modeForModels() {
+    return (
+      (localStorage.getItem("creation.mode") ?? "Automatic") === "Automatic" &&
+      !project?.model &&
+      !chat.cinder &&
+      !override
+    );
+  }
   function roleModel(role: string) {
     return (
       models.data?.find((m) => m.id === localStorage.getItem("role." + role)) ??
+      (modeForModels()
+        ? chooseRoleModel(models.data ?? [], role, machine.data?.ram)
+        : undefined) ??
       model
     );
   }
@@ -222,6 +240,9 @@ export default function App() {
       "memories",
       "offline",
     ].includes(panel ?? "");
+  const [rendering, setRendering] = useState(false);
+  const [sideBusy, setSideBusy] = useState(false);
+  const [insertion, setInsertion] = useState<number>();
   const [follow, setFollow] = useState("");
   const [queuedFollow, setQueuedFollow] = useState(false);
   const blocked =
@@ -319,6 +340,29 @@ export default function App() {
     staleTime: Infinity,
   });
   const background = useBackground();
+  const checkedScope = useRef(new Set<string>());
+  useEffect(() => {
+    if (
+      checkedScope.current.has(scope) ||
+      chat.temporary ||
+      !pendingPlan.isSuccess ||
+      !ready.isSuccess
+    )
+      return;
+    checkedScope.current.add(scope);
+    const record = pendingPlan.data;
+    if (
+      mode === "Automatic" &&
+      !home &&
+      !blocked &&
+      !panel &&
+      !background.run.isPending &&
+      record &&
+      canRecover(record)
+    ) {
+      background.run.mutate({ groups: [{ scope, record }], model: model?.id });
+    }
+  }, [scope, pendingPlan.isSuccess, ready.isSuccess, chat.temporary]);
   const resume = useMutation({
     mutationFn: async (discard: boolean) => {
       if (discard) {
@@ -375,6 +419,80 @@ export default function App() {
             chat.active?.messages.flatMap((m) => (m.map ? [m.map] : [])) ?? [],
           ))
         : undefined));
+  const liveChat =
+    rendering &&
+    mode === "Automatic" &&
+    !!model &&
+    !chat.file &&
+    !chat.books.length &&
+    !project?.shelves.length &&
+    !chat.temporary &&
+    !chat.unsaved &&
+    action?.kind === "plan" &&
+    action.tasks.length === 1 &&
+    ["image", "sfx", "music"].includes(action.tasks[0].type);
+  async function sendDuring() {
+    if (!liveChat || !model || queuedFollow) {
+      setQueuedFollow(!queuedFollow);
+      return;
+    }
+    const question = follow.trim();
+    const history = chat.active?.messages ?? [];
+    setSideBusy(true);
+    try {
+      const { instructions: _user, ...settings } = readProfile(model.id);
+      let plan = "";
+      const routed = await routeReply({
+        during: true,
+        route: true,
+        model: model.id,
+        settings,
+        thinking: false,
+        messages: [
+          {
+            role: "system",
+            content:
+              instructions +
+              " A generation is still running. Requests to change it should use the appropriate edit tool. Only use chat for independent questions.",
+          },
+          {
+            role: "user",
+            content: routingInput(
+              question,
+              [
+                ...history,
+                { role: "user", content: recovered?.request ?? chat.text },
+              ],
+              project?.name,
+              chat.cinder?.name,
+            ),
+          },
+        ],
+        emit: (s) => (plan += s),
+      });
+      if (!routed) return;
+      const choice = decide(plan, question, history);
+      if (choice?.kind !== "chat") {
+        setQueuedFollow(true);
+        return;
+      }
+      setInsertion((n) => n ?? history.length);
+      const result = await chat.send.mutateAsync({
+        model,
+        thinking,
+        queued: question,
+        during: recovered?.request ?? chat.text,
+        specialist: chat.cinder
+          ? undefined
+          : specialists.find((c) => c.name === choice.specialist),
+      });
+      if (result) setFollow("");
+    } catch {
+      setQueuedFollow(true);
+    } finally {
+      setSideBusy(false);
+    }
+  }
   const latest = useRef("");
   const stamp = JSON.stringify([
     scope,
@@ -730,6 +848,12 @@ export default function App() {
     input.current?.focus();
   }
   function close() {
+    if (sideBusy) return;
+    if (panel === "action" && action?.kind === "plan") {
+      setRendering(false);
+      setInsertion(undefined);
+      void invoke("end_during").catch(() => {});
+    }
     if (inline && follow) {
       chat.setText(follow);
       setFollow("");
@@ -880,6 +1004,8 @@ export default function App() {
       {" "}
       {panel === "action" && action?.kind === "plan" && (
         <CreativePlan
+          sideBusy={sideBusy || !!chat.unsaved}
+          rendering={setRendering}
           setup={(target) => {
             close();
             setPanel(target);
@@ -920,7 +1046,11 @@ export default function App() {
           close={close}
           finish={(results, after) => {
             if (results[0]?.projectId) activate(results[0].projectId);
-            chat.recordPlan(recovered?.request ?? chat.text, results);
+            chat.recordPlan(
+              recovered?.request ?? chat.text,
+              results,
+              insertion,
+            );
             if (queuedFollow && !after && !results[0]?.projectId)
               readyFollow.current = follow;
             if (chat.file) chat.setFile(null);
@@ -1275,6 +1405,7 @@ export default function App() {
                 }
               >
                 <MessageList
+                  insertion={insertion}
                   regenerate={(prompt) => {
                     if (chat.text.trim() || chat.file) {
                       chat.setError("Finish your draft first.");
@@ -1352,7 +1483,8 @@ export default function App() {
                   }}
                   fork={(index) => {
                     if (voice.speak.isPending) voice.cancel();
-                    chat.fork.mutate(index);
+                    if (index < 0) chat.select();
+                    else chat.fork.mutate(index);
                   }}
                   rerun={(revision) => {
                     if (!model || !ready.data) {
@@ -1381,7 +1513,7 @@ export default function App() {
                     setPanel("revision");
                   }}
                   messages={chat.active?.messages ?? []}
-                  key={chat.active?.id}
+                  key={chat.draftId}
                   streaming={busy}
                   busy={blocked}
                 >
@@ -1429,6 +1561,11 @@ export default function App() {
                       <Suspense fallback={<p role="status">Preparing…</p>}>
                         {actions}
                       </Suspense>
+                      {chat.unsaved && (
+                        <button className={ACTION} onClick={chat.retrySave}>
+                          Retry saving reply
+                        </button>
+                      )}
                     </>
                   )}
                 </MessageList>
@@ -1439,7 +1576,7 @@ export default function App() {
                 className="flex items-center gap-2 w-full max-w-3xl mx-auto p-4"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setQueuedFollow(!queuedFollow);
+                  if (!sideBusy && follow.trim()) void sendDuring();
                 }}
               >
                 <input
@@ -1447,15 +1584,25 @@ export default function App() {
                   placeholder="Ask a follow-up…"
                   className={FIELD}
                   value={follow}
-                  readOnly={queuedFollow}
+                  readOnly={queuedFollow || sideBusy}
                   onChange={(e) => setFollow(e.target.value)}
                 />
                 <button
                   className={ACTION + " shrink-0"}
-                  disabled={!follow.trim()}
-                  title="Send after this task finishes"
+                  disabled={!follow.trim() || sideBusy}
+                  title={
+                    liveChat
+                      ? "Chat now. Tool requests wait for this result."
+                      : "Send after this task finishes"
+                  }
                 >
-                  {queuedFollow ? "Edit queued" : "Send next"}
+                  {sideBusy
+                    ? "Replying…"
+                    : queuedFollow
+                      ? "Edit queued"
+                      : liveChat
+                        ? "Send"
+                        : "Send next"}
                 </button>
               </form>
             )}

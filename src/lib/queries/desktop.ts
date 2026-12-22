@@ -48,6 +48,7 @@ export function stop() {
   return invoke<void>("stop");
 }
 export async function reply({
+  during,
   route,
   images,
   settings,
@@ -58,6 +59,7 @@ export async function reply({
   messages,
   emit,
 }: {
+  during?: boolean;
   route?: boolean;
   images?: string[];
   settings?: Inference;
@@ -71,6 +73,7 @@ export async function reply({
   const tokens = new Channel<string>();
   tokens.onmessage = emit;
   return invoke<(Stats & { truncated: boolean }) | null>("reply", {
+    during,
     request: {
       route,
       model,

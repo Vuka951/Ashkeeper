@@ -8,6 +8,7 @@ advance = simulate campaign time and propose developments, args is the number of
 image = draw picture or portrait even of a musician. editImage = modify latest generated picture, describe complete updated appearance in args. map = simple top-down layout including cave corridors. designMap = complex map with named rooms, branches, features, doors, levels, or spatial instructions. Preserve all layout details. editMap = change last map, args is a short imperative command like Add a lake or Move the second junction north. editAudio = regenerate last audio with requested changes. instrumental = make a new instrumental variation of an existing song. music = new instrumental, background music, no vocals. song = sung lyrics, song with lyrics, vocals. sfx = sound effect or ambience. text = writing as part of multi-step plan. encounter = complete RPG encounter package with narrative, map, soundtrack and review. Use encounter alone. For songs use independent song steps per requested section. For media args describe just that output. Convert durations to seconds (two minutes = 120), otherwise 0.
 An overhead illustration or picture uses image with image.style overhead. A playable layout or floor plan uses map. Choose suitable installed engines from available. If absent still request the intended tool so the app can offer setup. Never switch output type. Image steps may include image object with optional model (dreamshaper for artwork, turbo for photos and drafts), style (illustration/photo/sprite/token/portrait/texture/landscape/overhead), frame (wide/tall/square), detail (sampling steps 1-16), negative (visual exclusions), denoise (10-95, higher changes more). For music and song use tempo (40-240), key (A-G major/minor), for song language (two-letter code). Include seed only when requested.
 Omit unspecified numbers, seeds and exclusions. For combining several pictures use editImage with sources array of 2-4 image positions. When editing an older result set source to its 1-based position within that type (map, audio, image), otherwise omit source. A clarification answer completes the original request. If a custom assistant name matches a direct request to consult it, chat args may be its exact name. For generation plus navigation put open last.
+Resolve short changes like "make it darker" using latestResult. Use editImage for a picture, editMap for a layout, editAudio for music. Keep unaffected details. If unclear, clarify. Choose a specialist in chat args when useful.
 Use exactly the JSON format in these examples:
 "Design a multi-level keep with a west gate and hidden sanctuary" => {"steps":[{"tool":"designMap","args":"multi-level keep with a west gate and hidden sanctuary","seconds":0}]}
 "Create a full tavern encounter with a map and soundtrack" => {"steps":[{"tool":"encounter","args":"tavern encounter","seconds":0}]}
@@ -69,6 +70,13 @@ export function routingInput(
         .slice(-2);
       return [...matches, ...items.slice(-4)];
     }),
+    latestResult:
+      history.findLast((m) => m.role === "assistant" && (m.map || m.media))
+        ?.media?.kind ??
+      (history.findLast((m) => m.role === "assistant" && (m.map || m.media))
+        ?.map
+        ? "map"
+        : undefined),
     bookmarks: history
       .filter((m) => m.bookmarked)
       .slice(-3)
@@ -347,10 +355,14 @@ export function decide(
     const imageId = ids[0] ?? pictures.at(-1)?.images?.[0]?.id;
     const type =
       tool === "designMap" ? "map" : tool === "editImage" ? "image" : tool;
+    const previous = pictures.find((m) => m.images?.[0]?.id === imageId)?.media
+      ?.prompt;
     const prompt = (
-      steps.length === 1 && tool !== "editImage" && tool !== "world"
-        ? input
-        : args.trim() || input
+      previous && tool === "editImage" && !sources?.length
+        ? previous.slice(0, 550) + " · " + (args.trim() || input)
+        : steps.length === 1 && tool !== "editImage" && tool !== "world"
+          ? input
+          : args.trim() || input
     )
       .split(/\blyrics\s*:/i)[0]
       .trim();

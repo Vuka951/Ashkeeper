@@ -464,6 +464,7 @@ export async function runTask(
 }
 
 export type PlanRecord = {
+  interrupted?: boolean;
   jobId?: string;
   preferences?: {
     ac: boolean;

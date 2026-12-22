@@ -176,6 +176,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       subject,
       forcedHelp,
       queued,
+      during,
       spoken,
       onToken,
       revision,
@@ -186,6 +187,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       subject?: string;
       forcedHelp?: boolean;
       queued?: string;
+      during?: string;
       spoken?: string;
       onToken?: (chunk: string) => void;
       thinking: boolean;
@@ -313,7 +315,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
       };
       if (branching)
         drafts.switchTo(chat.id, project?.id, { file, cinder, books, inherit });
-      const finishDraft = revision ? undefined : drafts.begin(chat.id);
+      const finishDraft =
+        revision || during ? undefined : drafts.begin(chat.id);
       const prefix = extending ? answer!.content : "";
       let content = "";
       let stats: Stats | undefined;
@@ -469,6 +472,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           settings.temperature = cinder.temperature;
         if (
           !sections &&
+          !during &&
           preferences?.auto &&
           prior.length >= 12 &&
           prior.length % 12 === 0 &&
@@ -509,6 +513,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
                 passages,
                 project?.instructions,
                 context +
+                  (during
+                    ? "\nStill generating locally (no result yet): " +
+                      JSON.stringify(during.slice(0, 800))
+                    : "") +
                   (current?.summary
                     ? "\nEarlier conversation summary for background only: " +
                       JSON.stringify(current.summary)
@@ -533,6 +541,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
               (images?.length ? "\nAttached images: " + images.length : ""),
           });
         const complete = await reply({
+          during: !!during,
           model: model.id,
           settings,
           thinking: !sections && model.thinking && thinking,
@@ -607,11 +616,16 @@ export function useChat(project?: Project, defaults: number[] = []) {
     retryQuestion("");
     setError("");
   }
-  function recordPlan(request: string, results: import("./creative").Output[]) {
+  function recordPlan(
+    request: string,
+    results: import("./creative").Output[],
+    position?: number,
+  ) {
     const next = results[0]?.projectId;
     const base = next ? undefined : active;
     const uploads: { id: string; png: string }[] = [];
     const messages: Message[] = [...(base?.messages ?? [])];
+    const later = position === undefined ? [] : messages.splice(position);
     for (const [i, result] of results.entries()) {
       const timestamp = Date.now();
       const images = result.images?.map(({ png, ...image }) => {
@@ -641,10 +655,14 @@ export function useChat(project?: Project, defaults: number[] = []) {
         },
       );
     }
+    messages.push(...later);
     const chat: Chat = {
       ...base,
       id: base?.id ?? crypto.randomUUID(),
-      title: base?.title ?? request.slice(0, 65),
+      title:
+        position === 0
+          ? request.slice(0, 65)
+          : (base?.title ?? request.slice(0, 65)),
       project: next ?? project?.id,
       messages,
     };

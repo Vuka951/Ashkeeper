@@ -36,6 +36,29 @@ export function queueJobs(record: PlanRecord) {
   return jobs;
 }
 
+export function canRecover(job: PlanRecord) {
+  if (
+    !job?.interrupted ||
+    !job.jobId ||
+    job.waiting?.length ||
+    job.done?.length !== 0 ||
+    job.tasks?.length !== 1 ||
+    !job.tasks[0] ||
+    job.mix
+  )
+    return false;
+  const task = job.tasks[0];
+  return (
+    !task.edit &&
+    !task.after &&
+    ["image", "music", "sfx"].includes(task.type) &&
+    typeof task.prompt === "string" &&
+    !!task.prompt.trim() &&
+    Number.isInteger(task.seconds) &&
+    task.seconds >= 1 &&
+    task.seconds <= 120
+  );
+}
 export type QueueGroup = { scope: string; record: PlanRecord; name?: string };
 // Work belongs to its original scope. Publish to chat only on review.
 export function useBackground() {
@@ -61,6 +84,15 @@ export function useBackground() {
             JSON.stringify(await readWork(scope, "pending-plan")) !== previous
           )
             throw Error("Queue changed. Review it before continuing.");
+        }
+        // Consume a crash marker before starting. Never loop on a failing job.
+        if (record.interrupted) {
+          await verify();
+          jobs[0].interrupted = false;
+          const claimed = { ...record, interrupted: false };
+          await writeWork(scope, "pending-plan", claimed);
+          previous = JSON.stringify(claimed);
+          client.setQueryData(["pending-plan", scope], claimed);
         }
         const started = Date.now();
         let count = 0;

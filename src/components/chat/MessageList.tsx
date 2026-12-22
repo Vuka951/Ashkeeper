@@ -88,6 +88,7 @@ function Recording({ id, chat }: { id: number; chat: string }) {
 }
 export default function MessageList({
   children,
+  insertion,
   regenerate,
   playAction,
   saveMap,
@@ -109,6 +110,7 @@ export default function MessageList({
 }: {
   open: (panel: Panel) => void;
   children?: React.ReactNode;
+  insertion?: number;
   regenerate: (prompt: string) => void;
   playAction: import("./AudioTools").PlayAction;
   saveMap: (map: import("../../lib/utils/maps").MapRecipe) => void;
@@ -153,9 +155,10 @@ export default function MessageList({
     if (!el) return;
     const pending = el.querySelector("[data-inline]");
     if (pending && !nearBottom.current) return;
-    if (pending) pending.scrollIntoView({ block: "start" });
+    if (pending && insertion === undefined)
+      pending.scrollIntoView({ block: "start" });
     else if (nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, !!children]);
+  }, [messages, !!children, insertion]);
   useLayoutEffect(() => {
     if (jump)
       region.current
@@ -169,6 +172,445 @@ export default function MessageList({
       return group;
     });
   }, [messages]);
+  const rows = messages.map((m, i) =>
+    m.role === "user" &&
+    m.continuation &&
+    messages[i + 1]?.tool ? null : editing?.index === i ? (
+      <InlineSheet.Provider
+        key={i}
+        value={localStorage.getItem("creation.mode") !== "Manual"}
+      >
+        <Sheet
+          title="Edit message"
+          description="Send your edit in a new branch. The original conversation stays intact."
+          close={() => edit(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!editing.text.trim()) return;
+              rerun(editing);
+              edit(undefined);
+            }}
+          >
+            <label className="block text-sm">
+              Your message
+              <textarea
+                autoFocus
+                className={LABELED_FIELD}
+                value={editing.text}
+                onChange={(e) => edit({ ...editing, text: e.target.value })}
+              />
+            </label>
+            <button
+              className={ACTION + " mt-4"}
+              disabled={busy || !editing.text.trim()}
+            >
+              Send edit
+            </button>
+          </form>
+        </Sheet>
+      </InlineSheet.Provider>
+    ) : m.role === "user" ? (
+      <div
+        data-message={i}
+        key={i}
+        className="group flex items-center justify-end gap-1"
+      >
+        {!temporary &&
+          messages[i + 1]?.role === "assistant" &&
+          !messages[i + 1].tool && (
+            <button
+              className={ICON}
+              title="Edit message"
+              aria-label="Edit message"
+              disabled={busy}
+              onClick={() => edit({ index: i, text: m.content })}
+            >
+              <Pencil size={15} />
+            </button>
+          )}
+        <button
+          type="button"
+          className={
+            ICON + " opacity-60 hover:opacity-100 focus-visible:opacity-100"
+          }
+          hidden={temporary}
+          title="Save as memory"
+          aria-label="Save as memory"
+          disabled={busy}
+          onClick={() => remember(m.content)}
+        >
+          <BookmarkPlus size={16} />
+        </button>
+        <div className="w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap">
+          {!!m.images?.length && (
+            <button
+              type="button"
+              className="mb-2 flex flex-wrap items-center gap-2 rounded-lg text-sm text-ember hover:underline"
+              disabled={busy}
+              onClick={() => reuse(m.images!)}
+              title="Use these images again"
+            >
+              {m.images.map((photo) => (
+                <img
+                  key={photo.id}
+                  className="size-16 rounded-lg bg-canvas object-contain"
+                  src={photo.thumb}
+                  alt={photo.name}
+                />
+              ))}
+              Use again
+            </button>
+          )}
+          {m.audio?.map((t, j) => (
+            <details
+              key={t.id}
+              open={playing === i + "-" + j}
+              className="mb-2 text-sm"
+              onToggle={(e) => {
+                const key = i + "-" + j;
+                if (e.currentTarget.open) setPlaying(key);
+                else setPlaying((old) => (old === key ? undefined : old));
+              }}
+            >
+              <summary className="cursor-pointer text-ember">
+                Take {j + 1} · Small-
+                {t.kind === "music" ? "Music" : "SFX"} · {t.seconds}s · Seed{" "}
+                {t.seed}
+              </summary>
+              {!temporary && !busy && playing === i + "-" + j && (
+                <Recording id={t.id} chat={chatId} />
+              )}
+              <p>{t.prompt}</p>
+              <p className="text-muted">{t.analysis}</p>
+            </details>
+          ))}
+          {m.file && (
+            <span className="mb-2 flex items-center gap-2 text-sm text-ember">
+              <FileText size={16} />
+              {m.file}
+            </span>
+          )}
+          {m.content}
+        </div>
+      </div>
+    ) : (
+      <article key={i} data-message={i}>
+        <div className="mb-2 flex items-center gap-2">
+          <img className="size-7" src="/keeper.png" alt="" />
+          <strong className="font-semibold">Ashkeeper</strong>
+          {m.timestamp && (
+            <time
+              title={new Date(m.timestamp).toLocaleString()}
+              className="text-caption text-muted"
+            >
+              {new Date(m.timestamp).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </time>
+          )}
+          {m.bookmarked && <span className="text-ember">★</span>}
+          <span className="truncate text-caption text-muted">
+            {[m.model, m.cinder].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+        <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
+          {m.tool &&
+            !messages[i - 1]?.continuation &&
+            messages[i + 1]?.continuation && (
+              <SceneCard
+                messages={messages}
+                start={i}
+                chat={chatId}
+                temporary={temporary}
+              />
+            )}
+          {m.media && (
+            <MediaCard
+              act={playAction}
+              regenerate={busy ? undefined : regenerate}
+              reuse={reuse}
+              eager={i >= messages.length - 8}
+              chat={chatId}
+              message={m}
+              temporary={temporary}
+            />
+          )}
+          {m.map && (
+            <MapPreview recipe={m.map} project={project} save={saveMap} />
+          )}
+          {m.content.length > 1000 && (
+            <button
+              className={BUTTON + " text-caption text-muted"}
+              onClick={() =>
+                fold(
+                  collapsed.includes(i)
+                    ? collapsed.filter((n) => n !== i)
+                    : [...collapsed, i],
+                )
+              }
+            >
+              {collapsed.includes(i) ? "Expand answer" : "Collapse answer"}
+            </button>
+          )}
+          {!collapsed.includes(i) &&
+            (m.media ? (
+              <details className="text-sm text-muted">
+                <summary className="cursor-pointer">Details</summary>
+                <Answer content={m.content} />
+              </details>
+            ) : (
+              <Answer content={m.content} />
+            ))}
+          {m.undoEventId && project && !temporary && (
+            <CampaignUndo id={m.undoEventId} scope={project} />
+          )}
+          {!!m.worldSources?.length && (
+            <details className="text-sm text-muted">
+              <summary>Project sources · {m.worldSources.length}</summary>
+              {m.worldSources.map((s, i) => (
+                <p key={i}>
+                  {s}
+                  {project && m.worldEntryIds?.[i] && (
+                    <EntryLink
+                      scope={project}
+                      id={m.worldEntryIds[i]}
+                      open={open}
+                    />
+                  )}
+                </p>
+              ))}
+            </details>
+          )}
+          {!!m.memoryIds?.length && (
+            <details className="text-caption text-muted">
+              <summary className="cursor-pointer">
+                Saved memories supplied · {m.memoryIds.length}
+              </summary>
+              Memory IDs {m.memoryIds.join(", ")}
+            </details>
+          )}
+          {m.passages?.[0] && shortcut(m.passages[0])}
+          {!!m.passages?.length && (
+            <section
+              aria-label="Library passages"
+              className="mt-4 border-t border-line pt-2 text-sm"
+            >
+              <p className="text-caption text-muted">
+                Passages sent to the model
+              </p>
+              {m.passages.map((h, j) => (
+                <details key={j} className="py-1">
+                  <summary className="cursor-pointer wrap-anywhere text-lilac">
+                    [{j + 1}] {location(h)}
+                  </summary>
+                  <p className="my-2 whitespace-pre-wrap wrap-anywhere">
+                    {h.text}
+                  </p>
+                  {h.book && (
+                    <button
+                      className={BUTTON + " text-ember min-h-control"}
+                      onClick={() => read(h)}
+                    >
+                      Open cited passage
+                    </button>
+                  )}
+                </details>
+              ))}
+            </section>
+          )}
+        </div>
+        {m.stats && (
+          <details className="mt-2 text-caption text-muted">
+            <summary className="cursor-pointer">
+              {m.stats.completion_tokens != null &&
+                m.stats.completion_tokens + " tokens · "}
+              {(m.stats.elapsed_ms / 1000).toFixed(2)} s
+              {m.stats.tokens_per_second != null &&
+                " · " + m.stats.tokens_per_second.toFixed(1) + " tokens/s"}
+              {m.stats.dropped > 0 && " · Earlier turns omitted"}
+            </summary>
+            <p className="mt-1">
+              Last generation · {m.stats.context.toLocaleString()} token context
+            </p>
+            {m.stats.prompt_tokens != null && (
+              <p>
+                {m.stats.prompt_tokens} prompt tokens ·{" "}
+                {Math.round(
+                  (100 *
+                    (m.stats.prompt_tokens +
+                      (m.stats.completion_tokens ?? 0))) /
+                    m.stats.context,
+                )}
+                % context used
+              </p>
+            )}
+            {m.stats.first_ms != null && (
+              <p>
+                First output in {(m.stats.first_ms / 1000).toFixed(2)} s after
+                model load
+              </p>
+            )}
+            {m.stats.dropped > 0 && <p>Omitted turns: {m.stats.dropped}</p>}
+          </details>
+        )}
+        {streaming && i === messages.length - 1 ? (
+          !m.content && (
+            <p
+              role="status"
+              className="text-sm text-muted motion-safe:animate-pulse"
+            >
+              Preparing a reply…
+            </p>
+          )
+        ) : (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {!!m.content && !m.tool && !!messages[i - 1]?.audio?.length && (
+              <button
+                className={BUTTON + " min-h-control text-ember"}
+                disabled={busy}
+                onClick={() => {
+                  setPlaying(undefined);
+                  remix(messages[i - 1].audio!, m.content);
+                }}
+              >
+                <AudioLines size={16} />
+                Send to Studio
+              </button>
+            )}
+            {!temporary &&
+              m.tool &&
+              (m.map || m.media) &&
+              i === messages.length - 1 &&
+              !messages[i - 1]?.continuation && (
+                <button
+                  className={ICON}
+                  aria-label="Undo creation"
+                  title="Return to before this creation. The original stays in chat history."
+                  disabled={busy}
+                  onClick={() => fork(i - 2)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              )}
+            {!m.tool && messages[i - 1]?.role === "user" && (
+              <>
+                <button
+                  className={ICON}
+                  disabled={busy}
+                  hidden={temporary}
+                  title="Regenerate in a new branch"
+                  aria-label="Regenerate response"
+                  onClick={() => rerun({ index: i - 1 })}
+                >
+                  <RotateCcw size={16} />
+                </button>
+                <button
+                  className={ICON}
+                  disabled={busy}
+                  hidden={temporary}
+                  title="Branch from here"
+                  aria-label="Branch from here"
+                  onClick={() => fork(i)}
+                >
+                  <GitBranch size={16} />
+                </button>
+                {i === messages.length - 1 && (
+                  <button
+                    className={
+                      m.truncated || m.stopped
+                        ? BUTTON + " min-h-control text-ember"
+                        : ICON
+                    }
+                    title="Continue generating"
+                    aria-label="Continue generating"
+                    disabled={busy}
+                    onClick={() => rerun({ index: i - 1, extend: true })}
+                  >
+                    <StepForward size={16} />
+                    {(m.truncated || m.stopped) && "Continue"}
+                  </button>
+                )}
+              </>
+            )}
+            <span>
+              {m.truncated
+                ? "Reply limit reached"
+                : m.interrupted
+                  ? "Interrupted"
+                  : m.stopped && "Stopped"}
+            </span>
+            {m.content && (
+              <button
+                className={ICON}
+                disabled={
+                  voice.dictate.isPending ||
+                  busy ||
+                  (voice.speak.isPending && voice.playing !== i)
+                }
+                aria-label={voice.playing === i ? "Stop reading" : "Read aloud"}
+                title={voice.playing === i ? "Stop reading" : "Read aloud"}
+                onClick={() =>
+                  voice.playing === i
+                    ? voice.cancel()
+                    : voice.speak.mutate({ text: m.content, index: i })
+                }
+              >
+                {voice.playing === i ? (
+                  <Square size={16} className="text-ember" />
+                ) : (
+                  <Volume2 size={17} />
+                )}
+              </button>
+            )}
+            {m.content && voice.speaker.startsWith("kokoro:") && (
+              <button
+                className={BUTTON}
+                disabled={busy || voice.exportSpeech.isPending}
+                onClick={() => voice.exportSpeech.mutate(m.content)}
+              >
+                Save speech WAV
+              </button>
+            )}
+            {m.content && (
+              <button
+                className={ICON}
+                title="Copy reply as Markdown"
+                aria-label="Copy reply"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(m.content);
+                  setCopied(i);
+                  setTimeout(() => setCopied(-1), 1400);
+                }}
+              >
+                {copied === i ? <Check size={16} /> : <Copy size={16} />}
+              </button>
+            )}
+            {!!m.content && !m.tool && sources[i].some((p) => p.canvas) && (
+              <button
+                className={BUTTON + " min-h-control text-ember"}
+                disabled={busy}
+                onClick={() => revise(sources[i], m.content)}
+              >
+                <Paintbrush size={16} />
+                Send to Canvas
+              </button>
+            )}
+          </div>
+        )}
+      </article>
+    ),
+  );
+  if (children)
+    rows.splice(
+      insertion ?? rows.length,
+      0,
+      <div key="pending" data-inline className="space-y-4 pb-2">
+        {children}
+      </div>,
+    );
   return (
     <div
       ref={region}
@@ -187,445 +629,7 @@ export default function MessageList({
         />
       )}
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
-        {messages.map((m, i) =>
-          m.role === "user" &&
-          m.continuation &&
-          messages[i + 1]?.tool ? null : editing?.index === i ? (
-            <InlineSheet.Provider
-              key={i}
-              value={localStorage.getItem("creation.mode") !== "Manual"}
-            >
-              <Sheet
-                title="Edit message"
-                description="Send your edit in a new branch. The original conversation stays intact."
-                close={() => edit(undefined)}
-              >
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!editing.text.trim()) return;
-                    rerun(editing);
-                    edit(undefined);
-                  }}
-                >
-                  <label className="block text-sm">
-                    Your message
-                    <textarea
-                      autoFocus
-                      className={LABELED_FIELD}
-                      value={editing.text}
-                      onChange={(e) =>
-                        edit({ ...editing, text: e.target.value })
-                      }
-                    />
-                  </label>
-                  <button
-                    className={ACTION + " mt-4"}
-                    disabled={busy || !editing.text.trim()}
-                  >
-                    Send edit
-                  </button>
-                </form>
-              </Sheet>
-            </InlineSheet.Provider>
-          ) : m.role === "user" ? (
-            <div
-              data-message={i}
-              key={i}
-              className="group flex items-center justify-end gap-1"
-            >
-              {!temporary &&
-                messages[i + 1]?.role === "assistant" &&
-                !messages[i + 1].tool && (
-                  <button
-                    className={ICON}
-                    title="Edit message"
-                    aria-label="Edit message"
-                    disabled={busy}
-                    onClick={() => edit({ index: i, text: m.content })}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                )}
-              <button
-                type="button"
-                className={
-                  ICON +
-                  " opacity-60 hover:opacity-100 focus-visible:opacity-100"
-                }
-                hidden={temporary}
-                title="Save as memory"
-                aria-label="Save as memory"
-                disabled={busy}
-                onClick={() => remember(m.content)}
-              >
-                <BookmarkPlus size={16} />
-              </button>
-              <div className="w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-hover px-4 py-3 whitespace-pre-wrap">
-                {!!m.images?.length && (
-                  <button
-                    type="button"
-                    className="mb-2 flex flex-wrap items-center gap-2 rounded-lg text-sm text-ember hover:underline"
-                    disabled={busy}
-                    onClick={() => reuse(m.images!)}
-                    title="Use these images again"
-                  >
-                    {m.images.map((photo) => (
-                      <img
-                        key={photo.id}
-                        className="size-16 rounded-lg bg-canvas object-contain"
-                        src={photo.thumb}
-                        alt={photo.name}
-                      />
-                    ))}
-                    Use again
-                  </button>
-                )}
-                {m.audio?.map((t, j) => (
-                  <details
-                    key={t.id}
-                    open={playing === i + "-" + j}
-                    className="mb-2 text-sm"
-                    onToggle={(e) => {
-                      const key = i + "-" + j;
-                      if (e.currentTarget.open) setPlaying(key);
-                      else setPlaying((old) => (old === key ? undefined : old));
-                    }}
-                  >
-                    <summary className="cursor-pointer text-ember">
-                      Take {j + 1} · Small-
-                      {t.kind === "music" ? "Music" : "SFX"} · {t.seconds}s ·
-                      Seed {t.seed}
-                    </summary>
-                    {!temporary && !busy && playing === i + "-" + j && (
-                      <Recording id={t.id} chat={chatId} />
-                    )}
-                    <p>{t.prompt}</p>
-                    <p className="text-muted">{t.analysis}</p>
-                  </details>
-                ))}
-                {m.file && (
-                  <span className="mb-2 flex items-center gap-2 text-sm text-ember">
-                    <FileText size={16} />
-                    {m.file}
-                  </span>
-                )}
-                {m.content}
-              </div>
-            </div>
-          ) : (
-            <article key={i} data-message={i}>
-              <div className="mb-2 flex items-center gap-2">
-                <img className="size-7" src="/keeper.png" alt="" />
-                <strong className="font-semibold">Ashkeeper</strong>
-                {m.timestamp && (
-                  <time
-                    title={new Date(m.timestamp).toLocaleString()}
-                    className="text-caption text-muted"
-                  >
-                    {new Date(m.timestamp).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
-                )}
-                {m.bookmarked && <span className="text-ember">★</span>}
-                <span className="truncate text-caption text-muted">
-                  {[m.model, m.cinder].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-              <div className="space-y-3 leading-7 [&_code]:rounded [&_code]:bg-sidebar [&_code]:px-1 [&_code]:text-sm [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_li]:ml-6 [&_ol]:list-decimal [&_pre]:overflow-auto [&_pre]:rounded-xl [&_pre]:bg-sidebar [&_pre]:p-4 [&_table]:block [&_table]:overflow-auto [&_td]:border [&_td]:border-edge [&_td]:p-2 [&_ul]:list-disc">
-                {m.tool &&
-                  !messages[i - 1]?.continuation &&
-                  messages[i + 1]?.continuation && (
-                    <SceneCard
-                      messages={messages}
-                      start={i}
-                      chat={chatId}
-                      temporary={temporary}
-                    />
-                  )}
-                {m.media && (
-                  <MediaCard
-                    act={playAction}
-                    regenerate={busy ? undefined : regenerate}
-                    reuse={reuse}
-                    eager={i >= messages.length - 8}
-                    chat={chatId}
-                    message={m}
-                    temporary={temporary}
-                  />
-                )}
-                {m.map && (
-                  <MapPreview recipe={m.map} project={project} save={saveMap} />
-                )}
-                {m.content.length > 1000 && (
-                  <button
-                    className={BUTTON + " text-caption text-muted"}
-                    onClick={() =>
-                      fold(
-                        collapsed.includes(i)
-                          ? collapsed.filter((n) => n !== i)
-                          : [...collapsed, i],
-                      )
-                    }
-                  >
-                    {collapsed.includes(i)
-                      ? "Expand answer"
-                      : "Collapse answer"}
-                  </button>
-                )}
-                {!collapsed.includes(i) &&
-                  (m.media ? (
-                    <details className="text-sm text-muted">
-                      <summary className="cursor-pointer">Details</summary>
-                      <Answer content={m.content} />
-                    </details>
-                  ) : (
-                    <Answer content={m.content} />
-                  ))}
-                {m.undoEventId && project && !temporary && (
-                  <CampaignUndo id={m.undoEventId} scope={project} />
-                )}
-                {!!m.worldSources?.length && (
-                  <details className="text-sm text-muted">
-                    <summary>Project sources · {m.worldSources.length}</summary>
-                    {m.worldSources.map((s, i) => (
-                      <p key={i}>
-                        {s}
-                        {project && m.worldEntryIds?.[i] && (
-                          <EntryLink
-                            scope={project}
-                            id={m.worldEntryIds[i]}
-                            open={open}
-                          />
-                        )}
-                      </p>
-                    ))}
-                  </details>
-                )}
-                {!!m.memoryIds?.length && (
-                  <details className="text-caption text-muted">
-                    <summary className="cursor-pointer">
-                      Saved memories supplied · {m.memoryIds.length}
-                    </summary>
-                    Memory IDs {m.memoryIds.join(", ")}
-                  </details>
-                )}
-                {m.passages?.[0] && shortcut(m.passages[0])}
-                {!!m.passages?.length && (
-                  <section
-                    aria-label="Library passages"
-                    className="mt-4 border-t border-line pt-2 text-sm"
-                  >
-                    <p className="text-caption text-muted">
-                      Passages sent to the model
-                    </p>
-                    {m.passages.map((h, j) => (
-                      <details key={j} className="py-1">
-                        <summary className="cursor-pointer wrap-anywhere text-lilac">
-                          [{j + 1}] {location(h)}
-                        </summary>
-                        <p className="my-2 whitespace-pre-wrap wrap-anywhere">
-                          {h.text}
-                        </p>
-                        {h.book && (
-                          <button
-                            className={BUTTON + " text-ember min-h-control"}
-                            onClick={() => read(h)}
-                          >
-                            Open cited passage
-                          </button>
-                        )}
-                      </details>
-                    ))}
-                  </section>
-                )}
-              </div>
-              {m.stats && (
-                <details className="mt-2 text-caption text-muted">
-                  <summary className="cursor-pointer">
-                    {m.stats.completion_tokens != null &&
-                      m.stats.completion_tokens + " tokens · "}
-                    {(m.stats.elapsed_ms / 1000).toFixed(2)} s
-                    {m.stats.tokens_per_second != null &&
-                      " · " +
-                        m.stats.tokens_per_second.toFixed(1) +
-                        " tokens/s"}
-                    {m.stats.dropped > 0 && " · Earlier turns omitted"}
-                  </summary>
-                  <p className="mt-1">
-                    Last generation · {m.stats.context.toLocaleString()} token
-                    context
-                  </p>
-                  {m.stats.prompt_tokens != null && (
-                    <p>
-                      {m.stats.prompt_tokens} prompt tokens ·{" "}
-                      {Math.round(
-                        (100 *
-                          (m.stats.prompt_tokens +
-                            (m.stats.completion_tokens ?? 0))) /
-                          m.stats.context,
-                      )}
-                      % context used
-                    </p>
-                  )}
-                  {m.stats.first_ms != null && (
-                    <p>
-                      First output in {(m.stats.first_ms / 1000).toFixed(2)} s
-                      after model load
-                    </p>
-                  )}
-                  {m.stats.dropped > 0 && (
-                    <p>Omitted turns: {m.stats.dropped}</p>
-                  )}
-                </details>
-              )}
-              {streaming && i === messages.length - 1 ? (
-                !m.content && (
-                  <p
-                    role="status"
-                    className="text-sm text-muted motion-safe:animate-pulse"
-                  >
-                    Preparing a reply…
-                  </p>
-                )
-              ) : (
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-                  {!!m.content &&
-                    !m.tool &&
-                    !!messages[i - 1]?.audio?.length && (
-                      <button
-                        className={BUTTON + " min-h-control text-ember"}
-                        disabled={busy}
-                        onClick={() => {
-                          setPlaying(undefined);
-                          remix(messages[i - 1].audio!, m.content);
-                        }}
-                      >
-                        <AudioLines size={16} />
-                        Send to Studio
-                      </button>
-                    )}
-                  {!m.tool && messages[i - 1]?.role === "user" && (
-                    <>
-                      <button
-                        className={ICON}
-                        disabled={busy}
-                        hidden={temporary}
-                        title="Regenerate in a new branch"
-                        aria-label="Regenerate response"
-                        onClick={() => rerun({ index: i - 1 })}
-                      >
-                        <RotateCcw size={16} />
-                      </button>
-                      <button
-                        className={ICON}
-                        disabled={busy}
-                        hidden={temporary}
-                        title="Branch from here"
-                        aria-label="Branch from here"
-                        onClick={() => fork(i)}
-                      >
-                        <GitBranch size={16} />
-                      </button>
-                      {i === messages.length - 1 && (
-                        <button
-                          className={
-                            m.truncated || m.stopped
-                              ? BUTTON + " min-h-control text-ember"
-                              : ICON
-                          }
-                          title="Continue generating"
-                          aria-label="Continue generating"
-                          disabled={busy}
-                          onClick={() => rerun({ index: i - 1, extend: true })}
-                        >
-                          <StepForward size={16} />
-                          {(m.truncated || m.stopped) && "Continue"}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  <span>
-                    {m.truncated
-                      ? "Reply limit reached"
-                      : m.interrupted
-                        ? "Interrupted"
-                        : m.stopped && "Stopped"}
-                  </span>
-                  {m.content && (
-                    <button
-                      className={ICON}
-                      disabled={
-                        voice.dictate.isPending ||
-                        busy ||
-                        (voice.speak.isPending && voice.playing !== i)
-                      }
-                      aria-label={
-                        voice.playing === i ? "Stop reading" : "Read aloud"
-                      }
-                      title={
-                        voice.playing === i ? "Stop reading" : "Read aloud"
-                      }
-                      onClick={() =>
-                        voice.playing === i
-                          ? voice.cancel()
-                          : voice.speak.mutate({ text: m.content, index: i })
-                      }
-                    >
-                      {voice.playing === i ? (
-                        <Square size={16} className="text-ember" />
-                      ) : (
-                        <Volume2 size={17} />
-                      )}
-                    </button>
-                  )}
-                  {m.content && voice.speaker.startsWith("kokoro:") && (
-                    <button
-                      className={BUTTON}
-                      disabled={busy || voice.exportSpeech.isPending}
-                      onClick={() => voice.exportSpeech.mutate(m.content)}
-                    >
-                      Save speech WAV
-                    </button>
-                  )}
-                  {m.content && (
-                    <button
-                      className={ICON}
-                      title="Copy reply as Markdown"
-                      aria-label="Copy reply"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(m.content);
-                        setCopied(i);
-                        setTimeout(() => setCopied(-1), 1400);
-                      }}
-                    >
-                      {copied === i ? <Check size={16} /> : <Copy size={16} />}
-                    </button>
-                  )}
-                  {!!m.content &&
-                    !m.tool &&
-                    sources[i].some((p) => p.canvas) && (
-                      <button
-                        className={BUTTON + " min-h-control text-ember"}
-                        disabled={busy}
-                        onClick={() => revise(sources[i], m.content)}
-                      >
-                        <Paintbrush size={16} />
-                        Send to Canvas
-                      </button>
-                    )}
-                </div>
-              )}
-            </article>
-          ),
-        )}
-        {children && (
-          <div data-inline className="space-y-4 pb-2">
-            {children}
-          </div>
-        )}
+        {rows}
       </div>
     </div>
   );

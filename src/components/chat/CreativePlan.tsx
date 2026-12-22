@@ -31,6 +31,8 @@ import Sheet, { InlineSheet } from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  sideBusy,
+  rendering,
   setup,
   attached,
   chatId,
@@ -46,6 +48,8 @@ export default function CreativePlan({
   finish,
 }: {
   tasks: Task[];
+  sideBusy?: boolean;
+  rendering?: (active: boolean) => void;
   setup: (target: "canvas" | "studio") => void;
   attached?: boolean;
   chatId: string;
@@ -119,6 +123,15 @@ export default function CreativePlan({
         if (scope === undefined || attached) return;
         const record = {
           ...checkpoint(request, list, results),
+          interrupted:
+            inline &&
+            !restored &&
+            !cancel.current &&
+            !backlog?.waiting?.length &&
+            list.length === 1 &&
+            !list[0].edit &&
+            ["image", "music", "sfx"].includes(list[0].type) &&
+            results.length === 0,
           jobId,
           preferences,
           chatId,
@@ -179,7 +192,7 @@ export default function CreativePlan({
       }
       return results;
     },
-    onSuccess: (results) => {
+    onSuccess: () => {
       for (const key of [
         "studio-history",
         "canvas-history",
@@ -187,10 +200,29 @@ export default function CreativePlan({
       ])
         void client.invalidateQueries({ queryKey: [key] });
       if (notify) void invoke("job_attention").catch(() => {});
-      finish(results, list.find((t) => t.after)?.after);
+    },
+    onError: async () => {
+      if (scope === undefined || attached) return;
+      const saved = await readWork<PlanRecord>(scope, "pending-plan").catch(
+        () => null,
+      );
+      if (saved?.jobId === jobId && saved.interrupted) {
+        const paused = { ...saved, interrupted: false };
+        await writeWork(scope, "pending-plan", paused);
+        client.setQueryData(["pending-plan", scope], paused);
+      }
     },
   });
-  const pending = run.isPending || draft.isPending || schedule.isPending;
+  const delivered = useRef(false);
+  useEffect(() => {
+    rendering?.(run.isPending);
+    if (run.isSuccess && !sideBusy && !delivered.current) {
+      delivered.current = true;
+      finish(run.data, list.find((t) => t.after)?.after);
+    }
+  }, [run.isSuccess, run.isPending, sideBusy]);
+  const pending =
+    !!sideBusy || run.isPending || draft.isPending || schedule.isPending;
   async function back() {
     if (pending) return;
     if (restored && !run.isSuccess && !run.error) {
@@ -254,6 +286,7 @@ export default function CreativePlan({
     cancel.current = true;
     void stop();
   };
+  if (inline && run.isSuccess) return <p role="status">Saving result…</p>;
   if (inline && run.isPending)
     return (
       <div className="space-y-3">

@@ -4,7 +4,12 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Pencil, Trash2, Plus } from "lucide-react";
-import { memories, type Memory } from "../../lib/queries/memory";
+import {
+  memories,
+  memoryReview,
+  memoryAudience,
+  type Memory,
+} from "../../lib/queries/memory";
 import type { Project } from "../../lib/queries/projects";
 import Sheet from "../shared/Sheet";
 import {
@@ -26,6 +31,7 @@ export default function Memories({
 }) {
   const [scope, setScope] = useState(current?.id ?? "");
   const [draft, write] = useState(initial);
+  const [category, setCategory] = useState("");
   const [selected, select] = useState<Memory>();
   const project = scope || null;
   const notes = useQuery({
@@ -35,6 +41,15 @@ export default function Memories({
     retry: false,
   });
   const rows = (notes.data ?? []).filter((m) => m.project === project);
+  const inherited = project
+    ? (notes.data ?? []).filter((n) => n.project === null)
+    : [];
+  const warnings = draft
+    ? memoryReview(
+        { id: selected?.id ?? -1, project, text: draft, tag: category },
+        notes.data ?? [],
+      )
+    : [];
   const used = rows.map((m) => m.text).join("\n");
   const all = rows.filter((m) => m.id !== selected?.id).map((m) => m.text);
   const length = Array.from([...all, draft?.trim() ?? ""].join("\n")).length;
@@ -54,17 +69,20 @@ export default function Memories({
     onSuccess: async () => {
       await notes.refetch();
       select(undefined);
+      setCategory("");
       write(undefined);
     },
   });
   function reset() {
     change.reset();
     select(undefined);
+    setCategory("");
     write(undefined);
   }
   const [incoming, review] = useState<
     Pick<Memory, "text" | "expires" | "tag">[]
   >([]);
+  const staged = incoming.map((n, i) => ({ ...n, project, id: -1 - i }));
   const transfer = useMutation({
     mutationFn: async (action: "merge" | "export" | File) => {
       if (action === "export") {
@@ -98,11 +116,13 @@ export default function Memories({
           (n) =>
             typeof n?.text === "string" &&
             n.text.trim() &&
+            Array.from(n.text.trim()).length <= 800 &&
             (n.tag == null || typeof n.tag === "string") &&
             (n.expires == null || Number.isSafeInteger(n.expires)),
         )
       )
         throw Error("Choose a memory JSON export.");
+      if (data.length > 800) throw Error("Choose a smaller memory set.");
       review(data);
       return "";
     },
@@ -112,14 +132,14 @@ export default function Memories({
   return (
     <Sheet
       title="Memories"
-      description="Only notes you save here are added to future chat prompts. They stay on this device."
+      description="Saved on this device for future chats."
       close={() => {
-        if (!change.isPending) close();
+        if (!change.isPending && !transfer.isPending) close();
       }}
     >
       <fieldset
         className="space-y-4 min-w-0 text-sm"
-        disabled={change.isPending}
+        disabled={change.isPending || transfer.isPending}
       >
         <label className="block">
           Use in
@@ -144,10 +164,44 @@ export default function Memories({
         </label>
         <p className="text-caption text-muted">
           {scope
-            ? "Only chats in this project use these notes. Global memories still apply."
-            : "These notes apply to general chats and every project."}
+            ? "Project notes take priority over global notes."
+            : "Global notes apply across projects."}
         </p>
-        {!editing && (
+        {!!inherited.length && !selected && !editing && (
+          <details>
+            <summary
+              className="text-ember cursor-pointer"
+              title="Inspect global notes available to this project"
+            >
+              Global notes · {inherited.length}
+            </summary>
+            <ul>
+              {inherited.map((note) => (
+                <li
+                  key={note.id}
+                  className="py-2 border-b border-line wrap-anywhere"
+                >
+                  {note.text}{" "}
+                  {note.tag && (
+                    <span className="text-muted text-caption">{note.tag}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              title="Switch to global memories across all projects"
+              onClick={() => {
+                review([]);
+                transfer.reset();
+                setScope("");
+              }}
+            >
+              Manage global notes
+            </button>
+          </details>
+        )}
+        {!editing && !selected && (
           <details>
             <summary className="cursor-pointer text-ember">
               Transfer memories
@@ -177,14 +231,45 @@ export default function Memories({
                   }}
                 />
               </label>
-              {incoming.map((n, i) => (
-                <p key={i} className="my-2 whitespace-pre-wrap wrap-anywhere">
-                  {n.text}
-                </p>
-              ))}
+              {staged.map((n, i) => {
+                const match = memoryReview(n, [
+                  ...(notes.data ?? []),
+                  ...staged.slice(0, i),
+                ])[0];
+                return (
+                  <div
+                    key={i}
+                    className="my-2 border-t border-line py-2 wrap-anywhere"
+                  >
+                    <p className="whitespace-pre-wrap">{n.text}</p>
+                    {n.tag && <small className="text-muted">{n.tag}</small>}
+                    {match && (
+                      <p className="text-caption text-ember">
+                        {match.kind} ·{" "}
+                        {match.note.id < 0
+                          ? "Import · "
+                          : match.note.project !== project
+                            ? "Global · "
+                            : ""}
+                        {match.note.text}
+                      </p>
+                    )}
+                    <button
+                      className={BUTTON + " text-muted min-h-control"}
+                      title="Leave this note out of the import"
+                      onClick={() =>
+                        review(incoming.filter((_, index) => index !== i))
+                      }
+                    >
+                      Skip
+                    </button>
+                  </div>
+                );
+              })}
               {incoming.length > 0 && (
                 <button
                   className={ACTION}
+                  disabled={!notes.data}
                   onClick={() => transfer.mutate("merge")}
                 >
                   Add reviewed memories
@@ -202,6 +287,7 @@ export default function Memories({
         )}
         {editing ? (
           <form
+            key={selected?.id ?? "new"}
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -236,9 +322,8 @@ export default function Memories({
               />
             </label>
             <p className="text-muted">
-              Use the category <strong>@only Composer</strong> to send this note
-              only when Composer is selected. Substitute the exact assistant
-              name. This does not hide earlier chat messages.
+              <strong>@only Composer</strong> limits future use to that
+              assistant. Earlier messages stay visible.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <label>
@@ -248,9 +333,8 @@ export default function Memories({
                   name="tag"
                   maxLength={40}
                   className={LABELED_FIELD}
-                  defaultValue={
-                    selected?.tag?.replace(/^(High|Low) · /, "") ?? ""
-                  }
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
                 />
               </label>
               <label>
@@ -315,42 +399,40 @@ export default function Memories({
                 restore={write}
               />
             )}
-            {all
-              .filter((t) => {
-                const negative = (x: string) =>
-                  /\b(no|never|not|avoid|don.t|dislike)\b/i.test(x);
-                return (
-                  negative(t) !== negative(draft) &&
-                  t
-                    .toLowerCase()
-                    .split(/\W+/)
-                    .some(
-                      (w) => w.length > 4 && draft.toLowerCase().includes(w),
-                    )
-                );
-              })
-              .map((t) => (
-                <p key={t} className="text-ember">
-                  Possible opposing preference · {t}
-                </p>
-              ))}
-            {all
-              .filter((t) => {
-                const words = t
-                  .toLowerCase()
-                  .split(/\s+/)
-                  .filter((w) => w.length > 3);
-                return (
-                  words.length &&
-                  words.filter((w) => draft.toLowerCase().includes(w)).length >=
-                    words.length * 0.6
-                );
-              })
-              .map((t, i) => (
-                <p key={i} className="text-ember">
-                  Review a similar memory for conflicts · {t}
-                </p>
-              ))}
+            {warnings.length > 0 && (
+              <div
+                className="space-y-2 border-l-2 border-ember pl-3"
+                aria-live="polite"
+              >
+                {warnings.map(({ note, kind }) => (
+                  <div key={note.id}>
+                    <p className="text-caption text-ember">
+                      {kind} · {note.project === null ? "Global" : "Project"}{" "}
+                      {note.tag}
+                    </p>
+                    <p className="wrap-anywhere">{note.text}</p>
+                    {!selected &&
+                      note.project === project &&
+                      memoryAudience(note) ===
+                        memoryAudience({ tag: category }) && (
+                        <button
+                          type="button"
+                          className={BUTTON + " min-h-control text-ember"}
+                          title="Keep this draft and review the existing note’s category and expiry before saving"
+                          onClick={() => {
+                            select(note);
+                            setCategory(
+                              note.tag?.replace(/^(High|Low) · /, "") ?? "",
+                            );
+                          }}
+                        >
+                          Update this note instead
+                        </button>
+                      )}
+                  </div>
+                ))}
+              </div>
+            )}
             <p className={length > 800 ? "text-danger" : "text-muted"}>
               {length} / 800 characters in this set
               {length > 800 ? " · Shorten the note to save it." : ""}
@@ -415,8 +497,28 @@ export default function Memories({
                       className="flex items-start gap-1 border-t border-line py-2"
                       key={m.id}
                     >
-                      <span className="flex-1 py-2 whitespace-pre-wrap wrap-anywhere">
+                      <div className="flex-1 py-2 whitespace-pre-wrap wrap-anywhere">
                         {m.text}
+                        {memoryReview(m, notes.data ?? [])
+                          .filter((r) => r.kind !== "Similar")
+                          .slice(0, 1)
+                          .map(({ note, kind }) => (
+                            <details
+                              key={note.id}
+                              className="text-caption text-ember"
+                            >
+                              <summary
+                                className="cursor-pointer"
+                                title="Compare with another saved note"
+                              >
+                                {kind} ·{" "}
+                                {note.project === null ? "Global" : "Project"}
+                              </summary>
+                              <p className="text-muted">
+                                {note.text} {note.tag}
+                              </p>
+                            </details>
+                          ))}
                         {(m.tag || m.expires) && (
                           <small className="block text-muted">
                             {m.tag}{" "}
@@ -426,13 +528,16 @@ export default function Memories({
                               : ""}
                           </small>
                         )}
-                      </span>
+                      </div>
                       <button
                         className={ICON}
                         title="Edit memory"
                         aria-label={"Edit memory " + (i + 1)}
                         onClick={() => {
                           select(m);
+                          setCategory(
+                            m.tag?.replace(/^(High|Low) · /, "") ?? "",
+                          );
                           write(m.text);
                         }}
                       >

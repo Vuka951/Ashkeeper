@@ -25,6 +25,8 @@ struct Server {
 #[derive(Default)]
 pub struct Engine {
     server: Mutex<Option<Server>>,
+    during: Mutex<Option<Server>>,
+    stop_during: watch::Sender<u64>,
     stop: watch::Sender<u64>,
 }
 impl Engine {
@@ -49,7 +51,14 @@ impl Engine {
         }
     }
 
+    fn end_during(&self) {
+        self.stop_during.send_modify(|v| *v += 1);
+        if let Ok(mut guard) = self.during.try_lock() {
+            guard.take();
+        }
+    }
     pub fn shutdown(&self) {
+        self.end_during();
         self.stop.send_modify(|v| *v += 1);
         if let Ok(mut guard) = self.server.try_lock() {
             guard.take();
@@ -563,15 +572,44 @@ pub async fn reply(
     store: State<'_, Store>,
     request: Request,
     tokens: Channel<String>,
+    during: Option<bool>,
 ) -> Result<Option<Completion>, String> {
     request.settings.check()?;
     let runtime = request.settings.runtime;
-    let mut cancel = engine.stop.subscribe();
-    let mut guard = engine.server.try_lock().map_err(|_| "Already replying.")?;
+    let during = during.unwrap_or(false);
+    let mut cancel = if during {
+        engine.stop_during.subscribe()
+    } else {
+        engine.stop.subscribe()
+    };
+    let server = if during {
+        &engine.during
+    } else {
+        &engine.server
+    };
+    let mut guard = server.try_lock().map_err(|_| "Already replying.")?;
     let model = inventory(&store)?
         .into_iter()
         .find(|m| m.id == request.model)
         .ok_or("Select a model in the library.")?;
+    if during {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        let warm = guard
+            .as_ref()
+            .is_some_and(|s| s.id == model.id && s.runtime == runtime);
+        if !request.images.is_empty()
+            || !room_for_chat(
+                sys.total_memory(),
+                sys.available_memory(),
+                model.size,
+                u64::from(runtime.context),
+                warm,
+            )
+        {
+            return Err("Queued until generation finishes.".into());
+        }
+    }
     let projector = if !request.images.is_empty() {
         if request.images.len() > 4 {
             return Err("Choose up to four images.".into());
@@ -597,6 +635,19 @@ pub async fn reply(
             generate(guard.as_ref().unwrap(),request,model.thinking,|s|{let _=tokens.send(s);}).await.map(Some)
         }=>res
     }
+}
+// Limit concurrent inference to modest text models. Leave space for the
+// diffusion process to grow after loading its weights and for the OS.
+fn room_for_chat(total: u64, free: u64, model: u64, context: u64, warm: bool) -> bool {
+    const GIB: u64 = 1 << 30;
+    total >= 16 * GIB
+        && context <= 16384
+        && model <= 5 * GIB
+        && free >= (if warm { 3 * GIB } else { model + 6 * GIB })
+}
+#[tauri::command]
+pub fn end_during(engine: State<Engine>) {
+    engine.end_during();
 }
 #[tauri::command]
 pub fn stop(engine: State<Engine>) {
@@ -644,6 +695,20 @@ pub async fn example(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn concurrent_chat_preserves_headroom() {
+        let g = 1 << 30;
+        assert!(room_for_chat(24 * g, 12 * g, 3 * g, 8192, false));
+        assert!(!room_for_chat(8 * g, 8 * g, g, 4096, false));
+        assert!(!room_for_chat(24 * g, 5 * g, 3 * g, 8192, false));
+        assert!(!room_for_chat(24 * g, 12 * g, 3 * g, 65536, true));
+        let engine = Engine::default();
+        let regular = engine.stop.subscribe();
+        let other = engine.stop_during.subscribe();
+        engine.end_during();
+        assert!(other.has_changed().unwrap());
+        assert!(!regular.has_changed().unwrap());
+    }
     #[tokio::test]
     async fn canvas_excludes_another_job_and_cancels_cleanly() {
         let engine = Engine::default();

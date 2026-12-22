@@ -5,3 +5,22 @@ export function size(bytes: number) {
   if (bytes < 100_000_000) return (bytes / 1e6).toFixed(1) + " MB";
   return (bytes / 1e9).toFixed(2) + " GB";
 }
+
+/** Prefer a small planner and allow more room for prose on known local instruct models. */
+export function chooseRoleModel(
+  models: import("../types/chat").Model[],
+  role: string,
+  ram?: number,
+) {
+  if (!ram) return;
+  const candidates = models
+    .filter(
+      (m) =>
+        /qwen|instruct|gemma|llama/i.test(m.name) &&
+        !/embed|vision|coder|rerank|base\b/i.test(m.name) &&
+        m.size >= 1e9 &&
+        m.size <= Math.min(ram * 0.32, 7e9),
+    )
+    .sort((a, b) => a.size - b.size);
+  return role === "planner" ? candidates[0] : candidates.at(-1);
+}

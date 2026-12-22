@@ -476,3 +476,40 @@ test("Image combinations resolve actual prior results, keep separate edits disti
   expect(input.available.image).toEqual(["turbo"]);
   expect(input.assets[0]).toMatchObject({ source: 1, summary: "Borin" });
 });
+
+import { canRecover } from "../src/lib/queries/background";
+test("Recover only interrupted independent media once", () => {
+  const task = { type: "image" as const, prompt: "Cabin", seconds: 1 };
+  const job = {
+    interrupted: true,
+    jobId: "queued",
+    request: "Cabin",
+    tasks: [task],
+    done: [],
+  };
+  expect(canRecover(job)).toBe(true);
+  for (const data of [
+    { ...job, interrupted: false },
+    { ...job, tasks: [task, task] },
+    { ...job, tasks: [{ ...task, edit: true }] },
+    { ...job, tasks: [{ ...task, type: "world" as const }] },
+    { ...job, waiting: [job] },
+  ])
+    expect(canRecover(data)).toBe(false);
+});
+
+import { chooseRoleModel } from "../src/lib/utils/models";
+test("Bound automatic model choices by available device size", () => {
+  const models = ["Qwen 2B", "Qwen 4B", "Qwen Embedding", "Llama 70B"].map(
+    (name, i) => ({
+      name,
+      id: name,
+      size: [1.4e9, 2.7e9, 1e9, 37e9][i],
+      thinking: true,
+    }),
+  );
+  expect(chooseRoleModel(models, "planner", 16e9)).toBe(models[0]);
+  expect(chooseRoleModel(models, "writer", 16e9)).toBe(models[1]);
+  expect(chooseRoleModel(models, "writer", 8e9)).toBe(models[0]);
+  expect(chooseRoleModel(models, "writer")).toBeUndefined();
+});

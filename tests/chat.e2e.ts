@@ -4957,6 +4957,8 @@ for (const width of [580, 1440]) {
     await expect(dock.getByText("Model controls")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dock).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo creation" }).click();
+    await expect(page.getByText("Draw on map", { exact: true })).toHaveCount(0);
     await expect(input).toBeVisible();
   });
   test("Guidance and local queues at " + width, async ({ page }) => {
@@ -5032,6 +5034,66 @@ for (const width of [580, 1440]) {
       page.getByRole("region", { name: "New Cinder" }),
     ).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+  test("Chat while rendering at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("art", '["dreamshaper"]');
+      localStorage.setItem("waitRender", "yes");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await input.fill("Top down house");
+    await input.press("Enter");
+    await expect(page.getByText("Creating image…")).toBeVisible();
+    await expect(
+      page
+        .locator("main form:visible")
+        .getByRole("button", { name: "Send", exact: true }),
+    ).toBeVisible();
+    await input.fill("What is a roof?");
+    await input.press("Enter");
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await expect(input).toHaveValue("");
+    await page.getByRole("button", { name: "Stop generation" }).click();
+    await page.evaluate(() => localStorage.removeItem("waitRender"));
+    await page.getByText("Retry remaining").click();
+    await expect(
+      page.getByRole("img", { name: /Top down house/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("What is a roof?", { exact: true }),
+    ).toBeVisible();
+  });
+  test("Recover interrupted image at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("art", '["dreamshaper"]');
+      localStorage.setItem(
+        "work..pending-plan",
+        JSON.stringify({
+          jobId: "early",
+          interrupted: true,
+          request: "Blue gate",
+          tasks: [{ type: "image", prompt: "Blue gate", seconds: 1 }],
+          done: [],
+        }),
+      );
+    });
+    await page.reload();
+    await expect(page.getByText("Review finished plan")).toBeVisible();
+    await page.getByText("Review finished plan").click();
+    await page.getByText("Save completed steps").click();
+    await expect(page.getByRole("img", { name: /Blue gate/ })).toBeVisible();
   });
   test("Inline creation at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });

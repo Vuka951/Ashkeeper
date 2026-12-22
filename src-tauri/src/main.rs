@@ -176,6 +176,7 @@ fn main() {
             models::download,
             engine::ready,
             engine::reply,
+            engine::end_during,
             engine::stop,
             memory::memories,
             memory::save_memory,
