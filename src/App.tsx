@@ -2,7 +2,13 @@ const MapAction = lazy(() => import("./components/chat/MapAction"));
 import { cinders } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
-import { chatAction } from "./lib/utils/actions";
+const ChatShelf = lazy(() => import("./components/chat/ChatShelf"));
+const SuggestAction = lazy(() => import("./components/chat/SuggestAction"));
+import {
+  workspaceSearch,
+  type MediaSearch,
+  chatAction,
+} from "./lib/utils/actions";
 import { openRequest, helpQuestion } from "./lib/utils/guide";
 import Appearance, { preference } from "./components/shared/Appearance";
 import type { Navigation } from "./components/shared/Home";
@@ -218,10 +224,31 @@ export default function App() {
       window.removeEventListener("blur", blur);
     };
   }, [panel, blocked, voice]);
-  const action = !chat.file ? chatAction(chat.text) : undefined;
+  const [shelf, showShelf] = useState<MediaSearch>();
+  useEffect(() => showShelf(undefined), [project?.id, chat.temporary]);
+  function pin(search: MediaSearch) {
+    if (search.scope && !project) {
+      nav.open("projects");
+      return;
+    }
+    if (innerWidth < 1200) setOpen(false);
+    close();
+    showShelf(search);
+  }
   const destination = !chat.file && openRequest(chat.text);
+  const action = !chat.file && !destination ? chatAction(chat.text) : undefined;
   function send() {
     if (blocked) return;
+    if (action?.kind === "search") {
+      if (!action.scope || project) chat.setText("");
+      chat.setError("");
+      pin(action);
+      return;
+    }
+    if (action?.kind === "suggest" && (!model || !ready.data)) {
+      manage();
+      return;
+    }
     if (action?.kind === "use") {
       const name = action.name.toLowerCase();
       void invoke<Cinder[]>("load_cinders")
@@ -918,6 +945,49 @@ export default function App() {
               </div>
             </div>
           </main>
+          {!home && !focus && !panel && shelf && (!shelf.scope || project) && (
+            <ChatShelf
+              key={JSON.stringify(shelf)}
+              search={shelf}
+              project={project}
+              busy={blocked}
+              close={() => {
+                showShelf(undefined);
+                input.current?.focus();
+              }}
+              workspace={() => {
+                showShelf(undefined);
+                setPanel("workspace");
+              }}
+              insert={(value) => {
+                chat.setText([chat.text, value].filter(Boolean).join("\n"));
+                input.current?.focus();
+              }}
+              attach={
+                chat.file || chat.books.length
+                  ? undefined
+                  : (image) => {
+                      chat.setFile({
+                        name: "Canvas",
+                        text: "",
+                        images: [image],
+                      });
+                      input.current?.focus();
+                    }
+              }
+            />
+          )}
+          {panel === "action" && action?.kind === "suggest" && model && (
+            <SuggestAction
+              model={model.id}
+              request={action.request}
+              close={close}
+              choose={(value) => {
+                chat.setText(value);
+                close();
+              }}
+            />
+          )}
           {(panel === "setup" || panel === "offline") && (
             <Setup
               offline={panel === "offline"}
@@ -988,6 +1058,7 @@ export default function App() {
           )}
           {panel === "workspace" && project && (
             <Workspace
+              pin={() => pin(workspaceSearch())}
               project={project}
               chats={chat.history.data.filter((c) => c.project === project.id)}
               close={close}

@@ -44,3 +44,21 @@ test("Layout requests preserve supported geometry", () => {
   });
   expect(chatAction("Create a prompt for a cave map")).toBeUndefined();
 });
+import { matchesMedia } from "../src/lib/utils/actions";
+test("Search only includes matching favourites in scope", () => {
+  const a = chatAction(
+    "Find my previous forest maps and show me the favourites in this project",
+  );
+  if (a?.kind !== "search") throw Error("Expected search");
+  expect(a.terms).toEqual(["forest", "map"]);
+  expect(matchesMedia(a, "Forest map", true, true)).toBe(true);
+  expect(matchesMedia(a, "Forest map", false, true)).toBe(false);
+  expect(matchesMedia(a, "Forest map", true, false)).toBe(false);
+  expect(matchesMedia(a, "Cave map", true, true)).toBe(false);
+});
+
+test("Local model phrasing retains T junction", () => {
+  expect(
+    chatAction("Generate a top down cave corridor with the paths forming a T"),
+  ).toMatchObject({ kind: "map", layout: "T junction" });
+});

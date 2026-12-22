@@ -9,6 +9,10 @@ export default function Welcome() {
       <h1 className="font-display text-3xl font-medium tracking-tight text-balance lg:text-4xl">
         What’s on your mind?
       </h1>
+      <p className="mt-2 text-sm text-muted">
+        Create a project, draw a map or find favourites. Try /do for a suggested
+        action or /help for instructions.
+      </p>
     </div>
   );
 }

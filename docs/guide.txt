@@ -123,3 +123,18 @@ Ask in chat, for example “Where are the assistants?” or “How do I make a c
 
 Finding tools
 The sidebar has Projects, Canvas for images and maps, Studio for sound and the document Library. Type “Open Canvas”, “Show me the assistants” or “Open my workspace” in chat to go there directly. Use Settings for model controls, voice and appearance. To find a command, press Command K on Mac or Control K elsewhere unless you changed the shortcut.
+
+Chat actions and projects
+Type “Create a project for my D&D campaign” or “Start a project called Coast”. Review the name and shared instructions and choose Create project. Type “Show my workspace beside chat” to keep notes, prompts and media handy. Open my workspace opens the full project. Cancel keeps the draft. Remove attachments before requesting an action.
+
+Create an assistant in chat
+Type “Create an assistant that helps me write fantasy adventures”. Edit the name and instructions. Draft instructions locally uses your chat model. Review the text and choose Use suggestion if you want it. Save and use stores this profile locally. Type “Use assistant Bard” with your saved name to switch.
+
+Generate a map in chat
+Type “Generate a cave corridor with a T-junction” or “Draw a winding forest path with a grid”. Check Map theme and Passage layout. Vary textures keeps the exits. Export PNG or Keep in favourites saves the result. The built-in renderer produces a 768 × 768 map without a model. Use Canvas for painted layouts.
+
+Search favourites in chat
+Type “Find my previous forest maps and show me the favourites” or “Show my favourite music”. Search matches words in local prompts, descriptions and collections across projects. Use “in this project” to narrow it. Select a thumbnail to view the image. Insert a prompt to reuse it in your draft.
+
+Ask the model for an action
+Use /do followed by a request when you are unsure of the wording. The local model can suggest one supported action. Review it, choose Use in chat and press Send to try it. Only your request is sent to the local model for this step. Suggestions cannot run on their own.

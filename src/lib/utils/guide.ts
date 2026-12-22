@@ -82,9 +82,14 @@ const chapters = guide
   });
 export function guideMatches(question: string): Passage[] {
   const query = words(question);
+  if (query.has("map") && !query.has("chat")) {
+    query.add("top");
+    query.add("down");
+  }
   if (query.has("corridor")) query.add("map");
   if (query.has("cinder")) query.add("assistant");
-  if (query.has("assistant")) query.add("profile");
+  if (query.has("assistant") && !/create|make|build/i.test(question))
+    query.add("profile");
   if (!query.size || /^ask ashkeeper for help$/i.test(question))
     query.add("ask");
   return chapters
@@ -109,6 +114,10 @@ export function guideMatches(question: string): Passage[] {
 export function guideAction(p: Passage) {
   if (p.book || p.shelf !== "Ashkeeper guide") return;
   const destinations: Record<string, Panel> = {
+    "Create an assistant in chat": "cinders",
+    "Generate a map in chat": "canvas",
+    "Chat actions and projects": "projects",
+    "Search favourites in chat": "canvas",
     "Using assistant profiles": "cinders",
     "Cinders and reasoning": "cinders",
     "Project workspace": "workspace",

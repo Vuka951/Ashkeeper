@@ -16,7 +16,7 @@ import { ROW, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 import Reader from "../library/Reader";
 
-function Recording({ take }: { take: RecordTake }) {
+export function Recording({ take }: { take: RecordTake }) {
   const [play, start] = useState(false);
   const audio = useQuery({
     queryKey: ["workspace-audio", take.id],
@@ -44,6 +44,7 @@ function Recording({ take }: { take: RecordTake }) {
   );
 }
 export default function Workspace({
+  pin,
   project: p,
   chats,
   open,
@@ -51,6 +52,7 @@ export default function Workspace({
   insert,
   close,
 }: {
+  pin: () => void;
   project: Project;
   chats: ChatSummary[];
   open: (panel: Panel) => void;
@@ -95,6 +97,9 @@ export default function Workspace({
     <Sheet title={p.name} description="Project workspace" wide close={close}>
       {book != null && <Reader book={book} close={() => read(undefined)} />}
       <div className="flex flex-wrap gap-4 text-ember">
+        <button className={BUTTON} onClick={pin}>
+          Beside chat
+        </button>
         <button className={BUTTON} onClick={() => open("edit-project")}>
           Edit workspace
         </button>

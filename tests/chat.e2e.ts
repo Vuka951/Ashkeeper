@@ -4659,5 +4659,34 @@ for (const width of [580, 1440]) {
     expect(
       await page.evaluate(() => localStorage.getItem("lastRequest")),
     ).toContain("explain poetry");
+    await send("Find my previous forest maps and show me the favourites");
+    const results = page.getByRole(width === 580 ? "dialog" : "complementary", {
+      name: "Favourite results",
+    });
+    await expect(results.getByText("1 image · 0 recordings")).toBeVisible();
+    await results.getByRole("button", { name: /Forest trail map/ }).click();
+    await results.getByRole("button", { name: "Insert prompt" }).click();
+    await expect(input).toHaveValue(/Forest trail/);
+    if (width !== 580)
+      await results.getByRole("button", { name: "Close" }).click();
+    await send("Show my workspace beside chat");
+    const shelf = page.getByRole(width === 580 ? "dialog" : "complementary", {
+      name: "D&D campaign",
+    });
+    await expect(
+      shelf.getByRole("button", { name: "Full workspace" }),
+    ).toBeVisible();
+    await shelf.getByRole("button", { name: "Close" }).click();
+    await page.evaluate(() =>
+      localStorage.setItem("sampleReply", "Create a project called Citadel"),
+    );
+    await send("/do Set up a home for Citadel");
+    await click("Use in chat");
+    await expect(input).toHaveValue("Create a project called Citadel");
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("projects")!).length,
+      ),
+    ).toBe(1);
   });
 }

@@ -1,5 +1,15 @@
 import type { Cinder } from "../types/chat";
+export type MediaSearch = {
+  kind: "search";
+  scope: boolean;
+  favourites: boolean;
+  media: "canvas" | "studio" | "both";
+  terms: string[];
+  workspace: boolean;
+};
 export type ChatAction =
+  | MediaSearch
+  | { kind: "suggest"; request: string }
   | { kind: "map"; theme: string; layout: string; grid: boolean; width: number }
   | { kind: "assistant"; profile: Cinder }
   | { kind: "use"; name: string }
@@ -9,10 +19,44 @@ function clean(s: string) {
 }
 // Match only a direct request submitted in the composer. Never parse generated replies.
 export function chatAction(text: string): ChatAction | undefined {
+  if (/^\/do\s+/i.test(text.trim()))
+    return { kind: "suggest", request: text.trim().slice(4).trim() };
   const q = text
     .trim()
     .replace(/[.!?]$/, "")
     .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, "");
+  if (
+    /^(?:show|pin|open|keep) (?:the |my )?(?:project )?workspace (?:beside|next to|alongside) (?:the )?chat$/i.test(
+      q,
+    )
+  )
+    return workspaceSearch();
+  if (
+    /^(?:find|show|search|list|look up)\b/i.test(q) &&
+    /\b(?:maps?|artwork|images?|pictures?|music|audio|tracks?|sounds?|recordings?|favo[u]?rites?|canvas|studio)\b/i.test(
+      q,
+    )
+  ) {
+    const audio =
+      /\b(?:studio|music|audio|tracks?|sounds?|recordings?)\b/i.test(q);
+    const image = /\b(?:maps?|artwork|images?|pictures?|canvas)\b/i.test(q);
+    const terms = (q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+      .filter(
+        (w) =>
+          !/^(?:find|search|look|up|show|list|me|my|a|an|the|of|all|only|previous|old|past|saved|recent|last|from|for|and|in|this|current|project|favourites?|favorites?|artwork|pictures?|images?|audio|tracks?|recordings?|canvas|studio|that|are|with|please)$/.test(
+            w,
+          ),
+      )
+      .map((w) => (w === "maps" ? "map" : /^sounds?$/.test(w) ? "sfx" : w));
+    return {
+      kind: "search",
+      workspace: false,
+      terms,
+      scope: /\b(?:this|current|my) project\b/i.test(q),
+      favourites: /\bfavou?rites?\b/i.test(q),
+      media: image === audio ? "both" : audio ? "studio" : "canvas",
+    };
+  }
   const use = q.match(
     /^(?:use|switch to) (?:the |my )?(?:assistant|cinder) (.+)$/i,
   );
@@ -55,7 +99,7 @@ export function chatAction(text: string): ChatAction | undefined {
     return { kind: "project", name: clean(project[1] ?? "").slice(0, 70) };
   if (
     /^(?:draw|make|generate|build|create|render|paint)\b/i.test(q) &&
-    /\b(?:battle ?map|map|corr?idor|cave path|forest (?:path|trail)|t[- ]junction)\b/i.test(
+    /\b(?:battle ?map|map|corr?idor|cave path|forest (?:path|trail)|t[- ]junction|t[- ]shaped path)\b/i.test(
       q,
     ) &&
     /\b(?:cave|cavern|basalt|dungeon|forest|woods|woodland|sci[- ]?fi|facility|corr?idor|t[- ]junction|top[- ]down|battle ?map)\b/i.test(
@@ -72,21 +116,46 @@ export function chatAction(text: string): ChatAction | undefined {
           : /dungeon|stone/i.test(q)
             ? "Stone dungeon"
             : "Basalt cave",
-      layout: /t[- ]junction|three[- ]way/i.test(q)
-        ? "T junction"
-        : /crossroad|four[- ]way/i.test(q)
-          ? "Crossroads"
-          : /bend|corner/i.test(q)
-            ? "Bend"
-            : /winding|curved/i.test(q)
-              ? "Winding path"
-              : /chamber|room/i.test(q)
-                ? "Chamber"
-                : /floor plan/i.test(q)
-                  ? "Floor plan"
-                  : "Straight",
+      layout:
+        /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(
+          q,
+        )
+          ? "T junction"
+          : /crossroad|four[- ]way/i.test(q)
+            ? "Crossroads"
+            : /bend|corner/i.test(q)
+              ? "Bend"
+              : /winding|curved/i.test(q)
+                ? "Winding path"
+                : /chamber|room/i.test(q)
+                  ? "Chamber"
+                  : /floor plan/i.test(q)
+                    ? "Floor plan"
+                    : "Straight",
       grid: /\bgrid\b/i.test(q) && !/(no|without) (a )?grid/i.test(q),
       width: /narrow/i.test(q) ? 12 : /wide/i.test(q) ? 26 : 18,
     };
   }
+}
+
+export function workspaceSearch(): MediaSearch {
+  return {
+    kind: "search",
+    terms: [],
+    scope: true,
+    workspace: true,
+    media: "both",
+    favourites: false,
+  };
+}
+export function matchesMedia(
+  search: MediaSearch,
+  description: string,
+  favourite: boolean,
+  linked: boolean,
+) {
+  if ((search.scope && !linked) || (search.favourites && !favourite))
+    return false;
+  const text = description.toLowerCase();
+  return search.terms.every((term) => text.includes(term));
 }

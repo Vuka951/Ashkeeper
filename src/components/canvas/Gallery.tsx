@@ -25,7 +25,7 @@ export type ChatTransfer = {
   attach: (images: Picture[]) => void;
 };
 
-async function toPicture(entry: Artwork): Promise<Picture> {
+export async function toPicture(entry: Artwork): Promise<Picture> {
   const r = entry.request;
   const png = await invoke<string>("canvas_image", { id: entry.id });
   if (!png) throw Error("This image is no longer available.");
