@@ -45,6 +45,11 @@ export default function AudioTools({
     normalize: false,
     trim: false,
   });
+  const [time, tick] = useState(0);
+  const lines =
+    message.media?.lyrics
+      ?.split(/\n/)
+      .filter((l) => l.trim() && !/^\s*\[/.test(l)) ?? [];
   const format = settings.format;
   const save = useMutation({
     mutationFn: () =>
@@ -78,12 +83,18 @@ export default function AudioTools({
       </svg>
       <audio
         aria-label="Generated audio"
+        onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
         controls
         loop={loop}
         preload="metadata"
         className="w-full"
         src={url}
       />
+      {!!lines.length && (
+        <p title="Estimated lyric position" className="text-sm text-ember">
+          {lines[Math.floor((time / audio.seconds) * lines.length)]}
+        </p>
+      )}
       <div className="flex flex-wrap gap-3 text-ember text-sm">
         <button
           className={BUTTON + " min-h-control"}

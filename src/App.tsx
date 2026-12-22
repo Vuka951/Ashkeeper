@@ -1,3 +1,4 @@
+import { useBackground, queueJobs } from "./lib/queries/background";
 import { advance } from "./lib/queries/creative";
 import {
   decide,
@@ -281,6 +282,7 @@ export default function App() {
     queryFn: () => readWork<PlanRecord>(scope, "pending-plan"),
     staleTime: Infinity,
   });
+  const background = useBackground();
   const resume = useMutation({
     mutationFn: async (discard: boolean) => {
       if (discard) {
@@ -455,6 +457,10 @@ export default function App() {
       choice?.kind === "recall"
         ? undefined
         : choice;
+    if (action?.kind === "plan" && background.run.isPending) {
+      chat.setError("A queue is running. Pause it before starting a new plan.");
+      return;
+    }
     if (
       action?.kind === "plan" &&
       !chat.temporary &&
@@ -1211,65 +1217,128 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {!chat.temporary && !!pendingPlan.data && !chat.unsaved && (
-                  <div className="flex flex-wrap gap-3 text-sm text-ember">
-                    <button
-                      className={BUTTON + " min-h-control"}
-                      disabled={blocked || resume.isPending || !!chat.file}
-                      onClick={() => resume.mutate(false)}
-                    >
-                      Review paused plan
+                {background.run.isPending && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span role="status">
+                      {background.progress || "Starting queue…"}
+                    </span>
+                    <button className={BUTTON} onClick={background.pause}>
+                      Pause after step
                     </button>
-                    <button
-                      className={BUTTON + " min-h-control"}
-                      disabled={blocked || resume.isPending}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "Discard this paused plan? Generated media stays in history.",
-                          )
-                        )
-                          resume.mutate(true);
-                      }}
-                    >
-                      Discard plan
-                    </button>
-                    {pendingPlan.data.waiting?.length ? (
-                      <details className="self-center">
-                        <summary className="cursor-pointer">
-                          Waiting · {pendingPlan.data.waiting.length}
-                        </summary>
-                        {pendingPlan.data.waiting.map((job, i) => (
-                          <div className="flex items-center gap-3" key={i}>
-                            <span className="truncate max-w-48">
-                              {job.request}
-                            </span>
-                            <button
-                              className={BUTTON + " min-h-control"}
-                              disabled={blocked || i === 0}
-                              onClick={async () => {
-                                const waiting = [...pendingPlan.data!.waiting!];
-                                waiting.splice(i, 1);
-                                waiting.unshift(job);
-                                try {
-                                  await writeWork(scope, "pending-plan", {
-                                    ...pendingPlan.data,
-                                    waiting,
-                                  });
-                                  await pendingPlan.refetch();
-                                } catch (e) {
-                                  chat.setError(String(e));
-                                }
-                              }}
-                            >
-                              Move up to first
-                            </button>
-                          </div>
-                        ))}
-                      </details>
-                    ) : null}
                   </div>
                 )}
+                {background.run.error && (
+                  <p role="alert">{String(background.run.error)}</p>
+                )}
+                {!background.run.isPending &&
+                  !chat.temporary &&
+                  !!pendingPlan.data &&
+                  !chat.unsaved && (
+                    <div className="flex flex-wrap gap-3 text-sm text-ember">
+                      <button
+                        className={BUTTON + " min-h-control"}
+                        disabled={blocked || resume.isPending || !!chat.file}
+                        onClick={() => resume.mutate(false)}
+                      >
+                        {pendingPlan.data.tasks.length ===
+                        pendingPlan.data.done.length
+                          ? "Review finished plan"
+                          : "Review paused plan"}
+                      </button>
+                      {[
+                        pendingPlan.data,
+                        ...(pendingPlan.data.waiting ?? []),
+                      ].some((j) => j.tasks?.length > j.done?.length) && (
+                        <button
+                          className={BUTTON + " min-h-control"}
+                          disabled={blocked || resume.isPending}
+                          onClick={() => {
+                            const record = pendingPlan.data!;
+                            try {
+                              const jobs = queueJobs(record);
+                              if (
+                                confirm(
+                                  "Run these queued steps locally while Ashkeeper is open? Review results before saving them to chat.\n" +
+                                    jobs
+                                      .flatMap((j) =>
+                                        j.tasks
+                                          .slice(j.done.length)
+                                          .map(
+                                            (t) =>
+                                              t.type +
+                                              " · " +
+                                              t.prompt.slice(0, 90),
+                                          ),
+                                      )
+                                      .join("\n"),
+                                )
+                              ) {
+                                background.run.mutate({
+                                  scope,
+                                  record,
+                                  model: roleModel("writer")?.id,
+                                });
+                              }
+                            } catch (e) {
+                              chat.setError(String(e));
+                            }
+                          }}
+                        >
+                          Run queue in background
+                        </button>
+                      )}
+                      <button
+                        className={BUTTON + " min-h-control"}
+                        disabled={blocked || resume.isPending}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "Discard this paused plan? Generated media stays in history.",
+                            )
+                          )
+                            resume.mutate(true);
+                        }}
+                      >
+                        Discard plan
+                      </button>
+                      {pendingPlan.data.waiting?.length ? (
+                        <details className="self-center">
+                          <summary className="cursor-pointer">
+                            Waiting · {pendingPlan.data.waiting.length}
+                          </summary>
+                          {pendingPlan.data.waiting.map((job, i) => (
+                            <div className="flex items-center gap-3" key={i}>
+                              <span className="truncate max-w-48">
+                                {job.request}
+                              </span>
+                              <button
+                                className={BUTTON + " min-h-control"}
+                                disabled={blocked || i === 0}
+                                onClick={async () => {
+                                  const waiting = [
+                                    ...pendingPlan.data!.waiting!,
+                                  ];
+                                  waiting.splice(i, 1);
+                                  waiting.unshift(job);
+                                  try {
+                                    await writeWork(scope, "pending-plan", {
+                                      ...pendingPlan.data,
+                                      waiting,
+                                    });
+                                    await pendingPlan.refetch();
+                                  } catch (e) {
+                                    chat.setError(String(e));
+                                  }
+                                }}
+                              >
+                                Move up to first
+                              </button>
+                            </div>
+                          ))}
+                        </details>
+                      ) : null}
+                    </div>
+                  )}
                 {question &&
                   question.draft === chat.draftId &&
                   chat.text.startsWith(question.prefix) && (

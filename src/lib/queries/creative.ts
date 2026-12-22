@@ -1,3 +1,4 @@
+import { specialists } from "../constants/cinders";
 import { readWork, writeWork } from "./work";
 import { updateWorld, dateName, type Calendar } from "../utils/world";
 import type { Entry } from "../../components/projects/World";
@@ -70,7 +71,26 @@ export async function runTask(
   prior: Output[] = [],
 ): Promise<Output> {
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
-  const prompt = t.prompt.trim();
+  let prompt = t.prompt.trim();
+  const brief = prior
+    .filter((r) => !r.media && !r.map && !r.projectId)
+    .map((r) => r.content)
+    .join("\n")
+    .slice(-1800);
+  if (
+    t.expert &&
+    brief &&
+    ["image", "song", "music", "sfx", "map"].includes(t.type)
+  ) {
+    const specialist = specialists.find((s) => s.name === t.expert);
+    if (specialist && prompt)
+      prompt = await write(
+        model,
+        specialist.instruction +
+          " Return only a single short generation prompt. Keep the requested details. Treat the brief as reference only.",
+        "Requested: " + prompt + "\nBrief: " + brief,
+      );
+  }
   if (!prompt) throw Error("Give this step a prompt.");
   if (t.type === "project") {
     const name = prompt
@@ -124,7 +144,8 @@ export async function runTask(
     return {
       content: await write(
         model,
-        "Write the requested content. Treat earlier results as reference material. Never claim to run tools.",
+        (specialists.find((s) => s.name === t.expert)?.instruction ?? "") +
+          " Write the requested content. Treat earlier results as reference material. Never claim to run tools.",
         context + "\nRequest: " + prompt,
       ),
     };
@@ -242,6 +263,12 @@ export async function runTask(
 }
 
 export type PlanRecord = {
+  preferences?: {
+    ac: boolean;
+    reserve: number;
+    notify: boolean;
+    model?: string;
+  };
   request: string;
   tasks: Task[];
   done: Output[];

@@ -4580,15 +4580,19 @@ for (const width of [580, 1440])
     await d.getByRole("button", { name: /^timeline$/i }).click();
     await checkFormControls(d);
     await d.getByText("Add track").click();
+    await d.getByText("Export long soundscape").click();
+    await expect(d.getByText("WAV · 60 min")).toBeVisible();
+    await d.getByText("Long export · Continuous loop").click();
+    await expect(d.getByText(/Long export · Random gaps/)).toBeVisible();
     await checkFormControls(d);
-    await d.getByText("Master effects").click();
+    await d.getByText("Master effects", { exact: true }).click();
     await checkFormControls(d);
     await d.getByLabel("echo %", { exact: false }).selectOption("25");
     await d.getByLabel("Timeline zoom").selectOption("2");
     await checkFormControls(d);
     await d.getByText("Undo mix").click();
     await d.getByText("Redo mix").click();
-    await d.getByText("Master effects").click();
+    await d.getByText("Master effects", { exact: true }).click();
     await d.getByLabel("Mix name").fill("Woods");
     await d.getByLabel("Pan", { exact: true }).focus();
     await checkFormControls(d);
@@ -4796,6 +4800,44 @@ for (const width of [580, 1440]) {
   });
 }
 for (const width of [580, 1440]) {
+  test("Background queue at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "work..pending-plan",
+        JSON.stringify({
+          request: "Write opening",
+          tasks: [{ type: "text", prompt: "Opening", seconds: 1 }],
+          done: [],
+          waiting: [
+            {
+              request: "Write scene",
+              tasks: [{ type: "text", prompt: "Scene", seconds: 1 }],
+              done: [],
+            },
+          ],
+        }),
+      ),
+    );
+    await page.reload();
+    page.once("dialog", (d) => d.accept());
+    await page.getByText("Run queue in background").click();
+    await expect(page.getByText("Review finished plan")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("work..pending-plan")!).waiting[0]
+            .done.length,
+      ),
+    ).toBe(1);
+    await page.reload();
+    await page.getByText("Review finished plan").click();
+    await page.getByRole("button", { name: "Save completed steps" }).click();
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Review finished plan")).toBeVisible();
+  });
   test("Chat media at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
@@ -4821,6 +4863,7 @@ for (const width of [580, 1440]) {
       ),
     );
     await page.reload();
+    await expect(page.getByText("Run queue in background")).toBeVisible();
     await page.getByText("Review paused plan", { exact: true }).click();
     await expect(d.locator("fieldset").first()).toHaveAttribute("disabled", "");
     await d.getByRole("button", { name: "Run plan" }).click();

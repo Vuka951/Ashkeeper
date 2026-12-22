@@ -141,6 +141,13 @@ export default function Timeline({ s }: { s: StudioState }) {
         }
         return;
       }
+      if (cmd.startsWith("stream-")) {
+        await invoke("stream_mix", {
+          clips: tracks,
+          seconds: Number(cmd.slice(7)) * 60,
+        });
+        return;
+      }
       const rendered = await renderTracks(
         cmd === "stem" || (cmd === "preview" && solo && active)
           ? [{ ...active, muted: false }]
@@ -167,7 +174,7 @@ export default function Timeline({ s }: { s: StudioState }) {
   });
   function number(
     label: string,
-    key: Exclude<keyof Track, "id" | "muted">,
+    key: Exclude<keyof Track, "id" | "muted" | "occasional">,
     min: number,
     max: number,
     step = 0.1,
@@ -521,6 +528,14 @@ export default function Timeline({ s }: { s: StudioState }) {
             >
               Crossfade with previous
             </button>
+            <button
+              className={BUTTON}
+              aria-pressed={!!active.occasional}
+              onClick={() => edit({ occasional: !active.occasional })}
+            >
+              Long export ·{" "}
+              {active.occasional ? "Random gaps (15–90 s)" : "Continuous loop"}
+            </button>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {number("Start (s)", "start", 0, 350)}
               {number("Source offset (s)", "offset", 0, 360)}
@@ -632,6 +647,27 @@ export default function Timeline({ s }: { s: StudioState }) {
                 Save mix to Studio
               </button>
             </div>
+            <details>
+              <summary className="cursor-pointer">
+                Export long soundscape
+              </summary>
+              <p>
+                Repeat each audible track with its own start, speed, pitch, pan,
+                level and fades. Random gaps apply only here. Bypasses master
+                effects and repeat counts. Allow 636 MB for one hour.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                {[10, 30, 60].map((minutes) => (
+                  <button
+                    key={minutes}
+                    className={BUTTON}
+                    onClick={() => action.mutate("stream-" + minutes)}
+                  >
+                    WAV · {minutes} min
+                  </button>
+                ))}
+              </div>
+            </details>
           </>
         )}
       </fieldset>

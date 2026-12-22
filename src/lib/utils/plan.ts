@@ -1,4 +1,5 @@
 export type Task = {
+  expert?: string;
   design?: boolean;
   imageId?: string;
   after?: "studio" | "canvas";

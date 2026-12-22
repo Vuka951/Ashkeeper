@@ -32,7 +32,7 @@ impl Library {
                 Self::Canvas => "image",
                 Self::Studio => "audio",
             };
-            tx.execute(&format!("DELETE FROM {table} WHERE id IN (SELECT id FROM {table} WHERE favourite=0 ORDER BY id DESC LIMIT -1 OFFSET ?1) AND id NOT IN (SELECT result.value->>'$.media.id' FROM work w,json_each(w.data,'$.done') result WHERE w.kind='pending-plan' AND result.value->>'$.media.kind'=?2 AND result.value->>'$.media.id' IS NOT NULL)"),rusqlite::params![limit,kind]).map_err(|e|e.to_string())?;
+            tx.execute(&format!("DELETE FROM {table} WHERE id IN (SELECT id FROM {table} WHERE favourite=0 ORDER BY id DESC LIMIT -1 OFFSET ?1) AND id NOT IN (SELECT result.value->>'$.media.id' FROM work w,json_tree(CASE WHEN w.kind='pending-plan' THEN w.data END) result WHERE w.kind='pending-plan' AND result.type='object' AND result.value->>'$.media.kind'=?2 AND result.value->>'$.media.id' IS NOT NULL)"),rusqlite::params![limit,kind]).map_err(|e|e.to_string())?;
         }
         Ok(())
     }

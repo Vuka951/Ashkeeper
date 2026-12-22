@@ -167,7 +167,7 @@ pub async fn cutout(image: String) -> Result<String, String> {
     }
     #[cfg(target_os = "macos")]
     tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+        std::time::Duration::from_secs(180),
         tokio::task::spawn_blocking(move || {
             let bytes = decode(&image)?;
             extern "C" {

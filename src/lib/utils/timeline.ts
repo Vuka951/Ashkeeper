@@ -10,6 +10,7 @@ export type Track = {
   speed: number;
   pitch: number;
   repeat: number;
+  occasional?: boolean;
   muted: boolean;
 };
 export const clip = (id: number, seconds: number): Track => ({

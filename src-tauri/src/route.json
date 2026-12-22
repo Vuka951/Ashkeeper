@@ -22,7 +22,8 @@
               "assistant",
               "project",
               "text",
-              "map","designMap",
+              "map",
+              "designMap",
               "editMap",
               "image",
               "editImage",
@@ -42,6 +43,18 @@
           },
           "source": {
             "type": "integer"
+          },
+          "expert": {
+            "type": "string",
+            "enum": [
+              "Dungeon Master",
+              "Author",
+              "Researcher",
+              "Artist",
+              "Cartographer",
+              "Composer",
+              "Developer"
+            ]
           }
         },
         "required": [

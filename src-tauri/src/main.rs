@@ -17,6 +17,7 @@ mod project_file;
 mod retention;
 mod setup;
 mod sound;
+mod soundscape;
 mod store;
 mod studio;
 mod template;
@@ -124,6 +125,7 @@ fn main() {
             studio::song_ready,
             studio::sing,
             studio::export_audio,
+            soundscape::stream_mix,
             studio::studio_render,
             studio::studio_save,
             studio::studio_history,

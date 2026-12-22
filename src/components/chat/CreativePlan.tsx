@@ -46,9 +46,11 @@ export default function CreativePlan({
 }) {
   const [ephemeral, forget] = useState(false);
   const [mix, combine] = useState(restored ? !!backlog?.mix : false);
-  const [notify, bell] = useState(false),
-    [ac, plug] = useState(false),
-    [reserve, budget] = useState(0);
+  const pref = restored ? backlog?.preferences : undefined;
+  const [notify, bell] = useState(pref?.notify ?? false),
+    [ac, plug] = useState(pref?.ac ?? false),
+    [reserve, budget] = useState(pref?.reserve ?? 0);
+  const preferences = { ac, reserve, notify, model: pref?.model ?? model };
   const waiting = !!backlog && !restored;
   const client = useQueryClient();
   const [list, set] = useState(tasks);
@@ -76,6 +78,7 @@ export default function CreativePlan({
       if (scope === undefined) return;
       const record = enqueuePlan(backlog, {
         request,
+        preferences,
         tasks: list,
         chatId,
         mix,
@@ -94,6 +97,7 @@ export default function CreativePlan({
         if (scope === undefined) return;
         const record = {
           ...checkpoint(request, list, results),
+          preferences,
           chatId,
           mix,
           waiting: backlog?.waiting,
@@ -111,7 +115,7 @@ export default function CreativePlan({
         const result = await runTask(
           task,
           results[0]?.projectId ?? project,
-          model,
+          preferences.model,
           results
             .map((r) => r.content)
             .join("\n")
@@ -136,6 +140,7 @@ export default function CreativePlan({
         const sounds = results.flatMap((r) => r.audio ?? []);
         const tracks = sounds.map((sound, i) => ({
           ...clip(sound.id, sound.seconds),
+          occasional: sound.kind === "sfx",
           gain: sound.kind === "music" ? 40 : 65,
           start: sound.kind === "sfx" ? i * 2 : 0,
           fadeIn: 0.25,
@@ -230,6 +235,48 @@ export default function CreativePlan({
               Arrange tracks as a Studio soundscape
             </label>
           )}
+        {model &&
+          list.length < 10 &&
+          !pending &&
+          !completed.length &&
+          !restored &&
+          list.every((t) => t.type !== "project" && t.type !== "world") &&
+          !list.some((t) => t.expert === "Researcher") && (
+            <button
+              className={BUTTON}
+              onClick={() =>
+                set([
+                  {
+                    type: "text",
+                    prompt:
+                      "Create a concise shared design brief for " + request,
+                    expert: "Dungeon Master",
+                    seconds: 1,
+                  },
+                  ...list.map((t) => ({
+                    ...t,
+                    expert:
+                      (
+                        {
+                          map: "Cartographer",
+                          image: "Artist",
+                          text: "Author",
+                        } as Record<string, string>
+                      )[t.type] ?? "Composer",
+                  })),
+                  {
+                    type: "text",
+                    prompt:
+                      "Check all results against the brief. Identify gaps and suggest edits.",
+                    expert: "Researcher",
+                    seconds: 1,
+                  },
+                ])
+              }
+            >
+              Add specialist brief and review
+            </button>
+          )}
         {list.map((task, i) => (
           <fieldset
             key={i}
@@ -237,7 +284,7 @@ export default function CreativePlan({
             className="space-y-2 min-w-0 border-b border-line pb-3"
           >
             <legend className="font-medium text-ember">
-              {i + 1} ·{" "}
+              {i + 1} · {task.expert && task.expert + " · "}
               {task.edit
                 ? task.imageId
                   ? "Edit selected image"
