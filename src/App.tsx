@@ -1,4 +1,5 @@
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
+import Hearth from "./components/shared/Hearth";
 import WorkspaceDock from "./components/chat/WorkspaceDock";
 import QueueControls from "./components/chat/QueueControls";
 import { canRecover, useBackground } from "./lib/queries/background";
@@ -588,7 +589,7 @@ export default function App() {
           : await invoke<Cinder[]>("load_cinders").catch(() => []);
       if (id !== routeId.current || stamp !== latest.current) return;
       const [available, { instructions, routingInput, decide }] =
-        await Promise.all([toolCatalogue(), import("./lib/utils/router")]);
+        await Promise.all([toolCatalogue(true), import("./lib/utils/router")]);
       if (id !== routeId.current || stamp !== latest.current) return;
       let repair = "";
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -961,7 +962,12 @@ export default function App() {
         model: autoModel ?? model,
         thinking,
         queued: original === chat.text ? undefined : original,
-        forcedHelp: choice?.kind === "help",
+        forcedHelp:
+          choice?.kind === "help"
+            ? choice.overview
+              ? "overview"
+              : "guide"
+            : undefined,
         specialist: assistant,
         subject: choice?.kind === "recall" ? choice.subject : undefined,
         onToken: auto?.push,
@@ -1289,7 +1295,7 @@ export default function App() {
   return (
     <ProjectContext.Provider value={project}>
       <Suspense fallback={<p role="status">Opening…</p>}>
-        <div className="ash-shell flex h-dvh overflow-hidden">
+        <AppFrame chat={chat}>
           <div className="contents" inert={inline}>
             <Sidebar
               open={open && !focus}
@@ -1387,9 +1393,6 @@ export default function App() {
             </main>
           )}
           {panel === "palette" && <Home nav={nav} palette />}
-          <ToolDock.Provider value={dock}>
-            {panel === "appearance" && <Appearance close={close} />}
-          </ToolDock.Provider>
           {reader != null && (
             <Reader
               book={reader}
@@ -1673,7 +1676,7 @@ export default function App() {
                   }}
                   messages={chat.active?.messages ?? []}
                   key={chat.draftId}
-                  streaming={busy}
+                  streaming={chat.send.isPending}
                   busy={blocked}
                 >
                   {clarification && (
@@ -1743,7 +1746,7 @@ export default function App() {
                       : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
                     : chat.active || clarification
                       ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
-                      : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
+                      : "fireside flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-10 [@media(max-height:600px)]:pb-3"
               }
             >
               <div
@@ -1753,7 +1756,19 @@ export default function App() {
               >
                 {!composingDuring && (
                   <>
-                    {!chat.active && !clarification && !visual && <Welcome />}
+                    {!chat.active && !clarification && !visual && (
+                      <Welcome
+                        activity={
+                          routing
+                            ? "think"
+                            : voice.dictate.isPending
+                              ? "listen"
+                              : voice.speak.isPending
+                                ? "speak"
+                                : "rest"
+                        }
+                      />
+                    )}
                     {chat.unsaved && (
                       <div role="alert" className="mb-3 text-sm text-danger">
                         {chat.saveError ||
@@ -1938,8 +1953,42 @@ export default function App() {
                           ) : null}
                         </div>
                       )}
+                    {chat.active &&
+                      !routing &&
+                      (voice.dictate.isPending || voice.speak.isPending) && (
+                        <div
+                          role="status"
+                          className="flex items-center gap-2 text-caption text-muted"
+                        >
+                          <span className="avatar-scene">
+                            <Hearth
+                              compact
+                              activity={
+                                voice.dictate.isPending
+                                  ? voice.phase === "transcribing"
+                                    ? "think"
+                                    : "listen"
+                                  : "speak"
+                              }
+                            />
+                          </span>
+                          {voice.dictate.isPending
+                            ? voice.phase === "transcribing"
+                              ? "Transcribing…"
+                              : "Listening…"
+                            : "Reading aloud…"}
+                        </div>
+                      )}
                     {routing && (
-                      <p role="status" className="text-caption text-muted">
+                      <p
+                        role="status"
+                        className="flex items-center gap-2 text-caption text-muted"
+                      >
+                        {chat.active && (
+                          <span>
+                            <Hearth compact activity="think" />
+                          </span>
+                        )}
                         Choosing tools locally…
                       </p>
                     )}
@@ -2098,9 +2147,19 @@ export default function App() {
             />
           )}
           <ToolDock.Provider value={dock}>
+            {panel === "appearance" && <Appearance close={close} />}
             {!inline && actions}
             {(panel === "setup" || panel === "offline") && (
               <Setup
+                onPrompt={
+                  !chat.text.trim() && !chat.file && !blocked
+                    ? (text) => {
+                        showHome(false);
+                        chat.setText(text);
+                        requestAnimationFrame(() => input.current?.focus());
+                      }
+                    : undefined
+                }
                 offline={panel === "offline"}
                 select={select}
                 close={close}
@@ -2275,21 +2334,6 @@ export default function App() {
               />
             )}
           </ToolDock.Provider>
-          {chat.deleted.length > 0 && (
-            <div
-              role="status"
-              className="fixed bottom-4 left-4 z-30 flex items-center gap-3 rounded-xl border border-edge bg-raised px-4 shadow-xl"
-            >
-              Chat deleted
-              <button
-                className={BUTTON + " min-h-control text-ember"}
-                disabled={chat.undo.isPending}
-                onClick={() => chat.undo.mutate(chat.deleted.at(-1)!)}
-              >
-                Undo
-              </button>
-            </div>
-          )}
           {panel === "delete" && deleting && (
             <Sheet
               title="Delete chat?"
@@ -2321,8 +2365,48 @@ export default function App() {
               )}
             </Sheet>
           )}
-        </div>
+        </AppFrame>
       </Suspense>
     </ProjectContext.Provider>
+  );
+}
+
+function AppFrame({
+  chat,
+  children,
+}: {
+  chat: ReturnType<typeof useChat>;
+  children: React.ReactNode;
+}) {
+  const id = chat.deleted.at(-1)?.id;
+  return (
+    <div className="flex h-dvh flex-col">
+      {id && (
+        <div
+          className="flex shrink-0 items-center justify-center gap-3 border-b border-line bg-raised text-sm"
+          role="status"
+        >
+          Chat deleted
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={chat.undo.isPending}
+            onClick={() => chat.undo.mutate(id)}
+          >
+            Undo
+          </button>
+          <button
+            className={ICON}
+            title="Dismiss notification"
+            aria-label="Dismiss notification"
+            onClick={() => chat.dismissDeletion(id)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      <div className="ash-shell relative flex min-h-0 flex-1 overflow-hidden">
+        {children}
+      </div>
+    </div>
   );
 }

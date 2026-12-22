@@ -229,8 +229,201 @@
   --color-ember: #744c00;
 }
 
-@media (width < 80rem) {
-  .ash-shell:has(> .tool-dock) > main {
-    display: none;
+.ash-shell:has(> .tool-dock:not([data-split])) > main {
+  display: none;
+}
+
+.hearth {
+  width: min(100%, 42rem);
+  max-height: 31dvh;
+  margin: auto;
+  display: block;
+  overflow: visible;
+}
+.hearth-small {
+  width: 5rem;
+  max-height: 3.75rem;
+}
+.avatar-scene {
+  width: 3.25rem;
+  height: 2.5rem;
+}
+.avatar-scene .hearth {
+  width: 100%;
+  height: 100%;
+}
+.hearth .keeper-head,
+.hearth .keeper-eyes,
+.hearth .brush,
+.hearth .ponder,
+.hearth .level,
+.hearth .flames {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.hearth .brush {
+  transform-origin: 10% 70%;
+}
+.fireside {
+  background: radial-gradient(
+    ellipse at 50% 49%,
+    color-mix(in srgb, var(--color-ember) 7%, transparent),
+    transparent 65%
+  );
+}
+.fireside form {
+  box-shadow:
+    0 12px 45px #12081522,
+    inset 0 1px #fff1;
+}
+.fireside form:focus-within {
+  border-color: color-mix(in srgb, var(--color-ember) 65%, var(--color-line));
+}
+@media (height <= 600px) {
+  .hearth:not(.hearth-small) {
+    max-height: 21dvh;
   }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .hearth {
+    .flames {
+      animation: burn 0.86s ease-in-out infinite alternate;
+    }
+    .glow {
+      animation: gleam 1.8s ease-in-out infinite alternate;
+    }
+    .spark {
+      animation: ember-rise 3.5s linear infinite;
+    }
+    .keeper-eyes {
+      animation: blink 5s infinite;
+    }
+    .keeper-head {
+      animation: nod 4.7s ease-in-out infinite alternate;
+    }
+    .steam {
+      animation: warmth 2.4s ease-out infinite;
+    }
+    .brush {
+      animation: stroke 0.7s ease-in-out infinite alternate;
+    }
+    .sketch {
+      stroke-dasharray: 125;
+      animation: draw-path 4s ease-in-out infinite;
+    }
+    .twinkle {
+      animation: gleam 2.3s infinite alternate;
+    }
+    .notes {
+      animation: warmth 2.2s ease-out infinite;
+    }
+    .level {
+      animation: wave-height 0.6s ease infinite alternate;
+    }
+    .ponder {
+      animation: sip 3s ease-in-out infinite;
+    }
+  }
+}
+@keyframes burn {
+  0% {
+    transform: skewX(-4deg) scaleY(0.88);
+  }
+  42% {
+    transform: skewX(3deg);
+  }
+  100% {
+    transform: skewX(-1deg) scaleY(1.05);
+  }
+}
+@keyframes gleam {
+  from {
+    opacity: 0.23;
+  }
+  to {
+    opacity: 0.68;
+  }
+}
+@keyframes ember-rise {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate(6px, -55px);
+  }
+  100% {
+    transform: translate(-9px, -110px);
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  0%,
+  43%,
+  47%,
+  100% {
+    transform: scaleY(1);
+  }
+  45% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes nod {
+  to {
+    transform: rotate(3deg) translateY(3px);
+  }
+}
+@keyframes warmth {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.8;
+  }
+  100% {
+    translate: 7px -25px;
+    opacity: 0;
+  }
+}
+@keyframes stroke {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+@keyframes draw-path {
+  0% {
+    stroke-dashoffset: 125;
+  }
+  75%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wave-height {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1.2);
+  }
+}
+@keyframes sip {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-13px) rotate(-6deg);
+  }
+}
+
+.work-scene .hearth {
+  width: min(14rem, 100%);
+  height: clamp(4rem, 16dvh, 9rem);
+  max-height: none;
 }

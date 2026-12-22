@@ -1,5 +1,7 @@
 import { Keyboard, Palette, LayoutPanelLeft } from "lucide-react";
 import { useState } from "react";
+import { actions } from "./HistoryActions";
+import { record, start, step } from "../../lib/utils/editHistory";
 import Sheet from "./Sheet";
 import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
 
@@ -12,10 +14,36 @@ import {
 export { appearance, preference };
 
 export default function Appearance({ close }: { close: () => void }) {
-  const [, refresh] = useState(0);
-  function update() {
+  const fields = [
+    ...keys.map((k) => "appearance." + k),
+    "side.width",
+    "tools.width",
+  ];
+  const snapshot = () => fields.map((k) => localStorage.getItem(k));
+  const [history, save] = useState(() => start(snapshot()));
+  function apply(next: typeof history) {
+    // Leave unrelated settings and later manual sidebar resizes intact.
+    fields.forEach((key, i) => {
+      const value = next.present[i];
+      if (localStorage.getItem(key) === value) return;
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    });
     appearance();
-    refresh((n) => n + 1);
+    window.dispatchEvent(new Event("tools-width"));
+    save(next);
+  }
+  function change(index?: number, value?: string) {
+    const current = snapshot();
+    const before = current.every((v, i) => history.present[i] === v)
+      ? history
+      : start(current);
+    const next = current.map((old, i) =>
+      index === undefined ? null : i === index ? (value ?? null) : old,
+    );
+    if (next.every((v, i) => current[i] === v)) return;
+
+    apply(record(before, next));
   }
   const mod = navigator.platform.includes("Mac") ? "⌘" : "Ctrl";
   return (
@@ -51,8 +79,7 @@ export default function Appearance({ close }: { close: () => void }) {
                   value={preference(k)}
                   className={LABELED_FIELD}
                   onChange={(e) => {
-                    localStorage.setItem("appearance." + k, e.target.value);
-                    update();
+                    change(keys.indexOf(k), e.target.value);
                   }}
                 >
                   {choices[k].slice(1).map((v) => (
@@ -67,16 +94,20 @@ export default function Appearance({ close }: { close: () => void }) {
       <p className="my-3 text-caption text-muted">
         Drag the sidebar edge to resize. Press Escape to exit focus mode.
       </p>
-      <button
-        className={BUTTON + " text-ember"}
-        onClick={() => {
-          keys.forEach((k) => localStorage.removeItem("appearance." + k));
-          localStorage.removeItem("side.width");
-          update();
-        }}
-      >
-        Restore defaults
-      </button>
+      <div className="flex flex-wrap gap-4">
+        <button
+          className={BUTTON + " min-h-control text-ember"}
+          onClick={() => change()}
+        >
+          Restore defaults
+        </button>
+        {actions(history, "appearance change", (redo) => {
+          const current = snapshot();
+          if (current.some((v, i) => history.present[i] !== v))
+            return save(start(current));
+          apply(step(history, redo));
+        })}
+      </div>
     </Sheet>
   );
 }

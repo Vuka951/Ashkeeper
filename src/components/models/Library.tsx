@@ -221,7 +221,9 @@ export default function Library({
           className={ROW + " min-w-0 mb-1 py-2"}
         >
           <InstallStatus state="Installed" />
-          <span className="truncate">{label(m.name)}</span>
+          <span className="min-w-0 text-left wrap-anywhere">
+            {label(m.name)}
+          </span>
           <span className="ml-auto shrink-0 text-caption text-muted tabular-nums">
             Chat · {size(m.size)}
           </span>
@@ -349,7 +351,13 @@ export default function Library({
           ))}
         </div>
       )}
-      <div className={filtering ? "" : "grid gap-x-8 md:grid-cols-2"}>
+      <div
+        className={
+          filtering
+            ? ""
+            : "grid gap-x-6 grid-cols-[repeat(auto-fit,minmax(min(100%,25rem),1fr))]"
+        }
+      >
         <div className="min-w-0">
           {!filtering && (
             <>

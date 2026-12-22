@@ -1,7 +1,7 @@
 import guide from "../../../docs/guide.txt?raw";
 import type { Passage } from "../queries/library";
 import type { Panel } from "../types/chat";
-import { prompt } from "./prompt";
+import { creationTools, prompt } from "./prompt";
 
 const tools = [
   ["workspace", "Workspace", /^(?:project )?work ?space$/],
@@ -30,10 +30,10 @@ export function openRequest(text: string) {
   return target && tools.find(([, , pattern]) => pattern.test(target))?.[0];
 }
 
+export const overviewQuestion = "What tools can I use in Ashkeeper?";
 export function helpQuestion(text: string) {
   const q = text.trim();
-  if (/^\/help(?:\s|$)/i.test(q))
-    return q.slice(5).trim() || "Ask Ashkeeper for help";
+  if (/^\/help(?:\s|$)/i.test(q)) return q.slice(5).trim() || overviewQuestion;
   if (!/^(?:how|where|what|can|could|does|is there|help me)\b/i.test(q)) return;
   if (
     /\b(?:ashkeeper|ashkeepr|cinders?|paint reference|scene builder|generate (?:music|a song|sound effects)|draft lyrics|resume (?:my |a )?plan)\b/i.test(
@@ -81,6 +81,12 @@ const chapters = guide
     };
   });
 export function guideMatches(question: string): Passage[] {
+  if (question === overviewQuestion)
+    return chapters
+      .filter(({ passage }) =>
+        ["Finding tools", "Ask Ashkeeper for help"].includes(passage.name),
+      )
+      .map(({ passage }) => passage);
   const query = words(question);
   if (query.has("map") && !query.has("chat")) {
     query.add("top");
@@ -156,6 +162,27 @@ export function guideAction(p: Passage) {
   };
   const tool = tools.find(([id]) => id === destinations[p.name]);
   return tool && { panel: tool[0], label: tool[1] };
+}
+// The local model chooses the overview. Render facts directly so smaller
+// models cannot invent installed tools, assets or menu paths.
+export function toolOverview(ready: import("./mediaPlan").Catalogue) {
+  const { available, missing } = creationTools(ready);
+  const models = missing.filter((x) => x !== "songs with vocals");
+  return [
+    "Ask me to write, code, check selected Library documents or build a map.",
+    available.length ? "**Ready to generate** · " + available.join(", ") : "",
+    models.length
+      ? "**Check setup** · " +
+        models.join(", ") +
+        " in Settings → Model library."
+      : "",
+    ready.song
+      ? ""
+      : "Songs with vocals require the optional ACE-Step engine and weights. Try /help ACE-Step.",
+    "Try “Make a cave map with two T-junctions and a large room”, “Open my workspace” or “Show me the assistants”.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 export function helpPrompt(question: string, passages: Passage[]) {
   const messages = prompt([], question, null, null, passages);

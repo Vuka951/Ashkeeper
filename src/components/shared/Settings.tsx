@@ -123,26 +123,14 @@ export default function Settings({
           <Load detailed />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2">
         {(
           [
-            [
-              "offline",
-              CloudOff,
-              "Offline readiness",
-              "Check your tools and get missing files",
-            ],
             [
               "models",
               Boxes,
               "Model library",
               "Download and manage local models",
-            ],
-            [
-              "controls",
-              Gauge,
-              "Model controls",
-              "Context, reply length and performance",
             ],
             [
               "voice",
@@ -151,18 +139,6 @@ export default function Settings({
               "Dictation, conversation and playback",
             ],
             ["memories", Bookmark, "Memories", "Global and project notes"],
-            [
-              "cinders",
-              Flame,
-              "Cinders",
-              "Chat assistants and reusable instructions",
-            ],
-            [
-              "setup",
-              SlidersHorizontal,
-              "Setup",
-              "Choose tools and download recommended models",
-            ],
             [
               "data",
               Database,
@@ -176,27 +152,40 @@ export default function Settings({
               "Theme, layout and startup view",
             ],
             ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
+            [
+              "setup",
+              SlidersHorizontal,
+              "Setup",
+              "Choose tools and download recommended models",
+            ],
+            [
+              "offline",
+              CloudOff,
+              "Offline readiness",
+              "Check your tools and get missing files",
+            ],
+            [
+              "controls",
+              Gauge,
+              "Model controls",
+              "Context, reply length and performance",
+            ],
+            [
+              "cinders",
+              Flame,
+              "Cinders",
+              "Chat assistants and reusable instructions",
+            ],
           ] as const
         )
-          .filter(
-            ([id]) =>
-              more ||
-              [
-                "models",
-                "voice",
-                "data",
-                "appearance",
-                "guide",
-                "memories",
-              ].includes(id),
-          )
+          .slice(0, more ? undefined : 6)
           .map(([id, Icon, name, detail]) => (
             <button
               key={id}
               title={detail}
               aria-description={detail}
               className={
-                ROW + " border border-line text-left hover:border-edge"
+                ROW + " min-w-0 border border-line text-left hover:border-edge"
               }
               aria-label={name}
               onClick={() => open(id)}
@@ -212,7 +201,7 @@ export default function Settings({
                       : "text-ember")
                 }
               />
-              <span className="text-balance">{name}</span>
+              <span className="min-w-0 text-balance">{name}</span>
             </button>
           ))}
       </div>
@@ -222,7 +211,7 @@ export default function Settings({
         onClick={() => setMore(!more)}
         title="Setup, offline readiness, assistants and model controls"
       >
-        <ChevronDown size={16} />
+        <ChevronDown className={more ? "rotate-180" : ""} size={16} />
         {more ? "Fewer settings" : "More settings"}
       </button>
       <details
@@ -298,8 +287,7 @@ function GenerationMode() {
     localStorage.getItem("creation.mode") ?? "Automatic",
   );
   const modes = {
-    Automatic:
-      "Start local creations in chat. Ask before changing project records.",
+    Automatic: "Create in chat. Confirm project changes first.",
     Guided: "Review prompts in chat before generating.",
     Manual: "Use the full review dialog for each request.",
   };
@@ -307,7 +295,7 @@ function GenerationMode() {
     <section className="mb-4 space-y-2">
       <h2 className="font-semibold">Creating in chat</h2>
       <div
-        className="flex flex-wrap gap-1"
+        className="flex flex-wrap gap-1 rounded-xl bg-sidebar p-1"
         role="group"
         aria-label="Generation mode"
       >
@@ -323,7 +311,7 @@ function GenerationMode() {
               key={m}
               className={
                 ROW +
-                " flex-1 justify-center! aria-pressed:bg-hover aria-pressed:text-ember"
+                " flex-1 justify-center! text-muted! aria-pressed:bg-raised aria-pressed:text-ember!"
               }
               title={title}
               aria-pressed={mode === m}
@@ -338,7 +326,7 @@ function GenerationMode() {
           );
         })}
       </div>
-      <p className="text-muted text-caption">
+      <p aria-live="polite" className="text-muted text-caption">
         {modes[mode as keyof typeof modes]}
       </p>
     </section>

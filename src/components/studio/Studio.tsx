@@ -1,3 +1,4 @@
+import Hearth from "../shared/Hearth";
 import Timeline from "./Timeline";
 import Load from "../shared/Load";
 import { useEffect } from "react";
@@ -483,14 +484,17 @@ export default function Studio({
                       </p>
                     </>
                   ) : render.isPending ? (
-                    <button
-                      type="button"
-                      className={ACTION + " w-full"}
-                      onClick={() => void s.cancel()}
-                    >
-                      <Square size={15} />
-                      Stop generating
-                    </button>
+                    <>
+                      <Hearth compact activity="music" />
+                      <button
+                        type="button"
+                        className={ACTION + " w-full"}
+                        onClick={() => void s.cancel()}
+                      >
+                        <Square size={15} />
+                        Stop generating
+                      </button>
+                    </>
                   ) : (
                     <button
                       className={ACTION + " w-full"}

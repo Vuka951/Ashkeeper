@@ -61,68 +61,72 @@ export default function LibraryFilters({
   const chosen = [value.status, value.type, value.sort].filter(Boolean).length;
   return (
     <>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <div className="min-w-0 flex-1">
-          <input
-            type="search"
-            className={FIELD}
-            aria-label="Search models"
-            placeholder="Search models, voices or features"
-            value={value.query}
-            onChange={(e) => change({ ...value, query: e.target.value })}
-          />
-        </div>
-        <button
-          className={BUTTON + " min-h-control px-2 text-ember md:hidden"}
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <SlidersHorizontal size={16} />
-          Filters{chosen > 0 ? " (" + chosen + ")" : ""}
-        </button>
-        <div
-          className={
-            (expanded ? "grid" : "hidden") +
-            (hideStatus
-              ? " w-full grid-cols-2 gap-2 md:grid md:w-[42%]"
-              : " w-full grid-cols-3 gap-2 md:grid md:w-[58%]")
-          }
-        >
-          {!hideStatus && (
+      <div className="@container">
+        <div className="mt-3 flex flex-wrap gap-2">
+          <div className="min-w-0 flex-1">
+            <input
+              type="search"
+              className={FIELD}
+              aria-label="Search models"
+              placeholder="Search models"
+              title="Search by model, voice or feature"
+              value={value.query}
+              onChange={(e) => change({ ...value, query: e.target.value })}
+            />
+          </div>
+          <button
+            className={
+              BUTTON + " min-h-control px-2 text-ember @min-[46rem]:hidden"
+            }
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <SlidersHorizontal size={16} />
+            Filters{chosen > 0 ? " (" + chosen + ")" : ""}
+          </button>
+          <div
+            className={
+              (expanded ? "grid" : "hidden") +
+              " w-full grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2 @min-[46rem]:grid " +
+              (hideStatus ? "@min-[46rem]:w-[23rem]" : "@min-[46rem]:w-[33rem]")
+            }
+          >
+            {!hideStatus && (
+              <select
+                className={FIELD}
+                aria-label="Model status"
+                value={value.status}
+                onChange={(e) => change({ ...value, status: e.target.value })}
+              >
+                <option value="">All statuses</option>
+                <option>Installed</option>
+                <option>Missing</option>
+                <option>Unavailable</option>
+              </select>
+            )}
             <select
               className={FIELD}
-              aria-label="Model status"
-              value={value.status}
-              onChange={(e) => change({ ...value, status: e.target.value })}
+              aria-label="Model type"
+              value={value.type}
+              onChange={(e) => change({ ...value, type: e.target.value })}
             >
-              <option value="">All statuses</option>
-              <option>Installed</option>
-              <option>Missing</option>
-              <option>Unavailable</option>
+              <option value="">All types</option>
+              {types.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
             </select>
-          )}
-          <select
-            className={FIELD}
-            aria-label="Model type"
-            value={value.type}
-            onChange={(e) => change({ ...value, type: e.target.value })}
-          >
-            <option value="">All types</option>
-            {types.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <select
-            className={FIELD}
-            aria-label="Sort models"
-            value={value.sort}
-            onChange={(e) => change({ ...value, sort: e.target.value })}
-          >
-            <option value="">Default order</option>
-            <option value="large">Largest first</option>
-            <option value="small">Smallest first</option>
-            <option value="name">Name A–Z</option>
-          </select>
+            <select
+              className={FIELD}
+              aria-label="Sort models"
+              value={value.sort}
+              onChange={(e) => change({ ...value, sort: e.target.value })}
+            >
+              <option value="">Default order</option>
+              <option value="large">Largest first</option>
+              <option value="small">Smallest first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
         </div>
       </div>
       {count !== undefined && (

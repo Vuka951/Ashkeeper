@@ -63,6 +63,7 @@ export type Message = {
   model?: string;
   file?: string;
   images?: Picture[];
+  guideRoute?: "overview" | "guide";
   cinder?: string;
   stopped?: boolean;
   stats?: import("../utils/inference").Stats;

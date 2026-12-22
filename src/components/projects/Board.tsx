@@ -1,7 +1,8 @@
+import { editProject } from "./EditHistory";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
-import { projectOptions, type Project } from "../../lib/queries/projects";
+
+import { type Project } from "../../lib/queries/projects";
 import { BUTTON, ICON } from "../../lib/constants/styles";
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
 export type Card = {
@@ -23,8 +24,7 @@ export default function Board({
   const ids = project.board ?? [];
   const save = useMutation({
     mutationFn: async (board: string[]) => {
-      await invoke("save_project", { project: { ...project, board } });
-      await client.invalidateQueries({ queryKey: projectOptions.queryKey });
+      await editProject(client, project, { ...project, board });
     },
   });
   function move(i: number, j: number) {

@@ -11,7 +11,7 @@ import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { modelOptions } from "../../lib/queries/desktop";
-import { useRecord } from "../../lib/queries/work";
+import { useEditableRecord } from "./EditHistory";
 import { infer } from "../../lib/queries/intelligence";
 import type { Project } from "../../lib/queries/projects";
 import type { Artwork } from "../../lib/queries/useCanvas";
@@ -533,7 +533,7 @@ function WorldEditor({
   expanded: boolean;
   toggle: (v: boolean) => void;
 }) {
-  const world = useRecord<Entry[]>(p.id, "world", []);
+  const world = useEditableRecord<Entry[]>(p.id, "world", []);
   const entries = world.value;
   const [id, move] = useState(""),
     [type, kind] = useState("Scene"),
@@ -557,7 +557,14 @@ function WorldEditor({
   const models = useQuery(modelOptions);
   const model = p.model || models.data?.[0]?.id;
   function update(data: Partial<Entry>) {
-    world.set(entries.map((e) => (e === current ? { ...e, ...data } : e)));
+    const field = Object.keys(data)[0];
+    world.set(
+      entries.map((e) => (e === current ? { ...e, ...data } : e)),
+      current &&
+        ["name", "description", "detail", "notes", "state"].includes(field)
+        ? current.id + ":" + field
+        : undefined,
+    );
   }
   function add(copy?: Entry) {
     const item: Entry = {
@@ -656,6 +663,7 @@ function WorldEditor({
           className="min-w-0 space-y-3"
           disabled={!world.ready || importArt.isPending || switching}
         >
+          {world.history}
           <CampaignBranches scope={p.id} entry={current?.id} />
           <div className="flex items-end gap-3 flex-wrap">
             <label className="flex-1">

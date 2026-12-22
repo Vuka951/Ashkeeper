@@ -28,6 +28,7 @@ export default function ModelMenu({
   return (
     <Menu.Root>
       <Menu.Trigger
+        title={selected?.name ?? "Choose model"}
         disabled={busy}
         className={BUTTON + " h-control min-w-0 px-3 hover:bg-raised"}
       >

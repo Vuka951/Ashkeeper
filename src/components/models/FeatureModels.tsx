@@ -67,7 +67,7 @@ export function FeatureRow({
       key={id}
       className="border-b border-line py-3 [@media(max-height:600px)]:py-2"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <InstallStatus
           state={
             active
@@ -79,9 +79,11 @@ export function FeatureRow({
                   : "Missing"
           }
         />
-        <div className="min-w-0 flex-1 wrap-anywhere">
-          <h4 className="font-medium">{name}</h4>
-          <div className="mt-1 flex items-center gap-1.5 text-caption text-muted tabular-nums">
+        <div className="min-w-0 flex-[1_1_11rem] wrap-anywhere">
+          <h4 title={name} className="font-medium">
+            {name}
+          </h4>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-caption text-muted tabular-nums">
             <Icon size={14} className="shrink-0 text-lilac" />
             <span>
               {item.feature} ·{" "}
@@ -102,41 +104,44 @@ export function FeatureRow({
             </p>
           )}
         </div>
-        {installed && kind === "encoder" && (
-          <button
-            className={ROW + " w-auto! text-ember!"}
-            disabled={busy}
-            onClick={openDocuments}
-          >
-            Open Library
-          </button>
-        )}
-        {!installed && !blocked && (
-          <button
-            className={ROW + " w-auto! shrink-0 text-ember!"}
-            aria-label={"Download " + title}
-            disabled={active}
-            onClick={() => install.mutate(item)}
-          >
-            {queued?.state ?? (active ? "Installing…" : "Download")}
-          </button>
-        )}
-        {disk > 0 && (
-          <Remove
-            id={"asset:" + id}
-            name={title}
-            disabled={busy}
-            description={
-              last
-                ? "This also removes Studio’s shared model files. Your saved audio stays in Studio."
-                : kind === "encoder"
-                  ? "Library search will need this model again. Your documents and index stay here."
-                  : kind === "kokoro"
-                    ? "This removes the whole Kokoro voice pack, including Emma and Michael. System voices stay available."
-                    : "This removes the model files. You can download them again. Saved work stays here."
-            }
-          />
-        )}
+        <div className="ml-auto flex max-w-full items-center gap-1">
+          {" "}
+          {installed && kind === "encoder" && (
+            <button
+              className={ROW + " w-auto! text-ember!"}
+              disabled={busy}
+              onClick={openDocuments}
+            >
+              Open Library
+            </button>
+          )}
+          {!installed && !blocked && (
+            <button
+              className={ROW + " w-auto! shrink-0 text-ember!"}
+              aria-label={"Download " + title}
+              disabled={active}
+              onClick={() => install.mutate(item)}
+            >
+              {queued?.state ?? (active ? "Installing…" : "Download")}
+            </button>
+          )}
+          {disk > 0 && (
+            <Remove
+              id={"asset:" + id}
+              name={title}
+              disabled={busy}
+              description={
+                last
+                  ? "This also removes Studio’s shared model files. Your saved audio stays in Studio."
+                  : kind === "encoder"
+                    ? "Library search will need this model again. Your documents and index stay here."
+                    : kind === "kokoro"
+                      ? "This removes the whole Kokoro voice pack, including Emma and Michael. System voices stay available."
+                      : "This removes the model files. You can download them again. Saved work stays here."
+              }
+            />
+          )}
+        </div>
       </div>
       {active && (
         <progress

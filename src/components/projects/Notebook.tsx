@@ -1,10 +1,10 @@
+import { editProject } from "./EditHistory";
 import { MediaTargets, mediaDrag } from "../chat/MediaDrag";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Markdown from "react-markdown";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  projectOptions,
   type Project,
   type Page,
   type Space,
@@ -14,12 +14,14 @@ import type { RecordTake } from "../../lib/queries/useStudio";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 
 export default function Notebook({
+  onEditing,
   p,
   images,
   audio,
   insert,
   match,
 }: {
+  onEditing: (value: boolean) => void;
   match: (s: string) => boolean;
   p: Project;
   images: Artwork[];
@@ -33,16 +35,21 @@ export default function Notebook({
   const client = useQueryClient();
   const save = useMutation({
     mutationFn: async (change: Space) => {
-      await invoke("save_project", {
-        project: { ...p, workspace: { ...space, ...change } },
+      await editProject(client, p, {
+        ...p,
+        workspace: { ...space, ...change },
       });
-      await client.invalidateQueries({ queryKey: projectOptions.queryKey });
     },
     onSuccess: () => {
       set(undefined);
       show(false);
     },
   });
+  const editing = !!draft || save.isPending;
+  useEffect(() => {
+    onEditing(editing);
+    return () => onEditing(false);
+  }, [editing, onEditing]);
   const transfer = useMutation({
     mutationFn: (duplicate: boolean) =>
       invoke<string | null>("project_file", { id: p.id, duplicate }),

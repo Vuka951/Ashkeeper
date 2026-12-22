@@ -58,6 +58,7 @@ test.beforeEach(async ({ page }) => {
           ) {
             const q = JSON.parse(args.request.messages.at(-1)!.content).request;
             const canned: Record<string, string[][]> = {
+              "what tools do you have access to": [["help", "overview"]],
               "Make something": [["clarify", "Which medium?"]],
               "Make something\nWhich medium?\nUse your best judgment": [
                 ["map", "A cave"],
@@ -3556,6 +3557,10 @@ for (const width of [580, 1440]) {
     await expect(d.getByText("Apple M1")).toBeVisible();
     await expect(d.getByText("Qwen 3.5 2B")).toBeVisible();
     await checkFormControlsForSetup(d);
+    await d.getByRole("button", { name: "Study", exact: true }).click();
+    await expect(d.getByLabel("Understand pictures")).toBeChecked();
+    await d.getByRole("button", { name: "Just chat", exact: true }).click();
+    await expect(d.getByLabel("Understand pictures")).not.toBeChecked();
     await d.getByLabel("Code and debug").check();
     await expect(d.getByText("Qwen 3.5 4B")).toBeVisible();
     await d.getByLabel("Understand pictures").check();
@@ -4229,6 +4234,47 @@ test("chat reliability recovers failed saves after reload and reports limits", a
   await page.getByRole("navigation").getByText("Question to recover").click();
   await expect(page.getByText("Incomplete")).toBeVisible();
 });
+test("Local tool awareness in ordinary chat and help", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem("needsMusic", "yes");
+  });
+  const input = page.getByLabel("Message Ashkeeper");
+  for (const [index, text] of [
+    "What thinsg can you do",
+    "/help",
+    "what tools do you have access to",
+  ].entries()) {
+    await input.fill(text);
+    await input.press("Enter");
+    if (index) {
+      const answer = page.getByRole("article").last();
+      await expect(
+        page.getByText("Ready to generate", { exact: true }),
+      ).toHaveCount(index);
+      await expect(answer).toContainText(
+        "images (Canvas), sound effects, songs with vocals",
+      );
+      await expect(answer).toContainText("instrumental music in Settings");
+      await expect(answer).toContainText("T-junctions");
+    } else {
+      await expect(
+        page.getByText("Example reply", { exact: true }),
+      ).toBeVisible();
+      const messages = await page.evaluate(
+        () => JSON.parse(localStorage.getItem("lastRequest")!).messages,
+      );
+      expect(messages[0].content).toContain(
+        "Ready to generate images (Canvas), sound effects, songs with vocals",
+      );
+      expect(messages[0].content).toContain(
+        "Setup needed for instrumental music",
+      );
+      expect(messages.at(-1).content).toBe(text);
+    }
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
 test("manage chats with pin, archive, undo and message search", async ({
   page,
 }) => {
@@ -4258,6 +4304,18 @@ test("manage chats with pin, archive, undo and message search", async ({
   await page.getByText("Undo", { exact: true }).click();
   await page.getByRole("navigation").getByText("Campfire").click();
   await expect(page.getByRole("article")).toContainText("Example reply");
+  await action("Campfire", "Delete");
+  await page.getByRole("button", { name: "Delete chat" }).click();
+  const dismiss = page.getByRole("button", { name: "Dismiss notification" });
+  await expect(dismiss).toBeVisible();
+  const notice = await dismiss.boundingBox();
+  const settings = await page
+    .getByRole("button", { name: "Settings", exact: true })
+    .boundingBox();
+  expect(notice!.y + notice!.height).toBeLessThanOrEqual(settings!.y);
+  await dismiss.click();
+  await expect(page.getByText("Chat deleted")).toHaveCount(0);
+  await expect(page.getByLabel("Options for Campfire")).toHaveCount(0);
 });
 
 test("chat revisions branch without losing the original, continue in place and highlight code", async ({
@@ -4391,6 +4449,9 @@ test("chat reliability keeps a new draft when stopped before the first token", a
   await field.fill("Slow question");
   await field.press("Enter");
   await expect(page.getByText("Preparing a reply…")).toBeVisible();
+  await expect(
+    page.locator('.hearth[data-activity="think"]').first(),
+  ).toBeVisible();
   await field.fill("What about this?");
   await page.getByLabel("Stop reply").click();
   await expect(page.getByText("Unanswered question")).toBeVisible();
@@ -4826,6 +4887,13 @@ for (const width of [580, 1440])
     await checkFormControls(d);
     await d.getByRole("combobox", { name: "Theme" }).selectOption("Light");
     await expect(page.locator("html")).toHaveAttribute("data-light", "true");
+    await d.getByLabel("Undo appearance change").click();
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-light",
+      "true",
+    );
+    await d.getByLabel("Redo appearance change").click();
+    await expect(page.locator("html")).toHaveAttribute("data-light", "true");
   });
 
 for (const width of [580, 1440]) {
@@ -5150,6 +5218,82 @@ for (const width of [580, 1440]) {
     await data.getByText("Unpack media").click();
     await expect(data.getByText("Media unpacked")).toBeVisible();
   });
+  test(
+    "Resizable tools and readable models at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("useDefaults", "yes");
+        localStorage.removeItem("creation.mode");
+        localStorage.setItem("ink", "yes");
+        localStorage.setItem("oak", "yes");
+      });
+      await page.reload();
+      const click = (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Settings");
+      await click("Model library");
+      const dock = page.getByRole("dialog", { name: "Model library" });
+      const divider = page.getByRole("separator", {
+        name: "Resize tools panel",
+      });
+      const title = dock.getByRole("heading", { name: "Qwen3 Embedding 0.6B" });
+      await expect(title).toBeVisible();
+      async function checkRows() {
+        expect(
+          await dock.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await title.evaluate(
+            (el) =>
+              el.getBoundingClientRect().height /
+              parseFloat(getComputedStyle(el).lineHeight),
+          ),
+        ).toBeLessThanOrEqual(2.1);
+      }
+      await checkRows();
+      await checkFormControls(dock);
+      await dock.getByRole("searchbox").focus();
+      await checkFormControls(dock);
+      await dock.getByRole("button", { name: "Filters", exact: true }).click();
+      await dock.getByLabel("Sort models").focus();
+      await checkFormControls(dock);
+      await page.screenshot({ path: info.outputPath("library.png") });
+      if (width === 580) {
+        await expect(divider).toHaveCount(0);
+        return;
+      }
+      const size = async () => Math.round((await dock.boundingBox())!.width);
+      const start = await size();
+      const grip = (await divider.boundingBox())!;
+      await page.mouse.move(grip.x + grip.width / 2, 120);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 - 100, 120, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(size).toBe(start + 100);
+      await divider.press("ArrowRight");
+      await expect.poll(size).toBe(start + 84);
+      await click("Close");
+      await click("Settings");
+      await click("Model library");
+      await expect.poll(size).toBe(start + 84);
+      await divider.press("Home");
+      await expect.poll(size).toBe(420);
+      await checkRows();
+      await page.screenshot({ path: info.outputPath("narrow.png") });
+      await divider.press("End");
+      await expect(page.getByLabel("Message Ashkeeper")).toBeVisible();
+      await checkRows();
+      await divider.dblclick();
+      await expect.poll(size).toBe(start);
+      await page.setViewportSize({ width: 580, height: 520 });
+      await expect(divider).toHaveCount(0);
+      await checkRows();
+      await page.setViewportSize({ width, height: 860 });
+      await expect.poll(size).toBe(start);
+    },
+  );
   test("Chat questions and settings at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {
@@ -5267,6 +5411,9 @@ for (const width of [580, 1440]) {
     await input.fill("Top down house");
     await input.press("Enter");
     await expect(page.getByText("Creating image…")).toBeVisible();
+    await expect(
+      page.locator('.hearth[data-activity="draw"]').first(),
+    ).toBeVisible();
     await expect(
       page
         .locator("main form:visible")

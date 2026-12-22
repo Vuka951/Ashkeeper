@@ -429,7 +429,7 @@ struct Page {
 fn projects(s: &Store) -> Result<Vec<Project>, String> {
     let db = s.open()?;
     let mut q = db
-        .prepare("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM pages WHERE project=p.id))) ELSE data END FROM projects p ORDER BY rowid DESC")
+        .prepare("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data) ORDER BY rowid) FROM pages WHERE project=p.id))) ELSE data END FROM projects p ORDER BY rowid DESC")
         .map_err(|e| e.to_string())?;
     let rows = q
         .query_map([], |r| r.get::<_, String>(0))
@@ -470,11 +470,32 @@ pub(crate) fn put_tx(db: &Connection, mut p: Project) -> Result<(), String> {
     }
     Ok(())
 }
+#[cfg(test)]
 fn put(s: &Store, p: Project) -> Result<(), String> {
+    put_checked(s, p, None)
+}
+fn put_checked(s: &Store, p: Project, expected: Option<Project>) -> Result<(), String> {
     let mut db = s.open()?;
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(err)?;
+    // Compare inside the same transaction as the write, including the full
+    // notebook. Never resurrect a removed project with an undo operation.
+    if let Some(expected) = expected {
+        use rusqlite::OptionalExtension;
+        let raw:Option<String>=tx.query_row("SELECT CASE WHEN json_type(data,'$.workspace')='object' THEN json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data) ORDER BY rowid) FROM pages WHERE project=p.id))) ELSE data END FROM projects p WHERE id=?1",[&p.id],|r|r.get(0)).optional().map_err(err)?;
+        let current: Project = serde_json::from_str(&raw.ok_or("Project no longer exists.")?)
+            .map_err(|e| e.to_string())?;
+        if serde_json::to_value(current).map_err(|e| e.to_string())?
+            != serde_json::to_value(expected).map_err(|e| e.to_string())?
+        {
+            return Err("Workspace changed. Reopen it before editing again.".into());
+        }
+        let taken:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id!=?1 AND lower(trim(data->>'name'))=lower(trim(?2)))",params![&p.id,&p.name],|r|r.get(0)).map_err(err)?;
+        if taken {
+            return Err("Another project already uses this name.".into());
+        }
+    }
     // Reject stale project forms even after the detached editor closes.
     let revision: Option<String> = tx
         .query_row(
@@ -527,9 +548,13 @@ pub async fn workspace_record(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-pub fn save_project(store: State<Store>, project: Project) -> Result<(), String> {
+pub fn save_project(
+    store: State<Store>,
+    project: Project,
+    expected: Option<Project>,
+) -> Result<(), String> {
     notepad::available(&project.id)?;
-    put(&store, project)
+    put_checked(&store, project, expected)
 }
 fn ungroup(s: &Store, id: &str) -> Result<(), String> {
     let mut db = s.open()?;
@@ -574,6 +599,22 @@ pub(crate) fn markdown(chat: &Chat) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn undo_workspace_cannot_replace_newer_pages_or_deleted_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store(dir.path().into());
+        s.init().unwrap();
+        let project = |text: &str| -> Project {
+            serde_json::from_value(serde_json::json!({"id":"p","name":"Oak","instructions":"","shelves":[],"canvas":"","studio":"","workspace":{"pages":[{"id":"z","title":"Z","text":"First"},{"id":"a","title":"A","text":text}]}})).unwrap()
+        };
+        put(&s, project("old")).unwrap();
+        put_checked(&s, project("new"), Some(project("old"))).unwrap();
+        assert!(put_checked(&s, project("stale"), Some(project("old"))).is_err());
+        put_checked(&s, project("old"), Some(project("new"))).unwrap();
+        ungroup(&s, "p").unwrap();
+        assert!(put_checked(&s, project("new"), Some(project("old"))).is_err());
+        assert!(projects(&s).unwrap().is_empty());
+    }
     #[test]
     fn project_lifetime() {
         let dir = tempfile::tempdir().unwrap();

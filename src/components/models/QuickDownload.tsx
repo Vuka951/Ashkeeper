@@ -44,15 +44,15 @@ export default function QuickDownload({
       : "Open " + name + " in Canvas";
   return (
     <div className="border-b border-line py-3 [@media(max-height:600px)]:py-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <InstallStatus
           state={installed ? "Installed" : active ? "Downloading" : "Missing"}
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_11rem] wrap-anywhere">
           <h4 title={description} className="font-medium">
             {name}
           </h4>
-          <div className="mt-1 flex items-center gap-1.5 text-caption text-muted tabular-nums">
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-caption text-muted tabular-nums">
             <span
               role="img"
               aria-label={kind}
@@ -61,32 +61,36 @@ export default function QuickDownload({
             >
               <Icon size={14} aria-hidden="true" />
             </span>
-            <span aria-hidden="true">{kind} · </span>
-            {size(bytes)}
+            <span aria-hidden="true">
+              {kind} · {size(bytes)}
+            </span>
           </div>
         </div>
-        {installed ? (
-          <button
-            className={ROW + " w-auto! shrink-0 text-ember!"}
-            aria-label={label}
-            aria-pressed={chat ? !!selected : undefined}
-            onClick={onSelect}
-          >
-            {action}
-          </button>
-        ) : (
-          <button
-            className={ROW + " w-auto! shrink-0 text-ember!"}
-            disabled={disabled}
-            aria-label={"Download " + name + " · " + size(bytes)}
-            onClick={onDownload}
-          >
-            {active ? (state ?? "Downloading…") : "Download"}
-          </button>
-        )}
-        {installed && removeId && (
-          <Remove id={removeId} name={name} disabled={disabled} />
-        )}
+        <div className="ml-auto flex max-w-full items-center gap-1">
+          {" "}
+          {installed ? (
+            <button
+              className={ROW + " w-auto! shrink-0 text-ember!"}
+              aria-label={label}
+              aria-pressed={chat ? !!selected : undefined}
+              onClick={onSelect}
+            >
+              {action}
+            </button>
+          ) : (
+            <button
+              className={ROW + " w-auto! shrink-0 text-ember!"}
+              disabled={disabled}
+              aria-label={"Download " + name + " · " + size(bytes)}
+              onClick={onDownload}
+            >
+              {active ? (state ?? "Downloading…") : "Download"}
+            </button>
+          )}
+          {installed && removeId && (
+            <Remove id={removeId} name={name} disabled={disabled} />
+          )}
+        </div>
       </div>
       {active && (
         <div role="status" className="mt-2 ml-8 text-caption text-muted">

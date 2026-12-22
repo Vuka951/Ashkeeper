@@ -158,8 +158,9 @@ type StudioStatus = {
 };
 let catalogue: { expires: number; data: Promise<Catalogue> } | undefined;
 
-export function toolCatalogue() {
-  if (catalogue && catalogue.expires > Date.now()) return catalogue.data;
+export function toolCatalogue(refresh = false) {
+  if (!refresh && catalogue && catalogue.expires > Date.now())
+    return catalogue.data;
   const data = Promise.all([
     invoke<CanvasStatus>("canvas_status").catch(() => null),
     invoke<StudioStatus>("studio_status").catch(() => null),

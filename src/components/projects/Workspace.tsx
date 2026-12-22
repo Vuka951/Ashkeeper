@@ -1,3 +1,4 @@
+import { ProjectHistory } from "./EditHistory";
 import { DetachNotes, useDetached } from "./DetachNotes";
 import { mediaDrag, ToolDrop, type MediaTools } from "../chat/MediaDrag";
 import Workflow from "./Workflow";
@@ -64,6 +65,7 @@ export default function Workspace({
   insert: (s: string) => void;
   close: () => void;
 }) {
+  const [editing, onEditing] = useState(false);
   const detached = useDetached(p.id);
   const [book, read] = useState<number>();
   const library = useQuery(bookOptions);
@@ -107,6 +109,7 @@ export default function Workspace({
           Beside chat
         </button>
         <DetachNotes id={p.id} />
+        <ProjectHistory project={p} disabled={detached || editing} />
         <button
           className={BUTTON}
           disabled={detached}
@@ -152,6 +155,7 @@ export default function Workspace({
       <Workflow key={"workflow:" + p.id} p={p} insert={insert} />
       <fieldset className="min-w-0" disabled={detached}>
         <Notebook
+          onEditing={onEditing}
           key={p.id}
           p={p}
           match={match}

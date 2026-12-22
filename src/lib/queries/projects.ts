@@ -11,6 +11,7 @@ export type Space = {
   kind?: "music" | "sfx" | "";
 };
 export type Project = {
+  notes_revision?: string;
   workspace?: Space;
   id: string;
   name: string;

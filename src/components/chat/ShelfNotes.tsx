@@ -1,3 +1,4 @@
+import { editProject, ProjectHistory } from "../projects/EditHistory";
 import { DetachNotes, useDetached } from "../projects/DetachNotes";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,11 +10,7 @@ import {
   LABELED_FIELD,
   ROW,
 } from "../../lib/constants/styles";
-import {
-  projectOptions,
-  type Project,
-  type Page,
-} from "../../lib/queries/projects";
+import { type Project, type Page } from "../../lib/queries/projects";
 import { useRecord } from "../../lib/queries/work";
 
 type Draft = { page: Page; original?: Page };
@@ -61,8 +58,7 @@ export default function ShelfNotes({
             },
           }
         : { ...current, notes: page.text };
-      await invoke("save_project", { project: next });
-      await client.invalidateQueries({ queryKey: projectOptions.queryKey });
+      await editProject(client, current, next);
     },
     onSuccess: () => set(null),
   });
@@ -164,6 +160,7 @@ export default function ShelfNotes({
       ) : (
         <div className="flex flex-wrap gap-3 text-ember">
           <DetachNotes id={project.id} />
+          <ProjectHistory project={project} disabled={busy || detached} />
           <button
             className={BUTTON + " min-h-control"}
             disabled={detached || busy || !ready}

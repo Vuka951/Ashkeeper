@@ -1,3 +1,4 @@
+import Hearth from "../shared/Hearth";
 import Load from "../shared/Load";
 import Paint, { uri } from "./Paint";
 import Extras from "./Extras";
@@ -185,6 +186,7 @@ export default function Canvas({
                     className="absolute inset-0 grid place-items-center rounded-xl bg-black/65 text-sm font-medium"
                   >
                     <div>
+                      <Hearth compact activity="draw" />
                       {canvas.total > 1 && (
                         <p>
                           Variation {canvas.position} of{" "}

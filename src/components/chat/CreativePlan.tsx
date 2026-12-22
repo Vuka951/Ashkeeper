@@ -1,3 +1,4 @@
+import Hearth from "../shared/Hearth";
 import { safeRestart } from "../../lib/queries/background";
 import { CampaignReview } from "../projects/Campaign";
 import { invoke } from "@tauri-apps/api/core";
@@ -21,13 +22,7 @@ import {
 } from "../../lib/queries/creative";
 import type { Task } from "../../lib/utils/plan";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
-import {
-  Image as Picture,
-  AudioLines,
-  Map as MapIcon,
-  PenLine,
-  Square,
-} from "lucide-react";
+import { Square } from "lucide-react";
 import Sheet, { InlineSheet } from "../shared/Sheet";
 
 export default function CreativePlan({
@@ -754,14 +749,16 @@ function Progress({
     return () => clearInterval(timer);
   }, []);
   const image = task.type === "image" || task.type === "map";
-  const Icon =
+  const activity =
     task.type === "map"
-      ? MapIcon
+      ? "map"
       : image
-        ? Picture
-        : task.type === "text"
-          ? PenLine
-          : AudioLines;
+        ? "draw"
+        : task.type === "sfx"
+          ? "listen"
+          : ["music", "song"].includes(task.type)
+            ? "music"
+            : "write";
   return (
     <div ref={card} className="space-y-2">
       <div
@@ -777,13 +774,21 @@ function Progress({
             : "min-h-32")
         }
       >
-        <Icon
-          size={34}
-          aria-hidden
-          className="mx-auto mb-3 text-ember motion-safe:animate-pulse"
-        />
-        <span>{stopping ? "Stopping…" : "Creating " + task.type + "…"}</span>
-        <span className="text-muted text-caption">
+        <div className="work-scene">
+          <Hearth activity={stopping ? "rest" : activity} compact />
+        </div>
+        <span>
+          {stopping
+            ? "Stopping…"
+            : task.recording
+              ? task.recording.edit === "extend"
+                ? "Extending song…"
+                : "Separating " + task.recording.edit + "…"
+              : "Creating " +
+                (task.type === "sfx" ? "sound effect" : task.type) +
+                "…"}
+        </span>
+        <span aria-live="off" className="text-muted text-caption">
           {total > 1 && index + 1 + " / " + total + " · "}
           {task.expert && task.expert + " · "}
           {seconds}s

@@ -1,3 +1,4 @@
+import { ProjectHistory, editProject } from "./EditHistory";
 import { presets } from "../../lib/constants/canvas";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -59,7 +60,8 @@ export default function Projects({
   const books = useQuery(bookOptions);
   const canvas = useHistorySettings("canvas", true);
   const studio = useHistorySettings("studio", true);
-  const existing = all.some((p) => p.id === form?.id);
+  const [origin, capture] = useState(edit ? current : undefined);
+  const existing = !!origin && origin.id === form?.id;
   const groups = Array.from(
     new Set([
       ...(books.data?.books.map((b) => b.shelf) ?? []),
@@ -94,8 +96,12 @@ export default function Projects({
       )
     )
       throw Error("Choose a different project name.");
-    await invoke("save_project", { project });
-    await client.invalidateQueries({ queryKey: projectOptions.queryKey });
+    const prior = existing ? origin : undefined;
+    if (prior) await editProject(client, prior, project);
+    else {
+      await invoke("save_project", { project });
+      await client.invalidateQueries({ queryKey: projectOptions.queryKey });
+    }
     if (existing || draft || chat) set(undefined);
     else open(project.id);
   }
@@ -179,10 +185,10 @@ export default function Projects({
     return (
       <div
         key={p?.id ?? "general"}
-        className="flex items-center gap-1 border-b border-line py-1"
+        className="flex flex-wrap items-center gap-1 border-b border-line py-1"
       >
         <button
-          className={ROW + " min-w-0 flex-1 text-left py-2"}
+          className={ROW + " min-w-0 flex-[1_1_10rem] text-left py-2"}
           aria-label={name}
           aria-current={p?.id === current?.id}
           onClick={() => enter(p?.id)}
@@ -220,11 +226,13 @@ export default function Projects({
             Move chat
           </button>
         )}
+        {p && <ProjectHistory project={p} disabled={busy} />}
         {p && (
           <button
             className={ICON}
             aria-label={"Edit " + name}
             onClick={() => {
+              capture(p);
               set(p);
               confirm(false);
               fail("");
@@ -546,6 +554,7 @@ export default function Projects({
             <button
               className={BUTTON + " mt-4 text-ember min-h-control"}
               onClick={() => {
+                capture(undefined);
                 set({
                   id: crypto.randomUUID(),
                   name: "",

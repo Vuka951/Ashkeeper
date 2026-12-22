@@ -1,11 +1,8 @@
-export default function Welcome() {
+import Hearth, { type Activity } from "../shared/Hearth";
+export default function Welcome({ activity }: { activity: Activity }) {
   return (
     <div className="mb-6 text-center [@media(max-height:600px)]:mb-3">
-      <img
-        alt=""
-        className="mx-auto mb-3 w-72 max-w-full max-h-[24dvh] object-contain [@media(max-height:600px)]:max-h-20"
-        src="/camp.png"
-      />
+      <Hearth activity={activity} />
       <h1 className="font-display text-3xl font-medium tracking-tight text-balance lg:text-4xl">
         What’s on your mind?
       </h1>

@@ -1,3 +1,4 @@
+import Hearth from "../shared/Hearth";
 import { useRef, useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { AudioLines, Mic, Volume2, Square } from "lucide-react";
@@ -187,6 +188,20 @@ export default function Conversation({
       close={leave}
     >
       <div className="space-y-4 text-sm">
+        <div className="work-scene">
+          <Hearth
+            compact
+            activity={
+              phase === "ready"
+                ? "rest"
+                : phase === "recording"
+                  ? "listen"
+                  : phase === "speaking"
+                    ? "speak"
+                    : "think"
+            }
+          />
+        </div>
         <div role="status" className="flex items-center gap-3 text-ember">
           {phase === "recording" ? (
             <Mic size={22} />

@@ -145,16 +145,20 @@ export default function Sidebar({
         onClick={collapse}
       />
       <aside className="app-side absolute inset-y-0 z-20 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar p-3 md:static">
-        <div className="mb-6 flex h-10 [@media(max-height:620px)]:mb-2 items-center gap-2 pl-2">
+        <div className="mb-6 flex h-10 [@media(max-height:620px)]:mb-2 items-center gap-1">
           <button
-            className={ROW + " flex-1 min-w-0 px-0!"}
+            className={ROW + " @container flex-1 min-w-0 px-0!"}
             aria-label="Home"
             title="Home · recent projects and tools"
             disabled={busy}
             onClick={() => panel("home")}
           >
-            <img alt="" className="size-8" src="/keeper.png" />
-            <span className="font-display text-xl font-semibold tracking-tight truncate">
+            <img
+              alt=""
+              className="hidden @min-[8.75rem]:block size-8 shrink-0"
+              src="/keeper.png"
+            />
+            <span className="font-display text-lg font-semibold tracking-tight">
               Ashkeeper
             </span>
           </button>

@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRecord } from "../../lib/queries/work";
+import { useEditableRecord } from "./EditHistory";
 import { infer } from "../../lib/queries/intelligence";
 import { modelOptions } from "../../lib/queries/desktop";
 import type { Project } from "../../lib/queries/projects";
 import { BUTTON, ACTION, LABELED_FIELD } from "../../lib/constants/styles";
 type Edge = { from: string; to: string; relation: string };
 export default function Graph({ p }: { p: Project }) {
-  const graph = useRecord<Edge[]>(p.id, "graph", []),
+  const graph = useEditableRecord<Edge[]>(p.id, "graph", []),
     edges = graph.value;
   const [from, a] = useState(""),
     [to, b] = useState(""),
@@ -47,6 +47,7 @@ export default function Graph({ p }: { p: Project }) {
       <summary className="cursor-pointer text-ember">
         Knowledge graph · {edges.length} links
       </summary>
+      {graph.history}
       {nodes.length > 0 && (
         <svg
           viewBox="0 0 620 336"

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  toolOverview,
   guideMatches,
   guideAction,
   helpQuestion,
@@ -33,4 +34,30 @@ test("Specific help omits incidental mentions and help examples", () => {
   expect(
     guideMatches("How do I make a cave map in Ashkeeper?").map((h) => h.name),
   ).toEqual(["Top-down cave maps"]);
+});
+
+test("The short help tour distinguishes installed and missing tools", () => {
+  const q = helpQuestion("/help")!;
+  const hits = guideMatches(q);
+  expect(hits.map((item) => item.name)).toEqual([
+    "Ask Ashkeeper for help",
+    "Finding tools",
+  ]);
+  const answer = toolOverview({
+    image: [],
+    music: true,
+    sfx: true,
+    song: false,
+  });
+  expect(answer).toContain(
+    "Ready to generate** · instrumental music, sound effects",
+  );
+  expect(answer).toContain(
+    "Check setup** · images (Canvas) in Settings → Model library.",
+  );
+  expect(answer).toContain(
+    "Songs with vocals require the optional ACE-Step engine",
+  );
+  const [, question] = helpPrompt(q, hits);
+  expect(question.content).toContain(q);
 });

@@ -1,4 +1,4 @@
-import { useRecord } from "../../lib/queries/work";
+import { useEditableRecord } from "./EditHistory";
 import { dateName, family, initialCalendar } from "../../lib/utils/world";
 import {
   BUTTON,
@@ -20,7 +20,7 @@ export default function Chronicle({
   update: (p: Partial<Entry>) => void;
   move: (id: string) => void;
 }) {
-  const calendar = useRecord(scope, "calendar", initialCalendar),
+  const calendar = useEditableRecord(scope, "calendar", initialCalendar),
     c = calendar.value,
     date = dateName(c),
     children = family(entries, current.id);
@@ -30,13 +30,16 @@ export default function Chronicle({
         Calendar and relationships
       </summary>
       <fieldset disabled={!calendar.ready} className="space-y-2">
+        {calendar.history}
         <label className="block">
           Month names, separated by commas
           <input
             className={LABELED_FIELD}
             maxLength={400}
             value={c.months}
-            onChange={(e) => calendar.set({ ...c, months: e.target.value })}
+            onChange={(e) =>
+              calendar.set({ ...c, months: e.target.value }, "months")
+            }
           />
         </label>
         <label className="block">

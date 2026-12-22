@@ -1,3 +1,4 @@
+import { usePanelWidth } from "./usePanelWidth";
 import { useEffect, createContext, useContext, useState } from "react";
 export const ToolDock = createContext(false);
 export const InlineSheet = createContext(false);
@@ -25,6 +26,7 @@ export default function Sheet({
   const reduced = useReducedMotion();
   const inline = useContext(InlineSheet);
   const docked = useContext(ToolDock);
+  const { panel, width, divider } = usePanelWidth(docked && !inline);
   const [help, setHelp] = useState(false);
   useEffect(() => {
     if (!docked || inline) return;
@@ -43,11 +45,15 @@ export default function Sheet({
   if (docked && !inline)
     return (
       <ToolDock.Provider value={false}>
+        {divider}
         <aside
+          ref={panel}
+          data-split={width ? true : undefined}
+          style={width ? { width } : undefined}
           role="dialog"
           aria-modal={false}
           aria-label={title}
-          className="tool-dock min-w-0 flex-1 border-l border-line bg-raised px-5 pb-6 text-ink overflow-y-auto xl:flex-none xl:w-[min(42vw,36rem)]"
+          className="tool-dock min-w-0 flex-1 border-l border-line bg-raised px-5 pb-6 text-ink overflow-y-auto data-split:flex-none"
           onKeyDown={(e) => {
             if (
               e.key === "Escape" &&

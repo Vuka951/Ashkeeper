@@ -1,3 +1,4 @@
+import Hearth from "../shared/Hearth";
 import { CampaignUndo, EntryLink } from "../projects/Campaign";
 import SceneCard from "./SceneCard";
 import MediaCard from "./MediaCard";
@@ -308,7 +309,13 @@ export default function MessageList({
     ) : (
       <article key={i} data-message={i}>
         <div className="mb-2 flex items-center gap-2">
-          <img className="size-7" src="/keeper.png" alt="" />
+          <div className="avatar-scene grid place-items-center shrink-0">
+            {streaming && i === messages.length - 1 ? (
+              <Hearth compact activity={m.content ? "write" : "think"} />
+            ) : (
+              <img className="size-8" src="/keeper.png" alt="" />
+            )}
+          </div>
           <strong className="font-semibold">Ashkeeper</strong>
           {m.timestamp && (
             <time

@@ -1,8 +1,14 @@
-import { advance, type PlanRecord } from "./creative";
+import { toolCatalogue, advance, type PlanRecord } from "./creative";
 import { excerpt, worldContext } from "../utils/world";
 import type { Entry } from "../../components/projects/World";
 import { readWork, writeWork } from "./work";
-import { helpQuestion, guideMatches, helpPrompt } from "../utils/guide";
+import {
+  overviewQuestion,
+  toolOverview,
+  helpQuestion,
+  guideMatches,
+  helpPrompt,
+} from "../utils/guide";
 import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
@@ -63,7 +69,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const history = useQuery(historyOptions);
   const update = () =>
     client.invalidateQueries({ queryKey: historyOptions.queryKey });
-  const [deleted, setDeleted] = useState<string[]>([]);
+  const [deleted, setDeleted] = useState<{ id: string }[]>([]);
   const [jump, setJump] = useState<{ index: number }>();
   const load = useMutation({
     mutationFn: (item: ChatSummary) =>
@@ -89,10 +95,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
       await update();
     },
   });
+  function dismissDeletion(id: string) {
+    setDeleted((items) => items.filter((item) => item.id !== id));
+  }
   const undo = useMutation({
     mutationFn: (id: string) => invoke("undo_delete", { id }),
     onSuccess: async (_, id) => {
-      setDeleted((ids) => ids.filter((i) => i !== id));
+      dismissDeletion(id);
       await update();
     },
     onError: (e) => setError(String(e)),
@@ -102,9 +111,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
     onSuccess: async (_, id) => {
       if (active?.id === id) select(undefined, project?.id, false);
       drafts.forget(id);
-      setDeleted((ids) => [...ids, id]);
+      // An earlier expiry must not hide a second deletion after undo.
+      const notice = { id };
+      setDeleted((items) => [...items, notice]);
       window.setTimeout(
-        () => setDeleted((ids) => ids.filter((i) => i !== id)),
+        () => setDeleted((items) => items.filter((item) => item !== notice)),
         10000,
       );
       await update();
@@ -185,7 +196,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       model: Model;
       specialist?: Cinder;
       subject?: string;
-      forcedHelp?: boolean;
+      forcedHelp?: "overview" | "guide";
       queued?: string;
       during?: string;
       spoken?: string;
@@ -227,9 +238,16 @@ export function useChat(project?: Project, defaults: number[] = []) {
         return;
       }
       const media = original?.file ? file : selected;
+      const route =
+        forcedHelp ?? (!revision?.text ? answer?.guideRoute : undefined);
       const help =
-        (forcedHelp ? body : helpQuestion(body)) ??
+        (route === "overview"
+          ? overviewQuestion
+          : route
+            ? (helpQuestion(body) ?? body)
+            : helpQuestion(body)) ??
         (cinder?.name === "Ashkeeper Expert" && !media ? body : undefined);
+      const overview = help === overviewQuestion && !media && !extending;
       const sections = help && !media ? guideMatches(help) : undefined;
       if (help && media && /^\/help\b/i.test(body)) {
         setError("Clear the attachment before asking the Ashkeeper guide.");
@@ -338,7 +356,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
             worldSources: worldSources.length ? worldSources : undefined,
             passages,
             content: prefix + content,
-            model: label(model.name),
+            model: overview ? "Ashkeeper guide" : label(model.name),
+            guideRoute: sections
+              ? overview
+                ? "overview"
+                : "guide"
+              : undefined,
             cinder: sections ? undefined : (cinder ?? specialist)?.name,
             stopped,
             stats,
@@ -376,6 +399,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
       try {
         setActive(render());
+        if (overview) {
+          const tools = await toolCatalogue(true);
+          if (cancelled.current) return await finish(false);
+          content = toolOverview(tools);
+          onToken?.(content);
+          return await finish(true);
+        }
         const notes =
           sections ||
           temporary ||
@@ -500,6 +530,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
         }
         if (cancelled.current) return await finish(false);
         const current = chat.messages[0]?.preferences;
+        const ready = passages?.length ? undefined : await toolCatalogue();
+        if (cancelled.current) return await finish(false);
         const messages =
           sections && help
             ? helpPrompt(
@@ -538,6 +570,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
                     ? "\nModel instructions: " + instructions.trim()
                     : ""),
                 settings,
+                ready,
               );
         if (!temporary)
           inspect({
@@ -776,6 +809,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     load,
     organize,
     deleted,
+    dismissDeletion,
     undo,
     jump,
     request,
