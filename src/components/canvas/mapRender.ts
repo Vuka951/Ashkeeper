@@ -1,3 +1,4 @@
+import { drawMarks } from "./drawMarks";
 import { floorNetwork } from "../../lib/utils/maps";
 import { plan, terrain } from "./terrain";
 import { surface } from "./Drawing";
@@ -50,6 +51,13 @@ export function renderMap(
         c.fill();
       }
     c.restore();
+  }
+  if (m.marks?.length) {
+    const ctx = mask.getContext("2d")!;
+    ctx.save();
+    ctx.scale(scale, scale);
+    drawMarks(ctx, m, true);
+    ctx.restore();
   }
   if (mode === "mask") return mask;
   const out = terrain(
@@ -204,6 +212,7 @@ export function renderMap(
       c.restore();
     }
   }
+  drawMarks(c, m, false);
   if (mode === "gm" && network && !m.hideLabels) {
     c.font = "bold 2px sans-serif";
     c.lineWidth = 0.55;

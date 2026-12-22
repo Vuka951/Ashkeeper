@@ -4,6 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   clip,
+  detectBeat,
+  splitClip,
   span,
   duration,
   renderTracks,
@@ -78,7 +80,19 @@ export default function Timeline({ s }: { s: StudioState }) {
   const list = s.history.data ?? [],
     source = list.find((t) => t.id === take) ?? list[0],
     active = tracks[selected];
+  const [deleting, requestDelete] = useState<Mix>();
   const [cut, at] = useState("1");
+  const drag = useRef<{
+    index: number;
+    x: number;
+    start: number;
+    ratio: number;
+  } | null>(null);
+  const [moving, move] = useState<number>();
+  const beat = useMutation({
+    mutationFn: async (id: number) => detectBeat(await read(id)) ?? null,
+  });
+  const grid = beat.variables === active?.id ? beat.data : null;
   const recording = useRef(false);
   useEffect(
     () => () => {
@@ -141,6 +155,15 @@ export default function Timeline({ s }: { s: StudioState }) {
         }
         return;
       }
+      if (cmd === "timeline") {
+        if (span(tracks) > 3600)
+          throw Error("Shorten the timeline to one hour.");
+        await invoke("stream_mix", {
+          clips: tracks.map((t) => ({ ...t, timelineRepeats: t.repeat })),
+          seconds: Math.ceil(span(tracks)),
+        });
+        return;
+      }
       if (cmd.startsWith("stream-")) {
         await invoke("stream_mix", {
           clips: tracks,
@@ -149,11 +172,14 @@ export default function Timeline({ s }: { s: StudioState }) {
         return;
       }
       const rendered = await renderTracks(
-        cmd === "stem" || (cmd === "preview" && solo && active)
-          ? [{ ...active, muted: false }]
-          : tracks,
+        cmd === "stem" && span([active]) > 360
+          ? [{ ...active, start: 0, muted: false }]
+          : cmd === "stem" || (cmd === "preview" && solo && active)
+            ? [{ ...active, muted: false }]
+            : tracks,
         read,
         cmd === "stem" ? {} : current.fx,
+        cmd === "preview" && span(tracks) > 360 ? active.start : undefined,
       );
       if (cmd === "preview") listen(URL.createObjectURL(rendered));
       else if (cmd === "bounce") {
@@ -187,7 +213,7 @@ export default function Timeline({ s }: { s: StudioState }) {
           min={min}
           max={max}
           step={step}
-          value={Number(active[key].toFixed(3))}
+          value={Number((active[key] ?? active.gain).toFixed(3))}
           className={LABELED_FIELD}
           onChange={(e) => {
             const n = e.target.valueAsNumber;
@@ -270,16 +296,24 @@ export default function Timeline({ s }: { s: StudioState }) {
             className={BUTTON}
             disabled={mixes.length === 1}
             onClick={() => {
-              if (window.confirm("Delete this mix?")) {
-                commit(mixes.filter((_, i) => i !== index));
-                open(0);
-                select(0);
-                listen("");
+              if (deleting !== current) {
+                requestDelete(current);
+                return;
               }
+              requestDelete(undefined);
+              commit(mixes.filter((_, i) => i !== index));
+              open(0);
+              select(0);
+              listen("");
             }}
           >
-            Delete mix
+            {deleting === current ? "Confirm delete mix" : "Delete mix"}
           </button>
+          {deleting === current && (
+            <button className={BUTTON} onClick={() => requestDelete(undefined)}>
+              Cancel
+            </button>
+          )}
           <button
             className={BUTTON + " text-ember"}
             onClick={() => action.mutate("record")}
@@ -435,48 +469,113 @@ export default function Timeline({ s }: { s: StudioState }) {
                 ),
               )}
             {tracks.map((t, i) => (
-              <div
-                className="bg-hover rounded-md"
-                key={i}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const bounds = e.currentTarget.getBoundingClientRect();
-                  save({
-                    tracks: tracks.map((u, j) =>
-                      j === i
-                        ? {
-                            ...u,
-                            start:
-                              Math.round(
-                                ((e.clientX - bounds.left) / bounds.width) *
-                                  length *
-                                  10,
-                              ) / 10,
-                          }
-                        : u,
-                    ),
-                  });
-                }}
-              >
+              <div className="bg-hover rounded-md" key={i}>
                 <button
-                  draggable
-                  onDragStart={(e) => {
+                  title="Drag to move · Arrow keys adjust by 0.1 s · Shift adjusts by 1 s"
+                  onKeyDown={(e) => {
+                    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+                    e.preventDefault();
+                    const amount =
+                      (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 0.1);
                     select(i);
-                    e.dataTransfer.setData("text/plain", String(i));
+                    save({
+                      tracks: tracks.map((u, j) =>
+                        j === i
+                          ? {
+                              ...u,
+                              start: Math.min(
+                                3599,
+                                Math.max(0, u.start + amount),
+                              ),
+                            }
+                          : u,
+                      ),
+                    });
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    const el = e.currentTarget;
+                    el.setPointerCapture(e.pointerId);
+                    drag.current = {
+                      index: i,
+                      x: e.clientX,
+                      start: t.start,
+                      ratio: length / el.parentElement!.clientWidth,
+                    };
+                    select(i);
+                  }}
+                  onPointerMove={(e) => {
+                    const origin = drag.current;
+                    if (
+                      !origin ||
+                      !e.currentTarget.hasPointerCapture(e.pointerId)
+                    )
+                      return;
+                    move(
+                      Math.max(
+                        0,
+                        Math.min(
+                          3599,
+                          Math.round(
+                            (origin.start +
+                              (e.clientX - origin.x) * origin.ratio) *
+                              10,
+                          ) / 10,
+                        ),
+                      ),
+                    );
+                  }}
+                  onPointerUp={() => {
+                    if (
+                      drag.current?.index === i &&
+                      moving !== undefined &&
+                      moving !== t.start
+                    ) {
+                      save({
+                        tracks: tracks.map((u, j) =>
+                          j === i ? { ...u, start: moving } : u,
+                        ),
+                      });
+                    }
+                    drag.current = null;
+                    move(undefined);
+                  }}
+                  onLostPointerCapture={() => {
+                    drag.current = null;
+                    move(undefined);
                   }}
                   onClick={() => select(i)}
                   aria-pressed={i === selected}
                   style={{
                     width: (100 * duration(t)) / length + "%",
-                    marginLeft: (100 * t.start) / length + "%",
+                    marginLeft:
+                      (100 *
+                        (moving !== undefined && selected === i
+                          ? moving
+                          : t.start)) /
+                        length +
+                      "%",
                   }}
                   className={
                     BUTTON +
-                    " bg-edge aria-pressed:bg-ember aria-pressed:text-coal min-h-control truncate"
+                    " touch-none select-none relative bg-edge aria-pressed:bg-ember aria-pressed:text-coal min-h-control truncate"
                   }
                 >
                   <Wave track={t} />
+                  <svg
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 w-full h-full opacity-70"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                  >
+                    <polyline
+                      vectorEffect="non-scaling-stroke"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      fill="none"
+                      points={`0,100 ${Math.min(50, (100 * t.fadeIn) / duration(t))},${100 - t.gain / 2} ${100 - Math.min(50, (100 * t.fadeOut) / duration(t))},${100 - (t.endGain ?? t.gain) / 2} 100,100`}
+                    />
+                  </svg>
                   <span className="truncate">
                     {i + 1} ·{" "}
                     {list.find((n) => n.id === t.id)?.prompt ??
@@ -536,13 +635,75 @@ export default function Timeline({ s }: { s: StudioState }) {
               Long export ·{" "}
               {active.occasional ? "Random gaps (15–90 s)" : "Continuous loop"}
             </button>
+            <div className="flex items-center flex-wrap gap-3">
+              <button
+                className={BUTTON + " text-ember"}
+                title="Estimate a steady pulse in the first 45 seconds of the source"
+                disabled={beat.isPending}
+                onClick={() => beat.mutate(active.id)}
+              >
+                Detect beat
+              </button>
+              {grid && (
+                <button
+                  className={BUTTON}
+                  title="Move the split point to the nearest estimated beat"
+                  onClick={() => {
+                    const source = active.offset + +cut * active.speed;
+                    const snapped =
+                      grid.phase +
+                      Math.round((source - grid.phase) / grid.period) *
+                        grid.period;
+                    at(((snapped - active.offset) / active.speed).toFixed(3));
+                  }}
+                >
+                  Snap split · ~{Math.round(grid.tempo * active.speed)} BPM
+                </button>
+              )}
+              {beat.isSuccess && beat.variables === active.id && !grid && (
+                <span role="status">No steady beat detected</span>
+              )}
+              {beat.error && <span role="alert">{String(beat.error)}</span>}
+              <button
+                className={BUTTON}
+                title="Ramp the clip level from start to finish"
+                aria-pressed={active.endGain !== undefined}
+                onClick={() =>
+                  edit({
+                    endGain:
+                      active.endGain === undefined ? active.gain : undefined,
+                  })
+                }
+              >
+                {active.endGain === undefined
+                  ? "Automate level"
+                  : "Reset automation"}
+              </button>
+              {active.endGain !== undefined &&
+                number("End level %", "endGain", 0, 200, 1)}
+              {source && source.id !== active.id && (
+                <button
+                  className={BUTTON}
+                  title="Use the selected source recording for this section"
+                  onClick={() =>
+                    edit({
+                      id: source.id,
+                      offset: 0,
+                      length: Math.min(active.length, source.seconds),
+                    })
+                  }
+                >
+                  Replace section
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {number("Start (s)", "start", 0, 350)}
+              {number("Start (s)", "start", 0, 3599)}
               {number("Source offset (s)", "offset", 0, 360)}
               {number("Clip length (s)", "length", 0.1, 360)}
               {number("Level %", "gain", 0, 200, 1)}
               {number("Pan", "pan", -100, 100, 1)}
-              {number("Repeat", "repeat", 1, 16, 1)}
+              {number("Repeat", "repeat", 1, 256, 1)}
               {number("Fade in (s)", "fadeIn", 0, 360)}
               {number("Fade out (s)", "fadeOut", 0, 360)}
               {number("Speed", "speed", 0.25, 4, 0.05)}
@@ -577,21 +738,9 @@ export default function Timeline({ s }: { s: StudioState }) {
                   !(+cut > 0 && +cut * active.speed < active.length)
                 }
                 onClick={() => {
-                  const l = +cut * active.speed;
                   save({
                     tracks: tracks.flatMap((t, i) =>
-                      i !== selected
-                        ? [t]
-                        : [
-                            { ...t, length: l, fadeOut: 0 },
-                            {
-                              ...t,
-                              start: t.start + Number(cut),
-                              offset: t.offset + l,
-                              length: t.length - l,
-                              fadeIn: 0,
-                            },
-                          ],
+                      i === selected ? splitClip(t, +cut) : [t],
                     ),
                   });
                 }}
@@ -622,7 +771,12 @@ export default function Timeline({ s }: { s: StudioState }) {
               >
                 Remove clip
               </button>
-              <button className={BUTTON} onClick={() => action.mutate("stem")}>
+              <button
+                className={BUTTON}
+                disabled={duration(active) > 360}
+                title="Save one clip up to six minutes"
+                onClick={() => action.mutate("stem")}
+              >
                 Export stem
               </button>
             </div>
@@ -631,13 +785,16 @@ export default function Timeline({ s }: { s: StudioState }) {
                 className={ACTION}
                 onClick={() => action.mutate("preview")}
               >
-                Preview mix
+                {length > 360 ? "Preview from selected · 30 s" : "Preview mix"}
               </button>
               <button
                 className={BUTTON}
-                onClick={() => action.mutate("export")}
+                disabled={length > 3600}
+                onClick={() =>
+                  action.mutate(length > 360 ? "timeline" : "export")
+                }
               >
-                Export mix WAV
+                {length > 360 ? "Stream timeline WAV" : "Export mix WAV"}
               </button>
               <button
                 className={BUTTON}
@@ -647,6 +804,13 @@ export default function Timeline({ s }: { s: StudioState }) {
                 Save mix to Studio
               </button>
             </div>
+            {length > 360 && (
+              <p className="text-muted">
+                {length > 3600
+                  ? "Shorten the timeline to one hour."
+                  : "Streaming uses clip edits and repeats. Master effects are bypassed. Allow 636 MB per hour."}
+              </p>
+            )}
             <details>
               <summary className="cursor-pointer">
                 Export long soundscape
@@ -675,9 +839,8 @@ export default function Timeline({ s }: { s: StudioState }) {
         <audio key={url} controls autoPlay className="w-full" src={url} />
       )}
       <p className="text-muted">
-        Mixes link to source takes. Star them to keep them. Drag a clip within
-        its row or edit Start. Studio saves and exports mixes up to six minutes
-        long.
+        Mixes link to source takes. Star them to keep them. Drag clips to move.
+        Save up to six minutes in Studio or stream up to one hour to WAV.
       </p>
       <Restore<{ value: Mix[] }>
         scope={s.scope}

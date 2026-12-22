@@ -11,6 +11,8 @@ pub struct Clip {
     offset: f64,
     length: f64,
     gain: f64,
+    end_gain: Option<f64>,
+    timeline_repeats: Option<u16>,
     pan: f64,
     fade_in: f64,
     fade_out: f64,
@@ -29,7 +31,11 @@ impl Clip {
             || wav.get(36..40) != Some(b"data")
             || wav.get(22..28) != Some(&[2, 0, 68, 172, 0, 0])
             || wav.get(34) != Some(&16)
-            || !(0.1..=360.).contains(&self.length)
+            || self.end_gain.is_some_and(|g| !(0.0..=200.).contains(&g))
+            || self.timeline_repeats.is_some_and(|r| {
+                !(1..=256).contains(&r) || self.length * f64::from(r) / self.speed > 3600.
+            })
+            || !(0.001..=360.).contains(&self.length)
             || !(0.0..=360.).contains(&self.offset)
             || (frames(self.offset) + frames(self.length)) * 4 + 44 > wav.len()
             || !(0.25..=4.).contains(&self.speed)
@@ -65,7 +71,7 @@ fn render(
         for (t, start) in clips.iter().zip(&mut starts) {
             let src = &audio[&t.id][44 + 4 * frames(t.offset)..];
             let n = frames(t.length);
-            let length = frames(t.length / t.speed);
+            let length = frames(t.length * f64::from(t.timeline_repeats.unwrap_or(1)) / t.speed);
             let pitch = 2f64.powf(t.pitch / 12.);
             let fade_in = frames(t.fade_in).max(128);
             let fade_out = frames(t.fade_out).max(128);
@@ -73,7 +79,10 @@ fn render(
                 let end = *start + length;
                 for frame in block.max(*start)..(block + RATE).min(end) {
                     let i = frame - *start;
-                    let gain = t.gain / 100.
+                    let gain = (t.gain
+                        + (t.end_gain.unwrap_or(t.gain) - t.gain) * i as f64
+                            / (length - 1).max(1) as f64)
+                        / 100.
                         * (i as f64 / fade_in as f64)
                             .min((end - frame - 1) as f64 / fade_out as f64)
                             .min(1.);
@@ -108,6 +117,15 @@ fn render(
                         mix[(frame - block) * 2 + channel] +=
                             (v * gain * (1. - pan.max(0.) / 100.)) as f32;
                     }
+                }
+                // Keep the original start until the clip actually ends. The next
+                // block must continue from its current source frame.
+                if end > block + RATE {
+                    break;
+                }
+                if t.timeline_repeats.is_some() {
+                    *start = seconds * RATE;
+                    break;
                 }
                 *start = end
                     + if t.occasional {
@@ -188,4 +206,19 @@ fn streamed_audio() {
     assert_eq!(out.len(), 44 + RATE * 8);
     assert_ne!(out[2048], 0);
     assert_eq!(out[44 + RATE * 4], 0);
+}
+
+#[test]
+fn timeline_crosses_blocks_then_stops() {
+    let clip:Clip=serde_json::from_str(r#"{"id":1,"start":0.1,"offset":0,"length":0.75,"gain":100,"endGain":0,"pan":0,"fadeIn":0,"fadeOut":0,"speed":1,"pitch":0,"muted":false,"timelineRepeats":2}"#).unwrap();
+    let wav = vec![40; 44 + RATE * 4];
+    let mut out = vec![];
+    render(&mut out, &[clip], &HashMap::from([(1, wav)]), 3).unwrap();
+    let sample = |seconds| {
+        let start = 44 + 4 * frames(seconds);
+        i16::from_le_bytes([out[start], out[start + 1]])
+    };
+    assert!(sample(0.5) > sample(1.25));
+    assert!(sample(1.25) > 0);
+    assert_eq!(sample(1.8), 0);
 }

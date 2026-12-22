@@ -4635,6 +4635,10 @@ for (const width of [580, 1440])
     await d.getByText("Master effects", { exact: true }).click();
     await checkFormControls(d);
     await d.getByLabel("echo %", { exact: false }).selectOption("25");
+    await d.getByText("Automate level", { exact: true }).click();
+    await checkFormControls(d);
+    await d.getByLabel("End level %").focus();
+    await checkFormControls(d);
     await d.getByLabel("Timeline zoom").selectOption("2");
     await checkFormControls(d);
     await d.getByText("Undo mix").click();
@@ -4941,6 +4945,11 @@ for (const width of [580, 1440]) {
       page.getByRole("img", { name: /Top down house/ }),
     ).toBeVisible();
     await expect(input).toHaveValue("My next idea");
+    await page.getByRole("button", { name: "Edit image", exact: true }).click();
+    const art = page.getByRole("article").last();
+    await checkFormControls(art);
+    await art.getByLabel("Replace with").focus();
+    await checkFormControls(art);
     await expect(page.getByText("Review paused plan")).toHaveCount(0);
   });
   test("Chat media at " + width, async ({ page }) => {
@@ -5013,6 +5022,9 @@ for (const width of [580, 1440]) {
     await d.getByRole("button", { name: "Run plan" }).click();
     await expect(
       page.getByRole("img", { name: /Generate an image of a forest/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Play scene" }).last(),
     ).toBeVisible();
     await expect(page.getByLabel("Generated audio")).toHaveCount(4);
     await expect(page.getByText("Save and open locally")).toHaveCount(5);

@@ -1,3 +1,4 @@
+import { marksFor } from "./mapMarks";
 import { floorNetwork, type MapRecipe } from "./maps";
 
 // Trace the player mask in grid units. Merge collinear runs to keep wall counts down.
@@ -37,7 +38,18 @@ export function battlemap(
     x: (n.x * columns) / 100,
     y: (n.y * columns) / 100,
   });
-  const portals = nodes
+  const marks = marksFor(m);
+  if (!m.hideWalls)
+    for (const item of marks)
+      if (item.kind === "Wall")
+        walls.push(item.points.map(([x, y]) => pos({ x, y })));
+  const fixtures = [
+    ...nodes,
+    ...marks
+      .filter((p) => p.kind === "Door" || p.kind === "Torch")
+      .map(({ kind, points: [[x, y]] }) => ({ x, y, feature: kind })),
+  ];
+  const portals = fixtures
     .filter(
       (n) =>
         (!m.hideObjects && n.feature?.endsWith("Door")) ||
@@ -57,7 +69,7 @@ export function battlemap(
         freestanding: true,
       };
     });
-  const lights = nodes
+  const lights = fixtures
     .filter((n) => !m.hideLighting && n.feature === "Torch")
     .map((n) => ({
       position: pos(n),

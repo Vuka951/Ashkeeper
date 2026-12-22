@@ -74,6 +74,7 @@ export default function Settings({
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
+          <p>0.77 · Retouch an image, draw on a map or play a scene in chat.</p>
           <p>
             0.76 · Automatic creative settings, picture combinations and a live
             system monitor.

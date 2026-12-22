@@ -1,3 +1,4 @@
+import { reconnect, validMarks } from "../../lib/utils/mapMarks";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -62,12 +63,16 @@ export default function Geometry({
       if (file.size > 500000)
         throw Error("Choose an Ashkeeper layout under 500 KB.");
       const recipe = JSON.parse(await file.text());
-      if (!validNetwork(recipe.network))
+      if (
+        !validNetwork(recipe?.network) ||
+        (recipe.marks !== undefined && !validMarks(recipe.marks))
+      )
         throw Error(
           "Choose an exported connected map with valid points and links.",
         );
       select(0);
       change(recipe.network);
+      layer({ marks: recipe.marks });
     },
   });
   const design = useMutation({
@@ -241,6 +246,13 @@ export default function Geometry({
           {checkNetwork(net).join(" ") ||
             "All points connected. No room overlaps detected."}
         </p>
+        <button
+          className={ROW}
+          title="Join detached areas using nearby points and add stairs between floors"
+          onClick={() => change(reconnect(net))}
+        >
+          Repair disconnected routes
+        </button>
         <button className={ROW} onClick={() => change(spaceRooms(net))}>
           Separate overlapping rooms
         </button>

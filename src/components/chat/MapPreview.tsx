@@ -1,59 +1,286 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, memo } from "react";
+import {
+  Brush,
+  Mountain,
+  Route,
+  BrickWall,
+  Waves,
+  Trees,
+  DoorOpen,
+  Flame,
+  Table2,
+  Bed,
+  Undo2,
+  SlidersHorizontal,
+  Check,
+  X,
+} from "lucide-react";
 import { renderMap } from "../canvas/mapRender";
 import type { MapRecipe } from "../../lib/utils/maps";
-import { BUTTON } from "../../lib/constants/styles";
+import {
+  tools,
+  minPoints,
+  type Point,
+  type Mark,
+} from "../../lib/utils/mapMarks";
+import { BUTTON, ACTION, ICON } from "../../lib/constants/styles";
+import { InlineSheet } from "../shared/Sheet";
 import MapAction from "./MapAction";
-export function MapPreview({
-  recipe,
-  save,
-  project,
-}: {
+
+type Props = {
   recipe: MapRecipe;
   save: (m: MapRecipe) => void;
   project?: string;
-}) {
+};
+export function MapPreview({ recipe, save, project }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false),
-    [edit, open] = useState(false);
+    [edit, open] = useState(""),
+    [floor, view] = useState(recipe.floor ?? 0);
+  const floors = [
+    ...new Set(recipe.network?.nodes.map((n) => n.level ?? 0) ?? []),
+  ].sort((a, b) => a - b);
+  const current = floor === (recipe.floor ?? 0) ? recipe : { ...recipe, floor };
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) =>
-      show(entry.isIntersecting),
+    const observer = new IntersectionObserver(
+      ([entry]) => show(entry.isIntersecting),
+      { rootMargin: "200px" },
     );
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
+  const close = () => open("");
   return (
-    <div ref={ref} className="w-full max-w-sm">
-      <div className="aspect-square">
-        {visible && <Preview recipe={recipe} />}
-      </div>
-      <button
-        className={BUTTON + " text-ember min-h-control"}
-        onClick={() => open(true)}
-      >
-        Open map and export
-      </button>
-      {edit && (
-        <MapAction
-          initial={recipe}
-          close={() => open(false)}
-          project={project}
-          done={(m) => {
-            if (JSON.stringify(recipe) !== JSON.stringify(m)) save(m);
-            open(false);
+    <div ref={ref} className="w-full">
+      {edit === "advanced" ? (
+        <InlineSheet.Provider value={true}>
+          <MapAction
+            initial={current}
+            project={project}
+            close={close}
+            done={(m) => {
+              if (JSON.stringify(current) !== JSON.stringify(m)) save(m);
+              close();
+            }}
+          />
+        </InlineSheet.Provider>
+      ) : edit === "draw" ? (
+        <Draw
+          recipe={current}
+          close={close}
+          save={(m) => {
+            save(m);
+            close();
           }}
         />
+      ) : (
+        <div className="max-w-sm">
+          <div className="aspect-square">
+            {visible && <Preview recipe={current} />}
+          </div>
+          <div className="flex flex-wrap gap-x-4 text-ember">
+            <button
+              className={BUTTON + " min-h-control"}
+              title="Draw rooms, paths, walls and props on a new version"
+              onClick={() => open("draw")}
+            >
+              <Brush size={16} />
+              Draw on map
+            </button>
+            <button
+              className={BUTTON + " min-h-control"}
+              title="Adjust layout and export PNG, PDF or tabletop files"
+              onClick={() => open("advanced")}
+            >
+              <SlidersHorizontal size={16} />
+              Open map and export
+            </button>
+          </div>
+          {floors.length > 1 && (
+            <div className="flex flex-wrap gap-1">
+              {floors.map((level) => (
+                <button
+                  key={level}
+                  className={
+                    BUTTON + " min-h-control text-muted aria-pressed:text-ember"
+                  }
+                  aria-pressed={floor === level}
+                  title={"Preview floor " + (level + 1)}
+                  onClick={() => view(level)}
+                >
+                  Floor {level + 1}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
 }
-function Preview({ recipe }: { recipe: MapRecipe }) {
-  const [png] = useState(() => renderMap(recipe, "player", 384).toDataURL());
+const Preview = memo(function Preview({ recipe }: { recipe: MapRecipe }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      ref.current
+        ?.getContext("2d")
+        ?.drawImage(renderMap(recipe, "player", 384), 0, 0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [recipe]);
   return (
-    <img
-      alt={recipe.theme + " · " + recipe.layout}
+    <canvas
+      ref={ref}
+      role="img"
+      aria-label={recipe.theme + " · " + recipe.layout}
+      width={384}
+      height={384}
       className="w-full rounded-lg"
-      src={png}
     />
+  );
+});
+const icons = [
+  Mountain,
+  Route,
+  BrickWall,
+  Waves,
+  Trees,
+  DoorOpen,
+  Flame,
+  Table2,
+  Bed,
+];
+function Draw({ recipe, save, close }: Props & { close: () => void }) {
+  const [kind, pick] = useState<Mark["kind"]>("Room"),
+    [points, plot] = useState<Point[]>([]),
+    [draft, set] = useState(recipe);
+  const floor = recipe.floor ?? 0,
+    marks = draft.marks ?? [],
+    minimum = minPoints(kind),
+    limit = marks.length >= 128;
+  const undo = marks.findLastIndex((m) => m.floor === floor);
+  function add(vertices: Point[]) {
+    if (limit || vertices.length < minimum) return;
+    set({ ...draft, marks: [...marks, { kind, points: vertices, floor }] });
+    plot([]);
+  }
+  return (
+    <section aria-label="Draw on map" className="max-w-md space-y-2">
+      <div className="flex flex-wrap gap-1">
+        {tools.map((name, i) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={name}
+              title={name}
+              aria-label={"Draw " + name}
+              aria-pressed={kind === name}
+              className={
+                ICON + " aria-pressed:bg-hover aria-pressed:text-ember"
+              }
+              onClick={() => {
+                pick(name);
+                plot([]);
+              }}
+            >
+              <Icon size={17} />
+            </button>
+          );
+        })}
+      </div>
+      <div className="relative">
+        <Preview recipe={draft} />
+        <svg
+          className="absolute inset-0 w-full cursor-crosshair touch-none"
+          viewBox="0 0 100 100"
+          aria-label="Draw map points"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || points.length >= 64 || limit) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const pos = (n: number) =>
+              Math.max(0, Math.min(100, Math.round(n * 1000) / 10));
+            const next: Point[] = [
+              ...points,
+              [
+                pos((e.clientX - r.left) / r.width),
+                pos((e.clientY - r.top) / r.height),
+              ],
+            ];
+            if (minimum === 1) add(next);
+            else plot(next);
+          }}
+        >
+          <polyline
+            points={points.map((x) => x.join(",")).join(" ")}
+            fill={kind === "Room" ? "#ffc47555" : "none"}
+            stroke="#ffc475"
+            strokeWidth=".6"
+          />
+          {points.map(([x, y], i) => (
+            <circle
+              key={i}
+              cx={x}
+              cy={y}
+              r={1}
+              stroke="#251819"
+              strokeWidth={0.3}
+              fill="#ffc475"
+            />
+          ))}
+        </svg>
+      </div>
+      <p className="text-muted text-sm">
+        {kind +
+          " · " +
+          (limit
+            ? "Map full"
+            : minimum === 1
+              ? "Click to place."
+              : minimum === 3
+                ? "Click corners, then add the room."
+                : "Click along the path, then add it.")}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button
+          className={ICON}
+          title="Undo last point or layer on this floor"
+          aria-label="Undo map drawing"
+          disabled={!points.length && undo < 0}
+          onClick={() =>
+            points.length
+              ? plot(points.slice(0, -1))
+              : set({ ...draft, marks: marks.filter((_, i) => i !== undo) })
+          }
+        >
+          <Undo2 size={16} />
+        </button>
+        {minimum > 1 && (
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={points.length < minimum || limit}
+            onClick={() => add(points)}
+          >
+            <Check size={16} />
+            Add {kind.toLowerCase()}
+          </button>
+        )}
+        <button
+          className={ACTION}
+          disabled={draft === recipe || !!points.length}
+          title="Keep a separate copy in this conversation"
+          onClick={() => save(draft)}
+        >
+          Save version
+        </button>
+        <button
+          className={ICON}
+          title="Discard drawing"
+          aria-label="Discard drawing"
+          onClick={close}
+        >
+          <X size={17} />
+        </button>
+      </div>
+    </section>
   );
 }

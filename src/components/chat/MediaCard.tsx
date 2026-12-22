@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+const ImageEditor = lazy(() => import("./ImageEditor"));
 import AudioTools, { type PlayAction } from "./AudioTools";
 import { lyricSubtitles } from "../../lib/utils/plan";
 import { exportFile } from "../../lib/utils/export";
@@ -131,6 +133,16 @@ export default function MediaCard({
               <img className="max-h-96 rounded-lg" src={src} alt={m.prompt} />
             </button>
           )}
+      {typeof data.data === "string" && (
+        <Suspense fallback={null}>
+          <ImageEditor
+            key={picture?.id}
+            src={src!}
+            prompt={m.prompt}
+            onUse={regenerate ? (pic) => reuse([pic]) : undefined}
+          />
+        </Suspense>
+      )}
       {large && (
         <Sheet
           title="Generated image"

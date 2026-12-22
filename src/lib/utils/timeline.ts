@@ -4,6 +4,7 @@ export type Track = {
   offset: number;
   length: number;
   gain: number;
+  endGain?: number;
   pan: number;
   fadeIn: number;
   fadeOut: number;
@@ -31,6 +32,83 @@ export const duration = (t: Track) => (t.length * t.repeat) / t.speed;
 export const span = (tracks: Track[]) =>
   Math.max(0, ...tracks.map((t) => t.start + duration(t)));
 const rate = 44100;
+
+export function splitClip(track: Track, seconds: number) {
+  const offset = seconds * track.speed;
+  if (track.repeat !== 1 || !(offset > 0 && offset < track.length))
+    throw Error("Split inside a single clip.");
+  const midpoint =
+    track.gain +
+    (((track.endGain ?? track.gain) - track.gain) * offset) / track.length;
+  return [
+    {
+      ...track,
+      length: offset,
+      fadeOut: 0,
+      endGain: track.endGain === undefined ? undefined : midpoint,
+    },
+    {
+      ...track,
+      start: track.start + seconds,
+      offset: track.offset + offset,
+      length: track.length - offset,
+      fadeIn: 0,
+      gain: midpoint,
+    },
+  ];
+}
+
+// Short-time energy rises, then normalized autocorrelation of the onset curve.
+export function detectBeat(buffer: ArrayBuffer) {
+  const v = new DataView(buffer);
+  if (
+    buffer.byteLength < 44 ||
+    v.getUint16(22, true) !== 2 ||
+    v.getUint32(24, true) !== rate ||
+    v.getUint16(34, true) !== 16 ||
+    v.getUint32(36) !== 0x64617461
+  )
+    return;
+  const pcm = new Int16Array(buffer, 44),
+    onset: number[] = [];
+  let last = 0;
+  for (let i = 0; i + 882 <= Math.min(pcm.length, rate * 2 * 45); i += 882) {
+    let energy = 0;
+    for (let j = i; j < i + 882; j += 6)
+      energy += Math.abs(pcm[j]) + Math.abs(pcm[j + 1]);
+    onset.push(Math.max(0, energy - last));
+    last = energy;
+  }
+  if (onset.length < 200) return;
+  let best = 0.28,
+    lag = 0;
+  for (let k = 30; k <= Math.min(100, onset.length / 3); k++) {
+    let sum = 0,
+      a = 0,
+      b = 0;
+    for (let i = k; i < onset.length; i++) {
+      const x = onset[i],
+        y = onset[i - k];
+      a += x * x;
+      b += y * y;
+      sum += x * y;
+    }
+    const score = sum / Math.sqrt(a * b);
+    if (score > best + 0.01) {
+      best = score;
+      lag = k;
+    }
+  }
+  if (!lag) return;
+  const pulse = Array(lag).fill(0);
+  onset.forEach((v, i) => (pulse[i % lag] += v));
+  return {
+    tempo: Math.round(6000 / lag),
+    period: lag / 100,
+    phase: pulse.indexOf(Math.max(...pulse)) / 100,
+  };
+}
+
 export function stereo(data: Float32Array) {
   const n = data.length * 2,
     out = new ArrayBuffer(44 + n),
@@ -106,8 +184,13 @@ export async function renderTracks(
   tracks: Track[],
   read: (id: number) => Promise<ArrayBuffer>,
   fx: Master = {},
+  previewFrom?: number,
 ) {
-  const seconds = span(tracks);
+  const start = previewFrom ?? 0;
+  const seconds =
+    previewFrom === undefined
+      ? span(tracks)
+      : Math.min(30, span(tracks) - start);
   if (
     !Number.isFinite(seconds) ||
     seconds <= 0 ||
@@ -133,7 +216,7 @@ export async function renderTracks(
     const src = new Int16Array(buffer, 44),
       from = Math.round(rate * t.offset),
       length = Math.round(rate * t.length),
-      at = Math.round(rate * t.start),
+      at = Math.round(rate * (t.start - start)),
       frames = Math.round(duration(t) * rate);
     if (!(
       from >= 0 &&
@@ -143,7 +226,9 @@ export async function renderTracks(
       t.speed <= 4 &&
       t.start >= 0 &&
       t.repeat >= 1 &&
-      t.repeat <= 16 &&
+      t.repeat <= 256 &&
+      Number.isInteger(t.repeat) &&
+      (t.endGain === undefined || (t.endGain >= 0 && t.endGain <= 200)) &&
       Math.abs(t.pitch) <= 24 &&
       t.gain >= 0 &&
       t.gain <= 200 &&
@@ -162,7 +247,12 @@ export async function renderTracks(
         32768
       );
     }
-    for (let i = 0; i < frames; i++) {
+    const delta = ((t.endGain ?? t.gain) - t.gain) / Math.max(1, frames - 1);
+    for (
+      let i = Math.max(0, -at);
+      i < Math.min(frames, out.length / 2 - at);
+      i++
+    ) {
       const fade = Math.min(
         1,
         t.fadeIn > 0 ? i / (rate * t.fadeIn) : 1,
@@ -170,7 +260,10 @@ export async function renderTracks(
       );
       const pos = i * t.speed,
         phase = i % grain,
-        weight = 0.5 - 0.5 * Math.cos((2 * Math.PI * phase) / grain);
+        weight =
+          pitch === t.speed
+            ? 1
+            : 0.5 - 0.5 * Math.cos((2 * Math.PI * phase) / grain);
       for (let ch = 0; ch < 2; ch++) {
         const a = sample(pos + phase * (pitch - t.speed), ch);
         const b =
@@ -183,7 +276,8 @@ export async function renderTracks(
                 ch,
               );
         out[2 * (at + i) + ch] +=
-          (((a * weight + b * (1 - weight)) * fade * t.gain) / 100) *
+          (((a * weight + b * (1 - weight)) * fade * (t.gain + i * delta)) /
+            100) *
           (1 - Math.max(0, ((ch ? -1 : 1) * t.pan) / 100));
       }
     }
