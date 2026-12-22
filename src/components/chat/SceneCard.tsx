@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useSceneMix, trackLevel } from "./useSceneMix";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Archive, Play, Pause, Volume1, Volume2, VolumeX } from "lucide-react";
@@ -28,54 +28,30 @@ export default function SceneCard({
     parts.push(messages[i]);
   const tracks = parts.flatMap((m, i) =>
     m.media?.kind === "audio"
-      ? [{ i: i * 2 + start, name: m.media.prompt }]
+      ? [
+          {
+            i: i * 2 + start,
+            name: m.media.prompt,
+            media: m.media,
+            music: m.audio?.[0]?.kind === "music",
+            timestamp: m.timestamp,
+          },
+        ]
       : [],
   );
-  const [playing, set] = useState(false),
-    [error, fail] = useState(""),
-    [levels, change] = useState<Record<number, number>>({});
-  const active = useRef<HTMLAudioElement[]>([]);
-  function stop() {
-    for (const a of active.current) {
-      a.pause();
-      a.loop = false;
-    }
-    active.current = [];
-  }
-  useEffect(() => () => stop(), []);
-  const find = (n: number) =>
-    document.querySelector<HTMLAudioElement>(
-      '[data-message="' + n + '"] audio',
-    );
-  async function play() {
-    if (playing) {
-      stop();
-      set(false);
-      return;
-    }
-    fail("");
-    try {
-      const clips = tracks.map((t) => {
-        const el = find(t.i);
-        if (!el) throw Error("Scroll to each track once to load the audio.");
-        return el;
-      });
-      active.current = clips;
-      set(true);
-      await Promise.all(
-        clips.map((el, i) => {
-          el.loop = true;
-          el.currentTime = 0;
-          el.volume = (levels[tracks[i].i] ?? 80) / 100;
-          return el.play();
-        }),
-      );
-    } catch (e) {
-      stop();
-      set(false);
-      fail(String(e));
-    }
-  }
+  const {
+    switchScore,
+    play,
+    state,
+    error,
+    levels,
+    adjust,
+    mute,
+    mode,
+    transition,
+  } = useSceneMix(tracks, chat, temporary);
+  const playing = state === "playing";
+  const loading = state === "loading";
   const bundle = useMutation({
     mutationFn: async () => {
       const { zipSync, strToU8 } = await import("fflate");
@@ -99,11 +75,24 @@ export default function SceneCard({
         const key = String(i + 1);
         if (p.map) {
           add(key + "-map.json", strToU8(JSON.stringify(p.map, null, 2)));
-          for (const mode of ["player", "gm"] as const)
-            add(
-              key + "-" + mode + ".png",
-              decode(renderMap(p.map, mode).toDataURL().split(",")[1]),
-            );
+          const floors = new Set([
+            p.map.floor ?? 0,
+            ...(p.map.network?.nodes.map((n) => n.level ?? 0) ?? []),
+          ]);
+          for (const floor of floors)
+            for (const mode of ["player", "gm"] as const)
+              add(
+                key +
+                  (floors.size > 1 ? "-floor-" + floor : "") +
+                  "-" +
+                  mode +
+                  ".png",
+                decode(
+                  renderMap({ ...p.map, floor }, mode)
+                    .toDataURL()
+                    .split(",")[1],
+                ),
+              );
         }
         if (p.media?.kind === "image" && p.images?.[0]) {
           const im = p.images[0];
@@ -115,6 +104,7 @@ export default function SceneCard({
             ),
           );
         }
+        if (p.media?.lyrics) add(key + "-lyrics.txt", strToU8(p.media.lyrics));
         if (p.media?.kind === "audio")
           add(
             key + ".wav",
@@ -134,7 +124,10 @@ export default function SceneCard({
           JSON.stringify(
             tracks.map((t) => ({
               file: (t.i - start) / 2 + 1 + ".wav",
-              volume: levels[t.i] ?? 80,
+              volume: trackLevel(mode, t.music, levels[t.i] ?? 80),
+              prompt: t.name,
+              focus: mode,
+              loop: true,
             })),
             null,
             2,
@@ -161,7 +154,13 @@ export default function SceneCard({
             title="Loop this scene’s audio together"
           >
             {playing ? <Pause size={15} /> : <Play size={15} />}
-            {playing ? "Pause scene" : "Play scene"}
+            {loading
+              ? "Cancel loading"
+              : playing
+                ? "Pause scene"
+                : state === "paused"
+                  ? "Resume scene"
+                  : "Play scene"}
           </button>
         )}
         <button
@@ -179,45 +178,96 @@ export default function SceneCard({
           Includes GM secrets. Share only the player map with players.
         </p>
       )}
-      {tracks.map((t) => {
-        const volume = levels[t.i] ?? 80;
-        const adjust = (n: number) => {
-          const a = find(t.i);
-          if (a) a.volume = n / 100;
-          change({ ...levels, [t.i]: n });
-        };
-        return (
-          <div key={t.i} className="flex items-center gap-1 text-sm">
-            <span className="flex-1 truncate" title={t.name}>
-              {t.name}
-            </span>
-            <button
-              className={ICON}
-              title={volume ? "Mute" : "Unmute"}
-              onClick={() => adjust(volume ? 0 : 80)}
-            >
-              {volume ? <Volume2 size={16} /> : <VolumeX size={16} />}
-            </button>
-            <button
-              className={ICON}
-              title="Quieter"
-              disabled={!volume}
-              onClick={() => adjust(Math.max(0, volume - 10))}
-            >
-              <Volume1 size={15} />
-            </button>
-            <span className="w-10 tabular-nums text-center">{volume}%</span>
-            <button
-              className={ICON}
-              title="Louder"
-              disabled={volume === 100}
-              onClick={() => adjust(Math.min(100, volume + 10))}
-            >
-              +
-            </button>
+      {tracks.some((t) => t.media.score === "Explore") &&
+        tracks.some((t) => t.media.score === "Danger") && (
+          <div className="flex items-center gap-2">
+            {(["Explore", "Danger"] as const).map((score) => (
+              <button
+                key={score}
+                className={BUTTON + " min-h-control px-2 aria-pressed:bg-hover"}
+                aria-pressed={tracks.some(
+                  (t) => t.media.score === score && (levels[t.i] ?? 80) > 0,
+                )}
+                title="Crossfade the scene over two seconds"
+                onClick={() => switchScore(score)}
+              >
+                {score}
+              </button>
+            ))}
           </div>
-        );
-      })}
+        )}
+      {!!tracks.length && (
+        <details className="text-sm space-y-1">
+          <summary
+            className="text-ember cursor-pointer"
+            title="Adjust volume and focus for individual scene tracks"
+          >
+            Mix · {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
+          </summary>
+          {tracks.some((t) => t.music) && tracks.some((t) => !t.music) && (
+            <div
+              className="flex flex-wrap gap-3 text-sm"
+              role="group"
+              aria-label="Scene focus"
+            >
+              {(["Balanced", "Music", "Effects"] as const).map((item) => (
+                <button
+                  key={item}
+                  disabled={loading}
+                  className={BUTTON + " min-h-control aria-pressed:text-ember"}
+                  title={
+                    item === "Balanced"
+                      ? "Restore the full mix"
+                      : "Fade other tracks to 20% over 1.5 seconds"
+                  }
+                  aria-pressed={mode === item}
+                  onClick={() => transition(item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
+          <fieldset disabled={loading} className="min-w-0">
+            {tracks.map((t) => {
+              const volume = levels[t.i] ?? 80;
+              return (
+                <div key={t.i} className="flex items-center gap-1 text-sm">
+                  <span className="flex-1 truncate" title={t.name}>
+                    {t.name}
+                  </span>
+                  <button
+                    className={ICON}
+                    title={volume ? "Mute" : "Unmute"}
+                    onClick={() => mute(t.i)}
+                  >
+                    {volume ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                  </button>
+                  <button
+                    className={ICON}
+                    title="Quieter"
+                    disabled={!volume}
+                    onClick={() => adjust(t.i, Math.max(0, volume - 10))}
+                  >
+                    <Volume1 size={15} />
+                  </button>
+                  <span className="w-10 tabular-nums text-center">
+                    {volume}%
+                  </span>
+                  <button
+                    className={ICON}
+                    title="Louder"
+                    disabled={volume === 100}
+                    onClick={() => adjust(t.i, Math.min(100, volume + 10))}
+                  >
+                    +
+                  </button>
+                </div>
+              );
+            })}
+          </fieldset>
+        </details>
+      )}
       {(bundle.error || error) && (
         <p role="alert">{String(bundle.error || error)}</p>
       )}

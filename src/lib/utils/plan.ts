@@ -1,4 +1,10 @@
 export type Task = {
+  score?: "Explore" | "Danger";
+  recording?: {
+    id: number;
+    edit: "extend" | "vocals" | "drums" | "guitar" | "bass";
+    next?: string;
+  };
   days?: number;
   fromDay?: number;
   campaign?: {

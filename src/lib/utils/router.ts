@@ -9,6 +9,9 @@ image = draw picture or portrait even of a musician. editImage = modify latest g
 An overhead illustration or picture uses image with image.style overhead. A playable layout or floor plan uses map. Choose suitable installed engines from available. If absent still request the intended tool so the app can offer setup. Never switch output type. Image steps may include image object with optional model (dreamshaper for artwork, turbo for photos and drafts), style (illustration/photo/sprite/token/portrait/texture/landscape/overhead), frame (wide/tall/square), detail (sampling steps 1-16), negative (visual exclusions), denoise (10-95, higher changes more). For music and song use tempo (40-240), key (A-G major/minor), for song language (two-letter code). Include seed only when requested.
 Omit unspecified numbers, seeds and exclusions. For combining several pictures use editImage with sources array of 2-4 image positions. When editing an older result set source to its 1-based position within that type (map, audio, image), otherwise omit source. A clarification answer completes the original request. If a custom assistant name matches a direct request to consult it, chat args may be its exact name. For generation plus navigation put open last.
 Resolve short changes like "make it darker" using latestResult. Use editImage for a picture, editMap for a layout, editAudio for music. Keep unaffected details. If unclear, clarify. Choose a specialist in chat args when useful.
+extendSong = extend an existing recording by 15 seconds, args is only the new lyrics or empty for instrumental. extractStem = isolate one stem from a recording, args exactly vocals, guitar, drums or bass. adaptiveScore = alternating exploration and danger music for a scene. Use each alone.
+"Continue this song" => {"steps":[{"tool":"extendSong","args":"","seconds":0}]}
+"Isolate the vocals" => {"steps":[{"tool":"extractStem","args":"vocals","seconds":0}]}
 Use exactly the JSON format in these examples:
 "Design a multi-level keep with a west gate and hidden sanctuary" => {"steps":[{"tool":"designMap","args":"multi-level keep with a west gate and hidden sanctuary","seconds":0}]}
 "Create a full tavern encounter with a map and soundtrack" => {"steps":[{"tool":"encounter","args":"tavern encounter","seconds":0}]}
@@ -146,6 +149,24 @@ export function decide(
   const position = access(steps[0].source);
   if (steps.length === 1) {
     switch (tool) {
+      case "adaptiveScore":
+        return {
+          kind: "plan",
+          tasks: (["Explore", "Danger"] as const).map((score) => ({
+            type: "music",
+            score,
+            seconds: steps[0].seconds || 30,
+            tempo: 96,
+            key: "D minor",
+            prompt:
+              (value || input) +
+              (score === "Explore"
+                ? ", calm spacious exploration theme"
+                : ", intense danger theme with urgent drums"),
+          })),
+        };
+      case "extractStem":
+      case "extendSong":
       case "editAudio":
       case "instrumental": {
         const last = history
@@ -164,6 +185,51 @@ export function decide(
         const track = last.audio![0],
           meta = last.media!,
           silent = tool === "instrumental";
+        if (tool === "extendSong" || tool === "extractStem") {
+          const edit =
+            tool === "extendSong" ? "extend" : value.toLowerCase().trim();
+          if (
+            edit !== "extend" &&
+            edit !== "vocals" &&
+            edit !== "bass" &&
+            edit !== "guitar" &&
+            edit !== "drums"
+          )
+            return {
+              kind: "clarify",
+              question:
+                "Which part should I isolate — vocals, bass, guitar or drums?",
+            };
+          if (track.kind !== "music" || meta.transient || track.seconds > 120)
+            return {
+              kind: "clarify",
+              question:
+                "Which saved music track up to two minutes should I use?",
+            };
+          const next = edit === "extend" ? value.trim() : undefined;
+          return {
+            kind: "plan",
+            tasks: [
+              {
+                type: "music",
+                edit: true,
+                recording: { edit, id: track.id, next },
+                seconds: track.seconds,
+                prompt: meta.prompt,
+                seed: meta.seed,
+                language: meta.language,
+                key: meta.key,
+                tempo: meta.tempo,
+                lyrics:
+                  edit === "extend"
+                    ? [meta.lyrics, next].filter(Boolean).join("\n")
+                    : edit === "vocals"
+                      ? meta.lyrics
+                      : undefined,
+              },
+            ],
+          };
+        }
         return {
           kind: "plan",
           tasks: [

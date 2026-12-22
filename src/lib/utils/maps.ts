@@ -1,3 +1,4 @@
+import { addFloor, building } from "./buildings";
 export type Node = {
   level?: number;
   feature?: Feature;
@@ -47,6 +48,8 @@ const words = [
   "eight",
   "nine",
   "ten",
+  "eleven",
+  "twelve",
 ];
 function amount(q: string, kind: string) {
   const count = q
@@ -57,6 +60,17 @@ function amount(q: string, kind: string) {
   return count ? Number(count) || words.indexOf(count) : 0;
 }
 export function networkFor(q: string): Network | undefined {
+  const levels = amount(
+    q.replaceAll("-", " "),
+    "(?:floors?|storeys?|story|stories|levels?)\\b",
+  );
+  if (levels > 1 || /\bmulti[- ]?(?:storey|story|floor|level)\b/i.test(q))
+    return building(levels || 2);
+  if (
+    /\b(house|mansion|building|tavern|inn|office|home|castle)\b/i.test(q) &&
+    !/junction|loop|secret passage|dead end|rooms/i.test(q)
+  )
+    return building(1);
   const junctions = Math.max(
     amount(q, "t[- ]junction"),
     q.match(/\bt[- ](?:junctions?|shaped?)|three[- ]way/gi)?.length ?? 0,
@@ -193,6 +207,12 @@ function editOne(text: string, previous: MapRecipe[]) {
     return previous.at(
       -1 - (Number(undo[1]) || (undo[1] ? words.indexOf(undo[1]) : 1)),
     );
+  if (
+    /^(?:please )?(?:add|extend with) (?:a |one |another |a new |an extra )?(?:floor|storey|story|level)\b/.test(
+      q,
+    )
+  )
+    return addFloor(source);
   const m = structuredClone(source);
   if (
     m.network &&
@@ -327,7 +347,11 @@ export function spaceRooms(net: Network) {
           gap = n.radius! + other.radius! + 1 - d;
         if (gap <= 0) continue;
         for (const [j, point] of [n, other].entries()) {
-          const amount = gap * (j ? -0.5 : 0.5);
+          if (point.feature === "Stairs") continue;
+          const amount =
+            gap *
+            (j ? -1 : 1) *
+            (n.feature === "Stairs" || other.feature === "Stairs" ? 1 : 0.5);
           const clamp = (v: number) =>
             Math.max(point.radius!, Math.min(100 - point.radius!, v));
           point.x = clamp(point.x + (d ? x / d : 1) * amount);
@@ -338,6 +362,19 @@ export function spaceRooms(net: Network) {
 }
 export function checkNetwork(net: Network) {
   const problems = new Set<string>();
+  for (const [a, b] of net.links) {
+    const u = net.nodes[a],
+      v = net.nodes[b];
+    if ((u.level ?? 0) === (v.level ?? 0)) continue;
+    if (u.feature !== "Stairs" || v.feature !== "Stairs")
+      problems.add(
+        "Use stairs to connect " + u.label + " and " + v.label + ".",
+      );
+    else if (u.x !== v.x || u.y !== v.y)
+      problems.add(
+        "Align " + u.label + " and " + v.label + " by moving either landing.",
+      );
+  }
   const { nodes, links } = net;
   for (const [i, n] of nodes.entries()) {
     if (!route(net, 0, i).length && i)

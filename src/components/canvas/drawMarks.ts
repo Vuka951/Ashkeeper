@@ -41,6 +41,32 @@ export function drawMarks(
           c.stroke();
         }
         break;
+      case "Pond":
+      case "Meadow": {
+        const water = kind === "Pond";
+        if (water ? m.hideWater : m.hideTerrain) break;
+        c.closePath();
+        c.fillStyle = water ? "#235874" : "#4d6c38";
+        c.fill();
+        c.strokeStyle = water ? "#62b9ce" : "#87a955";
+        c.lineWidth = 0.55;
+        c.stroke();
+        c.clip();
+        c.lineWidth = 0.18;
+        for (let i = 0; i < 950; i++) {
+          const a = (i * 41.257) % 100,
+            b = (i * 23.939) % 100;
+          c.beginPath();
+          c.moveTo(a, b);
+          if (water) c.quadraticCurveTo(a + 0.7, b + 0.38, a + 1.6, b);
+          else {
+            c.lineTo(a + 0.28, b + 0.7);
+            c.lineTo(a + 0.52, b - 0.1);
+          }
+          c.stroke();
+        }
+        break;
+      }
       case "River":
         if (!m.hideWater) {
           c.lineWidth = 4.5;

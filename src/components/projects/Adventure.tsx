@@ -83,6 +83,48 @@ export default function Adventure({
       const journal = slot.log
         .map((t) => t.action + "\n" + t.reply)
         .join("\n\n");
+      if (cmd === "pack") {
+        const { zipSync, strToU8 } = await import("fflate");
+        const seen = new Set([
+          slot.hero,
+          place.id,
+          ...slot.log.map((t) => t.scene),
+        ]);
+        // Project records may include private notes or unrelated assets.
+        const names = entries
+          .filter((e) => seen.has(e.id))
+          .map(({ id, name, type }) => ({ id, name, type }));
+        const nameOf = (id: string) =>
+          names.find((e) => e.id === id)?.name ?? "Unknown";
+        const text = [
+          "# " + slot.name,
+          "## " + place.name,
+          slot.hero && "Hero · " + nameOf(slot.hero),
+          slot.recap,
+          slot.inventory && "## Inventory\n\n" + slot.inventory,
+          slot.quests && "## Quests\n\n" + slot.quests,
+          slot.rules && "## Rules\n\n" + slot.rules,
+          ...slot.log.map((t, i) =>
+            [
+              "## Turn " + (i + 1) + " · " + nameOf(t.scene),
+              t.action,
+              t.reply,
+            ].join("\n\n"),
+          ),
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        const files = {
+          "journal.md": strToU8(text),
+          "session.json": strToU8(
+            JSON.stringify({ version: 1, slot, names }, null, 2),
+          ),
+        };
+        return exportFile(
+          "zip",
+          new Blob([zipSync(files, { level: 1 }).buffer as ArrayBuffer]),
+        );
+      }
       if (cmd === "export")
         return exportFile(
           "md",
@@ -292,6 +334,13 @@ export default function Adventure({
         </button>
         <button className={BUTTON} onClick={() => play.mutate("export")}>
           Export journal
+        </button>
+        <button
+          className={BUTTON}
+          title="Save this slot, full journal, rules, inventory and quests as a ZIP"
+          onClick={() => play.mutate("pack")}
+        >
+          Export adventure
         </button>
         {!model && <p>Install a local chat model to narrate turns.</p>}
         <p>{slot.recap}</p>

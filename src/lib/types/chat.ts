@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  score?: "Explore" | "Danger";
   transient?: string;
   tempo?: number;
   key?: string;

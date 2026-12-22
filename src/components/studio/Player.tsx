@@ -1,3 +1,4 @@
+import SongTools from "./SongTools";
 import { Favourite } from "../shared/HistoryControls";
 import { useRef, useState } from "react";
 import { Download, Pause, Play, Repeat2, RotateCcw } from "lucide-react";
@@ -149,6 +150,9 @@ export default function Player({
             ? "Saved in Favourites."
             : "Saved in History. Star this take to keep it."}
       </p>
+      {clip.kind === "music" && clip.seconds <= 120 && (
+        <SongTools key={clip.id} song={clip} disabled={studio.busy} />
+      )}
     </section>
   );
 }

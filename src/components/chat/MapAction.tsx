@@ -1,4 +1,6 @@
-import { battlemap, printMap } from "../../lib/utils/mapPack";
+import { movePoint } from "../../lib/utils/buildings";
+import { playerTabletop } from "../canvas/floorPack";
+import { printMap } from "../../lib/utils/mapPack";
 import { floorNetwork } from "../../lib/utils/maps";
 import { exportFile } from "../../lib/utils/export";
 import { writeWork } from "../../lib/queries/work";
@@ -128,18 +130,6 @@ export default function MapAction({
   });
   const output = useMutation({
     mutationFn: async (kind: string) => {
-      const player = {
-        ...recipe,
-        network: network
-          ? {
-              nodes: network.nodes,
-              links: network.links.filter(
-                ([a, b]) =>
-                  !network.nodes[a].secret && !network.nodes[b].secret,
-              ),
-            }
-          : undefined,
-      };
       if (kind === "legend") {
         const points = network
           ? floorNetwork(network, recipe.floor ?? 0).nodes
@@ -166,30 +156,11 @@ export default function MapAction({
           ].join("\n"),
         );
       }
-      if (kind === "vtt") {
-        const size = 160,
-          columns = grid || 16,
-          res = Math.ceil(side / columns) * columns;
-        const plain = {
-          ...player,
-          grid: false,
-          lock: true,
-          network: player.network && {
-            ...player.network,
-            nodes: player.network.nodes.map((n) =>
-              n.secret ? { ...n, radius: undefined } : n,
-            ),
-          },
-        };
-        const mask = renderMap(plain, "mask", size)
-          .getContext("2d")!
-          .getImageData(0, 0, size, size);
-        const image = renderMap(plain, "player", res).toDataURL().split(",")[1];
+      if (kind === "vtt")
         return exportFile(
           "dd2vtt",
-          JSON.stringify(battlemap(plain, image, res, mask.data, size)),
+          JSON.stringify(playerTabletop(recipe, side)),
         );
-      }
       const page = renderMap(recipe, view === "GM" ? "gm" : "player", side);
       return exportFile(
         "pdf",
@@ -227,18 +198,14 @@ export default function MapAction({
             onClick={(e) => {
               if (!network || layout !== "Connected" || save.isPending) return;
               const r = e.currentTarget.getBoundingClientRect();
-              setNetwork({
-                ...network,
-                nodes: network.nodes.map((n, i) =>
-                  i === node
-                    ? {
-                        ...n,
-                        x: ((e.clientX - r.left) * 100) / r.width,
-                        y: ((e.clientY - r.top) * 100) / r.height,
-                      }
-                    : n,
+              setNetwork(
+                movePoint(
+                  network,
+                  node,
+                  ((e.clientX - r.left) * 100) / r.width,
+                  ((e.clientY - r.top) * 100) / r.height,
                 ),
-              });
+              );
             }}
           />
           <p className="mt-2 text-caption text-muted">

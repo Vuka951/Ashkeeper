@@ -1,6 +1,13 @@
+import { useMutation } from "@tanstack/react-query";
+import { addFloor } from "../../lib/utils/buildings";
+import { exportFloors } from "../canvas/floorPack";
 import { useEffect, useRef, useState, memo } from "react";
 import {
   Brush,
+  Droplets,
+  Sprout,
+  Layers,
+  Download,
   Mountain,
   Route,
   BrickWall,
@@ -51,6 +58,7 @@ export function MapPreview({ recipe, save, project }: Props) {
     return () => observer.disconnect();
   }, []);
   const close = () => open("");
+  const pack = useMutation({ mutationFn: () => exportFloors(recipe) });
   return (
     <div ref={ref} className="w-full">
       {edit === "advanced" ? (
@@ -67,6 +75,15 @@ export function MapPreview({ recipe, save, project }: Props) {
             />
           </Suspense>
         </InlineSheet.Provider>
+      ) : edit === "floor" ? (
+        <NewFloor
+          recipe={recipe}
+          close={close}
+          save={(m) => {
+            save(m);
+            close();
+          }}
+        />
       ) : edit === "draw" ? (
         <Draw
           recipe={current}
@@ -99,6 +116,37 @@ export function MapPreview({ recipe, save, project }: Props) {
               Open map and export
             </button>
           </div>
+          {recipe.layout === "Connected" && floors.length > 0 && (
+            <details>
+              <summary
+                className="cursor-pointer text-ember"
+                title="View, duplicate and export floors"
+              >
+                Floor {floor + 1} · Manage floors
+              </summary>
+              <div className="flex flex-wrap gap-x-3">
+                <button
+                  className={BUTTON + " min-h-control"}
+                  title="Copy the top floor with linked stairs into a new version"
+                  onClick={() => open("floor")}
+                >
+                  <Layers size={16} />
+                  Add floor
+                </button>
+                <button
+                  className={BUTTON + " min-h-control"}
+                  disabled={pack.isPending}
+                  title="Player PNG and Universal VTT files for every public floor, up to 768 px"
+                  onClick={() => pack.mutate()}
+                >
+                  <Download size={16} />
+                  {pack.isPending ? "Exporting…" : "Export floors"}
+                </button>
+              </div>
+              {pack.error && <p role="alert">{String(pack.error)}</p>}
+              {pack.data && <p role="status">Floors exported</p>}
+            </details>
+          )}
           {floors.length > 1 && (
             <div className="flex flex-wrap gap-1">
               {floors.map((level) => (
@@ -118,6 +166,22 @@ export function MapPreview({ recipe, save, project }: Props) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+function NewFloor({ recipe, save, close }: Props & { close: () => void }) {
+  const [next] = useState(() => addFloor(recipe));
+  return next ? (
+    <Draw recipe={next} save={save} close={close} fresh />
+  ) : (
+    <div>
+      <p role="alert">
+        No room to copy the top floor. Check for a visible landing, 12 floors,
+        64 points or 128 layers.
+      </p>
+      <button className={BUTTON} onClick={close}>
+        Back
+      </button>
     </div>
   );
 }
@@ -152,8 +216,15 @@ const icons = [
   Flame,
   Table2,
   Bed,
+  Droplets,
+  Sprout,
 ];
-function Draw({ recipe, save, close }: Props & { close: () => void }) {
+function Draw({
+  recipe,
+  save,
+  close,
+  fresh,
+}: Props & { close: () => void; fresh?: boolean }) {
   const [kind, pick] = useState<Mark["kind"]>("Room"),
     [points, plot] = useState<Point[]>([]),
     [draft, set] = useState(recipe);
@@ -169,6 +240,9 @@ function Draw({ recipe, save, close }: Props & { close: () => void }) {
   }
   return (
     <section aria-label="Draw on map" className="max-w-md space-y-2">
+      {fresh && (
+        <p className="text-sm text-muted">Floor {floor + 1} · Stairs linked</p>
+      )}
       <div className="flex flex-wrap gap-1">
         {tools.map((name, i) => {
           const Icon = icons[i];
@@ -215,7 +289,7 @@ function Draw({ recipe, save, close }: Props & { close: () => void }) {
         >
           <polyline
             points={points.map((x) => x.join(",")).join(" ")}
-            fill={kind === "Room" ? "#ffc47555" : "none"}
+            fill={minimum === 3 ? "#ffc47555" : "none"}
             stroke="#ffc475"
             strokeWidth=".6"
           />
@@ -240,7 +314,7 @@ function Draw({ recipe, save, close }: Props & { close: () => void }) {
             : minimum === 1
               ? "Click to place."
               : minimum === 3
-                ? "Click corners, then add the room."
+                ? "Click corners, then add the shape."
                 : "Click along the path, then add it.")}
       </p>
       <div className="flex flex-wrap items-center gap-x-3">
@@ -269,7 +343,7 @@ function Draw({ recipe, save, close }: Props & { close: () => void }) {
         )}
         <button
           className={ACTION}
-          disabled={draft === recipe || !!points.length}
+          disabled={(!fresh && draft === recipe) || !!points.length}
           title="Keep a separate copy in this conversation"
           onClick={() => save(draft)}
         >

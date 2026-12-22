@@ -1,3 +1,10 @@
+import SongTools from "../studio/SongTools";
+import {
+  lyricsText,
+  syncedLyrics,
+  matchWords,
+} from "../../lib/utils/songEdits";
+import { exportFile } from "../../lib/utils/export";
 import { useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -49,10 +56,39 @@ export default function AudioTools({
   const audition = useRef(false);
   const [previewError, report] = useState("");
   const [time, tick] = useState(0);
-  const lines =
-    message.media?.lyrics
-      ?.split(/\n/)
-      .filter((l) => l.trim() && !/^\s*\[/.test(l)) ?? [];
+  const lines = useMemo(
+    () => lyricsText(message.media?.lyrics ?? ""),
+    [message.media?.lyrics],
+  );
+  const [marks, mark] = useState<number[]>([]);
+  const [lyricError, lyricFail] = useState("");
+  const [auto, automatic] = useState(false);
+  const align = useMutation({
+    gcTime: 0,
+    mutationFn: async () =>
+      matchWords(
+        lines,
+        await invoke<[string, number][]>("song_words", {
+          id: audio.id,
+          chat: chat ?? null,
+        }),
+        audio.seconds,
+      ),
+    onSuccess: (starts) => {
+      mark(starts);
+      automatic(true);
+      lyricFail("");
+      subtitle.reset();
+    },
+  });
+  const synced = marks.length === lines.length;
+  const index = synced
+    ? marks.findLastIndex((t) => t <= time)
+    : Math.floor((time / audio.seconds) * lines.length);
+  const subtitle = useMutation({
+    mutationFn: () =>
+      exportFile("srt", syncedLyrics(lines, marks, audio.seconds)),
+  });
   const format = settings.format;
   const save = useMutation({
     mutationFn: () =>
@@ -109,9 +145,97 @@ export default function AudioTools({
         src={url}
       />
       {!!lines.length && (
-        <p title="Estimated lyric position" className="text-sm text-ember">
-          {lines[Math.floor((time / audio.seconds) * lines.length)]}
-        </p>
+        <details className="text-sm text-ember">
+          <summary
+            className="cursor-pointer"
+            title="Mark lyric starts as you listen"
+          >
+            {lines[index] || "♪"} · {synced ? "Synced" : "Sync lyrics"}
+          </summary>
+          <div className="flex flex-wrap items-center gap-3">
+            {!marks.length && !message.media?.transient && (
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Match every lyric line against words heard by local Whisper"
+                disabled={align.isPending}
+                onClick={() => align.mutate()}
+              >
+                {align.isPending ? "Listening…" : "Sync with Whisper"}
+              </button>
+            )}
+            {!synced && (
+              <button
+                className={ACTION}
+                disabled={align.isPending}
+                title="Play the song and tap as this line begins"
+                onClick={() => {
+                  const t = player.current?.currentTime ?? 0;
+                  align.reset();
+                  lyricFail("");
+                  if (
+                    Math.round(t * 1000) >
+                      Math.round((marks.at(-1) ?? -1) * 1000) &&
+                    Math.round(t * 1000) < audio.seconds * 1000
+                  )
+                    mark([...marks, t]);
+                  else
+                    lyricFail("Seek after the last mark and before the end.");
+                }}
+              >
+                Mark {marks.length + 1} · {lines[marks.length]}
+              </button>
+            )}
+            {!!marks.length && (
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Remove the last timestamp"
+                onClick={() => {
+                  mark(marks.slice(0, -1));
+                  lyricFail("");
+                  align.reset();
+                  subtitle.reset();
+                }}
+              >
+                Undo mark
+              </button>
+            )}
+            {marks.length > 0 && (
+              <button
+                className={BUTTON + " min-h-control"}
+                onClick={() => {
+                  mark([]);
+                  automatic(false);
+                  lyricFail("");
+                  align.reset();
+                  subtitle.reset();
+                }}
+              >
+                Reset timing
+              </button>
+            )}
+            {synced && (
+              <button
+                className={ACTION}
+                disabled={subtitle.isPending}
+                onClick={() => subtitle.mutate()}
+              >
+                Save synced SRT
+              </button>
+            )}
+          </div>
+          <p className="text-caption text-muted">
+            {synced
+              ? auto
+                ? "Whisper estimates. Check before saving."
+                : "Line starts follow your marks."
+              : "Timing is estimated. Tap at the start of each line as it plays."}
+          </p>
+          {subtitle.error && <p role="alert">{String(subtitle.error)}</p>}
+          {subtitle.data && <p role="status">Synced lyrics saved</p>}
+          {(lyricError || align.error) && (
+            <p role="alert">{lyricError || String(align.error)}</p>
+          )}
+        </details>
       )}
       <div className="flex flex-wrap gap-3 text-ember text-sm">
         <button
@@ -150,6 +274,14 @@ export default function AudioTools({
           Trim and export
         </button>
       </div>
+      {audio.kind === "music" && audio.seconds <= 120 && message.media && (
+        <SongTools
+          key={audio.id}
+          song={message.media}
+          chat={chat}
+          source={source}
+        />
+      )}
       {editing && (
         <InlineSheet.Provider
           value={localStorage.getItem("creation.mode") !== "Manual"}

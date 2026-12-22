@@ -1,3 +1,4 @@
+import { characterReference } from "./characterReference";
 import { specialists } from "../constants/cinders";
 import { readWork, writeWork, flushWork } from "./work";
 import {
@@ -63,6 +64,7 @@ export async function designLayout(
   prompt: string,
   map: MapRecipe,
 ) {
+  if (map.network?.nodes.some((n) => n.level)) return map;
   const raw = await write(
     model,
     'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
@@ -194,6 +196,7 @@ export async function runTask(
   reference?: (id?: string) => Promise<string | undefined>,
   ephemeral = false,
   prior: Output[] = [],
+  sourceChat?: string,
 ): Promise<Output> {
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
@@ -350,7 +353,9 @@ export async function runTask(
     };
     const png = t.edit
       ? await fittedReference(t, scene.controls!.size!, reference)
-      : undefined;
+      : refs.length && project
+        ? await characterReference(project, refs, scene.controls!.size!)
+        : undefined;
     if (png)
       scene.controls!.denoise =
         t.image?.denoise !== undefined
@@ -427,24 +432,45 @@ export async function runTask(
           prompt,
         )
       : t.lyrics;
-  const take = song
-    ? await invoke<RecordTake | null>("sing", {
+  const take = t.recording
+    ? await invoke<RecordTake>("edit_take", {
         request,
         ephemeral,
-        lyrics,
-        language: t.language ?? "en",
-        style: { tempo: t.tempo, key: t.key },
+        options: {
+          id: t.recording.id,
+          chat: sourceChat || null,
+          edit: t.recording.edit,
+          prompt,
+          seed,
+          lyrics: t.recording.next ?? "",
+          language: t.language,
+          tempo: t.tempo,
+          key: t.key,
+        },
       })
-    : await renderTake(request, ephemeral);
+    : song
+      ? await invoke<RecordTake | null>("sing", {
+          request,
+          ephemeral,
+          lyrics,
+          language: t.language ?? "en",
+          style: { tempo: t.tempo, key: t.key },
+        })
+      : await renderTake(request, ephemeral);
   if (!take) throw Error("Audio cancelled.");
+  if (t.recording) request.seconds = take.seconds;
   return {
     content:
-      (song
-        ? "ACE-Step · "
-        : t.type === "sfx"
-          ? "Sound effect · "
-          : "Music · ") +
-      t.seconds +
+      (t.recording
+        ? "ACE-Step · " +
+          (t.recording.edit === "extend" ? "Extended" : t.recording.edit) +
+          " · "
+        : song
+          ? "ACE-Step · "
+          : t.type === "sfx"
+            ? "Sound effect · "
+            : "Music · ") +
+      request.seconds +
       " s · " +
       prompt +
       (song ? "\n\n" + lyrics : ""),
@@ -455,7 +481,8 @@ export async function runTask(
       id: take.id,
       prompt,
       seed,
-      lyrics: song ? lyrics : undefined,
+      score: t.score,
+      lyrics: t.recording ? t.lyrics : song ? lyrics : undefined,
       tempo: t.tempo,
       key: t.key,
       language: t.language,

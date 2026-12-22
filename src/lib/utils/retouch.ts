@@ -33,3 +33,44 @@ export function sharpen(pixels: Uint8ClampedArray, w: number, h: number) {
       }
     }
 }
+
+// Give the model surrounding context but spend its resolution on the edit.
+export function patchBounds(
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+) {
+  let left = width,
+    top = height,
+    right = -1,
+    bottom = -1;
+  for (let i = 3; i < mask.length; i += 4) {
+    if (!mask[i]) continue;
+    const px = (i - 3) / 4,
+      x = px % width,
+      y = Math.floor(px / width);
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x);
+    bottom = Math.max(bottom, y);
+  }
+  if (right < left) throw Error("Brush over an area first.");
+  const side = Math.max(
+    256,
+    Math.ceil(1.5 * Math.max(right - left + 1, bottom - top + 1)),
+  );
+  const w = Math.min(side, width),
+    h = Math.min(side, height);
+  return {
+    left: Math.max(
+      0,
+      Math.min(width - w, Math.floor((left + right + 1 - w) / 2)),
+    ),
+    top: Math.max(
+      0,
+      Math.min(height - h, Math.floor((top + bottom + 1 - h) / 2)),
+    ),
+    w,
+    h,
+  };
+}

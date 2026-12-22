@@ -154,6 +154,7 @@ export function mapRequest(q: string): MapRecipe {
         ["catacomb|crypt", "Crypt"],
         ["underwater", "Underwater cave"],
         ["office|modern", "Modern office"],
+        ["house|mansion|home|\\bbuilding\\b", "House"],
         ["neon|cyberpunk", "Neon city"],
       ].find(([pattern]) => new RegExp(pattern, "i").test(q))?.[1] ??
       (/lava/i.test(q)

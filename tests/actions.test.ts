@@ -513,3 +513,52 @@ test("Bound automatic model choices by available device size", () => {
   expect(chooseRoleModel(models, "writer", 8e9)).toBe(models[0]);
   expect(chooseRoleModel(models, "writer")).toBeUndefined();
 });
+
+test("Recording edits bind the chosen local recording and preserve its metadata", () => {
+  const history = [
+    {
+      role: "assistant" as const,
+      content: "",
+      media: {
+        id: 5,
+        prompt: "Jazz",
+        kind: "audio" as const,
+        lyrics: "Hello",
+        seed: 31,
+      },
+      audio: [
+        {
+          kind: "music" as const,
+          id: 5,
+          prompt: "Jazz",
+          seconds: 20,
+          analysis: "",
+          seed: 31,
+        },
+      ],
+    },
+  ];
+  const route = (tool: string, args: string) =>
+    decide(
+      JSON.stringify({ steps: [{ tool, args, seconds: 0 }] }),
+      "Recording edit",
+      history,
+    );
+  expect(route("extendSong", "World")).toMatchObject({
+    kind: "plan",
+    tasks: [
+      {
+        recording: { edit: "extend", id: 5, next: "World" },
+        lyrics: "Hello\nWorld",
+      },
+    ],
+  });
+  expect(route("extractStem", "vocals")).toMatchObject({
+    kind: "plan",
+    tasks: [{ recording: { edit: "vocals", id: 5 } }],
+  });
+  expect(route("extractStem", "something else")?.kind).toBe("clarify");
+  expect(route("adaptiveScore", "Forest")).toMatchObject({
+    tasks: [{ score: "Explore" }, { score: "Danger" }],
+  });
+});

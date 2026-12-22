@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+**0.81** · Try “Make a three floor house map”, “Extend this song” or “Make an adaptive score for a cavern”. In Edit image, try Character reference or Restore image. Extraction requires optional local ACE-Step Base weights.
+
 **0.80** · Ask a question during a single image, instrumental or sound effect render. On smaller devices it waits for the result. Automatically recover an interrupted independent render once. Use the curved arrow to undo a single creation while keeping the original conversation.
 
 **0.79** · Choose Image, Map or Music in an empty chat. Answer a question inline or select **You choose**. Settings opens beside chat on wide screens. Find setup and model controls under **More settings**.

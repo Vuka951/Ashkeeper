@@ -576,6 +576,245 @@ fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+const TURBO: &str = "acestep-v15-turbo-Q4_K_M.gguf";
+fn stem_model(dir: &Path) -> Option<&'static str> {
+    ["acestep-v15-base-Q4_K_M.gguf", "acestep-v15-base-Q8_0.gguf"]
+        .into_iter()
+        .find(|name| dir.join(name).is_file())
+}
+#[tauri::command]
+pub fn song_tools(store: State<Store>) -> serde_json::Value {
+    let dir = song_models(&store);
+    let common = crate::engine::executable("ace-synth").is_some()
+        && dir.join("vae-BF16.gguf").is_file()
+        && dir.join("Qwen3-Embedding-0.6B-Q8_0.gguf").is_file();
+    serde_json::json!({"extend": common && dir.join(TURBO).is_file(), "extract": common && stem_model(&dir).is_some()})
+}
+#[derive(Deserialize, PartialEq, Copy, Clone)]
+#[serde(rename_all = "lowercase")]
+enum SongEdit {
+    Extend,
+    Vocals,
+    Drums,
+    Bass,
+    Guitar,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditOptions {
+    id: i64,
+    chat: Option<String>,
+    edit: SongEdit,
+    prompt: String,
+    lyrics: String,
+    language: Option<String>,
+    tempo: Option<u32>,
+    key: Option<String>,
+    seed: u32,
+}
+
+fn edit_request(
+    o: &EditOptions,
+    dir: &Path,
+    seconds: u32,
+) -> Result<(u32, serde_json::Value), String> {
+    if !(1..=120).contains(&seconds)
+        || o.prompt.len() > 4000
+        || o.lyrics.len() > 8000
+        || o.language
+            .as_ref()
+            .is_some_and(|s| s.len() != 2 || !s.bytes().all(|c| c.is_ascii_lowercase()))
+        || o.key.as_ref().is_some_and(|s| s.len() > 16)
+    {
+        return Err("Use a clip up to two minutes and shorter lyrics.".into());
+    }
+    let mut json = serde_json::json!({
+        "caption":o.prompt,"lyrics":if o.lyrics.trim().is_empty(){"[Instrumental]"}else{o.lyrics.as_str()},
+        "seed":o.seed,"bpm":o.tempo.unwrap_or(110).clamp(40,240),"keyscale":o.key.as_deref().unwrap_or("C major"),
+        "timesignature":"4","vocal_language":o.language.as_deref().unwrap_or("en"),
+        "output_format":"wav16","guidance_scale":1.0,
+    });
+    let end = if o.edit == SongEdit::Extend {
+        if !dir.join(TURBO).is_file() {
+            return Err("Install ACE-Step Turbo in Models first.".into());
+        }
+        json["task_type"] = "repaint".into();
+        json["repainting_start"] = seconds.into();
+        json["repainting_end"] = (seconds + 15).into();
+        json["inference_steps"] = 8.into();
+        json["shift"] = 3.0.into();
+        json["synth_model"] = TURBO.into();
+        seconds + 15
+    } else {
+        json["task_type"] = "extract".into();
+        json["track"] = match o.edit {
+            SongEdit::Vocals => "vocals",
+            SongEdit::Bass => "bass",
+            SongEdit::Drums => "drums",
+            SongEdit::Guitar => "guitar",
+            SongEdit::Extend => unreachable!(),
+        }
+        .into();
+        json["inference_steps"] = 50.into();
+        json["shift"] = 1.0.into();
+        json["synth_model"] = stem_model(dir)
+            .ok_or("Extraction requires an ACE-Step base model in studio/ace.")?
+            .into();
+        seconds
+    };
+    json["duration"] = end.into();
+    Ok((end, json))
+}
+
+fn recording(store: &Store, chat: Option<&str>, id: i64) -> Result<Vec<u8>, String> {
+    if let Some(chat) = chat {
+        store
+            .open()?
+            .query_row(
+                "SELECT wav FROM chat_audio WHERE chat=?1 AND id=?2",
+                rusqlite::params![chat, id],
+                |r| r.get(0),
+            )
+            .map_err(|_| "Chat recording unavailable".into())
+    } else {
+        read_take(store, id)
+    }
+}
+
+// ACE edits use the original recording as conditioning. Keep the preview in memory
+// until the user explicitly exports it, even for clips loaded from temporary chats.
+#[tauri::command]
+pub async fn edit_song(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    options: EditOptions,
+) -> Result<Response, String> {
+    edited_pcm(&store, &engine, options)
+        .await
+        .map(Response::new)
+}
+
+#[tauri::command]
+pub async fn edit_take(
+    store: State<'_, Store>,
+    engine: State<'_, Engine>,
+    options: EditOptions,
+    mut request: Request,
+    ephemeral: Option<bool>,
+) -> Result<Take, String> {
+    let start = std::time::Instant::now();
+    request.validate_duration(135)?;
+    let wav = edited_pcm(&store, &engine, options).await?;
+    request.seconds = ((wav.len() - 44) / 176400) as u32;
+    finish_take(
+        &store,
+        request,
+        start.elapsed().as_secs_f64(),
+        &wav,
+        ephemeral,
+    )
+}
+async fn edited_pcm(
+    store: &Store,
+    engine: &Engine,
+    options: EditOptions,
+) -> Result<Vec<u8>, String> {
+    let exe = crate::engine::executable("ace-synth").ok_or("Install ACE-Step first.")?;
+    let models = song_models(store);
+    let clip = recording(store, options.chat.as_deref(), options.id)?;
+    const SECOND: usize = 44_100 * 4;
+    let size = clip.len().saturating_sub(44);
+    if size == 0
+        || size > 120 * SECOND
+        || !size.is_multiple_of(SECOND)
+        || &clip[..4] != b"RIFF"
+        || &clip[8..16] != b"WAVEfmt "
+        || clip[20..28] != [1, 0, 2, 0, 68, 172, 0, 0]
+        || &clip[34..40] != b"\x10\0data"
+        || clip[40..44] != (size as u32).to_le_bytes()
+    {
+        return Err("Choose an original Studio track up to two minutes.".into());
+    }
+    let (end, json) = edit_request(&options, &models, (size / SECOND) as u32)?;
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    std::fs::write(dir.path().join("song.json"), json.to_string()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.path().join("source.wav"), &clip).map_err(|e| e.to_string())?;
+    let wav = engine
+        .with_canvas(async {
+            let status = tokio::time::timeout(
+                Duration::from_secs(900),
+                Command::new(exe)
+                    .current_dir(dir.path())
+                    .arg("--models")
+                    .arg(models)
+                    .args(["--src-audio", "source.wav", "--request", "song.json"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .kill_on_drop(true)
+                    .status(),
+            )
+            .await
+            .map_err(|_| "Song edit timed out.")?
+            .map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err(
+                    "ACE-Step could not edit this recording. Check model compatibility.".into(),
+                );
+            }
+            let data = tokio::fs::read(dir.path().join("song0.wav"))
+                .await
+                .map_err(|e| e.to_string())?;
+            let mut wav = studio_pcm(&data, end)?;
+            if options.edit == SongEdit::Extend {
+                // Restore the exact input PCM up to a 100 ms transition into the generated tail.
+                let seam = clip.len() - SECOND / 10;
+                wav[44..seam].copy_from_slice(&clip[44..seam]);
+                for i in (seam..clip.len()).step_by(2) {
+                    let t = ((i - seam) / 4) as i32;
+                    let original = i16::from_le_bytes([clip[i], clip[i + 1]]) as i32;
+                    let generated = i16::from_le_bytes([wav[i], wav[i + 1]]) as i32;
+                    let mixed = ((original * (4410 - t) + generated * t) / 4410) as i16;
+                    wav[i..i + 2].copy_from_slice(&mixed.to_le_bytes());
+                }
+            }
+            Ok(wav)
+        })
+        .await?
+        .ok_or("Song edit stopped.")?;
+    Ok(wav)
+}
+
+#[test]
+fn edit_modes_require_matching_weights() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = EditOptions {
+        id: 1,
+        chat: None,
+        edit: SongEdit::Extend,
+        prompt: "Jazz".into(),
+        lyrics: "".into(),
+        seed: 42,
+        key: None,
+        language: None,
+        tempo: None,
+    };
+    assert!(edit_request(&opts, dir.path(), 30).is_err());
+    std::fs::write(dir.path().join(TURBO), []).unwrap();
+    let (length, json) = edit_request(&opts, dir.path(), 30).unwrap();
+    assert_eq!(length, 45);
+    assert_eq!(json["repainting_start"], 30);
+    assert_eq!(json["repainting_end"], 45);
+    opts.edit = SongEdit::Vocals;
+    assert!(edit_request(&opts, dir.path(), 30).is_err());
+    std::fs::write(dir.path().join("acestep-v15-base-Q8_0.gguf"), []).unwrap();
+    let (length, json) = edit_request(&opts, dir.path(), 30).unwrap();
+    assert_eq!(length, 30);
+    assert_eq!(json["track"], "vocals");
+    assert_eq!(json["task_type"], "extract");
+    assert!(edit_request(&opts, dir.path(), 121).is_err());
+}
+
 #[derive(Deserialize, Default)]
 pub struct SongStyle {
     tempo: Option<u32>,
@@ -758,22 +997,91 @@ async fn run_audio(command: &mut Command) -> Result<(), String> {
     }
     Ok(())
 }
+fn ffmpeg() -> &'static str {
+    #[cfg(target_os = "macos")]
+    if Path::new("/opt/homebrew/bin/ffmpeg").exists() {
+        "/opt/homebrew/bin/ffmpeg"
+    } else {
+        "/usr/local/bin/ffmpeg"
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "ffmpeg"
+    }
+}
+#[tauri::command]
+pub async fn song_words(
+    store: State<'_, Store>,
+    chat: Option<String>,
+    id: i64,
+) -> Result<Vec<(String, u64)>, String> {
+    let model = store.0.join("models").join(crate::voice::FILE);
+    if !model.is_file() {
+        return Err("Install Whisper in Voice or mark each line manually.".into());
+    }
+    let whisper = crate::engine::executable("whisper-cli").ok_or("Whisper engine missing")?;
+    let clip = recording(&store, chat.as_deref(), id)?;
+    if clip.len() > 44 + 44100 * 4 * 120 || clip.get(8..16) != Some(b"WAVEfmt ") {
+        return Err("Choose a song up to two minutes.".into());
+    }
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    std::fs::write(dir.path().join("song.wav"), clip).map_err(|e| e.to_string())?;
+    run_audio(Command::new(ffmpeg()).current_dir(dir.path()).args([
+        "-nostdin",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "wav",
+        "-i",
+        "song.wav",
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "speech.wav",
+    ]))
+    .await?;
+    run_audio(
+        Command::new(whisper)
+            .current_dir(dir.path())
+            .arg("-m")
+            .arg(model)
+            .args([
+                "-ng",
+                "-l",
+                "auto",
+                "-oj",
+                "-ml",
+                "1",
+                "-sow",
+                "-of",
+                "words",
+                "-f",
+                "speech.wav",
+            ]),
+    )
+    .await?;
+    let bytes = tokio::fs::read(dir.path().join("words.json"))
+        .await
+        .map_err(|e| e.to_string())?;
+    let json: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    Ok(json["transcription"]
+        .as_array()
+        .ok_or("No Whisper word timings.")?
+        .iter()
+        .filter_map(|s| {
+            Some((
+                s["text"].as_str()?.to_owned(),
+                s["offsets"]["from"].as_u64()?,
+            ))
+        })
+        .collect())
+}
 #[tauri::command]
 pub async fn export_audio(store: State<'_, Store>, options: AudioExport) -> Result<bool, String> {
     let o = options;
     o.check()?;
-    let clip: Vec<u8> = if let Some(ref chat) = o.chat {
-        store
-            .open()?
-            .query_row(
-                "SELECT wav FROM chat_audio WHERE chat=?1 AND id=?2",
-                rusqlite::params![chat, o.id],
-                |r| r.get(0),
-            )
-            .map_err(|_| "Chat recording unavailable")?
-    } else {
-        read_take(&store, o.id)?
-    };
+    let clip = recording(&store, o.chat.as_deref(), o.id)?;
     if !clip.starts_with(b"RIFF") || clip.get(8..16) != Some(b"WAVEfmt ") {
         return Err("Expected a Studio recording".into());
     }
@@ -793,14 +1101,7 @@ pub async fn export_audio(store: State<'_, Store>, options: AudioExport) -> Resu
     let input = tmp.path().join("input.wav");
     let output = tmp.path().join(format!("result.{ext}"));
     std::fs::write(&input, clip).map_err(|e| e.to_string())?;
-    #[cfg(target_os = "macos")]
-    let bin = if Path::new("/opt/homebrew/bin/ffmpeg").exists() {
-        "/opt/homebrew/bin/ffmpeg"
-    } else {
-        "/usr/local/bin/ffmpeg"
-    };
-    #[cfg(not(target_os = "macos"))]
-    let bin = "ffmpeg";
+    let bin = ffmpeg();
     let speech = ext == "srt";
     let mut filters = vec![format!(
         "atrim=start={}:end={},asetpts=PTS-STARTPTS",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  ZoomIn,
   Brush,
   Crop,
   Eraser,
@@ -10,6 +11,7 @@ import {
   Scaling,
   ScanEye,
   Undo2,
+  Redo2,
   WandSparkles,
   Save,
   Focus,
@@ -23,7 +25,13 @@ import {
   LABELED_FIELD,
 } from "../../lib/constants/styles";
 import { imageModels, type ImageModel } from "../../lib/constants/canvas";
-import { cropArea, patchSize, sharpen, type XY } from "../../lib/utils/retouch";
+import {
+  cropArea,
+  patchBounds,
+  patchSize,
+  sharpen,
+  type XY,
+} from "../../lib/utils/retouch";
 import { renderImage } from "../../lib/queries/useCanvas";
 import type { Picture } from "../../lib/types/chat";
 import { surface } from "../canvas/Drawing";
@@ -41,6 +49,7 @@ async function generate(
   base: HTMLCanvasElement,
   selection: HTMLCanvasElement,
   prompt: string,
+  denoise = 0.87,
 ) {
   const status = await invoke<{ installed: ImageModel[]; ready: boolean }>(
     "canvas_status",
@@ -48,8 +57,12 @@ async function generate(
   const model = imageModels.find((m) => status.installed.includes(m.id));
   if (!status.ready || !model)
     throw Error("Install a Canvas image model to fill selected areas.");
-  const w = base.width,
-    h = base.height,
+  const { left, top, w, h } = patchBounds(
+      selection.getContext("2d")!.getImageData(0, 0, base.width, base.height)
+        .data,
+      base.width,
+      base.height,
+    ),
     size = patchSize(w, h);
   const image = surface(...size),
     mask = surface(...size);
@@ -57,14 +70,14 @@ async function generate(
     m = mask.getContext("2d")!;
   c.fillStyle = "#ccc";
   c.fillRect(0, 0, ...size);
-  c.drawImage(base, 0, 0, ...size);
+  c.drawImage(base, left, top, w, h, 0, 0, ...size);
   m.fillStyle = "black";
   m.fillRect(0, 0, ...size);
-  m.drawImage(selection, 0, 0, ...size);
+  m.drawImage(selection, left, top, w, h, 0, 0, ...size);
   const controls = {
     reference: png(image),
     mask: png(mask),
-    denoise: 0.87,
+    denoise,
     size,
   };
   const result = await renderImage(
@@ -85,11 +98,11 @@ async function generate(
     p = patch.getContext("2d")!;
   p.drawImage(await load(uri(result.png)), 0, 0, w, h);
   p.globalCompositeOperation = "destination-in";
-  p.drawImage(selection, 0, 0);
-  const out = surface(w, h),
+  p.drawImage(selection, -left, -top);
+  const out = surface(base.width, base.height),
     ctx = out.getContext("2d")!;
   ctx.drawImage(base, 0, 0);
-  ctx.drawImage(patch, 0, 0);
+  ctx.drawImage(patch, left, top);
   return out;
 }
 
@@ -100,7 +113,7 @@ export default function ImageEditor(props: Props) {
     return (
       <button
         className={BUTTON + " min-h-control text-ember"}
-        title="Crop, brush, replace, expand or sharpen a copy"
+        title="Crop, restore, replace, or keep a character in a new scene"
         onClick={() => toggle(true)}
       >
         <Brush size={16} /> Edit image
@@ -110,10 +123,13 @@ export default function ImageEditor(props: Props) {
 }
 
 function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
+  const [redo, remember] = useState<HTMLCanvasElement[]>([]);
   const [history, update] = useState<HTMLCanvasElement[]>([]);
   const [error, warn] = useState("");
   const [before, compare] = useState(false);
   const [tool, choose] = useState("Brush");
+  const [zoom, magnify] = useState(false);
+  const [strength, weight] = useState(0.48);
   const [radius, resize] = useState(16);
   const [marked, mark] = useState(false);
   const [text, set] = useState("");
@@ -128,6 +144,7 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
         if (!active) return;
         const layer = surface(img.naturalWidth, img.naturalHeight);
         layer.getContext("2d")!.drawImage(img, 0, 0);
+        remember([]);
         update([layer]);
       })
       .catch(() => {
@@ -146,10 +163,12 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
   useEffect(() => {
     if (!base) return;
     const layer = shown.current!;
+    layer.getContext("2d")!.clearRect(0, 0, base.width, base.height);
     layer.getContext("2d")!.drawImage(base, 0, 0);
     clear();
   }, [base]);
   function push(next: HTMLCanvasElement) {
+    remember([]);
     update((list) => [...list.slice(-4), next]);
     compare(false);
     warn("");
@@ -171,6 +190,36 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
         const next = surface(w, h);
         next.getContext("2d")!.drawImage(img, 0, 0, w, h);
         push(next);
+      } else if (op === "Restore" || op === "Reference" || op === "Keep") {
+        const mask = surface(w, h),
+          c = mask.getContext("2d")!;
+        if (op === "Restore" && marked) c.drawImage(overlay.current!, 0, 0);
+        else {
+          c.fillStyle = "white";
+          c.fillRect(0, 0, w, h);
+          if (op === "Keep") {
+            const selection = overlay.current!;
+            patchBounds(
+              selection.getContext("2d")!.getImageData(0, 0, w, h).data,
+              w,
+              h,
+            );
+            c.globalCompositeOperation = "destination-out";
+            c.drawImage(selection, 0, 0);
+          }
+        }
+        const restore = op === "Restore";
+        push(
+          await generate(
+            base!,
+            mask,
+            restore
+              ? "Restore fine detail, clean sharp edges, natural texture, faithful colors. " +
+                  (text.trim() || prompt)
+              : text.trim(),
+            restore ? 0.3 : strength,
+          ),
+        );
       } else if (op === "Expand") {
         const x = Math.ceil(w / 8),
           y = Math.ceil(h / 8),
@@ -192,11 +241,6 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
         push(await generate(ref, mask, text.trim() || prompt));
       } else {
         const selection = overlay.current!;
-        const pixels = selection
-          .getContext("2d")!
-          .getImageData(0, 0, w, h).data;
-        if (!pixels.some((v, i) => i % 4 === 3 && v > 0))
-          throw Error("Brush over an area first.");
         const request =
           op === "Remove"
             ? "Uninterrupted surrounding background, seamless natural texture, empty area, no objects"
@@ -281,6 +325,16 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
         </span>
         <div className="flex gap-1">
           <button
+            className={ICON + " aria-pressed:text-ember"}
+            title="Zoom in for precision"
+            aria-label="Zoom in for precision"
+            aria-pressed={zoom}
+            disabled={!base || busy || before}
+            onClick={() => magnify(!zoom)}
+          >
+            <ZoomIn size={18} />
+          </button>
+          <button
             className={ICON}
             title="Compare with original"
             aria-label="Compare with original"
@@ -296,12 +350,27 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
             aria-label="Undo last edit"
             disabled={history.length < 2 || busy}
             onClick={() => {
+              remember([...redo, base!]);
               update(history.slice(0, -1));
               compare(false);
               work.reset();
             }}
           >
             <Undo2 size={18} />
+          </button>
+          <button
+            className={ICON}
+            title="Redo last edit"
+            aria-label="Redo last edit"
+            disabled={!redo.length || busy}
+            onClick={() => {
+              update([...history, redo.at(-1)!]);
+              remember(redo.slice(0, -1));
+              compare(false);
+              work.reset();
+            }}
+          >
+            <Redo2 size={18} />
           </button>
           <button
             className={ICON}
@@ -323,29 +392,36 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
             className={
               before
                 ? "hidden"
-                : "relative w-fit max-w-full overflow-hidden rounded-lg bg-canvas"
+                : "max-h-96 max-w-full overflow-auto rounded-lg bg-canvas"
             }
           >
-            <canvas
-              width={base.width}
-              height={base.height}
-              className="block max-h-96 max-w-full"
-              ref={shown}
-            />
-            <canvas
-              className="absolute inset-0 h-full w-full cursor-crosshair touch-none opacity-65"
-              ref={overlay}
-              width={base.width}
-              height={base.height}
-              aria-label="Paint selection"
-              onPointerDown={(e) => move(e)}
-              onPointerMove={(e) => move(e)}
-              onPointerUp={(e) => move(e, true)}
-              onLostPointerCapture={() => {
-                if (drag.current && tool === "Crop") clear();
-                drag.current = null;
-              }}
-            />
+            <div
+              className={zoom ? "relative w-max" : "relative w-fit max-w-full"}
+            >
+              <canvas
+                width={base.width}
+                height={base.height}
+                className={
+                  zoom ? "block max-w-none" : "block max-h-96 max-w-full"
+                }
+                style={zoom ? { width: base.width * 2 } : undefined}
+                ref={shown}
+              />
+              <canvas
+                className="absolute inset-0 h-full w-full cursor-crosshair touch-none opacity-65"
+                ref={overlay}
+                width={base.width}
+                height={base.height}
+                aria-label="Paint selection"
+                onPointerDown={(e) => move(e)}
+                onPointerMove={(e) => move(e)}
+                onPointerUp={(e) => move(e, true)}
+                onLostPointerCapture={() => {
+                  if (drag.current && tool === "Crop") clear();
+                  drag.current = null;
+                }}
+              />
+            </div>
           </div>
           <fieldset className="min-w-0 space-y-2" disabled={busy || before}>
             <div className="flex flex-wrap items-center gap-1">
@@ -373,7 +449,7 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                 </button>
               ))}
               {tool !== "Crop" &&
-                [6, 16, 36].map((r, i) => (
+                [2, 6, 16, 36].map((r, i) => (
                   <button
                     key={r}
                     title={"Brush radius " + r + " px"}
@@ -386,7 +462,7 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                   >
                     <span
                       className="rounded-full bg-current"
-                      style={{ width: 6 + i * 6, height: 6 + i * 6 }}
+                      style={{ width: 4 + i * 5, height: 4 + i * 5 }}
                     />
                   </button>
                 ))}
@@ -415,7 +491,65 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                 onChange={(e) => set(e.target.value)}
               />
             </label>
+            <details>
+              <summary
+                className="cursor-pointer text-ember"
+                title="Use the current pixels as a reference for your description"
+              >
+                Character reference
+              </summary>
+              <div className="flex flex-wrap items-center gap-x-3">
+                {(
+                  [
+                    ["Strong", 0.3],
+                    ["Balanced", 0.48],
+                    ["Loose", 0.75],
+                  ] as const
+                ).map(([name, value]) => (
+                  <button
+                    key={name}
+                    className={
+                      BUTTON + " min-h-control aria-pressed:text-ember"
+                    }
+                    aria-label={name + " reference"}
+                    aria-pressed={strength === value}
+                    title={name + " resemblance to this image"}
+                    onClick={() => weight(value)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-3 text-ember">
+                <button
+                  className={BUTTON + " min-h-control"}
+                  disabled={!text.trim()}
+                  title="Redraw from this picture using your description above"
+                  onClick={() => work.mutate("Reference")}
+                >
+                  Use full image
+                </button>
+                <button
+                  className={BUTTON + " min-h-control"}
+                  disabled={!text.trim() || !marked}
+                  title="Brush over the subject to preserve those pixels and redraw the background"
+                  onClick={() => work.mutate("Keep")}
+                >
+                  Keep subject
+                </button>
+              </div>
+              <p className="text-muted">
+                Brush over the subject to keep it unchanged.
+              </p>
+            </details>
             <div className="flex flex-wrap gap-x-3 text-ember">
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Regenerate detail gently from your original or description"
+                onClick={() => work.mutate("Restore")}
+              >
+                Restore {marked ? "selection" : "image"}
+              </button>
               <button
                 className={BUTTON + " min-h-control"}
                 title="Generate the described detail inside the selection"

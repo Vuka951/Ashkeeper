@@ -62,6 +62,11 @@ test.beforeEach(async ({ page }) => {
               "Make something\nWhich medium?\nUse your best judgment": [
                 ["map", "A cave"],
               ],
+              "Make a three floor house map": [
+                ["designMap", "three floor house map"],
+              ],
+              "Extend this song": [["extendSong"]],
+              "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Open my workspace": [["open", "workspace"]],
@@ -416,6 +421,11 @@ test.beforeEach(async ({ page }) => {
                 ),
               );
               return;
+            case "song_tools":
+              return { extend: true, extract: false };
+            case "edit_take":
+              localStorage.setItem("editedTake", JSON.stringify(args));
+              return { ...args.request, id: Date.now(), seconds: 45 };
             case "song_ready":
               return true;
             case "sing":
@@ -5133,9 +5143,46 @@ for (const width of [580, 1440]) {
     await page.getByRole("button", { name: "Edit image", exact: true }).click();
     const art = page.getByRole("article").last();
     await checkFormControls(art);
+    await art.getByRole("button", { name: "Zoom in for precision" }).click();
+    await art.getByText("Character reference", { exact: true }).click();
+    await art.getByRole("button", { name: "Strong reference" }).click();
+    for (const text of ["Use full image", "Keep subject", "Restore image"])
+      await expect(art.getByText(text, { exact: true })).toBeVisible();
     await art.getByLabel("Replace with").focus();
     await checkFormControls(art);
     await expect(page.getByText("Review paused plan")).toHaveCount(0);
+  });
+  test("Chat floors and score at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    async function send(text: string) {
+      await input.fill(text);
+      await input.press("Enter");
+    }
+    await send("Make a three floor house map");
+    await page.getByText(/Manage floors/).click();
+    await expect(page.getByText("Add floor", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Export floors", { exact: true }),
+    ).toBeVisible();
+    await page.getByTitle("Preview floor 3").click();
+    await send("Make an adaptive score");
+    await page.getByRole("button", { name: "Danger", exact: true }).click();
+    await expect(
+      page
+        .getByRole("article")
+        .getByRole("button", { name: "Explore", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await send("Extend this song");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("editedTake")))
+      .toContain('"edit":"extend"');
+    await expect(page.getByLabel("Generated audio")).toHaveCount(3);
   });
   test("Chat media at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -5193,6 +5240,13 @@ for (const width of [580, 1440]) {
     await d.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByLabel("Generated audio").last()).toBeVisible();
     await expect(page.getByText(/Save lyrics SRT/)).toBeVisible();
+    const tools = page.getByText("Song tools", { exact: true }).last();
+    await tools.click();
+    const section = tools.locator("..");
+    await checkFormControls(section);
+    await section.getByLabel("Next lyrics").focus();
+    await checkFormControls(section);
+    await tools.click();
     await page.getByText("Trim and export", { exact: true }).last().click();
     await checkFormControls(d);
     await d.getByLabel("Output format").focus();

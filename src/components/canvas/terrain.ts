@@ -31,6 +31,7 @@ export const themes = [
   "Underwater cave",
   "Modern office",
   "Neon city",
+  "House",
 ];
 export const mapPrompt = (theme: string, layout: string) =>
   "Orthographic overhead tabletop battle map, roof cut away, " +
@@ -116,6 +117,7 @@ export function terrain(
     "Dwarven mine": [1.35, 0.93, 0.6],
     "Desert ruins": [1.5, 1.22, 0.82],
     Swamp: [0.68, 0.85, 0.58],
+    House: [1.08, 0.89, 0.65],
     Tavern: [1.14, 0.75, 0.49],
     "Castle interior": [0.9, 0.92, 1.09],
     "Pirate ship": [1.25, 0.87, 0.56],
@@ -213,6 +215,14 @@ export function terrain(
         const diff = (second - first) * size;
         value +=
           (shade * 84 + (diff < 1 ? -60 : diff < 2 ? 24 : 0)) * (f ? 0.23 : 1);
+      } else if (f && (theme === "House" || theme === "Tavern")) {
+        const row = Math.floor(Y / 11),
+          u = X + hash(row, 0, seed) * 94;
+        const seam = u % 94 < 1 || Y % 11 < 1;
+        value += seam
+          ? -42
+          : Math.sin(Y * 4 + noise(X, Y, 34) * 6) * 4 +
+            hash(Math.floor(u / 94), row, seed) * 23;
       } else {
         const row = Math.floor(Y / 24),
           u = (X + (tech ? 0 : (row % 2) * 20)) % 40,

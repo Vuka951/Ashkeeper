@@ -163,6 +163,7 @@ export default function CreativePlan({
                 reference?.()),
           scope === undefined && ephemeral,
           results,
+          chatId,
         );
         results.push(result);
         update([...results]);
@@ -420,11 +421,15 @@ export default function CreativePlan({
           >
             <legend className="font-medium text-ember">
               {i + 1} · {task.expert && task.expert + " · "}
-              {task.edit
-                ? task.imageId
-                  ? "Edit selected image"
-                  : "Edit last image"
-                : task.type}{" "}
+              {task.recording
+                ? task.recording.edit === "extend"
+                  ? "Extend recording · 15 s"
+                  : "Isolate " + task.recording.edit
+                : task.edit
+                  ? task.imageId
+                    ? "Edit selected image"
+                    : "Edit last image"
+                  : task.type}{" "}
               {completed[i]
                 ? "✓"
                 : run.isPending && i === current
@@ -452,147 +457,150 @@ export default function CreativePlan({
                 onChange={(e) => change(i, { prompt: e.target.value })}
               />
             </label>
-            {["sfx", "song", "music"].includes(task.type) && (
-              <>
-                <div className="flex gap-2">
-                  <label className="flex-1">
-                    Audio model
-                    <select
-                      className={LABELED_FIELD}
-                      value={task.type}
-                      onChange={(e) =>
-                        change(i, {
-                          type: e.target.value as Task["type"],
-                          seconds: Math.max(
-                            e.target.value === "song" ? 10 : 1,
-                            task.seconds,
-                          ),
-                        })
-                      }
-                    >
-                      <option value="sfx">Stable Audio · SFX</option>
-                      <option value="music">Stable Audio · Music</option>
-                      <option value="song">ACE-Step · Vocals</option>
-                    </select>
-                  </label>
-                  <label className="w-24">
-                    Seconds
-                    <input
-                      className={LABELED_FIELD}
-                      type="number"
-                      min={task.type === "song" ? 10 : 1}
-                      max={120}
-                      value={task.seconds || ""}
-                      onChange={(e) =>
-                        change(i, { seconds: Number(e.target.value) })
-                      }
-                    />
-                  </label>
-                </div>
-                <details>
-                  <summary className="cursor-pointer">
-                    Generation settings
-                  </summary>
-                  <label className="block">
-                    Audio seed
-                    <input
-                      className={LABELED_FIELD}
-                      type="number"
-                      placeholder="Random"
-                      min={0}
-                      max={2147483647}
-                      value={task.seed ?? ""}
-                      onChange={(e) =>
-                        change(i, {
-                          seed:
-                            e.target.value === ""
-                              ? undefined
-                              : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </label>
+            {!task.recording &&
+              ["sfx", "song", "music"].includes(task.type) && (
+                <>
+                  <div className="flex gap-2">
+                    <label className="flex-1">
+                      Audio model
+                      <select
+                        className={LABELED_FIELD}
+                        value={task.type}
+                        onChange={(e) =>
+                          change(i, {
+                            type: e.target.value as Task["type"],
+                            seconds: Math.max(
+                              e.target.value === "song" ? 10 : 1,
+                              task.seconds,
+                            ),
+                          })
+                        }
+                      >
+                        <option value="sfx">Stable Audio · SFX</option>
+                        <option value="music">Stable Audio · Music</option>
+                        <option value="song">ACE-Step · Vocals</option>
+                      </select>
+                    </label>
+                    <label className="w-24">
+                      Seconds
+                      <input
+                        className={LABELED_FIELD}
+                        type="number"
+                        min={task.type === "song" ? 10 : 1}
+                        max={120}
+                        value={task.seconds || ""}
+                        onChange={(e) =>
+                          change(i, { seconds: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <details>
+                    <summary className="cursor-pointer">
+                      Generation settings
+                    </summary>
+                    <label className="block">
+                      Audio seed
+                      <input
+                        className={LABELED_FIELD}
+                        type="number"
+                        placeholder="Random"
+                        min={0}
+                        max={2147483647}
+                        value={task.seed ?? ""}
+                        onChange={(e) =>
+                          change(i, {
+                            seed:
+                              e.target.value === ""
+                                ? undefined
+                                : Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    {task.type === "song" && (
+                      <>
+                        <label className="block">
+                          Tempo (BPM)
+                          <input
+                            className={LABELED_FIELD}
+                            type="number"
+                            min={40}
+                            max={240}
+                            value={task.tempo ?? 110}
+                            onChange={(e) =>
+                              change(i, { tempo: Number(e.target.value) })
+                            }
+                          />
+                        </label>
+                        <label className="block">
+                          Musical key
+                          <select
+                            className={LABELED_FIELD}
+                            value={task.key ?? "C major"}
+                            onChange={(e) => change(i, { key: e.target.value })}
+                          >
+                            {["major", "minor"].flatMap((mode) =>
+                              Array.from("CDEFGAB", (note) => (
+                                <option key={note + mode}>
+                                  {note + " " + mode}
+                                </option>
+                              )),
+                            )}
+                          </select>
+                        </label>
+                        <p>
+                          Include genre, instruments, mood and voice in your
+                          prompt. Use [Verse], [Chorus] and [Bridge] in lyrics.
+                        </p>
+                      </>
+                    )}
+                  </details>
                   {task.type === "song" && (
                     <>
                       <label className="block">
-                        Tempo (BPM)
-                        <input
+                        Lyrics
+                        <textarea
+                          maxLength={4000}
                           className={LABELED_FIELD}
-                          type="number"
-                          min={40}
-                          max={240}
-                          value={task.tempo ?? 110}
+                          value={task.lyrics ?? ""}
                           onChange={(e) =>
-                            change(i, { tempo: Number(e.target.value) })
+                            change(i, { lyrics: e.target.value })
                           }
                         />
                       </label>
-                      <label className="block">
-                        Musical key
-                        <select
-                          className={LABELED_FIELD}
-                          value={task.key ?? "C major"}
-                          onChange={(e) => change(i, { key: e.target.value })}
+                      <div className="flex gap-3">
+                        <label className="flex-1">
+                          Language code
+                          <input
+                            className={LABELED_FIELD}
+                            maxLength={2}
+                            value={task.language ?? "en"}
+                            onChange={(e) =>
+                              change(i, {
+                                language: e.target.value.toLowerCase(),
+                              })
+                            }
+                          />
+                        </label>
+                        <button
+                          className={
+                            BUTTON + " text-ember self-end min-h-control"
+                          }
+                          disabled={!model}
+                          onClick={() => draft.mutate(i)}
                         >
-                          {["major", "minor"].flatMap((mode) =>
-                            Array.from("CDEFGAB", (note) => (
-                              <option key={note + mode}>
-                                {note + " " + mode}
-                              </option>
-                            )),
-                          )}
-                        </select>
-                      </label>
-                      <p>
-                        Include genre, instruments, mood and voice in your
-                        prompt. Use [Verse], [Chorus] and [Bridge] in lyrics.
+                          Draft lyrics locally
+                        </button>
+                      </div>
+                      <p className="text-muted">
+                        Experimental singing. Try 30 seconds. Vocals and words
+                        may vary.
                       </p>
                     </>
                   )}
-                </details>
-                {task.type === "song" && (
-                  <>
-                    <label className="block">
-                      Lyrics
-                      <textarea
-                        maxLength={4000}
-                        className={LABELED_FIELD}
-                        value={task.lyrics ?? ""}
-                        onChange={(e) => change(i, { lyrics: e.target.value })}
-                      />
-                    </label>
-                    <div className="flex gap-3">
-                      <label className="flex-1">
-                        Language code
-                        <input
-                          className={LABELED_FIELD}
-                          maxLength={2}
-                          value={task.language ?? "en"}
-                          onChange={(e) =>
-                            change(i, {
-                              language: e.target.value.toLowerCase(),
-                            })
-                          }
-                        />
-                      </label>
-                      <button
-                        className={
-                          BUTTON + " text-ember self-end min-h-control"
-                        }
-                        disabled={!model}
-                        onClick={() => draft.mutate(i)}
-                      >
-                        Draft lyrics locally
-                      </button>
-                    </div>
-                    <p className="text-muted">
-                      Experimental singing. Try 30 seconds. Vocals and words may
-                      vary.
-                    </p>
-                  </>
-                )}
-              </>
-            )}
+                </>
+              )}
             {list.length > 1 && (
               <button
                 className={BUTTON}
