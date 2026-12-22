@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   addPoint,
+  spaceRooms,
   features,
   checkNetwork,
   validNetwork,
@@ -240,6 +241,9 @@ export default function Geometry({
           {checkNetwork(net).join(" ") ||
             "All points connected. No room overlaps detected."}
         </p>
+        <button className={ROW} onClick={() => change(spaceRooms(net))}>
+          Separate overlapping rooms
+        </button>
         <button className={ROW} onClick={() => design.mutate("export")}>
           Export editable map JSON
         </button>

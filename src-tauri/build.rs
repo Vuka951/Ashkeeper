@@ -9,6 +9,9 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("ash_ocr");
         println!("cargo:rustc-link-lib=framework=Vision");
+        for lib in ["CoreImage", "CoreGraphics", "CoreVideo"] {
+            println!("cargo:rustc-link-lib=framework={lib}");
+        }
         println!("cargo:rustc-link-lib=framework=Foundation");
     }
     tauri_build::build()

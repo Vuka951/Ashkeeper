@@ -135,6 +135,7 @@ fn main() {
             canvas::upscale,
             canvas::import_control,
             canvas::export_media,
+            vision::cutout,
             canvas::export_png,
             canvas::gallery::keep_map,
             canvas::gallery::canvas_history,

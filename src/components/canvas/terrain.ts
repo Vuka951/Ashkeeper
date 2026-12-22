@@ -22,6 +22,15 @@ export const themes = [
   "Castle interior",
   "Tavern",
   "Spaceship",
+  "Pirate ship",
+  "Crypt",
+  "Village",
+  "Sewer",
+  "Temple",
+  "Snow pass",
+  "Underwater cave",
+  "Modern office",
+  "Neon city",
 ];
 export const mapPrompt = (theme: string, layout: string) =>
   "Orthographic overhead tabletop battle map, roof cut away, " +
@@ -89,6 +98,7 @@ export function terrain(
   seed: number,
   grid: number,
   locked = false,
+  layers?: import("../../lib/utils/maps").MapRecipe,
 ) {
   const w = map.width,
     h = map.height,
@@ -108,6 +118,15 @@ export function terrain(
     Swamp: [0.68, 0.85, 0.58],
     Tavern: [1.14, 0.75, 0.49],
     "Castle interior": [0.9, 0.92, 1.09],
+    "Pirate ship": [1.25, 0.87, 0.56],
+    Crypt: [0.69, 0.8, 0.81],
+    Village: [1, 1.08, 0.78],
+    Sewer: [0.58, 0.83, 0.68],
+    Temple: [1.29, 1.13, 0.85],
+    "Snow pass": [1.2, 1.47, 1.8],
+    "Underwater cave": [0.48, 1.08, 1.45],
+    "Modern office": [1, 1, 1.12],
+    "Neon city": [1.24, 0.63, 1.67],
     Spaceship: [0.73, 1, 1.3],
   };
   const tint = palette[theme] ?? [1, 1, 1];
@@ -226,7 +245,11 @@ export function terrain(
             : [37, 47, 58];
       for (let j = 0; j < 3; j++)
         p[4 * i + j] = (base[j] + value) * shade * tint[j] + 5;
-      p[i * 4 + 3] = 255;
+      p[i * 4 + 3] = (
+        f ? layers?.hideFloor : rim ? layers?.hideWalls : layers?.hideTerrain
+      )
+        ? 0
+        : 255;
       if (
         f &&
         r < 1 &&
@@ -242,27 +265,28 @@ export function terrain(
     }
   c.putImageData(d, 0, 0);
   c.globalCompositeOperation = "lighter";
-  for (const [x, y] of lamps) {
-    const g = c.createRadialGradient(x, y, 0, x, y, 72 * s);
-    for (const [t, col] of [
-      [0, "#fff9c1"],
-      [0.045, "#ffd96c"],
-      [0.12, "#bc5817"],
-      [0.38, "#582705"],
-      [1, "#000000"],
-    ] as const)
-      g.addColorStop(
-        t,
-        tech
-          ? col
-              .replace("ffd96c", "80ffff")
-              .replace("bc5817", "165498")
-              .replace("582705", "052541")
-          : col,
-      );
-    c.fillStyle = g;
-    c.fillRect(x - 72 * s, y - 72 * s, 144 * s, 144 * s);
-  }
+  if (!layers?.hideLighting)
+    for (const [x, y] of lamps) {
+      const g = c.createRadialGradient(x, y, 0, x, y, 72 * s);
+      for (const [t, col] of [
+        [0, "#fff9c1"],
+        [0.045, "#ffd96c"],
+        [0.12, "#bc5817"],
+        [0.38, "#582705"],
+        [1, "#000000"],
+      ] as const)
+        g.addColorStop(
+          t,
+          tech
+            ? col
+                .replace("ffd96c", "80ffff")
+                .replace("bc5817", "165498")
+                .replace("582705", "052541")
+            : col,
+        );
+      c.fillStyle = g;
+      c.fillRect(x - 72 * s, y - 72 * s, 144 * s, 144 * s);
+    }
   c.globalCompositeOperation = "source-over";
   if (grid) {
     c.fillStyle = "#ffffff36";

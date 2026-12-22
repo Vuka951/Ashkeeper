@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { terrain } from "./terrain";
 import BattleMap from "./BattleMap";
 import Restore from "../shared/Restore";
@@ -117,6 +118,14 @@ export default function Paint({
     [tool, choose] = useState(tools[0]),
     [size, resize] = useState(24),
     [strength, change] = useState(a.reference?.denoise ?? 0.65);
+  const [isolating, isolate] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [error, fail] = useState(""),
     [busy, wait] = useState(true);
   const [past, history] = useState<Step[]>([]),
@@ -1326,6 +1335,35 @@ export default function Paint({
               options={["Original", "Warm", "Cool", "Mono", "Vivid"]}
               onChange={(tone) => property({ tone })}
             />
+            {navigator.userAgent.includes("Mac") && (
+              <button
+                className={ROW}
+                disabled={isolating}
+                onClick={async () => {
+                  const layer = current();
+                  isolate(true);
+                  fail("");
+                  try {
+                    const png = await invoke<string>("cutout", {
+                      image: layer.toDataURL().split(",")[1],
+                    });
+                    const image = await picture(uri(png));
+                    if (!mounted.current) return;
+                    const cut = surface(w, h);
+                    cut.getContext("2d")!.drawImage(image, 0, 0, w, h);
+                    pushLayer(cut, "Isolated subject");
+                  } catch (e) {
+                    fail(String(e));
+                  } finally {
+                    isolate(false);
+                  }
+                }}
+              >
+                {isolating
+                  ? "Finding foreground…"
+                  : "Isolate subject on new layer · macOS 14+"}
+              </button>
+            )}
             <button
               className={ROW}
               onClick={() => {

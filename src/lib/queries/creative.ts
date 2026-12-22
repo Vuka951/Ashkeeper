@@ -6,6 +6,13 @@ import { reply } from "./desktop";
 import { renderImage, type Scene } from "./useCanvas";
 import { renderTake, type RecordTake } from "./useStudio";
 import { type Task } from "../utils/plan";
+import {
+  spaceRooms,
+  features,
+  validNetwork,
+  checkNetwork,
+  type MapRecipe,
+} from "../utils/maps";
 import { mapRequest } from "../utils/actions";
 import type { Message } from "../types/chat";
 import { type Project } from "./projects";
@@ -31,6 +38,27 @@ export async function write(
   });
   if (!result || !text.trim()) throw Error("No text returned.");
   return text.trim();
+}
+export async function designLayout(
+  model: string | undefined,
+  prompt: string,
+  map: MapRecipe,
+) {
+  const raw = await write(
+    model,
+    'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
+      features.join(", ") +
+      ".",
+    prompt,
+  );
+  const parsed = JSON.parse(
+    raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1),
+  );
+  if (!validNetwork(parsed)) throw Error("Invalid map geometry.");
+  const network = spaceRooms(parsed);
+  if (checkNetwork(network).some((p) => p.includes("unreachable")))
+    throw Error("Map has unreachable points.");
+  return { ...map, network, design: false, layout: "Connected" };
 }
 export async function runTask(
   t: Task,
@@ -101,7 +129,8 @@ export async function runTask(
       ),
     };
   if (t.type === "map") {
-    const map = mapRequest(prompt);
+    const basic = mapRequest(prompt);
+    const map = t.design ? await designLayout(model, prompt, basic) : basic;
     if (map?.kind !== "map")
       throw Error(
         "Describe the terrain and shape, for example Generate a cave map with two T junctions and a room.",

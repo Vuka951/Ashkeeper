@@ -16,6 +16,7 @@ import { useMutation } from "@tanstack/react-query";
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
+import { designLayout } from "./lib/queries/creative";
 import { cinders, specialists } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
@@ -409,6 +410,15 @@ export default function App() {
             String(e).slice(0, 180) +
             " Correct it or ask one clarification.";
           continue;
+        }
+        if (choice?.kind === "map" && choice.design) {
+          const basic = choice;
+          try {
+            choice = await designLayout(planner.id, chat.text, basic);
+          } catch {
+            choice = basic;
+          }
+          if (id !== routeId.current || stamp !== latest.current) return;
         }
         ask(undefined);
         dispatch(choice, custom);

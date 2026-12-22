@@ -31,7 +31,9 @@ export function renderMap(
       if (!u || !v || (mode === "player" && (u.secret || v.secret))) continue;
       c.beginPath();
       c.moveTo(u.x, u.y);
-      c.lineTo(v.x, v.y);
+      if (m.curved)
+        c.bezierCurveTo((u.x + v.x) / 2, u.y, (u.x + v.x) / 2, v.y, v.x, v.y);
+      else c.lineTo(v.x, v.y);
       c.stroke();
     }
     for (const n of nodes)
@@ -56,6 +58,7 @@ export function renderMap(
     m.seed ?? 1,
     m.grid ? (m.columns ?? 16) : 0,
     m.lock ?? !!network,
+    m,
   );
   const c = out.getContext("2d")!;
   if (mode === "transparent") {
@@ -69,7 +72,7 @@ export function renderMap(
   const target = network
     ? network.nodes.findLast((n) => !!n.radius && !n.secret)
     : undefined;
-  if (m.lake) {
+  if (m.lake && !m.hideWater) {
     c.fillStyle = "#147babcc";
     c.strokeStyle = "#89eaff";
     c.lineWidth = 0.25;
@@ -102,12 +105,23 @@ export function renderMap(
     }
     c.shadowBlur = 0;
   }
-  if (network && !m.hideObjects) {
+  if (network) {
     for (const n of network.nodes) {
       if (
         (n.secret && mode === "player") ||
         !n.feature ||
         n.feature === "Plain"
+      )
+        continue;
+      if (
+        (n.feature === "Water"
+          ? m.hideWater
+          : ["Torch", "Crystal"].includes(n.feature)
+            ? m.hideLighting
+            : ["Trap", "Key", "Chest", "Fog", "Pit"].includes(n.feature)
+              ? m.hideGameplay
+              : m.hideObjects) ||
+        (mode === "player" && n.feature === "Trap")
       )
         continue;
       c.save();
@@ -133,11 +147,39 @@ export function renderMap(
             c.fillRect(-1, -0.8, 2, 1.6);
           }
           break;
+        case "Trap":
+        case "Key":
+        case "Altar":
+        case "Rubble":
+        case "Ladder":
+        case "Pillar": {
+          c.fillStyle = "#fbdb90";
+          c.font = "bold 5px sans-serif";
+          c.textAlign = "center";
+          const symbol = {
+            Trap: "⚠",
+            Key: "⚿",
+            Altar: "▲",
+            Rubble: "∴",
+            Ladder: "≡",
+            Pillar: "◉",
+          }[n.feature];
+          c.strokeText(symbol, 0, 1.5);
+          c.fillText(symbol, 0, 1.5);
+          break;
+        }
+        case "Crystal":
         case "Torch": {
           const g = c.createRadialGradient(0, 0, 0.2, 0, 0, 10);
           g.addColorStop(0, "#fff9b0");
-          g.addColorStop(0.24, "#ff9b36bb");
-          g.addColorStop(1, "#e4781200");
+          g.addColorStop(
+            0.24,
+            n.feature === "Crystal" ? "#4eeaffcc" : "#ff9b36bb",
+          );
+          g.addColorStop(
+            1,
+            n.feature === "Crystal" ? "#1278e400" : "#e4781200",
+          );
           c.fillStyle = g;
           c.fillRect(-10, -10, 20, 20);
           break;

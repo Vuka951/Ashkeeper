@@ -22,7 +22,7 @@
               "assistant",
               "project",
               "text",
-              "map",
+              "map","designMap",
               "editMap",
               "image",
               "editImage",

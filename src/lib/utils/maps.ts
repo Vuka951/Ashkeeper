@@ -24,7 +24,15 @@ export type MapRecipe = {
   lock?: boolean;
   floor?: number;
   hideObjects?: boolean;
+  design?: boolean;
   hideLabels?: boolean;
+  hideTerrain?: boolean;
+  hideWalls?: boolean;
+  hideFloor?: boolean;
+  hideWater?: boolean;
+  hideLighting?: boolean;
+  hideGameplay?: boolean;
+  curved?: boolean;
 };
 const words = [
   "zero",
@@ -202,7 +210,10 @@ function editOne(text: string, previous: MapRecipe[]) {
       "T " + (net.nodes.filter((n) => /^T /.test(n.label)).length + 1);
     return { ...m, network: net };
   }
-  if (/narrow|wider/.test(q)) m.width = /narrow/.test(q) ? 12 : 26;
+  if (/torches/.test(q) && /crystal/.test(q) && m.network) {
+    for (const node of m.network.nodes)
+      if (node.feature === "Torch") node.feature = "Crystal";
+  } else if (/narrow|wider/.test(q)) m.width = /narrow/.test(q) ? 12 : 26;
   else if (/mushroom/.test(q)) m.mushrooms = !q.includes("remove");
   else if (/lake|water/.test(q)) m.lake = !q.includes("remove");
   else if (/mine|forest|facility|dungeon|basalt|ice cave|lava/.test(q))
@@ -277,7 +288,7 @@ function editOne(text: string, previous: MapRecipe[]) {
         radius: 8,
         secret: q.includes("secret"),
       });
-      links.push([from, from + 1]);
+      links.push([from, nodes.length - 1]);
     } else return;
   } else return;
   return m;
@@ -293,8 +304,37 @@ export const features = [
   "Chest",
   "Water",
   "Fog",
+  "Crystal",
+  "Trap",
+  "Key",
+  "Altar",
+  "Rubble",
+  "Ladder",
+  "Pillar",
 ] as const;
 export type Feature = (typeof features)[number];
+export function spaceRooms(net: Network) {
+  const next = structuredClone(net);
+  const rooms = next.nodes.filter((n) => n.radius);
+  for (let pass = 0; pass < 20; pass++)
+    for (const [i, n] of rooms.entries())
+      for (const other of rooms.slice(0, i)) {
+        if ((n.level ?? 0) !== (other.level ?? 0)) continue;
+        const x = n.x - other.x,
+          y = n.y - other.y,
+          d = Math.hypot(x, y),
+          gap = n.radius! + other.radius! + 1 - d;
+        if (gap <= 0) continue;
+        for (const [j, point] of [n, other].entries()) {
+          const amount = gap * (j ? -0.5 : 0.5);
+          const clamp = (v: number) =>
+            Math.max(point.radius!, Math.min(100 - point.radius!, v));
+          point.x = clamp(point.x + (d ? x / d : 1) * amount);
+          point.y = clamp(point.y + (d ? y / d : 0) * amount);
+        }
+      }
+  return next;
+}
 export function checkNetwork(net: Network) {
   const problems = new Set<string>();
   const { nodes, links } = net;
@@ -305,7 +345,9 @@ export function checkNetwork(net: Network) {
       n.feature === "Stairs" &&
       !links.some(
         ([a, b]) =>
-          (i === a || i === b) && nodes[i === a ? b : a]?.level !== n.level,
+          (i === a || i === b) &&
+          (nodes[i === a ? b : a]?.level ?? 0) !== (n.level ?? 0) &&
+          nodes[i === a ? b : a]?.feature === "Stairs",
       )
     )
       problems.add(n.label + " has no stairs destination.");

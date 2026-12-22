@@ -138,19 +138,37 @@ export function mapRequest(q: string): MapRecipe {
     network,
     lake: wants("lake"),
     mushrooms: wants("mushroom"),
-    theme: /lava/i.test(q)
-      ? "Lava cavern"
-      : /ice cave/i.test(q)
-        ? "Ice cave"
-        : /mine/i.test(q)
-          ? "Dwarven mine"
-          : /forest|wood/i.test(q)
-            ? "Forest trail"
-            : /sci[- ]?fi|facility/i.test(q)
-              ? "Research facility"
-              : /dungeon|stone/i.test(q)
-                ? "Stone dungeon"
-                : "Basalt cave",
+    curved: /curved|winding/i.test(q),
+    theme:
+      [
+        ["spaceship", "Spaceship"],
+        ["pirate ship", "Pirate ship"],
+        ["castle", "Castle interior"],
+        ["tavern|inn\\b", "Tavern"],
+        ["sewer", "Sewer"],
+        ["village|town", "Village"],
+        ["swamp", "Swamp"],
+        ["desert", "Desert ruins"],
+        ["snow", "Snow pass"],
+        ["temple", "Temple"],
+        ["catacomb|crypt", "Crypt"],
+        ["underwater", "Underwater cave"],
+        ["office|modern", "Modern office"],
+        ["neon|cyberpunk", "Neon city"],
+      ].find(([pattern]) => new RegExp(pattern, "i").test(q))?.[1] ??
+      (/lava/i.test(q)
+        ? "Lava cavern"
+        : /ice cave/i.test(q)
+          ? "Ice cave"
+          : /mine/i.test(q)
+            ? "Dwarven mine"
+            : /forest|wood/i.test(q)
+              ? "Forest trail"
+              : /sci[- ]?fi|facility/i.test(q)
+                ? "Research facility"
+                : /dungeon|stone/i.test(q)
+                  ? "Stone dungeon"
+                  : "Basalt cave"),
     layout: network
       ? "Connected"
       : /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(

@@ -157,3 +157,41 @@ pub async fn extract_text(image: String) -> Result<String, String> {
         Err("OCR requires Tesseract with English language data on this computer.".into())
     }
 }
+
+#[tauri::command]
+pub async fn cutout(image: String) -> Result<String, String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = image;
+        Err("Foreground extraction requires macOS 14 or newer.".into())
+    }
+    #[cfg(target_os = "macos")]
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        tokio::task::spawn_blocking(move || {
+            let bytes = decode(&image)?;
+            extern "C" {
+                fn ash_cutout(bytes: *const u8, len: usize) -> *mut std::ffi::c_char;
+                fn free(ptr: *mut std::ffi::c_void);
+            }
+            // Vision copies the PNG and returns a strdup-owned base64 string.
+            unsafe {
+                let ptr = ash_cutout(bytes.as_ptr(), bytes.len());
+                if ptr.is_null() {
+                    return Err(
+                        "No foreground detected. Choose a clear subject on macOS 14 or later."
+                            .into(),
+                    );
+                }
+                let png = std::ffi::CStr::from_ptr(ptr).to_string_lossy().into_owned();
+                free(ptr.cast());
+                Ok(png)
+            }
+        }),
+    )
+    .await
+    .map_err(|_| {
+        "Foreground extraction timed out. Try again after macOS finishes preparing Vision."
+    })?
+    .map_err(|e| e.to_string())?
+}

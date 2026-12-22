@@ -1,0 +1,175 @@
+import { floorNetwork, type MapRecipe } from "./maps";
+
+// Trace the player mask in grid units. Merge collinear runs to keep wall counts down.
+export function battlemap(
+  m: MapRecipe,
+  image: string,
+  side: number,
+  mask: Uint8ClampedArray,
+  size: number,
+) {
+  const columns = m.columns || 16;
+  const walls = [];
+  for (const vertical of [false, true]) {
+    const floor = (x: number, y: number) =>
+      mask[4 * (vertical ? x * size + y : y * size + x)] > 127;
+    const point = (x: number, y: number) => ({
+      x: ((vertical ? y : x) * columns) / size,
+      y: ((vertical ? x : y) * columns) / size,
+    });
+    for (let y = 1; y < size; y++) {
+      let start = -1;
+      for (let x = 0; x <= size; x++) {
+        const wall = x < size && floor(x, y - 1) !== floor(x, y);
+        if (wall && start < 0) start = x;
+        if (!wall && start >= 0) {
+          walls.push([point(start, y), point(x, y)]);
+          start = -1;
+        }
+      }
+    }
+  }
+  const nodes =
+    m.network && m.layout === "Connected"
+      ? floorNetwork(m.network, m.floor ?? 0).nodes.filter((n) => !n.secret)
+      : [];
+  const pos = (n: { x: number; y: number }) => ({
+    x: (n.x * columns) / 100,
+    y: (n.y * columns) / 100,
+  });
+  const portals = nodes
+    .filter(
+      (n) =>
+        (!m.hideObjects && n.feature?.endsWith("Door")) ||
+        (!m.hideObjects && n.feature === "Locked door"),
+    )
+    .map((n) => {
+      const position = pos(n),
+        h = columns * 0.03;
+      return {
+        position,
+        bounds: [
+          { x: position.x, y: position.y - h },
+          { x: position.x, y: position.y + h },
+        ],
+        rotation: 0,
+        closed: true,
+        freestanding: true,
+      };
+    });
+  const lights = nodes
+    .filter((n) => !m.hideLighting && n.feature === "Torch")
+    .map((n) => ({
+      position: pos(n),
+      range: columns / 10,
+      intensity: 1,
+      color: "ffffc078",
+      shadows: true,
+    }));
+  return {
+    format: 0.2,
+    resolution: {
+      map_origin: { x: 0, y: 0 },
+      map_size: { x: columns, y: columns },
+      pixels_per_grid: side / columns,
+    },
+    line_of_sight: walls,
+    objects_line_of_sight: [],
+    portals,
+    lights,
+    environment: { baked_lighting: true, ambient_light: "ffffffff" },
+    image,
+  };
+}
+
+// A single embedded JPEG shared by all tiles. PDF offsets are byte positions.
+export function printMap(
+  data: string,
+  side: number,
+  large: boolean,
+  tiles: number,
+) {
+  const jpeg = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const width = large ? 842 : 595,
+    height = large ? 1191 : 842,
+    edge = width - 48;
+  const parts: BlobPart[] = [],
+    offsets = [0];
+  let length = 0;
+  function add(part: string | Uint8Array<ArrayBuffer>) {
+    parts.push(part);
+    length += part.length;
+  }
+  function obj(content: string) {
+    offsets.push(length);
+    add(offsets.length - 1 + " 0 obj\n" + content);
+  }
+  add("%PDF-1.4\n");
+  obj("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  const ids = Array.from({ length: tiles ** 2 }, (_, i) => 4 + 2 * i);
+  obj(
+    "<< /Type /Pages /Count " +
+      ids.length +
+      " /Kids [" +
+      ids.map((i) => i + " 0 R").join(" ") +
+      "] >>\nendobj\n",
+  );
+  obj(
+    "<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width " +
+      side +
+      " /Height " +
+      side +
+      " /Filter /DCTDecode /Length " +
+      jpeg.length +
+      " >>\nstream\n",
+  );
+  add(jpeg);
+  add("\nendstream\nendobj\n");
+  ids.forEach((id, i) => {
+    const x = 24 - edge * (i % tiles),
+      y = height - 24 - edge * (tiles - Math.floor(i / tiles));
+    const stream = [
+      24,
+      height - 24 - edge,
+      edge,
+      edge,
+      "re W n",
+      tiles * edge,
+      0,
+      0,
+      tiles * edge,
+      x,
+      y,
+      "cm /Map Do\n",
+    ].join(" ");
+    obj(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " +
+        width +
+        " " +
+        height +
+        "] /Resources << /XObject << /Map 3 0 R >> >> /Contents " +
+        (id + 1) +
+        " 0 R >>\nendobj\n",
+    );
+    obj(
+      "<< /Length " +
+        stream.length +
+        " >>\nstream\n" +
+        stream +
+        "endstream\nendobj\n",
+    );
+  });
+  const start = length;
+  add("xref\n0 " + offsets.length + "\n0000000000 65535 f \n");
+  offsets
+    .slice(1)
+    .forEach((n) => add(String(n).padStart(10, "0") + " 00000 n \n"));
+  add(
+    "trailer\n<< /Size " +
+      offsets.length +
+      " /Root 1 0 R >>\nstartxref\n" +
+      start +
+      "\n%%EOF\n",
+  );
+  return new Blob(parts, { type: "application/pdf" });
+}

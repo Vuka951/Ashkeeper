@@ -303,3 +303,36 @@ test("Plans carry an older source, and navigation after generation", () => {
     ),
   ).toMatchObject({ kind: "plan", tasks: [{ imageId: "a", after: "canvas" }] });
 });
+import { spaceRooms } from "../src/lib/utils/maps";
+import { battlemap, printMap } from "../src/lib/utils/mapPack";
+test("New rooms link to the new node even when the target is earlier", () => {
+  const m = mapRequest("two T junctions and a chamber");
+  const net = editMap("Add a room east of the first junction", [m])!.network!;
+  expect(net.links.at(-1)).toEqual([1, net.nodes.length - 1]);
+  const spaced = spaceRooms({
+    nodes: [
+      { label: "a", x: 50, y: 50, radius: 8 },
+      { label: "b", x: 50, y: 50, radius: 8 },
+    ],
+    links: [[0, 1]],
+  });
+  expect(checkNetwork(spaced)).toEqual([]);
+});
+test("Tabletop metadata excludes hidden doors and lights, PDF has four valid tiles", async () => {
+  const recipe = mapRequest("two T junctions and a chamber");
+  const nodes = recipe.network!.nodes;
+  nodes[0].feature = "Torch";
+  nodes[1].feature = "Door";
+  nodes[1].secret = true;
+  const pixels = new Uint8ClampedArray(36);
+  pixels[16] = 255;
+  const pack = battlemap(recipe, "test", 768, pixels, 3);
+  expect(pack.portals).toHaveLength(0);
+  expect(pack.lights).toHaveLength(1);
+  expect(pack.line_of_sight).toHaveLength(4);
+  const pdf = await printMap("dGVzdA==", 768, false, 2).text();
+  expect(pdf).toContain("/Count 4");
+  expect(
+    pdf.slice(Number(pdf.split("startxref\n")[1].split("\n")[0]), -1),
+  ).toMatch(/^xref/);
+});

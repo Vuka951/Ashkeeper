@@ -1,3 +1,6 @@
+import { battlemap, printMap } from "../../lib/utils/mapPack";
+import { floorNetwork } from "../../lib/utils/maps";
+import { exportFile } from "../../lib/utils/export";
 import { writeWork } from "../../lib/queries/work";
 import Geometry from "./Geometry";
 import { renderMap } from "../canvas/mapRender";
@@ -123,6 +126,82 @@ export default function MapAction({
       return "Saved to Canvas favourites";
     },
   });
+  const output = useMutation({
+    mutationFn: async (kind: string) => {
+      const player = {
+        ...recipe,
+        network: network
+          ? {
+              nodes: network.nodes,
+              links: network.links.filter(
+                ([a, b]) =>
+                  !network.nodes[a].secret && !network.nodes[b].secret,
+              ),
+            }
+          : undefined,
+      };
+      if (kind === "legend") {
+        const points = network
+          ? floorNetwork(network, recipe.floor ?? 0).nodes
+          : [];
+        return exportFile(
+          "txt",
+          [
+            theme + " · GM legend · Floor " + ((recipe.floor ?? 0) + 1),
+            ...points.map(
+              (p, i) =>
+                i +
+                1 +
+                ". " +
+                p.label +
+                " · " +
+                (p.feature ?? "Plain") +
+                (p.secret ? " · Secret" : "") +
+                " (" +
+                p.x.toFixed(1) +
+                ", " +
+                p.y.toFixed(1) +
+                ")",
+            ),
+          ].join("\n"),
+        );
+      }
+      if (kind === "vtt") {
+        const size = 160,
+          columns = grid || 16,
+          res = Math.ceil(side / columns) * columns;
+        const plain = {
+          ...player,
+          grid: false,
+          lock: true,
+          network: player.network && {
+            ...player.network,
+            nodes: player.network.nodes.map((n) =>
+              n.secret ? { ...n, radius: undefined } : n,
+            ),
+          },
+        };
+        const mask = renderMap(plain, "mask", size)
+          .getContext("2d")!
+          .getImageData(0, 0, size, size);
+        const image = renderMap(plain, "player", res).toDataURL().split(",")[1];
+        return exportFile(
+          "dd2vtt",
+          JSON.stringify(battlemap(plain, image, res, mask.data, size)),
+        );
+      }
+      const page = renderMap(recipe, view === "GM" ? "gm" : "player", side);
+      return exportFile(
+        "pdf",
+        printMap(
+          page.toDataURL("image/jpeg", 0.96).split(",")[1],
+          side,
+          kind === "A3",
+          kind === "tiles" ? 2 : 1,
+        ),
+      );
+    },
+  });
   const kept = saved === signature;
   return (
     <Sheet
@@ -135,6 +214,12 @@ export default function MapAction({
     >
       <div className="grid grid-cols-[minmax(0,1fr)_12rem] gap-4 text-sm">
         <div>
+          {initial.design && (
+            <p role="status">
+              The local model did not return a valid layout. Review this basic
+              draft before saving.
+            </p>
+          )}
           <img
             className="w-full rounded-lg"
             alt={theme + " · " + layout}
@@ -299,6 +384,71 @@ export default function MapAction({
               Done
             </button>
           </div>
+          <details className="space-y-2">
+            <summary className="cursor-pointer">Map layers and paths</summary>
+            {(
+              [
+                "hideTerrain",
+                "hideFloor",
+                "hideWalls",
+                "hideWater",
+                "hideObjects",
+                "hideLighting",
+                "hideGameplay",
+                "hideLabels",
+                "curved",
+              ] as const
+            ).map((k, i) => (
+              <button
+                key={k}
+                className={BUTTON + " block"}
+                aria-pressed={!!recipe[k]}
+                onClick={() => adjust({ ...layers, [k]: !recipe[k] })}
+              >
+                {
+                  [
+                    "Hide terrain",
+                    "Hide floor",
+                    "Hide walls",
+                    "Hide water",
+                    "Hide objects",
+                    "Hide lighting",
+                    "Hide gameplay",
+                    "Hide GM labels",
+                    "Curve paths",
+                  ][i]
+                }{" "}
+                · {recipe[k] ? "On" : "Off"}
+              </button>
+            ))}
+          </details>
+          <details className="space-y-2">
+            <summary className="cursor-pointer">Print and tabletop</summary>
+            <p>
+              Print {view === "GM" ? "GM" : "player"} view. Universal VTT uses
+              the player layout with approximate walls. Check doors before play.
+            </p>
+            {["A4", "A3", "tiles", "vtt", "legend"].map((kind, i) => (
+              <button
+                key={kind}
+                className={BUTTON + " block"}
+                disabled={output.isPending}
+                onClick={() => output.mutate(kind)}
+              >
+                {
+                  [
+                    "A4 PDF",
+                    "A3 PDF",
+                    "Four A4 tiles",
+                    "Universal VTT",
+                    "GM legend",
+                  ][i]
+                }
+              </button>
+            ))}
+            {output.error && <p role="alert">{String(output.error)}</p>}
+            {output.data && <p>Exported</p>}
+          </details>
           <Choice
             label="Export layer"
             value={view}

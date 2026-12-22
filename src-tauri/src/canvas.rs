@@ -642,7 +642,7 @@ pub async fn export_media(
 ) -> Result<bool, String> {
     if !matches!(
         kind.as_str(),
-        "png" | "jpeg" | "webp" | "wav" | "srt" | "aiff" | "json" | "txt" | "md"
+        "png" | "jpeg" | "webp" | "wav" | "srt" | "aiff" | "json" | "dd2vtt" | "pdf" | "txt" | "md"
     ) || data.len() > 100_000_000
     {
         return Err("Unsupported export or file too large.".into());
