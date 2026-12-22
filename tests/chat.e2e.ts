@@ -46,7 +46,16 @@ test.beforeEach(async ({ page }) => {
           },
         ) => {
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
-          sessionStorage.setItem("ipc", JSON.stringify([...calls, cmd]));
+          const pendingRead =
+            cmd === "workspace_record" &&
+            "kind" in args &&
+            args.kind === "pending-plan" &&
+            "data" in args &&
+            args.data === null;
+          sessionStorage.setItem(
+            "ipc",
+            JSON.stringify([...calls, pendingRead ? "read_pending_plan" : cmd]),
+          );
           switch (cmd) {
             case "workspace_record": {
               const { scope, kind, data } = args as unknown as {
@@ -1247,6 +1256,7 @@ test("file requests are chat messages and only selected attachments supply conte
       (c) =>
         ![
           "reply",
+          "read_pending_plan",
           "save_chat",
           "load_projects",
           "memories",

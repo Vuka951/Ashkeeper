@@ -117,3 +117,13 @@ test("Assistant notes are excluded from other and general prompts", () => {
   expect(forAssistant(note, "composer")).toBe(true);
   expect(forAssistant({ ...note, tag: "Style" })).toBe(true);
 });
+
+test("File locations do not trigger media history", () => {
+  for (const q of [
+    "Find all images on the desktop",
+    "Show music in my Downloads folder",
+    "List images in /Users/example",
+  ])
+    expect(chatAction(q)).toBeUndefined();
+  expect(chatAction("Find my favourite music")?.kind).toBe("search");
+});

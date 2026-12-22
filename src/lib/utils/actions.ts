@@ -38,6 +38,9 @@ export function chatAction(text: string): ChatAction | undefined {
     return workspaceSearch();
   if (
     /^(?:find|show|search|list|look up)\b/i.test(q) &&
+    !/\b(?:desktop|downloads|finder|hard drive|file system|filesystem|folders?|directories|directory|external drive|my computer|my mac)\b|(?:^|\s)(?:~?\/|[A-Za-z]:[\\/])/i.test(
+      q,
+    ) &&
     /\b(?:maps?|artwork|images?|pictures?|music|audio|tracks?|sounds?|recordings?|favo[u]?rites?|canvas|studio)\b/i.test(
       q,
     )
