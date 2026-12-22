@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { reply } from "../../lib/queries/desktop";
+import { instructions, routingInput, decide } from "../../lib/utils/router";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import {
@@ -35,6 +37,56 @@ export default function ModelControls({
   const ram = device.data?.ram
     ? Math.round(device.data.ram / 2 ** 30)
     : undefined;
+  const [roles, assign] = useState(() =>
+    ["planner", "writer"].filter(
+      (k) => localStorage.getItem("role." + k) === model?.id,
+    ),
+  );
+  const benchmark = useMutation({
+    mutationFn: async () => {
+      if (!model) throw Error("Choose a model.");
+      const start = performance.now();
+      let correct = 0;
+      for (const [request, expected] of [
+        ["What makes rainbows?", "chat"],
+        ["Open my workspace", "open"],
+        ["Draw a portrait of a musician", "image"],
+        ["Compose a forest soundtrack without vocals", "music"],
+        ["How do I use Studio in Ashkeeper?", "help"],
+      ]) {
+        let raw = "";
+        const result = await reply({
+          model: model.id,
+          route: true,
+          thinking: false,
+          settings: readProfile(model.id),
+          messages: [
+            { role: "system", content: instructions },
+            { role: "user", content: routingInput(request, []) },
+          ],
+          emit: (s) => (raw += s),
+        });
+        if (!result) throw Error("Test interrupted");
+        try {
+          const selected = decide(raw, request, []);
+          if (
+            (selected.kind === "plan"
+              ? selected.tasks[0].type
+              : selected.kind) === expected
+          )
+            correct++;
+        } catch {
+          /* malformed answer is a miss */
+        }
+      }
+      return (
+        correct +
+        "/5 tool choices · " +
+        ((performance.now() - start) / 1000).toFixed(1) +
+        " s"
+      );
+    },
+  });
   const runtime = profile.runtime;
   function field(k: Numeric) {
     const [title, min, max, step] = ranges[k];
@@ -101,6 +153,54 @@ export default function ModelControls({
             }
           }}
         >
+          <details className="text-sm space-y-2">
+            <summary className="cursor-pointer">
+              Tool selection and creative writing
+            </summary>
+            {ram && (
+              <p>
+                {ram <= 8
+                  ? "Try a 2B quantized model and 4K context first."
+                  : "Try a 4B quantized model first and compare local speeds."}{" "}
+                Using one model for both jobs avoids loading another model
+                between steps.
+              </p>
+            )}
+            {["planner", "writer"].map((k) => (
+              <button
+                type="button"
+                className={BUTTON + " block"}
+                key={k}
+                aria-pressed={roles.includes(k)}
+                onClick={() => {
+                  roles.includes(k)
+                    ? localStorage.removeItem("role." + k)
+                    : localStorage.setItem("role." + k, model.id);
+                  assign(
+                    roles.includes(k)
+                      ? roles.filter((x) => x !== k)
+                      : [...roles, k],
+                  );
+                }}
+              >
+                {roles.includes(k) ? "Clear" : "Use this model as"}{" "}
+                {k === "planner" ? "tool planner" : "creative plan writer"}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={benchmark.isPending}
+              onClick={() => benchmark.mutate()}
+            >
+              {benchmark.isPending
+                ? "Testing…"
+                : "Test five tool choices locally"}
+            </button>
+            <p role="status">
+              {benchmark.error ? String(benchmark.error) : benchmark.data}
+            </p>
+          </details>
           <div className="grid grid-cols-2 gap-3">
             <label className="text-sm">
               Context size

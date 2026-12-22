@@ -84,6 +84,18 @@ export function networkFor(q: string): Network | undefined {
   if (!rooms && count)
     add(count === 1 ? 36 : 100, count === 1 ? 100 : 68, "Exit", last);
   if (rooms === 1 && count) {
+    const dir = q.match(
+      /\b(north|south|west|east)(?:ward|wards)?\b(?=.{0,50}\b(?:room|chamber)\b)|\b(?:room|chamber)\b.{0,24}?\b(north|south|west|east)\b/i,
+    );
+    const bearing = (dir?.[1] ?? dir?.[2])?.toLowerCase();
+    // Rotate the whole network to preserve the right angles at both junctions.
+    const turns = bearing
+      ? (["east", "south", "west", "north"].indexOf(bearing) -
+          (count === 1 ? 1 : 0) +
+          4) %
+        4
+      : 0;
+
     last = add(
       count === 1 ? 36 : 78,
       68,
@@ -91,6 +103,8 @@ export function networkFor(q: string): Network | undefined {
       last,
       /big|large|great/i.test(q) ? 19 : 13,
     );
+    for (let i = 0; i < turns; i++)
+      for (const p of nodes) [p.x, p.y] = [100 - p.y, p.x];
   } else if (rooms) {
     const n = Math.min(12, rooms),
       cols = Math.ceil(Math.sqrt(n)),
@@ -163,7 +177,13 @@ function editOne(text: string, previous: MapRecipe[]) {
     )
   )
     return;
-  if (/^undo (?:the )?last (?:map )?change/.test(q)) return previous.at(-2);
+  const undo = q.match(
+    /^undo (?:the )?last (?:(\d+|one|two|three|four|five) )?(?:map )?change/,
+  );
+  if (undo)
+    return previous.at(
+      -1 - (Number(undo[1]) || (undo[1] ? words.indexOf(undo[1]) : 1)),
+    );
   const m = structuredClone(source);
   if (
     m.network &&

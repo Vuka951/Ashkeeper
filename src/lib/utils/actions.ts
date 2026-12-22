@@ -120,11 +120,24 @@ export function chatAction(text: string): ChatAction | undefined {
 }
 export function mapRequest(q: string): MapRecipe {
   const network = networkFor(q);
+  const wants = (term: string) => {
+    let enabled = false;
+    for (const part of q
+      .toLowerCase()
+      .split(/[,.;]|\b(?:but|with|include|add)\b/)) {
+      if (part.includes(term))
+        enabled =
+          !/\b(?:no|not|without|exclude|except|remove|omit|avoid|never)\b/.test(
+            part.slice(0, part.indexOf(term)),
+          );
+    }
+    return enabled;
+  };
   return {
     kind: "map",
     network,
-    lake: /lake/i.test(q),
-    mushrooms: /mushroom/i.test(q),
+    lake: wants("lake"),
+    mushrooms: wants("mushroom"),
     theme: /lava/i.test(q)
       ? "Lava cavern"
       : /ice cave/i.test(q)
@@ -150,12 +163,12 @@ export function mapRequest(q: string): MapRecipe {
             ? "Bend"
             : /winding|curved/i.test(q)
               ? "Winding path"
-              : /chamber|room/i.test(q)
+              : /\b(?:chamber|room)s?\b/i.test(q)
                 ? "Chamber"
                 : /floor plan/i.test(q)
                   ? "Floor plan"
                   : "Straight",
-    grid: /\bgrid\b/i.test(q) && !/(no|without) (a )?grid/i.test(q),
+    grid: wants("grid"),
     width: /narrow/i.test(q) ? 12 : /wide/i.test(q) ? 26 : 18,
   };
 }

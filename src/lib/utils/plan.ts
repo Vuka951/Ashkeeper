@@ -1,4 +1,6 @@
 export type Task = {
+  imageId?: string;
+  after?: "studio" | "canvas";
   tempo?: number;
   key?: string;
   seed?: number;

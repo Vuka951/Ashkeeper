@@ -35,14 +35,14 @@ export default function CreativePlan({
   chatId: string;
   queued: () => void;
   backlog?: PlanRecord;
-  reference?: () => Promise<string | undefined>;
+  reference?: (id?: string) => Promise<string | undefined>;
   request: string;
   scope?: string;
   restored?: Output[];
   model?: string;
   project?: string;
   close: () => void;
-  finish: (results: Output[]) => void;
+  finish: (results: Output[], after?: Task["after"]) => void;
 }) {
   const [ephemeral, forget] = useState(false);
   const [mix, combine] = useState(restored ? !!backlog?.mix : false);
@@ -116,9 +116,11 @@ export default function CreativePlan({
             .map((r) => r.content)
             .join("\n")
             .slice(-5000),
-          async () =>
-            results.findLast((r) => r.images?.length)?.images?.[0]?.png ??
-            reference?.(),
+          async (id) =>
+            id
+              ? reference?.(id)
+              : (results.findLast((r) => r.images?.length)?.images?.[0]?.png ??
+                reference?.()),
           scope === undefined && ephemeral,
           results,
         );
@@ -157,7 +159,7 @@ export default function CreativePlan({
       ])
         void client.invalidateQueries({ queryKey: [key] });
       if (notify) void invoke("job_attention").catch(() => {});
-      finish(results);
+      finish(results, list.find((t) => t.after)?.after);
     },
   });
   const pending = run.isPending || draft.isPending || schedule.isPending;
@@ -198,6 +200,9 @@ export default function CreativePlan({
       close={back}
     >
       <div className="space-y-4 text-sm">
+        {list.some((t) => t.after) && (
+          <p>Open {list.find((t) => t.after)?.after} after generation</p>
+        )}
         {scope === undefined && (
           <label className="flex items-center gap-2">
             <input
@@ -232,7 +237,12 @@ export default function CreativePlan({
             className="space-y-2 min-w-0 border-b border-line pb-3"
           >
             <legend className="font-medium text-ember">
-              {i + 1} · {task.edit ? "Edit last image" : task.type}{" "}
+              {i + 1} ·{" "}
+              {task.edit
+                ? task.imageId
+                  ? "Edit selected image"
+                  : "Edit last image"
+                : task.type}{" "}
               {completed[i]
                 ? "✓"
                 : run.isPending && i === current

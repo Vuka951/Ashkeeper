@@ -1,1 +1,60 @@
-{"type":"object","properties":{"steps":{"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","properties":{"tool":{"type":"string","enum":["chat","world","recall","help","open","shelf","search","use","assistant","project","text","map","editMap","image","editImage","editAudio","instrumental","music","song","sfx","clarify"]},"args":{"type":"string"},"seconds":{"type":"integer"}},"required":["tool","args","seconds"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}
+{
+  "type": "object",
+  "properties": {
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "world",
+              "recall",
+              "help",
+              "open",
+              "shelf",
+              "search",
+              "use",
+              "assistant",
+              "project",
+              "text",
+              "map",
+              "editMap",
+              "image",
+              "editImage",
+              "editAudio",
+              "instrumental",
+              "music",
+              "song",
+              "sfx",
+              "clarify"
+            ]
+          },
+          "args": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tool",
+          "args",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false
+}

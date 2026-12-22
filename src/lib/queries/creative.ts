@@ -37,7 +37,7 @@ export async function runTask(
   project: string | undefined,
   model: string | undefined,
   context: string,
-  reference?: () => Promise<string | undefined>,
+  reference?: (id?: string) => Promise<string | undefined>,
   ephemeral = false,
   prior: Output[] = [],
 ): Promise<Output> {
@@ -128,7 +128,7 @@ export async function runTask(
       preset: "No preset",
       model_name: variant === "dreamshaper" ? "DreamShaper 8 LCM" : "SD-Turbo",
     };
-    const png = t.edit ? await reference?.() : undefined;
+    const png = t.edit ? await reference?.(t.imageId) : undefined;
     if (t.edit && !png)
       throw Error("Open a chat containing the source image before editing.");
     const result = await renderImage(

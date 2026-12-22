@@ -105,6 +105,22 @@ export function dateName(c: Calendar) {
     ((c.day % c.days) + 1)
   );
 }
+export function excerpt(text: string, request: string, limit = 700) {
+  if (text.length <= limit) return text;
+  const lower = text.toLowerCase();
+  const matches = [
+    request,
+    ...request.split(/\s+/).sort((a, b) => b.length - a.length),
+  ]
+    .filter((x) => x.length >= 3)
+    .map((x) => lower.indexOf(x.toLowerCase()))
+    .filter((x) => x >= 0);
+  const start = Math.min(
+    text.length - limit,
+    Math.max(0, (matches[0] ?? 0) - Math.floor(limit / 3)),
+  );
+  return (start ? "…" : "") + text.slice(start, start + limit);
+}
 export function worldContext(entries: Entry[], request: string) {
   const terms = [
     ...new Set(request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
@@ -132,6 +148,7 @@ export function worldContext(entries: Entry[], request: string) {
         .filter(Boolean)
         .join(" · ");
       return {
+        name: e.name,
         text,
         score: terms.reduce(
           (s, t) =>
@@ -148,5 +165,16 @@ export function worldContext(entries: Entry[], request: string) {
     .filter((r) => r.score)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
-  return rows.map((r) => r.text.slice(0, 700));
+  return rows.map((r) =>
+    r.text.length <= 700
+      ? r.text
+      : r.name +
+        " · " +
+        excerpt(
+          r.text,
+          terms.filter((t) => !r.name.toLowerCase().includes(t)).join(" ") ||
+            request,
+          600,
+        ),
+  );
 }

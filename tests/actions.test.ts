@@ -254,3 +254,52 @@ test("Project changes keep earlier knowledge and exclude presenter notes", () =>
     0,
   );
 });
+import { mapRequest } from "../src/lib/utils/actions";
+test("A negative description does not create terrain or a room", () => {
+  expect(mapRequest("Cave without a lake or mushrooms")).toMatchObject({
+    lake: false,
+    mushrooms: false,
+    layout: "Straight",
+  });
+  for (const dir of ["north", "south", "west", "east"]) {
+    const nodes = mapRequest(
+      "Two T junctions, second leading " + dir + " to a big room",
+    ).network!.nodes;
+    const t = nodes.find((x) => x.label === "T 2")!,
+      room = nodes.at(-1)!;
+    expect(
+      {
+        north: t.y - room.y,
+        south: room.y - t.y,
+        east: room.x - t.x,
+        west: t.x - room.x,
+      }[dir],
+    ).toBeGreaterThan(0);
+  }
+});
+test("Project evidence keeps a match at the end of long records", () => {
+  const entries = updateWorld(
+    [],
+    "Character | Borin | " + "story ".repeat(200) + "In Ashford",
+    { cues: [] },
+  );
+  expect(worldContext(entries, "Ashford")[0]).toContain("In Ashford");
+});
+test("Plans carry an older source, and navigation after generation", () => {
+  const steps = [
+    { tool: "editImage", args: "night", seconds: 0, source: 1 },
+    { tool: "open", args: "canvas", seconds: 0 },
+  ];
+  expect(
+    decide(
+      JSON.stringify({ steps }),
+      "Change the first image to night",
+      ["a", "b"].map((id) => ({
+        role: "assistant",
+        content: "",
+        images: [{ id, name: id, thumb: "" }],
+        media: { kind: "image", id: 1, seed: 1, prompt: id },
+      })),
+    ),
+  ).toMatchObject({ kind: "plan", tasks: [{ imageId: "a", after: "canvas" }] });
+});

@@ -173,8 +173,19 @@ export default function App() {
     models.data?.find((m) => m.id === project?.model)?.id ??
     generalModel;
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
+  function roleModel(role: string) {
+    return (
+      models.data?.find((m) => m.id === localStorage.getItem("role." + role)) ??
+      model
+    );
+  }
   const voice = useVoice(input, chat.setText, project?.id);
   const [picked, pickAction] = useState<ChatAction>();
+  const [question, ask] = useState<{
+    draft: number;
+    prefix: string;
+    question: string;
+  }>();
   const [routing, routeBusy] = useState(false);
   const routeId = useRef(0);
   const stopPlan = () => {
@@ -354,32 +365,55 @@ export default function App() {
     chat.setError("");
     try {
       const history = chat.active?.messages ?? [];
-      let answer = "";
-      const { instructions: _userInstructions, ...settings } = readProfile(
-        model.id,
-      );
-      const result = await routeReply({
-        settings,
-        route: true,
-        model: model.id,
-        thinking: false,
-        messages: [
-          { role: "system", content: instructions },
-          {
-            role: "user",
-            content: routingInput(
-              chat.text,
-              history,
-              project?.name,
-              chat.cinder?.name,
-            ),
-          },
-        ],
-        emit: (s) => (answer += s),
-      });
-      if (!result || id !== routeId.current || stamp !== latest.current) return;
-      const choice = decide(answer, chat.text, history);
-      dispatch(choice);
+      const custom =
+        chat.temporary || chat.cinder
+          ? []
+          : await invoke<Cinder[]>("load_cinders").catch(() => []);
+      if (id !== routeId.current || stamp !== latest.current) return;
+      let repair = "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let answer = "";
+        const planner = roleModel("planner") ?? model;
+        const { instructions: _userInstructions, ...settings } = readProfile(
+          planner.id,
+        );
+        const result = await routeReply({
+          settings,
+          route: true,
+          model: planner.id,
+          thinking: false,
+          messages: [
+            { role: "system", content: instructions + repair },
+            {
+              role: "user",
+              content: routingInput(
+                chat.text,
+                history,
+                project?.name,
+                chat.cinder?.name,
+                custom.slice(0, 16).map((c) => c.name.slice(0, 50)),
+              ),
+            },
+          ],
+          emit: (s) => (answer += s),
+        });
+        if (!result || id !== routeId.current || stamp !== latest.current)
+          return;
+        let choice: Selection;
+        try {
+          choice = decide(answer, chat.text, history);
+        } catch (e) {
+          if (attempt) throw e;
+          repair =
+            " Previous plan was invalid. " +
+            String(e).slice(0, 180) +
+            " Correct it or ask one clarification.";
+          continue;
+        }
+        ask(undefined);
+        dispatch(choice, custom);
+        return;
+      }
     } catch (e) {
       if (id === routeId.current && stamp === latest.current)
         chat.setError(
@@ -391,14 +425,18 @@ export default function App() {
       if (id === routeId.current) routeBusy(false);
     }
   }
-  function dispatch(choice?: Selection) {
+  function dispatch(choice?: Selection, custom: Cinder[] = []) {
     if (choice?.kind === "open") {
       chat.setText("");
       nav.open(choice.panel);
       return;
     }
     if (choice?.kind === "clarify") {
-      chat.setError(choice.question || "Please clarify your request.");
+      const prompt = choice.question || "Please clarify your request.";
+      const prefix = chat.text.trim() + "\n";
+      ask({ draft: chat.draftId, prefix, question: prompt });
+      chat.setText(prefix + "Clarification (" + prompt + "): ");
+      input.current?.focus();
       return;
     }
     const action =
@@ -498,7 +536,9 @@ export default function App() {
         forcedHelp: choice?.kind === "help",
         specialist:
           choice?.kind === "chat" && !chat.cinder
-            ? specialists.find((c) => c.name === choice.specialist)
+            ? [...specialists, ...custom].find(
+                (c) => c.name === choice.specialist,
+              )
             : undefined,
         subject: choice?.kind === "recall" ? choice.subject : undefined,
         onToken: auto?.push,
@@ -1220,6 +1260,22 @@ export default function App() {
                     ) : null}
                   </div>
                 )}
+                {question &&
+                  question.draft === chat.draftId &&
+                  chat.text.startsWith(question.prefix) && (
+                    <p role="status" className="text-sm text-ember">
+                      {question.question}{" "}
+                      <button
+                        className={BUTTON}
+                        onClick={() => {
+                          chat.setText(question.prefix.trim());
+                          ask(undefined);
+                        }}
+                      >
+                        Dismiss
+                      </button>
+                    </p>
+                  )}
                 {routing && (
                   <p role="status" className="text-caption text-muted">
                     Choosing tools locally…
@@ -1314,10 +1370,14 @@ export default function App() {
                 close();
               }}
               backlog={pendingPlan.data ?? undefined}
-              reference={async () => {
-                const image = chat.active?.messages.findLast(
-                  (m) => m.role === "assistant" && m.images?.length,
-                )?.images?.[0];
+              reference={async (id) => {
+                const image = id
+                  ? chat.active?.messages
+                      .flatMap((m) => m.images ?? [])
+                      .find((im) => im.id === id)
+                  : chat.active?.messages.findLast(
+                      (m) => m.role === "assistant" && m.images?.length,
+                    )?.images?.[0];
                 return (
                   image?.png ??
                   (image
@@ -1332,9 +1392,9 @@ export default function App() {
               restored={recovered?.done}
               scope={chat.temporary ? undefined : scope}
               project={project?.id}
-              model={ready.data ? model?.id : undefined}
+              model={ready.data ? roleModel("writer")?.id : undefined}
               close={close}
-              finish={(results) => {
+              finish={(results, after) => {
                 if (results[0]?.projectId) activate(results[0].projectId);
                 chat.recordPlan(recovered?.request ?? chat.text, results);
                 if (
@@ -1352,6 +1412,7 @@ export default function App() {
                     favourites: false,
                   });
                 close();
+                if (after) nav.open(after);
               }}
             />
           )}

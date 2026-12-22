@@ -1,5 +1,5 @@
 import { advance, type PlanRecord } from "./creative";
-import { worldContext } from "../utils/world";
+import { excerpt, worldContext } from "../utils/world";
 import type { Entry } from "../../components/projects/World";
 import { readWork, writeWork } from "./work";
 import { helpQuestion, guideMatches, helpPrompt } from "../utils/guide";
@@ -368,7 +368,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
       try {
         setActive(render());
         const notes =
-          sections || temporary || !useMemory || cinder?.noMemory
+          sections ||
+          temporary ||
+          !useMemory ||
+          (cinder ?? specialist)?.noMemory
             ? []
             : (await memories(project?.id)).filter(
                 (n) =>
@@ -382,7 +385,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           !sections &&
           !temporary &&
           useMemory &&
-          !cinder?.noMemory &&
+          !(cinder ?? specialist)?.noMemory &&
           !media
         ) {
           const world = await readWork<{ value: Entry[] }>(project.id, "world");
@@ -405,7 +408,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
                   .toLowerCase()
                   .includes(subject.toLowerCase())
               )
-                worldSources.push(page.title + " · " + page.text.slice(0, 600));
+                worldSources.push(
+                  page.title + " · " + excerpt(page.text, subject, 600),
+                );
           }
           if (worldSources.length)
             context +=
