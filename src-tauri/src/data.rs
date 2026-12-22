@@ -1,3 +1,4 @@
+pub mod incremental;
 pub mod media_recovery;
 use crate::store::Store;
 use rusqlite::Connection;
@@ -100,20 +101,41 @@ pub(crate) fn checked_copy(
     db.execute_batch("PRAGMA trusted_schema=OFF").map_err(err)?;
     db.execute("ATTACH ?1 AS copy KEY ''", [path(temp.path())?])
         .map_err(|_| "Choose a valid backup and supply its passphrase if encrypted.")?;
-    let ok=db.query_row("SELECT count(*) FROM copy.sqlite_master WHERE type!='table' OR upper(sql) LIKE 'CREATE VIRTUAL%'",[],|r|r.get::<_,usize>(0)).map_err(err)?==0
-        && db.query_row("SELECT version FROM copy.ashkeeper_backup",[],|r|r.get::<_,u32>(0)).ok()==Some(1)
-        && db.query_row("PRAGMA copy.integrity_check",[],|r|r.get::<_,String>(0)).map_err(err)?=="ok";
-    if !ok {
-        return Err("Invalid or incompatible Ashkeeper backup.".into());
-    }
+    validate_snapshot(&db, "copy")?;
     Ok((temp, db))
 }
 
+fn validate_snapshot(db: &Connection, schema: &str) -> Result<(), String> {
+    let unsafe_objects = measure(
+        db,
+        &format!("SELECT count(*) FROM {schema}.sqlite_master WHERE type!='table' OR upper(sql) LIKE 'CREATE VIRTUAL%'"),
+    )?;
+    if unsafe_objects != 0
+        || measure(
+            db,
+            &format!("SELECT version FROM {schema}.ashkeeper_backup"),
+        )? != 1
+        || db
+            .query_row(&format!("PRAGMA {schema}.integrity_check"), [], |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(err)?
+            != "ok"
+    {
+        return Err("Invalid or incompatible Ashkeeper backup.".into());
+    }
+    Ok(())
+}
+
 fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
-    let (_temp, mut db) = checked_copy(store, src, pass)?;
+    let (_temp, db) = checked_copy(store, src, pass)?;
+    restore_verified(store, db, &src.display().to_string())
+}
+
+fn restore_verified(store: &Store, mut db: Connection, _name: &str) -> Result<PathBuf, String> {
     #[cfg(not(test))]
     {
-        let details=format!("{}\n{} chats · {} projects · {} documents · {} images · {} recordings\nReplace current saved work and clear drafts?",src.display(),measure(&db,"SELECT count(*) FROM copy.chats")?,measure(&db,"SELECT count(*) FROM copy.projects")?,measure(&db,"SELECT count(*) FROM copy.books")?,measure(&db,"SELECT count(*) FROM copy.canvas_images")?,measure(&db,"SELECT count(*) FROM copy.takes")?);
+        let details=format!("{}\n{} chats · {} projects · {} documents · {} images · {} recordings\nReplace current saved work and clear drafts?",_name,measure(&db,"SELECT count(*) FROM copy.chats")?,measure(&db,"SELECT count(*) FROM copy.projects")?,measure(&db,"SELECT count(*) FROM copy.books")?,measure(&db,"SELECT count(*) FROM copy.canvas_images")?,measure(&db,"SELECT count(*) FROM copy.takes")?);
         if rfd::MessageDialog::new()
             .set_title("Review backup")
             .set_description(details)

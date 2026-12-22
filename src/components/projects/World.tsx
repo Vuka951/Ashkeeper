@@ -1,4 +1,5 @@
 import { entryFields as fields } from "../../lib/utils/world";
+import { CampaignBranches } from "./CampaignBranches";
 import { useEntryLink } from "./Campaign";
 import Chronicle from "./Chronicle";
 import Adventure from "./Adventure";
@@ -488,16 +489,48 @@ function Stage({
 }
 export default function World(props: Props) {
   const [version, bump] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const [expanded, toggle] = useState(false);
   useEffect(() => {
     const reload = (event: Event) => {
       if ((event as CustomEvent).detail === props.p.id) bump((v) => v + 1);
     };
+    const lock = (event: Event) => {
+      const { scope, busy } = (event as CustomEvent).detail;
+      if (scope === props.p.id) setSwitching(busy);
+    };
+    window.addEventListener("campaign-switch", lock);
     window.addEventListener("campaign-restored", reload);
-    return () => window.removeEventListener("campaign-restored", reload);
+    return () => {
+      window.removeEventListener("campaign-switch", lock);
+      window.removeEventListener("campaign-restored", reload);
+    };
   }, [props.p.id]);
-  return <WorldEditor key={version} {...props} />;
+  return (
+    <WorldEditor
+      key={version}
+      {...props}
+      switching={switching}
+      expanded={expanded}
+      toggle={toggle}
+    />
+  );
 }
-function WorldEditor({ p, images, audio, docs, read, insert }: Props) {
+function WorldEditor({
+  p,
+  images,
+  audio,
+  docs,
+  read,
+  insert,
+  switching,
+  expanded,
+  toggle,
+}: Props & {
+  switching: boolean;
+  expanded: boolean;
+  toggle: (v: boolean) => void;
+}) {
   const world = useRecord<Entry[]>(p.id, "world", []);
   const entries = world.value;
   const [id, move] = useState(""),
@@ -508,7 +541,6 @@ function WorldEditor({ p, images, audio, docs, read, insert }: Props) {
     [query, search] = useState("");
   const current = entries.find((e) => e.id === id) ?? entries[0];
   const [paintingFog, veil] = useState(false);
-  const [expanded, toggle] = useState(false);
   const link = useEntryLink(p.id, entries, world.ready, move, search);
   const status = useQuery({
     queryKey: ["stage-voices"],
@@ -605,6 +637,7 @@ function WorldEditor({ p, images, audio, docs, read, insert }: Props) {
   return (
     <details
       ref={link.panel}
+      open={expanded}
       className="my-4 space-y-3 text-sm"
       onToggle={(e) => {
         if (e.target === e.currentTarget) toggle(e.currentTarget.open);
@@ -619,8 +652,9 @@ function WorldEditor({ p, images, audio, docs, read, insert }: Props) {
       {expanded && (
         <fieldset
           className="min-w-0 space-y-3"
-          disabled={!world.ready || importArt.isPending}
+          disabled={!world.ready || importArt.isPending || switching}
         >
+          <CampaignBranches scope={p.id} entry={current?.id} />
           <div className="flex items-end gap-3 flex-wrap">
             <label className="flex-1">
               New entry type

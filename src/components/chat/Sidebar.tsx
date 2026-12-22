@@ -5,7 +5,15 @@ import { useQuery } from "@tanstack/react-query";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import ExportChat from "./ExportChat";
 
-import { useEffect, useState } from "react";
+import {
+  memo,
+  useMemo,
+  useRef,
+  useLayoutEffect,
+  useEffect,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Command,
   ChevronDown,
@@ -85,7 +93,7 @@ export default function Sidebar({
     rename(undefined);
     fail("");
   }, [projectId, archived, query, open]);
-  const [order, reorder] = useState(preference("order"));
+  const [order, reorder] = useState(() => preference("order"));
   useEffect(() => {
     const update = () => reorder(preference("order"));
     window.addEventListener("appearance", update);
@@ -99,9 +107,23 @@ export default function Sidebar({
     staleTime: 0,
   });
   const pending = query !== search.trim() || (!!query && hits.isPending);
-  const list = (pending ? [] : query ? (hits.data ?? []) : chats).filter(
-    (c) => c.project === projectId && !!c.archived === archived,
-  );
+  const source = query ? hits.data : chats;
+  const list = useMemo(() => {
+    const rows: Chat[] = [];
+    if (!pending && open && source) {
+      for (const c of source) {
+        if (c.project === projectId && !!c.archived === archived) rows.push(c);
+        if (rows.length > limit) break;
+      }
+    }
+    return rows;
+  }, [pending, open, source, projectId, archived, limit]);
+  // The parent receives every streamed token. Keep the current callbacks
+  // without invalidating all the unchanged menu trees on each render.
+  const actions = useRef({ change, select, remove, exportChat, rename, fail });
+  useLayoutEffect(() => {
+    actions.current = { change, select, remove, exportChat, rename, fail };
+  });
   async function change(item: Chat) {
     fail("");
     try {
@@ -347,86 +369,13 @@ export default function Sidebar({
                 </div>
               </form>
             ) : (
-              <div
+              <HistoryRow
                 key={c.id}
-                className={
-                  "group flex items-center rounded-lg hover:bg-raised " +
-                  (active === c.id ? "bg-raised" : "")
-                }
-              >
-                <button
-                  disabled={busy}
-                  className={ROW + " min-w-0 flex-1 hover:bg-transparent!"}
-                  aria-current={active === c.id}
-                  title={c.title}
-                  onClick={() => select(c)}
-                >
-                  {c.pinned ? (
-                    <Pin size={15} className="shrink-0 text-ember" />
-                  ) : (
-                    <MessageSquare size={15} className="shrink-0 text-muted" />
-                  )}
-                  <span className="min-w-0 text-left">
-                    <span className="block truncate">{c.title}</span>
-                    {c.preview && (
-                      <span className="block truncate text-caption text-muted">
-                        {c.preview}
-                      </span>
-                    )}
-                  </span>
-                </button>
-                <Menu.Root>
-                  <Menu.Trigger
-                    disabled={busy}
-                    title="Rename, pin, archive, export or delete"
-                    aria-label={"Options for " + c.title}
-                    className={ICON}
-                  >
-                    <Ellipsis size={16} />
-                  </Menu.Trigger>
-                  <Menu.Portal>
-                    <Menu.Content
-                      sideOffset={4}
-                      className="z-30 w-44 rounded-xl border border-edge bg-raised p-1 shadow-xl"
-                    >
-                      <Menu.Item
-                        className={ROW}
-                        onSelect={() => {
-                          fail("");
-                          rename(c);
-                        }}
-                      >
-                        Rename
-                      </Menu.Item>
-                      <Menu.Item
-                        className={ROW}
-                        onSelect={() => change({ ...c, pinned: !c.pinned })}
-                      >
-                        {c.pinned ? "Unpin" : "Pin"}
-                      </Menu.Item>
-                      <Menu.Item
-                        className={ROW}
-                        onSelect={() => change({ ...c, archived: !c.archived })}
-                      >
-                        {c.archived ? "Unarchive" : "Archive"}
-                      </Menu.Item>
-                      <Menu.Item
-                        className={ROW}
-                        onSelect={() => exportChat(c.id)}
-                      >
-                        Export chat
-                      </Menu.Item>
-                      <Menu.Item
-                        className={ROW + " text-danger!"}
-                        onSelect={() => remove(c)}
-                      >
-                        <Trash2 size={15} />
-                        Delete
-                      </Menu.Item>
-                    </Menu.Content>
-                  </Menu.Portal>
-                </Menu.Root>
-              </div>
+                c={c}
+                active={active === c.id}
+                busy={busy}
+                actions={actions}
+              />
             ),
           )}
           {list.length > limit && (
@@ -526,3 +475,108 @@ export default function Sidebar({
     </>
   );
 }
+
+const HistoryRow = memo(function HistoryRow({
+  c,
+  active,
+  busy,
+  actions,
+}: {
+  c: Chat;
+  active: boolean;
+  busy: boolean;
+  actions: RefObject<{
+    change: (item: Chat) => Promise<void>;
+    select: (item: Chat) => void;
+    remove: (item: Chat) => void;
+    exportChat: (id: string) => void;
+    rename: (item: Chat) => void;
+    fail: (text: string) => void;
+  }>;
+}) {
+  return (
+    <div
+      className={
+        "group flex items-center rounded-lg hover:bg-raised " +
+        (active ? "bg-raised" : "")
+      }
+    >
+      <button
+        disabled={busy}
+        className={ROW + " min-w-0 flex-1 hover:bg-transparent!"}
+        aria-current={active}
+        title={c.title}
+        onClick={() => actions.current.select(c)}
+      >
+        {c.pinned ? (
+          <Pin size={15} className="shrink-0 text-ember" />
+        ) : (
+          <MessageSquare size={15} className="shrink-0 text-muted" />
+        )}
+        <span className="min-w-0 text-left">
+          <span className="block truncate">{c.title}</span>
+          {c.preview && (
+            <span className="block truncate text-caption text-muted">
+              {c.preview}
+            </span>
+          )}
+        </span>
+      </button>
+      <Menu.Root>
+        <Menu.Trigger
+          disabled={busy}
+          title="Rename, pin, archive, export or delete"
+          aria-label={"Options for " + c.title}
+          className={ICON}
+        >
+          <Ellipsis size={16} />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content
+            sideOffset={4}
+            className="z-30 w-44 rounded-xl border border-edge bg-raised p-1 shadow-xl"
+          >
+            <Menu.Item
+              className={ROW}
+              onSelect={() => {
+                actions.current.fail("");
+                actions.current.rename(c);
+              }}
+            >
+              Rename
+            </Menu.Item>
+            <Menu.Item
+              className={ROW}
+              onSelect={() =>
+                actions.current.change({ ...c, pinned: !c.pinned })
+              }
+            >
+              {c.pinned ? "Unpin" : "Pin"}
+            </Menu.Item>
+            <Menu.Item
+              className={ROW}
+              onSelect={() =>
+                actions.current.change({ ...c, archived: !c.archived })
+              }
+            >
+              {c.archived ? "Unarchive" : "Archive"}
+            </Menu.Item>
+            <Menu.Item
+              className={ROW}
+              onSelect={() => actions.current.exportChat(c.id)}
+            >
+              Export chat
+            </Menu.Item>
+            <Menu.Item
+              className={ROW + " text-danger!"}
+              onSelect={() => actions.current.remove(c)}
+            >
+              <Trash2 size={15} />
+              Delete
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+    </div>
+  );
+});

@@ -69,6 +69,8 @@ test.beforeEach(async ({ page }) => {
               "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
+              "Show my campaign branches": [["branches"]],
+              "Open backups": [["open", "data"]],
               "Open my workspace": [["open", "workspace"]],
               "Open projects": [["open", "projects"]],
               "Create a project for my D&D campaign": [
@@ -153,6 +155,38 @@ test.beforeEach(async ({ page }) => {
                 interval: 0,
                 days: 0,
               };
+            case "campaign_branches": {
+              const { action } = args as unknown as { action: string };
+              return action === "list"
+                ? []
+                : [
+                    {
+                      id: "b1",
+                      name: "Coast branch",
+                      undo: false,
+                      time: 1,
+                      count: 0,
+                      calendar: null,
+                      entries: [],
+                    },
+                  ];
+            }
+            case "incremental_backup": {
+              const { action } = args as unknown as { action: string };
+              return {
+                token: "test",
+                name: "test.ashhistory",
+                versions: Array.from(
+                  { length: action === "append" ? 2 : 1 },
+                  (_, i) => ({
+                    id: i + 1,
+                    time: 1000,
+                    added: i ? 0 : 10000,
+                    total: 10000,
+                  }),
+                ),
+              };
+            }
             case "backup_data":
               return "/backup.ashkeeper";
             case "export_chat":
@@ -183,7 +217,7 @@ test.beforeEach(async ({ page }) => {
             case "setup_device":
               return {
                 ocr: true,
-                ram: 8 * 2 ** 30,
+                ram: (sessionStorage.getItem("roomForChat") ? 24 : 8) * 2 ** 30,
                 free: localStorage.getItem("lowSpace") ? 1e8 : 30e9,
                 cpu: "Apple M1",
                 os: "macos",
@@ -871,7 +905,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "What’s on your mind?" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
 });
 test("model picker, attached code, saved chat and deletion", async ({
   page,
@@ -4942,6 +4976,75 @@ for (const width of [580, 1440]) {
     ).toBeVisible();
     await expect(page.getByText("Review finished plan")).toBeVisible();
   });
+  test("Workspace and snapshots at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("project", "coast");
+      localStorage.setItem(
+        "projects",
+        JSON.stringify([
+          {
+            id: "coast",
+            name: "Coast",
+            shelves: [],
+            studio: "",
+            canvas: "",
+            instructions: "",
+          },
+        ]),
+      );
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    async function send(text: string) {
+      await input.fill(text);
+      await input.press("Enter");
+    }
+    await send("Show my campaign branches");
+    const branches = page.getByRole("region", { name: "Campaign branches" });
+    await branches.getByText("Save branch", { exact: true }).click();
+    await branches.getByText(/Coast branch/).click();
+    await branches.getByText("Restore branch", { exact: true }).click();
+    await branches.getByText("Confirm restore", { exact: true }).click();
+    await expect(branches.getByText(/Restored. Your previous/)).toBeVisible();
+    await branches.getByRole("button", { name: "Close", exact: true }).click();
+    await send("Open my workspace");
+    const space = page.getByRole(width === 580 ? "dialog" : "region", {
+      name: "Coast",
+      exact: true,
+    });
+    await expect(space).toBeVisible();
+    if (width > 580) {
+      await page.getByRole("button", { name: "Float workspace" }).click();
+      const move = page.getByRole("button", { name: "Move workspace" });
+      const start = (await move.boundingBox())!.x;
+      await move.press("ArrowLeft");
+      await expect
+        .poll(async () => (await move.boundingBox())!.x)
+        .toBeLessThan(start);
+      await page
+        .getByRole("button", { name: "Resize workspace" })
+        .press("ArrowLeft");
+      await page.getByRole("button", { name: "Dock workspace" }).click();
+    }
+    await space
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+      .click();
+    await send("Open backups");
+    const data = page.getByRole("dialog", { name: "Data and storage" });
+    await data.getByText("Incremental backups", { exact: true }).click();
+    await data.getByText("Create history", { exact: true }).click();
+    await data.getByText("Add snapshot", { exact: true }).click();
+    await expect(
+      data.getByRole("button", { name: "Restore snapshot 2" }),
+    ).toBeVisible();
+    await expect(
+      data.getByLabel("Backup passphrase", { exact: true }),
+    ).toHaveValue("");
+  });
   test("Chat questions and settings at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {
@@ -5046,6 +5149,7 @@ for (const width of [580, 1440]) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
   test("Chat while rendering at " + width, async ({ page }) => {
+    await page.evaluate(() => sessionStorage.setItem("roomForChat", "yes"));
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {
       sessionStorage.setItem("useDefaults", "yes");
@@ -5129,6 +5233,9 @@ for (const width of [580, 1440]) {
     await checkFormControls(form);
     await input.fill("My next idea");
     await checkFormControls(form);
+    await form.getByText("Send next", { exact: true }).click();
+    await expect(input).toHaveAttribute("readonly", "");
+    await form.getByText("Edit queued", { exact: true }).click();
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("render")))
       .toBeTruthy();

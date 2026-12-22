@@ -1,5 +1,8 @@
 import {
   FileImage,
+  History,
+  Plus,
+  RotateCcw,
   AudioLines,
   CopyCheck,
   HardDrive,
@@ -17,6 +20,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON, LABELED_FIELD, ROW } from "../../lib/constants/styles";
 import Sheet from "./Sheet";
 import { useDownloads, pending } from "../../lib/queries/downloads";
+type BackupHistory = {
+  token: string;
+  name: string;
+  versions: { id: number; time: number; added: number; total: number }[];
+};
 type Info = {
   database: number;
   trash: number;
@@ -45,6 +53,7 @@ export default function DataSettings({ close }: { close: () => void }) {
     queryFn: () => invoke<Info>("storage_info"),
     staleTime: 0,
   });
+  const [history, setHistory] = useState<BackupHistory>();
   const [catalog, browse] = useState<{
     token: string;
     projects: string[];
@@ -106,13 +115,40 @@ export default function DataSettings({ close }: { close: () => void }) {
     requestRestore(undefined);
     if (!file) return;
     change("");
-    if (restoreFile) {
-      localStorage.removeItem("project");
-      for (const k of Object.keys(localStorage))
-        if (k.startsWith("ashkeeper.draft.")) localStorage.removeItem(k);
-      localStorage.setItem("restore.notice", file);
-      location.reload();
-    } else show("Saved " + file);
+    if (restoreFile) finishRestore(file);
+    else show("Saved " + file);
+  }
+  function finishRestore(file: string) {
+    localStorage.removeItem("project");
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith("ashkeeper.draft.")) localStorage.removeItem(k);
+    localStorage.setItem("restore.notice", file);
+    location.reload();
+  }
+  async function snapshot(
+    action: "create" | "open" | "append" | "restore",
+    version?: number,
+  ) {
+    if (action !== "open") {
+      await flushWork();
+      await flushDrafts();
+    }
+    const result = await invoke<BackupHistory | { recovery: string } | null>(
+      "incremental_backup",
+      {
+        action,
+        version,
+        pass,
+        token: history?.token,
+      },
+    );
+    if (!result) return;
+    if ("recovery" in result) {
+      finishRestore(result.recovery);
+      return;
+    }
+    setHistory(result);
+    if (action !== "open") show("Snapshot saved");
   }
   const data = info.data;
   const largest = Math.max(1, ...Object.values(data?.sizes ?? {}));
@@ -182,6 +218,79 @@ export default function DataSettings({ close }: { close: () => void }) {
                 Restore backup
               </button>
             </div>
+            <details className="space-y-2">
+              <summary className="cursor-pointer text-ember">
+                Incremental backups
+              </summary>
+              <p className="text-caption text-muted">
+                Keep snapshots in one file. Unchanged media is stored once. Use
+                the passphrase above for encryption.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  className={history ? BUTTON : ACTION}
+                  title={
+                    pass
+                      ? "Save the first snapshot in a new encrypted history"
+                      : "Save the first snapshot in a new unencrypted history"
+                  }
+                  onClick={() => run(() => snapshot("create"))}
+                >
+                  <History size={16} /> Create history
+                </button>
+                <button
+                  className={BUTTON}
+                  title="Choose a trusted .ashhistory file"
+                  onClick={() => run(() => snapshot("open"))}
+                >
+                  <Folder size={16} /> Open history
+                </button>
+              </div>
+              {history && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 truncate" title={history.name}>
+                      {history.name.split(/[\\/]/).pop()}
+                    </span>
+                    <button
+                      className={ACTION}
+                      title={"Save changes to " + history.name}
+                      onClick={() => run(() => snapshot("append"))}
+                    >
+                      <Plus size={16} /> Add snapshot
+                    </button>
+                  </div>
+                  <div className="max-h-48 divide-y divide-hover overflow-y-auto">
+                    {history.versions.map((v) => (
+                      <div
+                        key={v.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                      >
+                        <div className="text-caption">
+                          #{v.id} · {new Date(v.time * 1000).toLocaleString()}
+                          <p
+                            className="text-muted"
+                            title="New data excludes the history index and file overhead"
+                          >
+                            {bytes(v.added)} new · {bytes(v.total - v.added)}{" "}
+                            reused
+                          </p>
+                        </div>
+                        <button
+                          className={BUTTON}
+                          disabled={downloading}
+                          aria-label={"Restore snapshot " + v.id}
+                          title="Review before replacing saved work and clearing drafts. A recovery copy will be saved."
+                          onClick={() => run(() => snapshot("restore", v.id))}
+                        >
+                          <RotateCcw size={16} /> Restore
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </details>
             <details className="space-y-2">
               <summary className="cursor-pointer text-ember">
                 Browse backup and recover a chat or media

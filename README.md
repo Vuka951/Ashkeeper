@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Read the 0.79–0.82 guide and remaining work](docs/releases-079-082.md). Try “Show my campaign branches”, “Open backups” or “Open my workspace”.
+
 **0.81** · Try “Make a three floor house map”, “Extend this song” or “Make an adaptive score for a cavern”. In Edit image, try Character reference or Restore image. Extraction requires optional local ACE-Step Base weights.
 
 **0.80** · Ask a question during a single image, instrumental or sound effect render. On smaller devices it waits for the result. Automatically recover an interrupted independent render once. Use the curved arrow to undo a single creation while keeping the original conversation.
@@ -52,7 +54,7 @@ Type “Open my workspace”, “Open Canvas” or “Show me the assistants” 
 
 Try “Create an assistant that helps me write fantasy adventures”. Edit the profile or use **Draft instructions locally** and review the suggestion. Choose **Save and use**. Later, type “Use assistant Bard” with the saved name.
 
-Choose **Assistants** under a new chat or **Settings → Cinders** to select a reusable chat profile. The built-ins review code, draft replies and explain topics. Use **New Cinder → Assistant settings** to customise a profile.
+Choose **Assistants** under a new chat or **Settings → More settings → Cinders** to select a reusable chat profile. The built-ins review code, draft replies and explain topics. Use **New Cinder → Assistant settings** to customise a profile.
 
 ## Download a preview
 
@@ -91,7 +93,7 @@ For a standalone installer, install CMake, curl and tar, then run `npm run packa
 
 ## Gather your tools
 
-On first launch, choose what you want to do offline. **Skip setup** opens the app without downloading anything. Return through **Settings → Setup**. Check the proposed files and sizes before clicking Download. Ashkeeper checks installed models, RAM, processor, platform and available storage locally.
+On first launch, choose what you want to do offline. **Skip setup** opens the app without downloading anything. Return through **Settings → More settings → Setup**. Check the proposed files and sizes before clicking Download. Ashkeeper checks installed models, RAM, processor, platform and available storage locally.
 
 The default is Qwen 3.5 2B on smaller machines. Setup favours 4B from 12 GB of RAM, or from 8 GB for coding without voice or vision. A matching installed Qwen takes priority. Library adds its search model, Vision adds the matching adapter, and voice adds Whisper and, where supported, Kokoro. Canvas and Studio can run without chat. Studio requires Apple silicon.
 
@@ -102,11 +104,11 @@ Models download one at a time. Stop after the current item or retry a failed set
 1. If you skipped setup, open **Choose model** at the top of the window and pick a model under **Quick downloads**. Start with [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (1.28 GB) on an 8 GB laptop. [Qwen 3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (2.74 GB) takes more memory. Ashkeeper checks each download against its SHA-256 digest. You can close the library and keep chatting while the download finishes. If you quit, the transfer resumes next time you open Ashkeeper.
 2. Already have a trusted chat model with a chat template? Open **Settings → Model library** to see both Qwen models, switch between installed models or choose **Add a GGUF file**. Ashkeeper remembers its location.
 3. Send a message with Enter. Shift+Enter inserts a line break. Use the stop button or Escape to interrupt a reply. Switch models from the top left. The next message loads your selection.
-4. Open **Settings → Offline readiness** before you leave. Here and in **Model library**, a green check means installed and an amber arrow marks a missing download. Expand an installed feature to see what it uses. Tick the features you need to narrow the file list and download them together. Shared downloads count once. **Check again** scans local files and engines without contacting a server. Online catalog searches and new downloads still need internet.
+4. Open **Settings → More settings → Offline readiness** before you leave. Here and in **Model library**, a green check means installed and an amber arrow marks a missing download. Expand an installed feature to see what it uses. Tick the features you need to narrow the file list and download them together. Shared downloads count once. **Check again** scans local files and engines without contacting a server. Online catalog searches and new downloads still need internet.
 
 ### Test before you leave
 
-Choose **Settings → Offline readiness → Test all**. Ashkeeper tries one installed model per feature. It solves a sum, compares two passages, identifies a shape, reads a sample invoice, transcribes a short synthetic question generated with Kokoro’s Emma voice, draws an image and generates two short audio clips. Missing tools are skipped. A failed example can mean a model gave an unexpected answer. The tests use no chat history and leave the gallery and Library alone.
+Choose **Settings → More settings → Offline readiness → Test all**. Ashkeeper tries one installed model per feature. It solves a sum, compares two passages, identifies a shape, reads a sample invoice, transcribes a short synthetic question generated with Kokoro’s Emma voice, draws an image and generates two short audio clips. Missing tools are skipped. A failed example can mean a model gave an unexpected answer. The tests use no chat history and leave the gallery and Library alone.
 
 Open **Tests & results** to review previous checks without running anything. A green check means the test passed. Select the row for details and the full timestamp. Use the play or retry icon on the right to run one test. Ashkeeper saves the latest completed result and local date and time for each feature separately. A skipped or interrupted check leaves the previous result intact. If you change the selected chat model or voice, the affected checks prompt you to retest.
 
@@ -248,7 +250,7 @@ Unlimited history and favourites use disk space. Export important PNGs and WAVs 
 
 ## Teach the Keeper a trick
 
-A Cinder is a set of instructions you can reuse. Choose **Settings → Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
+A Cinder is a set of instructions you can reuse. Choose **Settings → More settings → Cinders → New Cinder**, give it a name, and tell the Keeper how to help. Here's one called "Rubber duck" for the next time a bug survives three cups of coffee.
 
 > Ask me what I expected the code to do, then what happened. Ask one question at a time. Let me find the bug before you suggest a fix.
 
@@ -256,7 +258,7 @@ Choose **Save and use** to apply it to this chat. The pencil lets you edit or de
 
 ## Chat tips
 
-**Settings → Model controls** stores a profile for the selected chat model on this device. Choose a context from 2,048 to 32,768 tokens and leave room for both the question and reply. Check your model’s supported context and available memory. **Sampling and performance** includes temperature, top P, top K, repeat penalty, seed, CPU threads, GPU layers and sleep time. Blank GPU layers uses the engine default. Library and vision requests still use zero temperature. Changes to context, threads, GPU or sleep time reload the engine on the next request.
+**Settings → More settings → Model controls** stores a profile for the selected chat model on this device. Choose a context from 2,048 to 32,768 tokens and leave room for both the question and reply. Check your model’s supported context and available memory. **Sampling and performance** includes temperature, top P, top K, repeat penalty, seed, CPU threads, GPU layers and sleep time. Blank GPU layers uses the engine default. Library and vision requests still use zero temperature. Changes to context, threads, GPU or sleep time reload the engine on the next request.
 
 Expand the timing below an answer for context usage, omitted turns and time to first output. Figures describe the last generation and exclude model startup. Some engines omit speed or token counts.
 

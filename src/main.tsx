@@ -1,24 +1,31 @@
-import { Audience } from "./components/projects/Audience";
+import { lazy, Suspense } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { flushWork } from "./lib/queries/work";
 import { flushDrafts } from "./lib/queries/privateDrafts";
-import { appearance, preference } from "./components/shared/Appearance";
-import { useEffect, useState } from "react";
+import { appearance } from "./lib/utils/appearance";
+
 import { Vault } from "./components/shared/Vault";
 import { restoreDownloads } from "./lib/queries/downloads";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "motion/react";
+
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/source-serif-4";
 import "./globals.css";
-import App from "./App";
+const Desktop = lazy(() => import("./Desktop"));
+const Audience = lazy(() =>
+  import("./components/projects/Audience").then(({ Audience }) => ({
+    default: Audience,
+  })),
+);
 const client = new QueryClient({
   defaultOptions: {
     // These calls go to the local desktop app. Only the native downloader needs the network.
-    mutations: { networkMode: "always" },
+    // Completed requests can retain an entire chat or media payload. Only
+    // collect detached mutations, keeping active requests and observers intact.
+    mutations: { networkMode: "always", gcTime: 5000 },
     queries: {
       networkMode: "always",
       retry: false,
@@ -32,27 +39,29 @@ matchMedia("(prefers-color-scheme: light)").addEventListener(
   "change",
   appearance,
 );
-function Desktop() {
-  const [reduce, set] = useState(preference("motion") === "Reduced");
-  useEffect(() => {
-    const apply = () => set(preference("motion") === "Reduced");
-    window.addEventListener("appearance", apply);
-    return () => window.removeEventListener("appearance", apply);
-  }, []);
-  return (
-    <MotionConfig reducedMotion={reduce ? "always" : "user"}>
-      <Vault>
-        <App />
-      </Vault>
-    </MotionConfig>
-  );
-}
 const audience = location.search.includes("audience");
 if (!audience) restoreDownloads(() => void client.invalidateQueries());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      {audience ? <Audience /> : <Desktop />}
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="grid min-h-dvh place-content-center text-sm text-muted"
+          >
+            Opening Ashkeeper…
+          </div>
+        }
+      >
+        {audience ? (
+          <Audience />
+        ) : (
+          <Vault>
+            <Desktop />
+          </Vault>
+        )}
+      </Suspense>
     </QueryClientProvider>
   </StrictMode>,
 );

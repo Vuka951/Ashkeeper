@@ -1,3 +1,4 @@
+import { mediaDrag, ToolDrop, type MediaTools } from "../chat/MediaDrag";
 import Workflow from "./Workflow";
 import World from "./World";
 import Graph from "./Graph";
@@ -46,12 +47,14 @@ export function Recording({ take }: { take: RecordTake }) {
 export default function Workspace({
   pin,
   project: p,
+  tools,
   chats,
   open,
   load,
   insert,
   close,
 }: {
+  tools?: MediaTools;
   pin: () => void;
   project: Project;
   chats: ChatSummary[];
@@ -95,6 +98,7 @@ export default function Workspace({
     audio.error;
   return (
     <Sheet title={p.name} description="Project workspace" wide close={close}>
+      <ToolDrop tools={tools} />
       {book != null && <Reader book={book} close={() => read(undefined)} />}
       <div className="flex flex-wrap gap-4 text-ember">
         <button className={BUTTON} onClick={pin}>
@@ -228,6 +232,11 @@ export default function Workspace({
               </p>
               <button
                 className={BUTTON + " text-ember"}
+                draggable
+                title="Click or drag into chat"
+                onDragStart={(e) =>
+                  e.dataTransfer.setData("text/plain", p.notes!)
+                }
                 onClick={() => insert(p.notes!)}
               >
                 Insert notes
@@ -242,6 +251,9 @@ export default function Workspace({
                 <button
                   key={i}
                   className={ROW + " w-full text-left"}
+                  draggable
+                  title="Click or drag into chat"
+                  onDragStart={(e) => e.dataTransfer.setData("text/plain", s)}
                   onClick={() => insert(s)}
                 >
                   {s}
@@ -301,14 +313,23 @@ export default function Workspace({
                   canvas.groups[i.id]?.includes(p.canvas)),
             )
             .map((i) => (
-              <details key={i.id}>
+              <details key={i.id} {...mediaDrag(i)}>
                 <summary className="cursor-pointer">
                   {i.request.description}
                 </summary>
                 <img
                   src={"data:image/png;base64," + i.thumbnail}
                   alt={i.request.description}
+                  draggable={false}
                 />
+                {tools && (
+                  <button
+                    className={BUTTON + " min-h-control text-ember"}
+                    onClick={() => tools.image(i)}
+                  >
+                    Edit in Canvas
+                  </button>
+                )}
               </details>
             ))}
           <button
@@ -327,7 +348,17 @@ export default function Workspace({
                 (i.project === p.id || studio.groups[i.id]?.includes(p.studio)),
             )
             .map((t) => (
-              <Recording key={t.id} take={t} />
+              <div key={t.id} {...mediaDrag(t)}>
+                <Recording take={t} />
+                {tools && (
+                  <button
+                    className={BUTTON + " min-h-control text-ember"}
+                    onClick={() => tools.sound(t)}
+                  >
+                    Edit in Studio
+                  </button>
+                )}
+              </div>
             ))}
           <button
             className={BUTTON + " text-ember"}

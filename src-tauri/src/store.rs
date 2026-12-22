@@ -1,3 +1,4 @@
+pub mod branches;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -163,7 +164,7 @@ fn summaries(store: &Store, query: &str) -> Result<Vec<Summary>, String> {
         let id: String = row.get(0).map_err(err)?;
         let title: String = row.get(1).map_err(err)?;
         let (hit, preview) = matches.remove(&id).unzip();
-        if hit.is_none() && !title.to_lowercase().contains(&needle) {
+        if !needle.is_empty() && hit.is_none() && !title.to_lowercase().contains(&needle) {
             continue;
         }
         result.push(Summary {
@@ -816,31 +817,75 @@ fn separate_notebooks() {
     );
 }
 
-#[tauri::command]
-pub fn revisions(
-    store: State<Store>,
-    kind: String,
+// Paint and world records can include large inline assets. List timestamps
+// alone, then expand exactly one requested version after selection.
+fn read_revisions(
+    db: &Connection,
+    kind: &str,
     id: i64,
+    version: Option<i64>,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let db = store.open()?;
+    if let Some(version) = version {
+        let data = db
+            .query_row(
+                "SELECT data FROM revisions WHERE id=?1 AND kind=?2 AND owner=?3",
+                params![version, kind, id],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => {
+                    "Version unavailable. Reopen the list.".to_owned()
+                }
+                e => err(e),
+            })?;
+        let mut item = serde_json::json!({"version":version});
+        item["text"] = serde_json::Value::String(crate::paint_store::expand(db, data)?);
+        return Ok(vec![item]);
+    }
     let mut stmt = db
-        .prepare("SELECT at,data FROM revisions WHERE kind=?1 AND owner=?2 ORDER BY id DESC")
+        .prepare("SELECT id,at FROM revisions WHERE kind=?1 AND owner=?2 ORDER BY id DESC")
         .map_err(err)?;
     let rows = stmt
         .query_map(params![kind, id], |row| {
-            Ok(serde_json::json!({"at":row.get::<_,i64>(0)?,"text":row.get::<_,String>(1)?}))
+            Ok(serde_json::json!({"version":row.get::<_,i64>(0)?,"at":row.get::<_,i64>(1)?}))
         })
         .map_err(err)?;
-    rows.map(|row| {
-        let mut v = row.map_err(err)?;
-        let text = v["text"].take();
-        v["text"] = serde_json::Value::String(crate::paint_store::expand(
-            &db,
-            text.as_str().unwrap_or_default().into(),
-        )?);
-        Ok(v)
-    })
-    .collect()
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+#[tauri::command]
+pub async fn revisions(
+    store: State<'_, Store>,
+    kind: String,
+    id: i64,
+    version: Option<i64>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let store = Store(store.0.clone());
+    tauri::async_runtime::spawn_blocking(move || read_revisions(&store.open()?, &kind, id, version))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[test]
+fn revision_list_omits_payloads_and_loads_only_the_requested_owner() {
+    let d = tempfile::tempdir().unwrap();
+    let store = Store(d.path().into());
+    store.init().unwrap();
+    let db = store.open().unwrap();
+    db.execute_batch(
+        r#"INSERT INTO revisions VALUES(1,'book',10,1,'["old"]'),(2,'book',10,2,'["new"]');"#,
+    )
+    .unwrap();
+    let index = read_revisions(&db, "book", 10, None).unwrap();
+    assert_eq!(index.len(), 2);
+    assert_eq!(index[0]["version"], 2);
+    assert!(index.iter().all(|v| v.get("text").is_none()));
+    assert_eq!(
+        read_revisions(&db, "book", 10, Some(1)).unwrap()[0]["text"],
+        r#"["old"]"#
+    );
+    assert!(read_revisions(&db, "book", 11, Some(1)).is_err());
+    assert!(read_revisions(&db, "memory", 10, Some(1)).is_err());
 }
 
 #[test]

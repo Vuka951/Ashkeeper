@@ -8,6 +8,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
+import { beginDrag, clearDrag } from "./shelfDrag";
 import { Download, FolderOpen, RotateCcw, ImagePlus } from "lucide-react";
 
 export default function MediaCard({
@@ -133,6 +134,21 @@ export default function MediaCard({
               className={
                 large ? "block cursor-zoom-out w-full" : "block cursor-zoom-in"
               }
+              draggable={!!picture && typeof data.data === "string"}
+              onDragEnd={clearDrag}
+              onDragStart={(e) => {
+                if (!picture || typeof data.data !== "string") {
+                  e.preventDefault();
+                  return;
+                }
+                const png = data.data;
+                e.dataTransfer.effectAllowed = "copy";
+                beginDrag(e.dataTransfer, async () => ({
+                  name: picture.name,
+                  text: "",
+                  images: [{ ...picture, png }],
+                }));
+              }}
               aria-expanded={large}
               title={large ? "Reduce image" : "Enlarge image in chat"}
               onClick={() => expand(!large)}
@@ -140,6 +156,7 @@ export default function MediaCard({
               <img
                 className={large ? "w-full rounded-lg" : "max-h-96 rounded-lg"}
                 src={src}
+                draggable={false}
                 alt={m.prompt}
               />
             </button>

@@ -94,7 +94,8 @@ export function useSession<T>(
     flush.current = save;
     const commit = () => flush.current?.();
     commits.add(commit);
-    const timer = setTimeout(save, 300);
+    // A manual flush can save before this timer, including before a restore.
+    const timer = setTimeout(commit, 300);
     return () => {
       commits.delete(commit);
       clearTimeout(timer);

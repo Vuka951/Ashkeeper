@@ -11,7 +11,7 @@ Editing and branching
 Use the pencil beside your question to edit and resend it. Edits and regenerated answers start separate conversations. Branch from here copies a chat through the chosen reply, including saved pictures and audio. For an attached text document, reattach the same file before retrying. Copy code copies just one code block.
 
 Choosing model settings
-Pick a model, then open Settings → Model controls. Adjust context size, maximum reply tokens and instructions for that model. Larger contexts need more memory. Expand Sampling and performance to change temperature, seed, threads, GPU layers or sleep time. Restore defaults and save if a change causes trouble.
+Pick a model, then open Settings → More settings → Model controls. Adjust context size, maximum reply tokens and instructions for that model. Larger contexts need more memory. Expand Sampling and performance to change temperature, seed, threads, GPU layers or sleep time. Restore defaults and save if a change causes trouble.
 
 Reading reply statistics
 Expand the timing below a reply to see prompt tokens and context use when the engine reports them. Time to first output starts after the model loads. A long conversation can leave earlier turns out of the prompt. After continuing a reply the figures describe the latest generation.
@@ -158,7 +158,7 @@ Assistant notes
 Open Memories and set Category to @only Composer to use a note with Composer. Substitute the assistant name exactly. Ordinary categories apply to all assistants in that scope. Anyone with access to Memories can still read the note. Temporary chats and assistants with memory disabled skip saved notes.
 
 Local tool selection
-Type your goal normally. The local model sees recent excerpts, selected assistant names and installed tool availability. Automatic starts routine creations in chat. Guided lets you review the prompts inline. Manual opens a review dialog. Switch modes in Settings → Creating in chat. Send as text only skips tool selection. Use /help for guide lookup.
+Type your goal normally. The local model sees recent excerpts, selected assistant names and installed tool availability. Automatic starts routine creations in chat. Guided lets you review the prompts inline. Manual opens a review dialog. Switch modes in Settings → Creating in chat. In Automatic or Guided, type your message and choose + then Send as text only to skip tool selection. Use /help for guide lookup.
 
 Connected map editor
 In a connected map choose Edit point and expand Rooms, floors and checks. Add Stairs to create another floor, or a connected room or junction. Choose a point to display its floor. Check for overlaps and disconnected routes. Export editable map JSON keeps all floors. PNG exports the visible floor. The model redesign option replaces the layout preview.
@@ -176,7 +176,7 @@ Choose local models for chat and planning
 Model controls → Tool selection and creative writing lets you test five local tool choices. Pick this model as tool planner or creative plan writer. Clear an assignment to follow the selected chat model. Switching models between steps takes time.
 
 Edit earlier results
-Ask “Change the first image to night” or “Make the second recording slower”. Answer questions in the composer. Song changes generate a new performance. Combine up to four images as a single reference sheet. Use an attached picture for an edit in Automatic, or ask a question to discuss it. Use document excerpt in creative plan to supply selected text.
+Ask “Change the first image to night” or “Make the second recording slower”. Answer questions in the composer. Variations generate a new performance. Extend this song adds a 15 second ending to the recording. Combine up to four images as a single reference sheet. Use an attached picture for an edit in Automatic, or ask a question to discuss it. Use document excerpt in creative plan to supply selected text.
 
 Print a map or export it to a virtual tabletop
 Open the map in chat. Map layers and paths toggles lighting, objects, gameplay, terrain, floor and walls. Print and tabletop offers a player or GM PDF, four A4 tiles, a GM legend and Universal VTT player export with approximate walls. Inspect doors and lighting in your tabletop after import.
@@ -216,3 +216,33 @@ In Studio → Timeline, drag clips, split a clip or replace a section. Automate 
 
 Restore an image or recording
 Open Settings → Data and storage. Browse a trusted backup to copy individual Canvas or Studio items to favourites. For chat-only attachments recover the chat. Under Project recall and storage checks, Check duplicate and detached media reports possible copies without deleting them.
+
+Simpler chat and settings
+Start with Image, Map or Music or just type a request. If Ashkeeper asks a question, type the answer or choose You choose. Use + for all creation tools. Settings sits beside chat on wide screens. More settings reveals setup, model controls and assistants. Select the version number at the bottom of the sidebar for recent changes.
+
+Chat while creating
+Ask a separate question during a single image, instrumental music or sound effect render in Automatic. Chat can run alongside generation when enough memory is available. Requests for tools wait for the result. Attachments, connected collections, temporary chats and longer plans use Send next. Stop generation pauses the current task. Undo creation returns to a point before a single result and keeps the original chat in history.
+
+Recovery and memory
+When you reopen Ashkeeper in Automatic, an interrupted independent image, music or sound effect can retry once. Open Review finished plan to add the result. Deliberately paused work waits for you. In Memories, inspect similar or conflicting notes before saving. These suggestions can miss contradictions. Project notes take precedence over global notes.
+
+Keep a character consistent
+Attach a portrait or open Edit image below a chat picture. Expand Character reference. Strong keeps the reference closer. Paint the character and choose Keep subject to protect the marked area. Restore image or Restore selection redraws detail and may change features. With project memory enabled, mention one character with linked art to guide a new picture. Resemblance can vary.
+
+Multi-floor maps
+Try “Make a three floor house map”. Expand Manage floors on a connected map. Choose a floor to preview it. Add floor copies the highest floor and links the stairs. Export floors creates PNG and Universal VTT files. Check stairs and routes before play. Draw on map adds details like ponds and meadows.
+
+Extend a song and isolate vocals
+Ask “Extend this song” to add 15 seconds with ACE-Step Turbo. In Song tools, fill Next lyrics for a sung ending. Start with saved music up to two minutes. Ask “Isolate the vocals” to use optional ACE-Step Base weights. Bass, guitar and drums are also available. Stem quality varies. Stereo centre and sides are separate channel effects. Use Sync lyrics for manual timing or try Whisper.
+
+Adaptive music
+Ask “Make an adaptive score for exploring a dangerous cave”. Play scene in the reply and choose Explore or Danger to crossfade between loops. Mix changes individual levels. Export scene ZIP includes levels and audio. Generated tracks can differ in rhythm and melody.
+
+Floating workspace
+In a project ask “Open my workspace”. In Automatic or Guided on a wide window choose Float workspace. Move or resize with its handles or the arrow keys. Dock workspace puts it back beside chat. Drag project artwork to Canvas, recordings to Studio, or either into chat. On a smaller display use the individual buttons.
+
+Save a campaign branch
+In a project ask “Show my campaign branches” or open Scene Builder and world. Save branch keeps the current calendar, records and media links together. Review a branch and confirm restore to switch. A copy of the previous state lets you return. This does not restore deleted media files or change conversations.
+
+Incremental backups
+Open Settings → Data and storage → Incremental backups. Create history saves the first snapshot. Open history selects an existing file. Add snapshot stores changes and reuses unchanged data. Leave Backup passphrase empty for an unencrypted history. Restore replaces the app data after confirmation. Use only a trusted history. Allow temporary space for a full backup.

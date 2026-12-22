@@ -63,7 +63,7 @@ Before submitting a UI change, check keyboard focus, reduced motion, narrow wind
 
 ## Desktop previews
 
-[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux runs the full Playwright suite in Chromium. macOS checks form dimensions in WebKit. The Rust suite skips tests that need real model weights or system voices by default.
+[Desktop CI](.github/workflows/desktop.yml) runs on pushes to main, pull requests and manual dispatch. The macOS, Windows and Ubuntu runners build their native installers independently. Linux runs the full Playwright suite in Chromium. macOS runs form controls, chat recovery and history management in WebKit. Windows runs the same checks in Chromium. The Rust suite skips tests that need real model weights or system voices by default.
 
 Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull requests build without publishing artifacts. The workflow has read-only repository access. Check the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles before cutting a new build.
 

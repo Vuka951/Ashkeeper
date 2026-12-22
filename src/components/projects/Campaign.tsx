@@ -6,6 +6,7 @@ import { BUTTON, ROW } from "../../lib/constants/styles";
 import { flushWork } from "../../lib/queries/work";
 import type { Panel } from "../../lib/types/chat";
 import type { Task } from "../../lib/utils/plan";
+import { CampaignBranches } from "./CampaignBranches";
 import type { Entry } from "./World";
 
 export function CampaignReview({
@@ -64,7 +65,16 @@ export function CampaignReview({
   );
 }
 
-export function CampaignUndo({ scope, id }: { scope: string; id: string }) {
+type Advance = { scope: string; id: string };
+export function CampaignUndo(props: Advance) {
+  return (
+    <>
+      <LatestAdvance {...props} />
+      <CampaignBranches scope={props.scope} />
+    </>
+  );
+}
+function LatestAdvance({ scope, id }: Advance) {
   const [confirming, review] = useState(false);
   const undo = useMutation({
     mutationFn: async () => {

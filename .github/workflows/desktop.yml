@@ -59,13 +59,18 @@ jobs:
         run: |
           npm run lint
           npm test
-      - name: Check form controls in WebKit
+      - name: Check forms and chat in WebKit
         if: runner.os == 'macOS'
         env:
           ASHKEEPER_WEBKIT: '1'
         run: |
           npx playwright install webkit
-          npm run test:ui -- -g "shared form controls"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin"
+      - name: Check forms and chat in Chromium on Windows
+        if: runner.os == 'Windows'
+        run: |
+          npx playwright install chromium
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin"
       - name: Test chat interactions
         if: runner.os == 'Linux'
         run: |

@@ -17,6 +17,11 @@ import type { ChatAction } from "./lib/utils/actions";
 import { restorePlan, type PlanRecord } from "./lib/queries/creative";
 import { readWork, writeWork } from "./lib/queries/work";
 import { useMutation } from "@tanstack/react-query";
+const CampaignBranches = lazy(() =>
+  import("./components/projects/CampaignBranches").then((x) => ({
+    default: x.CampaignBranches,
+  })),
+);
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
@@ -182,7 +187,7 @@ export default function App() {
   const machine = useQuery({
     queryKey: ["controls-device"],
     queryFn: () => invoke<{ ram: number }>("setup_device"),
-    enabled: modeForModels() && (models.data?.length ?? 0) > 1,
+    enabled: modeForModels() && !!models.data?.length,
     staleTime: Infinity,
   });
   function modeForModels() {
@@ -203,6 +208,7 @@ export default function App() {
     );
   }
   const voice = useVoice(input, chat.setText, project?.id);
+  const [branches, showBranches] = useState(false);
   const [picked, pickAction] = useState<ChatAction>();
   const [question, ask] = useState<{
     draft: number;
@@ -421,6 +427,7 @@ export default function App() {
         : undefined));
   const liveChat =
     rendering &&
+    (!machine.data || machine.data.ram >= 16 * 2 ** 30) &&
     mode === "Automatic" &&
     !!model &&
     !chat.file &&
@@ -689,6 +696,18 @@ export default function App() {
     custom: Cinder[] = [],
     original = chat.text,
   ) {
+    if (choice?.kind === "branches") {
+      if (!project || chat.temporary) {
+        chat.setError(
+          "Choose a project and use a saved chat to manage campaign branches.",
+        );
+        return;
+      }
+      chat.setText("");
+      showBranches(true);
+      setPanel("action");
+      return;
+    }
     if (choice?.kind === "open") {
       chat.setText("");
       nav.open(choice.panel);
@@ -859,6 +878,7 @@ export default function App() {
       setFollow("");
       setQueuedFollow(false);
     }
+    showBranches(false);
     pickAction(undefined);
     recover(undefined);
     setMemoryDraft(undefined);
@@ -1002,6 +1022,15 @@ export default function App() {
   const actions = (
     <InlineSheet.Provider value={inline}>
       {" "}
+      {panel === "action" && branches && project && (
+        <Sheet
+          title="Campaign branches"
+          description="Save or restore this project's world and calendar."
+          close={close}
+        >
+          <CampaignBranches scope={project.id} expanded />
+        </Sheet>
+      )}
       {panel === "action" && action?.kind === "plan" && (
         <CreativePlan
           sideBusy={sideBusy || !!chat.unsaved}
@@ -1140,7 +1169,7 @@ export default function App() {
             <Sidebar
               open={open && !focus}
               collapse={() => setOpen(false)}
-              chats={chat.history.data.filter((c) => c.project === project?.id)}
+              chats={chat.history.data}
               projectName={project?.name}
               projectId={project?.id}
               organize={chat.organize.mutateAsync}
@@ -1553,7 +1582,7 @@ export default function App() {
                   )}
                   {inline && (
                     <>
-                      {panel === "action" && (
+                      {panel === "action" && !branches && (
                         <div className="ml-auto w-fit max-w-[90%] bg-raised rounded-2xl px-4 py-3 whitespace-pre-wrap">
                           {recovered?.request ?? chat.text}
                         </div>
@@ -1584,6 +1613,11 @@ export default function App() {
                   placeholder="Ask a follow-up…"
                   className={FIELD}
                   value={follow}
+                  title={
+                    queuedFollow
+                      ? "Queued until generation finishes"
+                      : undefined
+                  }
                   readOnly={queuedFollow || sideBusy}
                   onChange={(e) => setFollow(e.target.value)}
                 />
@@ -1923,6 +1957,7 @@ export default function App() {
           </main>
           {!home && !focus && !panel && shelf && (!shelf.scope || project) && (
             <ChatShelf
+              tools={blocked ? undefined : nav}
               key={JSON.stringify(shelf)}
               search={shelf}
               project={project}
@@ -1999,6 +2034,7 @@ export default function App() {
             {panel === "workspace" && project && (
               <WorkspaceDock>
                 <Workspace
+                  tools={blocked ? undefined : nav}
                   pin={() => pin(workspaceSearch())}
                   project={project}
                   chats={chat.history.data.filter(

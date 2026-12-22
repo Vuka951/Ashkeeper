@@ -1,8 +1,7 @@
 import { createPortal } from "react-dom";
 import { Star } from "lucide-react";
 import ShelfNotes from "./ShelfNotes";
-import { beginDrag, clearDrag } from "./shelfDrag";
-import type { Attachment } from "../../lib/types/chat";
+import { mediaDrag, ToolDrop, type MediaTools } from "./MediaDrag";
 import { readWork, writeWork } from "../../lib/queries/work";
 import type { MapRecipe } from "../../lib/utils/maps";
 import { lazy, Suspense } from "react";
@@ -29,7 +28,9 @@ export default function ChatShelf({
   attach,
   busy,
   workspace,
+  tools,
 }: {
+  tools?: MediaTools;
   search: MediaSearch;
   project?: Project;
   close: () => void;
@@ -76,16 +77,6 @@ export default function ChatShelf({
     );
     return () => clearTimeout(timer);
   }, [width]);
-  const drag = (value: string, load: () => Promise<Attachment>) => ({
-    title: "Drag to attach in chat",
-    onDragEnd: clearDrag,
-    draggable: true,
-    onDragStart: (e: React.DragEvent) => {
-      e.dataTransfer.setData("text/plain", value);
-      beginDrag(e.dataTransfer, load);
-      e.dataTransfer.effectAllowed = "copy";
-    },
-  });
   const canvas =
       tab !== "Notes" && tab !== "Audio" && search.media !== "studio",
     studio = tab !== "Notes" && tab !== "Images" && search.media !== "canvas";
@@ -178,6 +169,7 @@ export default function ChatShelf({
   }
   const body = (
     <div className="space-y-3 text-sm wrap-anywhere">
+      <ToolDrop tools={busy ? undefined : tools} />
       {search.workspace && (
         <nav aria-label="Workspace filters" className="flex flex-wrap gap-3">
           {["All", "Notes", "Images", "Audio"].map((t) => (
@@ -300,6 +292,15 @@ export default function ChatShelf({
             >
               Insert prompt
             </button>
+            {tools && (
+              <button
+                className={BUTTON + " min-h-control"}
+                disabled={busy}
+                onClick={() => tools.image(selected)}
+              >
+                Edit in Canvas
+              </button>
+            )}
             <button
               className={BUTTON + " min-h-control"}
               disabled={busy || !attach || !picture.data}
@@ -331,11 +332,7 @@ export default function ChatShelf({
             {cards.slice(0, limit).map((a) => (
               <button
                 key={a.id}
-                {...drag(a.request.prompt, async () => ({
-                  name: "Canvas",
-                  text: "",
-                  images: [await toPicture(a)],
-                }))}
+                {...mediaDrag(a)}
                 className="cursor-pointer text-left"
                 onClick={() => select(a)}
               >
@@ -355,19 +352,17 @@ export default function ChatShelf({
             ))}
           </div>
           {takes.slice(0, limit).map((t) => (
-            <div
-              key={t.id}
-              {...drag(t.prompt, async () => {
-                const { id, kind, seed, prompt, seconds } = t;
-                const analysis = await invoke<string>("listen", { id });
-                return {
-                  name: "Studio",
-                  text: "",
-                  audio: [{ id, kind, seed, prompt, seconds, analysis }],
-                };
-              })}
-            >
+            <div key={t.id} {...mediaDrag(t)}>
               <Recording take={t} />
+              {tools && (
+                <button
+                  className={BUTTON + " text-ember min-h-control mr-3"}
+                  disabled={busy}
+                  onClick={() => tools.sound(t)}
+                >
+                  Edit in Studio
+                </button>
+              )}
               <button
                 className={BUTTON + " text-ember min-h-control"}
                 onClick={() => add(t.prompt)}

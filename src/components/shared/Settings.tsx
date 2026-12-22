@@ -78,20 +78,23 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
-            0.78 · Edit project notes alongside chat, run project queues and
-            recover individual media files.
-          </p>
-          <p>0.77 · Retouch an image, draw on a map or play a scene in chat.</p>
-          <p>
-            0.76 · Automatic creative settings, picture combinations and a live
-            system monitor.
+            0.82 · Float the workspace, save campaign branches and back up
+            changes.
           </p>
           <p>
-            0.75 · Create directly in chat. Choose Automatic, Guided or Manual
-            in Settings.
+            0.81 · Keep a character in frame, map several floors and extend
+            songs.
           </p>
+          <p>
+            0.80 · Ask questions during a render and recover interrupted work.
+          </p>
+          <p>0.79 · Answer questions in chat and keep settings beside it.</p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.75–0.78 · Create in chat, edit images, mix scenes and manage
+              project queues.
+            </p>
             <p>
               0.74 · Project recall, campaign updates and backup recovery. Saved
               shared Paint layers require 0.74 or newer.
