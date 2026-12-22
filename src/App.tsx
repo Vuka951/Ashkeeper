@@ -1,3 +1,5 @@
+import { cinders } from "./lib/constants/cinders";
+import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
 import { chatAction } from "./lib/utils/actions";
 import { openRequest, helpQuestion } from "./lib/utils/guide";
@@ -219,6 +221,27 @@ export default function App() {
   const destination = !chat.file && openRequest(chat.text);
   function send() {
     if (blocked) return;
+    if (action?.kind === "use") {
+      const name = action.name.toLowerCase();
+      void invoke<Cinder[]>("load_cinders")
+        .then((items) => {
+          if (input.current?.value !== chat.text) return;
+          const chosen = [...items, ...cinders].find(
+            (c) => c.name.toLowerCase() === name,
+          );
+          if (!chosen) {
+            chat.setError(
+              "Assistant not found. Type Show me the assistants to see available names.",
+            );
+            return;
+          }
+          chat.setError("");
+          chat.setText("");
+          chat.setCinder(chosen);
+        })
+        .catch((e) => chat.setError(String(e)));
+      return;
+    }
     if (action) {
       if (voice.speak.isPending) voice.cancel();
       setPanel("action");
@@ -1079,11 +1102,19 @@ export default function App() {
               close={close}
             />
           )}
-          {panel === "cinders" && (
+          {(panel === "cinders" ||
+            (panel === "action" && action?.kind === "assistant")) && (
             <Cinders
+              initial={
+                panel === "action" && action?.kind === "assistant"
+                  ? action.profile
+                  : undefined
+              }
+              writer={ready.data ? model?.id : undefined}
               selected={chat.cinder}
               close={close}
               select={(c) => {
+                if (panel === "action") chat.setText("");
                 chat.setCinder(c);
                 close();
               }}

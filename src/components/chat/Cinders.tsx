@@ -7,15 +7,19 @@ import type { Cinder } from "../../lib/types/chat";
 import { ROW, ICON } from "../../lib/constants/styles";
 import { useCinders } from "../../lib/queries/useCinders";
 export default function Cinders({
+  initial,
+  writer,
   selected,
   select,
   close,
 }: {
+  initial?: Cinder;
+  writer?: string;
   selected: Cinder | null;
   select: (c: Cinder | null) => void;
   close: () => void;
 }) {
-  const [edit, setEdit] = useState<Cinder | null>(null);
+  const [edit, setEdit] = useState<Cinder | null>(initial ?? null);
   const { items, save, failed, loading, retry } = useCinders();
   const all: Cinder[] = [...items, ...cinders];
   return (
@@ -26,19 +30,27 @@ export default function Cinders({
           ? "Give the model a specific job. Include an example if the wording matters."
           : "Cinders are chat assistants. Choose one to guide replies in this chat."
       }
-      close={close}
+      close={() => {
+        if (!save.isPending) close();
+      }}
     >
       {save.isError && (
         <p role="alert" className="text-danger">
           {String(save.error)}
         </p>
       )}
-      {edit ? (
+      {edit && failed ? (
+        <button className={ROW} onClick={() => retry()}>
+          Retry loading your Cinders
+        </button>
+      ) : edit ? (
         <CinderEditor
           initial={edit}
           existing={all}
-          pending={save.isPending}
+          writer={writer}
+          pending={save.isPending || loading}
           back={() => {
+            if (initial) return close();
             save.reset();
             setEdit(null);
           }}

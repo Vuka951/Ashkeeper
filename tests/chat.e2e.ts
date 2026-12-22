@@ -4590,8 +4590,28 @@ for (const width of [580, 1440]) {
     await click("Create project");
     await expect(d.getByRole("alert")).toContainText("different project name");
     await click("Cancel");
+    await send("Create an assistant that helps me write fantasy adventures");
+    await checkFormControls(d);
+    await d.getByRole("textbox", { name: "Instructions", exact: true }).focus();
+    await checkFormControls(d);
+    await expect(
+      d.getByRole("textbox", { name: "Instructions", exact: true }),
+    ).toHaveValue(/fantasy adventures/);
+    await d.getByRole("textbox", { name: "Name", exact: true }).fill("Bard");
+    await click("Save and use");
+    await expect(input).toHaveValue("");
+    await page.getByTitle("Remove Cinder").click();
+    await send("Use assistant Bard");
+    await expect(page.getByTitle("Remove Cinder")).toContainText("Bard");
+    await send("Create an assistant to explain poetry");
+    await click("Draft instructions locally");
+    await click("Use suggestion");
+    await expect(
+      d.getByRole("textbox", { name: "Instructions", exact: true }),
+    ).toHaveValue("Example reply");
+    await click("Back");
     expect(
       await page.evaluate(() => localStorage.getItem("lastRequest")),
-    ).toBeNull();
+    ).toContain("explain poetry");
   });
 }

@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { modelOptions } from "../../lib/queries/desktop";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { modelOptions, reply, stop } from "../../lib/queries/desktop";
 import { CHECKBOX } from "../../lib/constants/styles";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import type { Cinder } from "../../lib/types/chat";
 export default function CinderEditor({
+  writer,
   initial,
   existing,
   save,
@@ -12,6 +13,7 @@ export default function CinderEditor({
   back,
   pending,
 }: {
+  writer?: string;
   initial: Cinder;
   existing: Cinder[];
   save: (c: Cinder) => void;
@@ -32,7 +34,43 @@ export default function CinderEditor({
       c.name.toLowerCase() === name.trim().toLowerCase() &&
       (!initial.id || initial.id !== c.id),
   );
-  const valid = !!name.trim() && !!instruction.trim() && !duplicate && !pending;
+  const draft = useMutation({
+    mutationFn: async () => {
+      let text = "";
+      const result = await reply({
+        model: writer!,
+        thinking: false,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Write concise reusable instructions for an offline chat assistant. Output only instructions under 150 words, no heading. Preserve the purpose. Do not promise file access or external actions.",
+          },
+          { role: "user", content: instruction.trim() || name.trim() },
+        ],
+        emit: (chunk) => {
+          text += chunk;
+        },
+      });
+      return result ? text.trim().slice(0, 1600) : "";
+    },
+  });
+  const running = useRef(false);
+  useEffect(() => {
+    running.current = draft.isPending;
+  }, [draft.isPending]);
+  useEffect(
+    () => () => {
+      if (running.current) void stop();
+    },
+    [],
+  );
+  const valid =
+    !draft.isPending &&
+    !!name.trim() &&
+    !!instruction.trim() &&
+    !duplicate &&
+    !pending;
   if (confirm)
     return (
       <div>
@@ -146,6 +184,44 @@ export default function CinderEditor({
           onChange={(e) => setInstruction(e.target.value)}
         />
       </label>
+      {writer && (
+        <div>
+          {draft.isPending ? (
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => void stop()}
+            >
+              Stop drafting
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={BUTTON + " text-ember min-h-control"}
+              disabled={pending || !(instruction.trim() || name.trim())}
+              onClick={() => draft.mutate()}
+            >
+              Draft instructions locally
+            </button>
+          )}
+          {draft.error && <p role="alert">{String(draft.error)}</p>}
+          {draft.data && (
+            <>
+              <p className="whitespace-pre-wrap wrap-anywhere">{draft.data}</p>
+              <button
+                className={BUTTON + " min-h-control text-ember"}
+                type="button"
+                onClick={() => {
+                  setInstruction(draft.data);
+                  draft.reset();
+                }}
+              >
+                Use suggestion
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div className="flex items-center justify-end gap-5">
         {initial.id && (
           <button

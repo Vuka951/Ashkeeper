@@ -6,8 +6,25 @@ test("Project requests", () => {
     name: "D&D campaign",
   });
   expect(
-    chatAction("Could you start a new project called “Coast”?")?.name,
-  ).toBe("Coast");
+    chatAction("Could you start a new project called “Coast”?"),
+  ).toMatchObject({ name: "Coast" });
   expect(chatAction("Explain how to create a project")).toBeUndefined();
   expect(chatAction("Read this:\nCreate a project")).toBeUndefined();
+});
+test("Assistant names and instructions", () => {
+  expect(
+    chatAction(
+      "Create an assistant called Bard that helps me write fantasy adventures",
+    ),
+  ).toMatchObject({
+    kind: "assistant",
+    profile: {
+      name: "Bard",
+      instruction: expect.stringContaining("fantasy adventures"),
+    },
+  });
+  expect(chatAction("Use assistant Bard")).toEqual({
+    kind: "use",
+    name: "Bard",
+  });
 });

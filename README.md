@@ -20,6 +20,8 @@ Try “Where are the assistants?” or “How do I make a cave map in Ashkeeper?
 
 Type “Open my workspace”, “Open Canvas” or “Show me the assistants” to go there directly. These shortcuts open screens. They never run instructions from model output. Each workspace belongs to a project. In Projects, choose **Open workspace** beside a project or create one first.
 
+Try “Create an assistant that helps me write fantasy adventures”. Edit the profile or use **Draft instructions locally** and review the suggestion. Choose **Save and use**. Later, type “Use assistant Bard” with the saved name.
+
 Choose **Assistants** under a new chat or **Settings → Cinders** to select a reusable chat profile. The built-ins review code, draft replies and explain topics. Use **New Cinder → Assistant settings** to customise a profile.
 
 ## Download a preview
