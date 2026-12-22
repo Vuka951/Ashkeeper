@@ -253,6 +253,8 @@ pub struct Request {
     settings: Inference,
     model: String,
     #[serde(default)]
+    route: bool,
+    #[serde(default)]
     canvas_prompt: bool,
     #[serde(default)]
     library: bool,
@@ -459,6 +461,12 @@ async fn generate(
         ..Default::default()
     };
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"stream_options":{"include_usage":true},"max_tokens":options.max_tokens,"temperature":options.temperature,"top_p":options.top_p,"top_k":options.top_k,"repeat_penalty":options.repeat_penalty});
+    if req.route {
+        body["json_schema"] = serde_json::from_str(include_str!("route.json"))
+            .map_err(|e| format!("Invalid tool schema {e}"))?;
+        body["temperature"] = json!(0.0);
+        body["max_tokens"] = json!(1024);
+    }
     if let Some(seed) = options.seed {
         body["seed"] = json!(seed);
     }
@@ -614,6 +622,7 @@ pub async fn example(
         settings: Inference::default(),
         model: id.into(),
         thinking: false,
+        route: false,
         canvas_prompt: false,
         library: true,
         images: image.into_iter().collect(),
@@ -730,6 +739,7 @@ mod tests {
                 Request {
                     settings: Inference::default(),
                     model: model.id,
+                    route: false,
                     canvas_prompt: false,
                     library: false,
                     thinking: false,
@@ -758,7 +768,7 @@ mod tests {
                     .encode(std::fs::read(second).unwrap());
                 let request = Request {
                     settings:Inference::default(),model: server.id.clone(),
-                    canvas_prompt: false,library:false,
+                    route:false,canvas_prompt: false,library:false,
                     thinking: false,
                     images: vec![img.clone(), other],
                     messages: vec![Message {
@@ -817,6 +827,7 @@ mod tests {
             Request {
                 settings,
                 model: "test".into(),
+                route: false,
                 canvas_prompt: false,
                 library: false,
                 images: vec![],

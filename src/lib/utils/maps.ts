@@ -133,7 +133,22 @@ export function route(net: Network, start: number, end: number) {
   }
   return [];
 }
-export function editMap(text: string, previous: MapRecipe[]) {
+export function editMap(
+  text: string,
+  previous: MapRecipe[],
+): MapRecipe | undefined {
+  const clauses = text.split(
+    /(?:,?\s+and(?: then)?\s+|;\s*)(?=(?:add|put|make|move|remove|keep|change|turn|extend|switch|connect|vary)\b)/i,
+  );
+  const versions = [...previous];
+  for (const clause of clauses) {
+    const next = editOne(clause, versions);
+    if (!next) return;
+    versions.push(next);
+  }
+  return versions.at(-1);
+}
+function editOne(text: string, previous: MapRecipe[]) {
   const source = previous.at(-1),
     q = text.trim().toLowerCase();
   if (
@@ -167,11 +182,33 @@ export function editMap(text: string, previous: MapRecipe[]) {
   else if (m.network) {
     const { nodes, links } = m.network;
     const room = nodes.findLast((n) => n.radius && !n.secret);
-    if (/second junction/.test(q)) {
-      const t = nodes.find((n) => n.label === "T 2");
-      if (!t) return;
-      t.y = Math.min(85, t.y + 10);
-      if (room) room.y = t.y;
+    const which = q.match(
+      /(first|second|third|fourth|fifth|\d+)(?:st|nd|rd|th)? (?:t[- ])?junction/,
+    )?.[1];
+    const index = which
+      ? nodes.findIndex(
+          (n) =>
+            n.label ===
+            "T " +
+              (Number(which) ||
+                ["", "first", "second", "third", "fourth", "fifth"].indexOf(
+                  which,
+                )),
+        )
+      : nodes.length - 1;
+    if (index < 0) return;
+    const dx = /west|left/.test(q) ? -1 : /east|right/.test(q) ? 1 : 0;
+    const dy = /north|above|up\b/.test(q)
+      ? -1
+      : /south|below|down|further away/.test(q)
+        ? 1
+        : 0;
+    const clamp = (n: number) => Math.max(5, Math.min(95, n));
+    if (which && /move|further away/.test(q)) {
+      if (!dx && !dy) return;
+      const t = nodes[index];
+      t.x = clamp(t.x + dx * 10);
+      t.y = clamp(t.y + dy * 10);
     } else if (
       /room|chamber/.test(q) &&
       /bigger|larger|twice|smaller/.test(q) &&
@@ -188,9 +225,9 @@ export function editMap(text: string, previous: MapRecipe[]) {
       /(?:add|put).*\b(room|chamber|passage)\b/.test(q) &&
       nodes.length < 64
     ) {
-      const from = nodes.length - 1;
-      const x = /west|left/.test(q) ? 12 : /east|right/.test(q) ? 90 : 65;
-      const y = /north|above/.test(q) ? 10 : 87;
+      const from = index;
+      const x = clamp(nodes[from].x + dx * 22);
+      const y = clamp(nodes[from].y + (dy || (!dx ? 1 : 0)) * 22);
       nodes.push({
         label: q.includes("secret") ? "Secret room" : "Room " + nodes.length,
         x,

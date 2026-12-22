@@ -115,46 +115,49 @@ export function chatAction(text: string): ChatAction | undefined {
     ) &&
     !/\b(?:story|description|prompt|code|script|poem)\b/i.test(q)
   ) {
-    const network = networkFor(q);
-    return {
-      kind: "map",
-      network,
-      lake: /lake/i.test(q),
-      mushrooms: /mushroom/i.test(q),
-      theme: /lava/i.test(q)
-        ? "Lava cavern"
-        : /ice cave/i.test(q)
-          ? "Ice cave"
-          : /mine/i.test(q)
-            ? "Dwarven mine"
-            : /forest|wood/i.test(q)
-              ? "Forest trail"
-              : /sci[- ]?fi|facility/i.test(q)
-                ? "Research facility"
-                : /dungeon|stone/i.test(q)
-                  ? "Stone dungeon"
-                  : "Basalt cave",
-      layout: network
-        ? "Connected"
-        : /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(
-              q,
-            )
-          ? "T junction"
-          : /crossroad|four[- ]way/i.test(q)
-            ? "Crossroads"
-            : /bend|corner/i.test(q)
-              ? "Bend"
-              : /winding|curved/i.test(q)
-                ? "Winding path"
-                : /chamber|room/i.test(q)
-                  ? "Chamber"
-                  : /floor plan/i.test(q)
-                    ? "Floor plan"
-                    : "Straight",
-      grid: /\bgrid\b/i.test(q) && !/(no|without) (a )?grid/i.test(q),
-      width: /narrow/i.test(q) ? 12 : /wide/i.test(q) ? 26 : 18,
-    };
+    return mapRequest(q);
   }
+}
+export function mapRequest(q: string): MapRecipe {
+  const network = networkFor(q);
+  return {
+    kind: "map",
+    network,
+    lake: /lake/i.test(q),
+    mushrooms: /mushroom/i.test(q),
+    theme: /lava/i.test(q)
+      ? "Lava cavern"
+      : /ice cave/i.test(q)
+        ? "Ice cave"
+        : /mine/i.test(q)
+          ? "Dwarven mine"
+          : /forest|wood/i.test(q)
+            ? "Forest trail"
+            : /sci[- ]?fi|facility/i.test(q)
+              ? "Research facility"
+              : /dungeon|stone/i.test(q)
+                ? "Stone dungeon"
+                : "Basalt cave",
+    layout: network
+      ? "Connected"
+      : /\bt[- ](?:junction|shaped?)|three[- ]way|\b(?:forming|like|in) (?:a )?t\b|\ba t$/i.test(
+            q,
+          )
+        ? "T junction"
+        : /crossroad|four[- ]way/i.test(q)
+          ? "Crossroads"
+          : /bend|corner/i.test(q)
+            ? "Bend"
+            : /winding|curved/i.test(q)
+              ? "Winding path"
+              : /chamber|room/i.test(q)
+                ? "Chamber"
+                : /floor plan/i.test(q)
+                  ? "Floor plan"
+                  : "Straight",
+    grid: /\bgrid\b/i.test(q) && !/(no|without) (a )?grid/i.test(q),
+    width: /narrow/i.test(q) ? 12 : /wide/i.test(q) ? 26 : 18,
+  };
 }
 
 export function workspaceSearch(): MediaSearch {

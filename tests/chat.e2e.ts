@@ -45,6 +45,55 @@ test.beforeEach(async ({ page }) => {
             uploads: { id: string; png: string }[];
           },
         ) => {
+          if (
+            cmd === "reply" &&
+            args.request &&
+            "route" in args.request &&
+            args.request.route
+          ) {
+            const q = JSON.parse(args.request.messages.at(-1)!.content).request;
+            const canned: Record<string, string[][]> = {
+              "Open my workspace": [["open", "workspace"]],
+              "Open projects": [["open", "projects"]],
+              "Create a project for my D&D campaign": [
+                ["project", "D&D campaign"],
+              ],
+              "Create an assistant that helps me write fantasy adventures": [
+                ["assistant", "write fantasy adventures"],
+              ],
+              "Create an assistant to explain poetry": [
+                ["assistant", "explain poetry"],
+              ],
+              "Use assistant Bard": [["use", "Bard"]],
+              "Generate a cave corridor with a T-junction": [["map"]],
+              "Generate a cave corridor with a T-junction. + that leads to anothe T junction and then to a big room":
+                [["map"]],
+              "Add a lake": [["editMap"]],
+              "Find my previous forest maps and show me the favourites": [
+                ["search", "forest"],
+              ],
+              "Show my workspace beside chat": [["shelf"]],
+              "Generate a song with vocals about caves. Lyrics: Walk with me": [
+                ["song"],
+              ],
+              "Generate an image of a forest and then compose 10 seconds of music and generate a sound effect of thunder":
+                [
+                  ["image", "Generate an image of a forest"],
+                  ["music", "music"],
+                  ["sfx", "thunder"],
+                ],
+            };
+            args.tokens.onmessage(
+              JSON.stringify({
+                steps: (canned[q] ?? [["chat"]]).map(([tool, args = ""]) => ({
+                  tool,
+                  args,
+                  seconds: 0,
+                })),
+              }),
+            );
+            return { truncated: false };
+          }
           const calls = JSON.parse(sessionStorage.getItem("ipc") ?? "[]");
           const pendingRead =
             cmd === "workspace_record" &&

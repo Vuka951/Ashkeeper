@@ -14,6 +14,7 @@ import Sheet from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  reference,
   request,
   scope,
   restored,
@@ -23,6 +24,7 @@ export default function CreativePlan({
   finish,
 }: {
   tasks: Task[];
+  reference?: () => Promise<string | undefined>;
   request: string;
   scope?: string;
   restored?: Output[];
@@ -75,6 +77,9 @@ export default function CreativePlan({
             .map((r) => r.content)
             .join("\n")
             .slice(-5000),
+          async () =>
+            results.findLast((r) => r.images?.length)?.images?.[0]?.png ??
+            reference?.(),
         );
         results.push(result);
         update([...results]);
@@ -142,7 +147,7 @@ export default function CreativePlan({
             className="space-y-2 min-w-0 border-b border-line pb-3"
           >
             <legend className="font-medium text-ember">
-              {i + 1} · {task.type}{" "}
+              {i + 1} · {task.edit ? "Edit last image" : task.type}{" "}
               {completed[i]
                 ? "✓"
                 : run.isPending && i === current

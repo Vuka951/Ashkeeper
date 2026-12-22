@@ -1,3 +1,14 @@
+import {
+  decide,
+  instructions,
+  routingInput,
+  type Selection,
+} from "./lib/utils/router";
+import {
+  reply as routeReply,
+  stop as stopRouting,
+} from "./lib/queries/desktop";
+import type { ChatAction } from "./lib/utils/actions";
 import { restorePlan, type PlanRecord } from "./lib/queries/creative";
 import { readWork, writeWork } from "./lib/queries/work";
 import { useMutation } from "@tanstack/react-query";
@@ -162,7 +173,15 @@ export default function App() {
     generalModel;
   const model = models.data?.find((m) => m.id === modelId) ?? models.data?.[0];
   const voice = useVoice(input, chat.setText, project?.id);
-  const busy = chat.send.isPending;
+  const [picked, pickAction] = useState<ChatAction>();
+  const [routing, routeBusy] = useState(false);
+  const routeId = useRef(0);
+  const stopPlan = () => {
+    routeId.current++;
+    routeBusy(false);
+    void stopRouting();
+  };
+  const busy = chat.send.isPending || routing;
   const blocked =
     chat.retrying ||
     chat.fork.isPending ||
@@ -281,18 +300,86 @@ export default function App() {
     },
     onError: (e) => chat.setError(String(e)),
   });
-  const destination = !chat.file && openRequest(chat.text);
+  const offline = !ready.data || !model;
+  const destination = offline && !chat.file && openRequest(chat.text);
   const action = recovered
     ? { kind: "plan" as const, tasks: recovered.tasks }
-    : !chat.file && !destination
-      ? (chatAction(chat.text) ??
-        editMap(
-          chat.text,
-          chat.active?.messages.flatMap((m) => (m.map ? [m.map] : [])) ?? [],
-        ))
-      : undefined;
-  function send() {
+    : (picked ??
+      (!chat.file &&
+      !destination &&
+      (offline || /^\/do\s/i.test(chat.text.trim()))
+        ? (chatAction(chat.text) ??
+          editMap(
+            chat.text,
+            chat.active?.messages.flatMap((m) => (m.map ? [m.map] : [])) ?? [],
+          ))
+        : undefined));
+  const latest = useRef("");
+  const stamp = JSON.stringify([
+    scope,
+    chat.active?.id,
+    chat.draftId,
+    chat.text,
+    chat.temporary,
+    model?.id,
+    panel,
+    !!chat.file,
+  ]);
+  latest.current = stamp;
+  async function send() {
     if (blocked) return;
+    if (
+      offline ||
+      chat.file ||
+      action ||
+      destination ||
+      /^\/help\b/i.test(chat.text.trim())
+    ) {
+      dispatch(action);
+      return;
+    }
+    const id = ++routeId.current;
+    routeBusy(true);
+    chat.setError("");
+    try {
+      const history = chat.active?.messages ?? [];
+      let answer = "";
+      const result = await routeReply({
+        route: true,
+        model: model.id,
+        thinking: false,
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: routingInput(chat.text, history) },
+        ],
+        emit: (s) => (answer += s),
+      });
+      if (!result || id !== routeId.current || stamp !== latest.current) return;
+      const choice = decide(answer, chat.text, history);
+      dispatch(choice);
+    } catch (e) {
+      if (id === routeId.current && stamp === latest.current)
+        chat.setError(
+          "Could not select a tool. " +
+            String(e) +
+            " You can send this as a regular message.",
+        );
+    } finally {
+      if (id === routeId.current) routeBusy(false);
+    }
+  }
+  function dispatch(choice?: Selection) {
+    if (choice?.kind === "open") {
+      chat.setText("");
+      nav.open(choice.panel);
+      return;
+    }
+    if (choice?.kind === "clarify") {
+      chat.setError(choice.question || "Please clarify your request.");
+      return;
+    }
+    const action =
+      choice?.kind === "chat" || choice?.kind === "help" ? undefined : choice;
     if (
       action?.kind === "plan" &&
       !chat.temporary &&
@@ -339,6 +426,7 @@ export default function App() {
       return;
     }
     if (action) {
+      pickAction(action as ChatAction);
       if (voice.speak.isPending) voice.cancel();
       setPanel("action");
       return;
@@ -377,7 +465,12 @@ export default function App() {
           )
         : undefined;
     chat.send.mutate(
-      { model, thinking, onToken: auto?.push },
+      {
+        model,
+        thinking,
+        forcedHelp: choice?.kind === "help",
+        onToken: auto?.push,
+      },
       {
         onSettled: (result) => {
           if (!result && auto) voice.cancel();
@@ -407,6 +500,7 @@ export default function App() {
     input.current?.focus();
   }
   function close() {
+    pickAction(undefined);
     recover(undefined);
     setMemoryDraft(undefined);
     setRevision(undefined);
@@ -453,6 +547,7 @@ export default function App() {
       }
       if (e.key === "Escape") {
         if (voice.dictate.isPending || voice.speak.isPending) voice.cancel();
+        else if (routing) stopPlan();
         else if (busy) void chat.stop();
         else if (innerWidth < 768) setOpen(false);
       }
@@ -1010,6 +1105,21 @@ export default function App() {
                     </button>
                   </div>
                 )}
+                {routing && (
+                  <p role="status" className="text-caption text-muted">
+                    Choosing tools locally…
+                  </p>
+                )}
+                {!offline && !blocked && chat.text.trim() && !chat.file && (
+                  <button
+                    className={
+                      BUTTON + " text-caption text-muted min-h-control"
+                    }
+                    onClick={() => dispatch({ kind: "chat" })}
+                  >
+                    Send as text only
+                  </button>
+                )}
                 {!chat.unsaved && (
                   <Composer
                     localAction={!!action || !!destination}
@@ -1031,7 +1141,7 @@ export default function App() {
                     manage={manage}
                     thinking={thinking}
                     think={setThinking}
-                    stop={chat.stop}
+                    stop={routing ? stopPlan : chat.stop}
                     send={send}
                   />
                 )}
@@ -1083,6 +1193,20 @@ export default function App() {
           {panel === "action" && action?.kind === "plan" && (
             <CreativePlan
               tasks={action.tasks}
+              reference={async () => {
+                const image = chat.active?.messages.findLast(
+                  (m) => m.role === "assistant" && m.images?.length,
+                )?.images?.[0];
+                return (
+                  image?.png ??
+                  (image
+                    ? invoke<string>("chat_image", {
+                        chat: chat.active?.id,
+                        id: image.id,
+                      })
+                    : undefined)
+                );
+              }}
               request={recovered?.request ?? chat.text}
               restored={recovered?.done}
               scope={chat.temporary ? undefined : scope}

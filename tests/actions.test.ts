@@ -127,3 +127,46 @@ test("File locations do not trigger media history", () => {
     expect(chatAction(q)).toBeUndefined();
   expect(chatAction("Find my favourite music")?.kind).toBe("search");
 });
+
+import { decide } from "../src/lib/utils/router";
+test("Validated tool choice follows model intent even without command words", () => {
+  const run = (tool: string, seconds = 0) =>
+    decide(
+      JSON.stringify({ steps: [{ tool, args: "", seconds }] }),
+      "A quiet moment by the sea",
+      [],
+    );
+  expect(run("music", 120)).toMatchObject({
+    kind: "plan",
+    tasks: [{ type: "music", seconds: 120 }],
+  });
+  expect(run("image")).toMatchObject({
+    kind: "plan",
+    tasks: [{ type: "image" }],
+  });
+  expect(run("chat")).toEqual({ kind: "chat" });
+  expect(() => run("delete")).toThrow();
+  expect(() => run("music", 121)).toThrow();
+});
+test("Directional and compound map changes keep original intact", () => {
+  const m = chatAction(
+    "Generate a cave corridor with two T junctions and a big room",
+  );
+  if (m?.kind !== "map") throw Error();
+  const n = m.network!.nodes.findIndex((t) => t.label === "T 2");
+  const y = m.network!.nodes[n].y;
+  expect(
+    editMap("Move the second junction north", [m])!.network!.nodes[n].y,
+  ).toBeLessThan(y);
+  expect(
+    editMap("Move the second junction south", [m])!.network!.nodes[n].y,
+  ).toBeGreaterThan(y);
+  const next = editMap(
+    "Add a room east of the second junction and add a lake",
+    [m],
+  )!;
+  expect(next.network!.links.at(-1)![0]).toBe(n);
+  expect(next.network!.nodes.at(-1)!.x).toBeGreaterThan(m.network!.nodes[n].x);
+  expect(next.lake).toBe(true);
+  expect(m.network!.nodes[n].y).toBe(y);
+});

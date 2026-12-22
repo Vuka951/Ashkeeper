@@ -166,6 +166,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     mutationFn: async ({
       model,
       thinking,
+      forcedHelp,
       queued,
       spoken,
       onToken,
@@ -173,6 +174,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     }: {
       revision?: RevisionRequest;
       model: Model;
+      forcedHelp?: boolean;
       queued?: string;
       spoken?: string;
       onToken?: (chunk: string) => void;
@@ -214,7 +216,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       }
       const media = original?.file ? file : selected;
       const help =
-        helpQuestion(body) ??
+        (forcedHelp ? body : helpQuestion(body)) ??
         (cinder?.name === "Ashkeeper Expert" && !media ? body : undefined);
       const sections = help && !media ? guideMatches(help) : undefined;
       if (help && media && /^\/help\b/i.test(body)) {

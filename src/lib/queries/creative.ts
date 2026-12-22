@@ -3,7 +3,7 @@ import { reply } from "./desktop";
 import { renderImage, type Scene } from "./useCanvas";
 import { renderTake, type RecordTake } from "./useStudio";
 import { type Task } from "../utils/plan";
-import { chatAction } from "../utils/actions";
+import { mapRequest } from "../utils/actions";
 import type { Message } from "../types/chat";
 import { type Project } from "./projects";
 export type Output = Pick<
@@ -34,6 +34,7 @@ export async function runTask(
   project: string | undefined,
   model: string | undefined,
   context: string,
+  reference?: () => Promise<string | undefined>,
 ): Promise<Output> {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   const prompt = t.prompt.trim();
@@ -73,7 +74,7 @@ export async function runTask(
       ),
     };
   if (t.type === "map") {
-    const map = chatAction(prompt);
+    const map = mapRequest(prompt);
     if (map?.kind !== "map")
       throw Error(
         "Describe the terrain and shape, for example Generate a cave map with two T junctions and a room.",
@@ -100,7 +101,17 @@ export async function runTask(
       preset: "No preset",
       model_name: variant === "dreamshaper" ? "DreamShaper 8 LCM" : "SD-Turbo",
     };
-    const result = await renderImage(scene);
+    const png = t.edit ? await reference?.() : undefined;
+    if (t.edit && !png)
+      throw Error("Open a chat containing the source image before editing.");
+    const result = await renderImage(
+      png
+        ? {
+            ...scene,
+            controls: { reference: png, denoise: 0.48 } as Scene["controls"],
+          }
+        : scene,
+    );
     if (!result) throw Error("Image cancelled.");
     return {
       content: scene.model_name + " · " + prompt,

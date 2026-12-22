@@ -48,6 +48,7 @@ export function stop() {
   return invoke<void>("stop");
 }
 export async function reply({
+  route,
   images,
   settings,
   canvasPrompt,
@@ -57,6 +58,7 @@ export async function reply({
   messages,
   emit,
 }: {
+  route?: boolean;
   images?: string[];
   settings?: Inference;
   canvasPrompt?: boolean;
@@ -70,6 +72,7 @@ export async function reply({
   tokens.onmessage = emit;
   return invoke<(Stats & { truncated: boolean }) | null>("reply", {
     request: {
+      route,
       model,
       settings,
       thinking,

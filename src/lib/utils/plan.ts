@@ -2,6 +2,7 @@ export type Task = {
   type: "image" | "music" | "sfx" | "song" | "text" | "map" | "project";
   prompt: string;
   seconds: number;
+  edit?: boolean;
   lyrics?: string;
   language?: string;
 };
@@ -38,32 +39,51 @@ export function steps(text: string): Task[] | undefined {
   for (const raw of parts) {
     const [q, ...rest] = raw.split(/\blyrics\s*:\s*/i);
     const prompt = q.trim();
-    const seconds = Number(q.match(/\b(\d+)[ -]?(?:s|secs?|seconds?)\b/i)?.[1]);
+    const duration = q.replace(
+      /\b(one|two|three|four|five|ten|twenty|thirty|sixty)\b/gi,
+      (w) =>
+        String(
+          [1, 2, 3, 4, 5, 10, 20, 30, 60][
+            "one two three four five ten twenty thirty sixty"
+              .split(" ")
+              .indexOf(w.toLowerCase())
+          ],
+        ),
+    );
+    const seconds =
+      Number(duration.match(/\b(\d+)[ -]?(?:mins?|minutes?)\b/i)?.[1]) * 60 ||
+      Number(duration.match(/\b(\d+)[ -]?(?:s|secs?|seconds?)\b/i)?.[1]);
     const type = /\b(?:project|campaign) (?:named|called)\b/i.test(q)
       ? "project"
-      : /^(?:write)\b/i.test(q) ||
-          /\b(?:poem|story|description|script|prompt|lyrics|npcs?|characters? for)\b/i.test(
+      : /^(?:draw|paint|render)\b.*\b(portrait|image|picture|painting|illustration)\b/i.test(
             q,
           )
-        ? "text"
-        : /\b(?:song|sing|singing|sung|vocals?)\b/i.test(q) || rest.length
-          ? "song"
-          : /\b(?:sound effects?|sfx|sounds?|noises?|foley|soundscapes?)\b/i.test(
+        ? "image"
+        : /\b(?:no|without) (?:any )?(?:vocals?|singing)\b/i.test(q)
+          ? "music"
+          : /^(?:write)\b/i.test(q) ||
+              /\b(?:poem|story|description|script|prompt|npcs?|characters? for)\b/i.test(
                 q,
               )
-            ? "sfx"
-            : /\b(?:music|soundtrack|instrumental|melody|beat|jingle|composition|tune|score|audio)\b/i.test(
-                  q,
-                )
-              ? "music"
-              : /\b(?:map|corr?idor|forest path|t[- ]junction)\b/i.test(q)
-                ? "map"
-                : /^(?:draw|paint|render)\b/i.test(q) ||
-                    /\b(?:image|picture|portrait|artwork|photo|illustration|painting|wallpaper)\b/i.test(
+            ? "text"
+            : /\b(?:song|sing|singing|sung|vocals?)\b/i.test(q) || rest.length
+              ? "song"
+              : /\b(?:sound effects?|sfx|sounds?|noises?|foley|soundscapes?)\b/i.test(
+                    q,
+                  )
+                ? "sfx"
+                : /\b(?:music|soundtrack|instrumental|melody|beat|jingle|composition|tune|score|audio)\b/i.test(
                       q,
                     )
-                  ? "image"
-                  : undefined;
+                  ? "music"
+                  : /\b(?:map|corr?idor|forest path|t[- ]junction)\b/i.test(q)
+                    ? "map"
+                    : /^(?:draw|paint|render)\b/i.test(q) ||
+                        /\b(?:image|picture|portrait|artwork|photo|illustration|painting|wallpaper)\b/i.test(
+                          q,
+                        )
+                      ? "image"
+                      : undefined;
     if (!type) return;
     out.push({
       type,
