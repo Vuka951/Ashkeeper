@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
-import { stereoPart } from "../../lib/utils/songEdits";
+import { backingTrack, stereoPart } from "../../lib/utils/songEdits";
 import type { MediaResult } from "../../lib/types/chat";
 import { stop } from "../../lib/queries/desktop";
 
@@ -23,6 +23,35 @@ type Song = Pick<
   "id" | "prompt" | "tempo" | "language" | "key" | "seed" | "transient"
 >;
 const secondary = BUTTON + " min-h-control text-ember";
+const wav = (buffer: ArrayBuffer) => new Blob([buffer], { type: "audio/wav" });
+function Preview({
+  take,
+}: {
+  take: { name: string; blob: Blob; start?: number };
+}) {
+  const [url, set] = useState("");
+  useEffect(() => {
+    const src = URL.createObjectURL(take.blob);
+    set(src);
+    return () => URL.revokeObjectURL(src);
+  }, [take.blob]);
+  return (
+    <div className="space-y-1">
+      <p>{take.name} · Preview only</p>
+      {url && (
+        <audio
+          className="w-full"
+          controls
+          src={url}
+          aria-label={take.name}
+          onLoadedMetadata={(e) => {
+            if (take.start) e.currentTarget.currentTime = take.start;
+          }}
+        />
+      )}
+    </div>
+  );
+}
 export default function SongTools({
   song,
   chat,
@@ -36,30 +65,30 @@ export default function SongTools({
 }) {
   const [open, toggle] = useState(false);
   const [lyrics, write] = useState("");
+  const [extra, length] = useState(15);
   const tools = useQuery({
     queryKey: ["song_tools"],
-    staleTime: 30000,
     enabled: open && !song.transient,
+    staleTime: 30000,
     retry: false,
     queryFn: () => invoke<{ extract: boolean; extend: boolean }>("song_tools"),
   });
-  const [url, set] = useState("");
   const edit = useMutation({
     gcTime: 0,
     mutationFn: async (edit: Edit) => {
       const { id, tempo, language, key, seed, prompt } = song;
+      const original = () =>
+        source ?? invoke<ArrayBuffer>("studio_audio", { id });
       const data =
         edit === "centre" || edit === "sides"
-          ? stereoPart(
-              source ?? (await invoke<ArrayBuffer>("studio_audio", { id })),
-              edit,
-            )
+          ? stereoPart(await original(), edit)
           : await invoke<ArrayBuffer>("edit_song", {
               options: {
                 id,
                 chat: chat ?? null,
                 edit,
                 prompt,
+                extra: edit === "extend" ? extra : undefined,
                 lyrics: edit === "extend" ? lyrics : "",
                 language,
                 tempo,
@@ -69,28 +98,42 @@ export default function SongTools({
             });
       if (!(data instanceof ArrayBuffer) || data.byteLength < 48)
         throw Error("No edited audio returned.");
-      return {
-        blob: new Blob([data], { type: "audio/wav" }),
-        name: names[edit],
-      };
+      const start =
+        edit === "extend"
+          ? Math.max(0, (data.byteLength - 44) / 176400 - extra - 2)
+          : undefined;
+      const backing =
+        edit === "vocals"
+          ? wav(backingTrack(await original(), data))
+          : undefined;
+      return { blob: wav(data), name: names[edit], start, backing };
     },
   });
+  const [backing, listen] = useState(false);
+  const result = edit.data;
+  const take =
+    backing && result?.backing
+      ? { blob: result.backing, name: "Backing estimate" }
+      : result;
   const save = useMutation({
-    mutationFn: () => exportFile("wav", edit.data!.blob),
+    mutationFn: async (pair: boolean) => {
+      if (!pair) return exportFile("wav", take!.blob);
+      const { zipSync } = await import("fflate");
+      const archive = zipSync(
+        {
+          "vocals.wav": new Uint8Array(await result!.blob.arrayBuffer()),
+          "backing.wav": new Uint8Array(await result!.backing!.arrayBuffer()),
+        },
+        { level: 0 },
+      );
+      return exportFile("zip", new Blob([archive.buffer as ArrayBuffer]));
+    },
   });
   const run = (action: Edit) => {
     save.reset();
+    listen(false);
     edit.mutate(action);
   };
-  useEffect(() => {
-    if (!edit.data) {
-      set("");
-      return;
-    }
-    const src = URL.createObjectURL(edit.data.blob);
-    set(src);
-    return () => URL.revokeObjectURL(src);
-  }, [edit.data]);
   return (
     <details
       onToggle={(e) => toggle(e.currentTarget.open)}
@@ -118,56 +161,98 @@ export default function SongTools({
                 onChange={(e) => write(e.target.value)}
               />
             </label>
-            <button
-              className={ACTION}
-              title="Generate 15 seconds after the original with ACE-Step Turbo"
-              onClick={() => run("extend")}
+            <div
+              role="group"
+              aria-label="Extension length"
+              className="flex items-center flex-wrap gap-2"
             >
-              Extend by 15s
-            </button>
+              {[5, 15, 30, 60].map((sec) => (
+                <button
+                  key={sec}
+                  className={
+                    BUTTON +
+                    " min-h-control aria-pressed:bg-hover aria-pressed:text-ember px-2"
+                  }
+                  aria-pressed={extra === sec}
+                  title={"Add " + sec + " seconds to this recording"}
+                  onClick={() => length(sec)}
+                >
+                  +{sec}s
+                </button>
+              ))}
+              <button
+                className={ACTION}
+                title="Preview starts just before the new section"
+                onClick={() => run("extend")}
+              >
+                Extend by {extra}s
+              </button>
+            </div>
           </>
         )}
-        {tools.data?.extract && !song.transient && (
-          <div className="flex items-center flex-wrap gap-3">
-            Extract
-            {(["vocals", "drums", "bass", "guitar"] as const).map((part) => (
+        {!song.transient && tools.data && (
+          <>
+            <div className="flex items-center flex-wrap gap-3">
               <button
-                key={part}
                 className={secondary}
-                title="Estimate this stem from the recording with ACE-Step Base"
-                onClick={() => run(part)}
+                title={
+                  tools.data.extract
+                    ? "Estimate the vocal stem with ACE-Step Base"
+                    : "Focus on centred vocal frequencies in the original stereo recording"
+                }
+                onClick={() => run("vocals")}
               >
-                {names[part]}
+                Vocals + backing
               </button>
-            ))}
-          </div>
+              {tools.data.extract &&
+                (["drums", "bass", "guitar"] as const).map((part) => (
+                  <button
+                    key={part}
+                    className={secondary}
+                    title="Estimate this stem from the recording with ACE-Step Base"
+                    onClick={() => run(part)}
+                  >
+                    {names[part]}
+                  </button>
+                ))}
+            </div>
+            <p className="text-caption text-muted">
+              {tools.data.extract ? "ACE-Step Base" : "Stereo vocal filter"} ·
+              Estimates may include other instruments.
+            </p>
+          </>
         )}
-        <div className="flex flex-wrap gap-3">
-          <button
-            className={secondary}
-            title="Keep sound shared by left and right channels"
-            onClick={() => run("centre")}
+        <details>
+          <summary
+            className="cursor-pointer text-muted"
+            title="Split audio by its stereo position"
           >
-            Stereo centre
-          </button>
-          <button
-            className={secondary}
-            title="Remove sound shared by both channels, including centred vocals"
-            onClick={() => run("sides")}
-          >
-            Stereo sides
-          </button>
-        </div>
-        <p className="text-caption text-muted">
-          Stereo splits can include several instruments.{" "}
-          {song.transient
-            ? "ACE edits require a saved track."
-            : !tools.data?.extract &&
-              "Stem extraction needs local ACE-Step Base."}{" "}
-          {!song.transient &&
-            !tools.data?.extend &&
-            "Extension needs ACE-Step Turbo."}
-        </p>
+            Stereo channels
+          </summary>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className={secondary}
+              title="Keep sound shared by left and right channels"
+              onClick={() => run("centre")}
+            >
+              Stereo centre
+            </button>
+            <button
+              className={secondary}
+              title="Remove sound shared by both channels, including centred vocals"
+              onClick={() => run("sides")}
+            >
+              Stereo sides
+            </button>
+          </div>
+        </details>
+        {(song.transient || (tools.data && !tools.data.extend)) && (
+          <p className="text-caption text-muted">
+            {song.transient
+              ? "Song edits require a saved track."
+              : "Extension needs ACE-Step Turbo."}
+          </p>
+        )}
       </fieldset>
       {tools.error && <p role="alert">{String(tools.error)}</p>}
       {edit.isPending && (
@@ -180,23 +265,51 @@ export default function SongTools({
           )}
         </div>
       )}
-      {edit.data && url && (
+      {take && (
         <div className="space-y-1">
-          <p>{edit.data.name} · Preview only</p>
-          <audio
-            className="w-full"
-            controls
-            src={url}
-            aria-label={edit.data.name}
-          />
-          <button
-            className={secondary}
-            disabled={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            Save edited WAV
-          </button>
-          {save.data && <span role="status"> Saved</span>}
+          {result?.backing && (
+            <div
+              role="group"
+              aria-label="Listen to estimate"
+              className="flex items-center flex-wrap gap-2"
+            >
+              {["Vocals", "Backing"].map((item, i) => (
+                <button
+                  key={item}
+                  disabled={save.isPending}
+                  className={BUTTON + " min-h-control aria-pressed:text-ember"}
+                  aria-pressed={backing === !!i}
+                  onClick={() => {
+                    listen(!!i);
+                    save.reset();
+                  }}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          )}
+          <Preview key={take.name} take={take} />
+          <div className="flex gap-3 flex-wrap items-center">
+            <button
+              className={secondary}
+              disabled={save.isPending}
+              onClick={() => save.mutate(false)}
+            >
+              Save edited WAV
+            </button>
+            {result?.backing && (
+              <button
+                className={secondary}
+                title="Export the vocal and backing estimates as separate WAV files"
+                disabled={save.isPending}
+                onClick={() => save.mutate(true)}
+              >
+                Save both ZIP
+              </button>
+            )}
+            {save.data && <span role="status"> Saved</span>}
+          </div>
         </div>
       )}
       {(edit.error || save.error) && (

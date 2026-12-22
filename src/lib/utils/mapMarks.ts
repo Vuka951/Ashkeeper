@@ -11,6 +11,9 @@ export const tools = [
   "Bed",
   "Pond",
   "Meadow",
+  "Road",
+  "Sand",
+  "Cliff",
 ] as const;
 export type Point = [number, number];
 export type Mark = {
@@ -19,9 +22,9 @@ export type Mark = {
   points: Point[];
 };
 export function minPoints(kind: Mark["kind"]) {
-  return ["Room", "Pond", "Meadow"].includes(kind)
+  return ["Room", "Pond", "Meadow", "Sand"].includes(kind)
     ? 3
-    : ["Passage", "Wall", "River"].includes(kind)
+    : ["Passage", "Wall", "River", "Road", "Cliff"].includes(kind)
       ? 2
       : 1;
 }

@@ -4,6 +4,7 @@ export type Task = {
     id: number;
     edit: "extend" | "vocals" | "drums" | "guitar" | "bass";
     next?: string;
+    extra?: number;
   };
   days?: number;
   conflict?: { prompt: string; existing: string };

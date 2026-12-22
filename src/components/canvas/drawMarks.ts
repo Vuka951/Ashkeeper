@@ -10,7 +10,12 @@ export function drawMarks(
   c.lineJoin = c.lineCap = "round";
   for (const { kind, points } of marksFor(m)) {
     const [x, y] = points[0];
-    if (floorMask !== (kind === "Room" || kind === "Passage")) continue;
+    if (kind === "Road" && m.hideTerrain) continue;
+    if (
+      kind !== "Road" &&
+      floorMask !== (kind === "Room" || kind === "Passage")
+    )
+      continue;
     c.save();
     c.beginPath();
     c.moveTo(x, y);
@@ -41,14 +46,46 @@ export function drawMarks(
           c.stroke();
         }
         break;
+      case "Road":
+      case "Cliff": {
+        if (m.hideTerrain) break;
+        if (floorMask) {
+          c.lineWidth = 5;
+          c.strokeStyle = "white";
+          c.stroke();
+          break;
+        }
+        const cliff = kind === "Cliff";
+        c.lineWidth = cliff ? 3 : 5;
+        c.strokeStyle = cliff ? "#473e37" : "#775433";
+        c.stroke();
+        c.lineWidth = cliff ? 2.3 : 4.5;
+        c.strokeStyle = cliff ? "#938d81" : "#c1965f";
+        c.stroke();
+        c.setLineDash(cliff ? [0.6, 1, 0.3, 1.4] : [1.4, 0.7]);
+        c.lineCap = "butt";
+        c.lineWidth = cliff ? 4.7 : 2.4;
+        c.strokeStyle = cliff ? "#383129" : "#a47c51";
+        c.stroke();
+        break;
+      }
+      case "Sand":
       case "Pond":
       case "Meadow": {
         const water = kind === "Pond";
         if (water ? m.hideWater : m.hideTerrain) break;
         c.closePath();
-        c.fillStyle = water ? "#235874" : "#4d6c38";
+        c.fillStyle = water
+          ? "#235874"
+          : kind === "Sand"
+            ? "#c79855"
+            : "#4d6c38";
         c.fill();
-        c.strokeStyle = water ? "#62b9ce" : "#87a955";
+        c.strokeStyle = water
+          ? "#62b9ce"
+          : kind === "Sand"
+            ? "#fbd596"
+            : "#87a955";
         c.lineWidth = 0.55;
         c.stroke();
         c.clip();
@@ -58,7 +95,8 @@ export function drawMarks(
             b = (i * 23.939) % 100;
           c.beginPath();
           c.moveTo(a, b);
-          if (water) c.quadraticCurveTo(a + 0.7, b + 0.38, a + 1.6, b);
+          if (water || kind === "Sand")
+            c.quadraticCurveTo(a + 0.7, b + 0.38, a + 1.6, b);
           else {
             c.lineTo(a + 0.28, b + 0.7);
             c.lineTo(a + 0.52, b - 0.1);

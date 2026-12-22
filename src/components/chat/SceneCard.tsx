@@ -35,11 +35,15 @@ export default function SceneCard({
             media: m.media,
             music: m.audio?.[0]?.kind === "music",
             timestamp: m.timestamp,
+            seconds: m.audio?.[0]?.seconds ?? 0,
           },
         ]
       : [],
   );
   const {
+    score,
+    duration,
+    render,
     switchScore,
     play,
     state,
@@ -52,6 +56,10 @@ export default function SceneCard({
   } = useSceneMix(tracks, chat, temporary);
   const playing = state === "playing";
   const loading = state === "loading";
+  const bounce = useMutation({
+    gcTime: 0,
+    mutationFn: async () => exportFile("wav", await render()),
+  });
   const bundle = useMutation({
     mutationFn: async () => {
       const { zipSync, strToU8 } = await import("fflate");
@@ -124,7 +132,17 @@ export default function SceneCard({
           JSON.stringify(
             tracks.map((t) => ({
               file: (t.i - start) / 2 + 1 + ".wav",
-              volume: trackLevel(mode, t.music, levels[t.i] ?? 80),
+              volume:
+                score &&
+                score !== "Cycle" &&
+                t.media.score &&
+                t.media.score !== score
+                  ? 0
+                  : trackLevel(mode, t.music, levels[t.i] ?? 80),
+              layer: t.media.score,
+              score,
+              cycleSeconds: score === "Cycle" ? duration : undefined,
+              level: levels[t.i] ?? 80,
               prompt: t.name,
               focus: mode,
               loop: true,
@@ -178,24 +196,30 @@ export default function SceneCard({
           Includes GM secrets. Share only the player map with players.
         </p>
       )}
-      {tracks.some((t) => t.media.score === "Explore") &&
-        tracks.some((t) => t.media.score === "Danger") && (
-          <div className="flex items-center gap-2">
-            {(["Explore", "Danger"] as const).map((score) => (
-              <button
-                key={score}
-                className={BUTTON + " min-h-control px-2 aria-pressed:bg-hover"}
-                aria-pressed={tracks.some(
-                  (t) => t.media.score === score && (levels[t.i] ?? 80) > 0,
-                )}
-                title="Crossfade the scene over two seconds"
-                onClick={() => switchScore(score)}
-              >
-                {score}
-              </button>
-            ))}
-          </div>
-        )}
+      {score && (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Score playback"
+        >
+          {(["Explore", "Danger", "Cycle"] as const).map((item) => (
+            <button
+              key={item}
+              className={BUTTON + " min-h-control px-2 aria-pressed:bg-hover"}
+              disabled={loading}
+              aria-pressed={score === item}
+              title={
+                item === "Cycle"
+                  ? "Alternate themes every eight bars with a one-bar crossfade"
+                  : "Crossfade the scene over two seconds"
+              }
+              onClick={() => switchScore(item)}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
       {!!tracks.length && (
         <details className="text-sm space-y-1">
           <summary
@@ -266,6 +290,20 @@ export default function SceneCard({
               );
             })}
           </fieldset>
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={bounce.isPending || loading}
+            title={
+              score === "Cycle"
+                ? "Export one complete Explore and Danger cycle"
+                : "Export this mix from the start through the longest track"
+            }
+            onClick={() => bounce.mutate()}
+          >
+            {bounce.isPending ? "Mixing…" : "Save mix WAV"}
+          </button>
+          {bounce.data && <span role="status"> Mix saved</span>}
+          {bounce.error && <p role="alert">{String(bounce.error)}</p>}
         </details>
       )}
       {(bundle.error || error) && (

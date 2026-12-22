@@ -1,3 +1,4 @@
+import { furnish } from "./furnish";
 import { drawMarks } from "./drawMarks";
 import { floorNetwork } from "../../lib/utils/maps";
 import { plan, terrain } from "./terrain";
@@ -115,6 +116,8 @@ export function renderMap(
   }
   if (network) {
     for (const n of network.nodes) {
+      if (!m.hideObjects && (!n.secret || mode !== "player"))
+        furnish(c, n, !m.hideLighting);
       if (
         (n.secret && mode === "player") ||
         !n.feature ||

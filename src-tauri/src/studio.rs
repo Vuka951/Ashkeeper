@@ -576,6 +576,9 @@ fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+#[path = "vocal_filter.rs"]
+mod vocal_filter;
+
 const TURBO: &str = "acestep-v15-turbo-Q4_K_M.gguf";
 fn stem_model(dir: &Path) -> Option<&'static str> {
     ["acestep-v15-base-Q4_K_M.gguf", "acestep-v15-base-Q8_0.gguf"]
@@ -602,6 +605,7 @@ enum SongEdit {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditOptions {
+    extra: Option<u32>,
     id: i64,
     chat: Option<String>,
     edit: SongEdit,
@@ -638,13 +642,17 @@ fn edit_request(
         if !dir.join(TURBO).is_file() {
             return Err("Install ACE-Step Turbo in Models first.".into());
         }
+        let extra = o.extra.unwrap_or(15);
+        if !(5..=60).contains(&extra) {
+            return Err("Choose a song extension from 5 to 60 seconds.".into());
+        }
         json["task_type"] = "repaint".into();
         json["repainting_start"] = seconds.into();
-        json["repainting_end"] = (seconds + 15).into();
+        json["repainting_end"] = (seconds + extra).into();
         json["inference_steps"] = 8.into();
         json["shift"] = 3.0.into();
         json["synth_model"] = TURBO.into();
-        seconds + 15
+        seconds + extra
     } else {
         json["task_type"] = "extract".into();
         json["track"] = match o.edit {
@@ -703,7 +711,7 @@ pub async fn edit_take(
     ephemeral: Option<bool>,
 ) -> Result<Take, String> {
     let start = std::time::Instant::now();
-    request.validate_duration(135)?;
+    request.validate_duration(180)?;
     let wav = edited_pcm(&store, &engine, options).await?;
     request.seconds = ((wav.len() - 44) / 176400) as u32;
     finish_take(
@@ -719,7 +727,6 @@ async fn edited_pcm(
     engine: &Engine,
     options: EditOptions,
 ) -> Result<Vec<u8>, String> {
-    let exe = crate::engine::executable("ace-synth").ok_or("Install ACE-Step first.")?;
     let models = song_models(store);
     let clip = recording(store, options.chat.as_deref(), options.id)?;
     const SECOND: usize = 44_100 * 4;
@@ -735,6 +742,19 @@ async fn edited_pcm(
     {
         return Err("Choose an original Studio track up to two minutes.".into());
     }
+    let binary = crate::engine::executable("ace-synth");
+    if options.edit == SongEdit::Vocals
+        && (binary.is_none()
+            || stem_model(&models).is_none()
+            || !models.join("vae-BF16.gguf").is_file()
+            || !models.join("Qwen3-Embedding-0.6B-Q8_0.gguf").is_file())
+    {
+        return engine
+            .with_canvas(vocal_filter::estimate(&clip))
+            .await?
+            .ok_or("Vocal estimate stopped.".into());
+    }
+    let exe = binary.ok_or("Install ACE-Step first.")?;
     let (end, json) = edit_request(&options, &models, (size / SECOND) as u32)?;
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     std::fs::write(dir.path().join("song.json"), json.to_string()).map_err(|e| e.to_string())?;
@@ -789,6 +809,7 @@ async fn edited_pcm(
 fn edit_modes_require_matching_weights() {
     let dir = tempfile::tempdir().unwrap();
     let mut opts = EditOptions {
+        extra: None,
         id: 1,
         chat: None,
         edit: SongEdit::Extend,
@@ -805,6 +826,16 @@ fn edit_modes_require_matching_weights() {
     assert_eq!(length, 45);
     assert_eq!(json["repainting_start"], 30);
     assert_eq!(json["repainting_end"], 45);
+    opts.extra = Some(60);
+    let (length, json) = edit_request(&opts, dir.path(), 120).unwrap();
+    assert_eq!(length, 180);
+    assert_eq!(json["repainting_start"], 120);
+    assert_eq!(json["repainting_end"], 180);
+    for invalid in [0, 4, 61, u32::MAX] {
+        opts.extra = Some(invalid);
+        assert!(edit_request(&opts, dir.path(), 30).is_err());
+    }
+    opts.extra = None;
     opts.edit = SongEdit::Vocals;
     assert!(edit_request(&opts, dir.path(), 30).is_err());
     std::fs::write(dir.path().join("acestep-v15-base-Q8_0.gguf"), []).unwrap();

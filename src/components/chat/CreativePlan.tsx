@@ -423,7 +423,7 @@ export default function CreativePlan({
               {i + 1} · {task.expert && task.expert + " · "}
               {task.recording
                 ? task.recording.edit === "extend"
-                  ? "Extend recording · 15 s"
+                  ? "Extend recording · " + (task.recording.extra ?? 15) + " s"
                   : "Isolate " + task.recording.edit
                 : task.edit
                   ? task.imageId

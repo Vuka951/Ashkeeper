@@ -66,7 +66,7 @@ export async function designLayout(
   prompt: string,
   map: MapRecipe,
 ) {
-  if (map.network?.nodes.some((n) => n.level)) return map;
+  if (map.network?.nodes.some((n) => n.level || n.furnishing)) return map;
   const raw = await write(
     model,
     'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
@@ -383,18 +383,20 @@ export async function runTask(
       ),
       project,
     };
-    const png = t.edit
-      ? await fittedReference(t, scene.controls!.size!, reference)
-      : refs.length && project
+    const portrait =
+      !t.edit && refs.length && project
         ? await characterReference(project, refs, scene.controls!.size!)
         : undefined;
+    const png = t.edit
+      ? await fittedReference(t, scene.controls!.size!, reference)
+      : portrait?.reference;
     if (png)
       scene.controls!.denoise =
         t.image?.denoise !== undefined
           ? t.image.denoise / 100
           : t.additionalImageIds?.length
             ? 0.65
-            : 0.48;
+            : (portrait?.denoise ?? 0.48);
     const result = await renderImage(
       png
         ? {
@@ -402,6 +404,7 @@ export async function runTask(
             controls: {
               ...scene.controls,
               reference: png,
+              mask: portrait?.mask,
             } as typeof scene.controls,
           }
         : scene,
@@ -472,6 +475,7 @@ export async function runTask(
           id: t.recording.id,
           chat: sourceChat || null,
           edit: t.recording.edit,
+          extra: t.recording.extra,
           prompt,
           seed,
           lyrics: t.recording.next ?? "",
@@ -494,8 +498,12 @@ export async function runTask(
   return {
     content:
       (t.recording
-        ? "ACE-Step · " +
-          (t.recording.edit === "extend" ? "Extended" : t.recording.edit) +
+        ? "Local audio · " +
+          (t.recording.edit === "extend"
+            ? "Extended"
+            : t.recording.edit === "vocals"
+              ? "Vocal estimate"
+              : t.recording.edit) +
           " · "
         : song
           ? "ACE-Step · "

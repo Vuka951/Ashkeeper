@@ -165,6 +165,7 @@ export default function MediaCard({
         <Suspense fallback={null}>
           <ImageEditor
             key={picture?.id}
+            temporary={temporary}
             src={src!}
             prompt={m.prompt}
             onUse={regenerate ? (pic) => reuse([pic]) : undefined}

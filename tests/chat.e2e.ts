@@ -5280,6 +5280,57 @@ for (const width of [580, 1440]) {
       page.getByRole("button", { name: "Read aloud" }),
     ).toBeVisible();
   });
+  test("Project portrait controls at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("project", "coast");
+      localStorage.setItem(
+        "work.coast.world",
+        JSON.stringify({
+          value: [
+            {
+              type: "Character",
+              name: "Rook",
+              id: "rook",
+              description: "A ranger",
+              detail: "",
+              links: [],
+              pins: [],
+              cues: [],
+            },
+          ],
+        }),
+      );
+      localStorage.setItem(
+        "projects",
+        JSON.stringify([
+          {
+            id: "coast",
+            name: "Coast",
+            shelves: [],
+            studio: "",
+            canvas: "",
+            instructions: "",
+          },
+        ]),
+      );
+      localStorage.setItem("art", '["dreamshaper"]');
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await input.fill("Top down house");
+    await input.press("Enter");
+    await page.getByRole("button", { name: "Edit image", exact: true }).click();
+    const art = page.getByRole("article").last();
+    await art.getByText("Character reference", { exact: true }).click();
+    const character = art.getByLabel("Project character");
+    await expect(character).toBeVisible();
+    await checkFormControls(art);
+    await character.focus();
+    await checkFormControls(art);
+  });
   test("Inline creation at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {

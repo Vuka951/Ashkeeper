@@ -544,6 +544,16 @@ test("Recording edits bind the chosen local recording and preserve its metadata"
       "Recording edit",
       history,
     );
+  expect(
+    decide(
+      JSON.stringify({
+        steps: [{ tool: "extendSong", args: "", seconds: 30 }],
+      }),
+      "Extend by 30 seconds",
+      history,
+    ),
+  ).toMatchObject({ tasks: [{ recording: { extra: 30 } }] });
+  expect(route("extractStem", "extend")?.kind).toBe("clarify");
   expect(route("extendSong", "World")).toMatchObject({
     kind: "plan",
     tasks: [

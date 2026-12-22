@@ -1,8 +1,15 @@
+import PortraitLock from "./PortraitLock";
+import { ProjectContext } from "../../lib/queries/projects";
+import { useContext } from "react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ZoomIn,
+  RectangleHorizontal,
+  CircleDashed,
+  FlipHorizontal,
+  Stamp,
   Brush,
   Crop,
   Eraser,
@@ -28,6 +35,8 @@ import { imageModels, type ImageModel } from "../../lib/constants/canvas";
 import {
   cropArea,
   patchBounds,
+  blendSelection,
+  removeDust,
   patchSize,
   sharpen,
   type XY,
@@ -106,7 +115,12 @@ async function generate(
   return out;
 }
 
-type Props = { src: string; prompt: string; onUse?: (p: Picture) => void };
+type Props = {
+  temporary?: boolean;
+  src: string;
+  prompt: string;
+  onUse?: (p: Picture) => void;
+};
 export default function ImageEditor(props: Props) {
   const [open, toggle] = useState(false);
   if (!open)
@@ -122,7 +136,13 @@ export default function ImageEditor(props: Props) {
   return <Editor {...props} close={() => toggle(false)} />;
 }
 
-function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
+function Editor({
+  src,
+  prompt,
+  close,
+  onUse,
+  temporary = true,
+}: Props & { close: () => void }) {
   const [redo, remember] = useState<HTMLCanvasElement[]>([]);
   const [history, update] = useState<HTMLCanvasElement[]>([]);
   const [error, warn] = useState("");
@@ -130,12 +150,15 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
   const [tool, choose] = useState("Brush");
   const [zoom, magnify] = useState(false);
   const [strength, weight] = useState(0.48);
+  const project = useContext(ProjectContext);
+  const [references, expand] = useState(false);
+  const [sample, sampleAt] = useState<XY>();
   const [radius, resize] = useState(16);
   const [marked, mark] = useState(false);
   const [text, set] = useState("");
   const shown = useRef<HTMLCanvasElement>(null),
     overlay = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ id: number; at: XY } | null>(null);
+  const drag = useRef<{ id: number; at: XY; offset?: XY } | null>(null);
   const base = history.at(-1);
   useEffect(() => {
     let active = true;
@@ -154,9 +177,23 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
       active = false;
     };
   }, [src]);
+  function invert() {
+    const layer = overlay.current!,
+      c = layer.getContext("2d")!;
+    c.globalCompositeOperation = "xor";
+    c.fillStyle = "white";
+    c.fillRect(0, 0, layer.width, layer.height);
+    c.globalCompositeOperation = "source-over";
+    mark(
+      c
+        .getImageData(0, 0, layer.width, layer.height)
+        .data.some((v, i) => i % 4 === 3 && v > 0),
+    );
+  }
   function clear() {
     const layer = overlay.current!;
     layer.getContext("2d")!.clearRect(0, 0, layer.width, layer.height);
+    sampleAt(undefined);
     mark(false);
     drag.current = null;
   }
@@ -258,8 +295,16 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
       y = ((e.clientY - rect.top) * layer.height) / rect.height;
     if (e.type === "pointerdown") {
       if (drag.current || e.button !== 0 || busy) return;
+      if (tool === "Clone stamp" && !sample) {
+        sampleAt([x, y]);
+        return;
+      }
       layer.setPointerCapture(e.pointerId);
-      drag.current = { id: e.pointerId, at: [x, y] };
+      drag.current = {
+        id: e.pointerId,
+        at: [x, y],
+        offset: sample ? [x - sample[0], y - sample[1]] : undefined,
+      };
       work.reset();
       warn("");
     }
@@ -267,7 +312,48 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
     const [u, v] = drag.current.at,
       c = layer.getContext("2d")!;
     c.fillStyle = c.strokeStyle = "white";
-    if (tool === "Crop") {
+    if (tool === "Clone stamp" && sample) {
+      // Always sample the unedited layer. Overlapping copies cannot feed back.
+      const display = shown.current!.getContext("2d")!;
+      const dx = x - u,
+        dy = y - v,
+        steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / radius));
+      const [sx, sy] = drag.current.offset!;
+      for (let i = 0; i <= steps; i++) {
+        const a = u + (dx * i) / steps,
+          b = v + (dy * i) / steps;
+        display.save();
+        display.beginPath();
+        display.arc(a, b, radius, 0, Math.PI * 2);
+        display.clip();
+        display.drawImage(base!, sx, sy);
+        display.restore();
+      }
+
+      drag.current.at = [x, y];
+      if (finish) {
+        const copy = surface(layer.width, layer.height);
+        copy.getContext("2d")!.drawImage(shown.current!, 0, 0);
+        push(copy);
+      }
+    } else if (tool === "Rectangle" || tool === "Ellipse") {
+      c.clearRect(0, 0, layer.width, layer.height);
+      if (tool === "Ellipse") {
+        c.beginPath();
+        c.ellipse(
+          (u + x) / 2,
+          (v + y) / 2,
+          Math.abs(x - u) / 2,
+          Math.abs(y - v) / 2,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        c.fill();
+      } else c.fillRect(u, v, x - u, y - v);
+      mark(Math.abs(x - u) > 0 && Math.abs(y - v) > 0);
+      if (finish) choose("Brush");
+    } else if (tool === "Crop") {
       c.clearRect(0, 0, layer.width, layer.height);
       c.fillRect(u, v, x - u, y - v);
       if (finish) {
@@ -298,13 +384,22 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
     }
     if (finish) drag.current = null;
   }
-  function enhance(scale: number) {
+  function enhance(scale: number, dust = false) {
     const next = surface(base!.width * scale, base!.height * scale),
       c = next.getContext("2d")!;
     c.imageSmoothingQuality = "high";
     c.drawImage(base!, 0, 0, next.width, next.height);
     const image = c.getImageData(0, 0, next.width, next.height);
-    sharpen(image.data, next.width, next.height);
+    const original = marked && scale === 1 ? image.data.slice() : undefined;
+    (dust ? removeDust : sharpen)(image.data, next.width, next.height);
+    if (original)
+      blendSelection(
+        image.data,
+        original,
+        overlay
+          .current!.getContext("2d")!
+          .getImageData(0, 0, next.width, next.height).data,
+      );
     c.putImageData(image, 0, 0);
     push(next);
     work.reset();
@@ -417,6 +512,12 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                 onPointerMove={(e) => move(e)}
                 onPointerUp={(e) => move(e, true)}
                 onLostPointerCapture={() => {
+                  if (drag.current && tool === "Clone stamp") {
+                    const c = shown.current!.getContext("2d")!;
+                    c.clearRect(0, 0, base.width, base.height);
+                    c.drawImage(base, 0, 0);
+                    clear();
+                  }
                   if (drag.current && tool === "Crop") clear();
                   drag.current = null;
                 }}
@@ -429,6 +530,17 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                 [
                   ["Brush", Brush, "Mark an area to regenerate"],
                   ["Eraser", Eraser, "Erase part of the selection"],
+                  [
+                    "Rectangle",
+                    RectangleHorizontal,
+                    "Drag a rectangular selection",
+                  ],
+                  ["Ellipse", CircleDashed, "Drag an oval selection"],
+                  [
+                    "Clone stamp",
+                    Stamp,
+                    "Choose a source then paint a copy onto scratches",
+                  ],
                   ["Crop", Crop, "Drag a box to crop the copy"],
                 ] as const
               ).map(([name, Icon, tip]) => (
@@ -441,14 +553,19 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                   }
                   aria-pressed={tool === name}
                   onClick={() => {
-                    if (name === "Crop") clear();
+                    if (
+                      name === "Crop" ||
+                      name === "Clone stamp" ||
+                      tool === "Clone stamp"
+                    )
+                      clear();
                     choose(name);
                   }}
                 >
                   <Icon size={17} />
                 </button>
               ))}
-              {tool !== "Crop" &&
+              {["Brush", "Eraser", "Clone stamp"].includes(tool) &&
                 [2, 6, 16, 36].map((r, i) => (
                   <button
                     key={r}
@@ -467,19 +584,34 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                   </button>
                 ))}
               <button
+                className={ICON}
+                title="Select everything outside the marked area"
+                aria-label="Invert selection"
+                disabled={!marked}
+                onClick={invert}
+              >
+                <FlipHorizontal size={16} />
+              </button>
+              <button
                 title="Clear selection"
                 aria-label="Clear selection"
                 className={ICON}
-                disabled={!marked}
+                disabled={!marked && !sample}
                 onClick={clear}
               >
                 <RotateCcw size={16} />
               </button>
             </div>
             <p className="text-muted text-caption">
-              {tool === "Crop"
-                ? "Drag a box to crop."
-                : "Brush over an area to replace or remove it."}
+              {tool === "Clone stamp"
+                ? sample
+                  ? "Paint over the imperfection."
+                  : "Click a clean source area."
+                : tool === "Rectangle" || tool === "Ellipse"
+                  ? "Drag to select. Refine with the brush or eraser."
+                  : tool === "Crop"
+                    ? "Drag a box to crop."
+                    : "Brush over an area to replace or remove it."}
             </p>
             <label className="block">
               Replace with
@@ -491,7 +623,7 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
                 onChange={(e) => set(e.target.value)}
               />
             </label>
-            <details>
+            <details onToggle={(e) => expand(e.currentTarget.open)}>
               <summary
                 className="cursor-pointer text-ember"
                 title="Use the current pixels as a reference for your description"
@@ -541,8 +673,24 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
               <p className="text-muted">
                 Brush over the subject to keep it unchanged.
               </p>
+              {project && !temporary && references && (
+                <PortraitLock
+                  key={project.id}
+                  project={project.id}
+                  base={base}
+                  selection={() => (marked ? overlay.current : null)}
+                  strength={strength}
+                />
+              )}
             </details>
             <div className="flex flex-wrap gap-x-3 text-ember">
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Repair isolated bright and dark specks locally, inside the selection if marked"
+                onClick={() => enhance(1, true)}
+              >
+                Remove dust
+              </button>
               <button
                 className={BUTTON + " min-h-control"}
                 title="Regenerate detail gently from your original or description"
@@ -588,7 +736,7 @@ function Editor({ src, prompt, close, onUse }: Props & { close: () => void }) {
               )}
               <button
                 className={BUTTON + " min-h-control"}
-                title="Local contrast sharpening"
+                title="Sharpen only the marked area, or the whole image"
                 onClick={() => enhance(1)}
               >
                 <Focus size={16} />

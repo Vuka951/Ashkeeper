@@ -74,3 +74,48 @@ export function patchBounds(
     h,
   };
 }
+
+// Repair isolated light/dark dust while leaving lines and broad textures in
+// place. Compare two opposing pairs to keep strong edges intact.
+export function removeDust(pixels: Uint8ClampedArray, w: number, h: number) {
+  const before = pixels.slice(),
+    row = w * 4;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+      if (
+        before[i + 3] !== 255 ||
+        before[i - row + 3] !== 255 ||
+        before[i + row + 3] !== 255 ||
+        before[i - 1] !== 255 ||
+        before[i + 7] !== 255
+      )
+        continue;
+      for (let j = i; j < i + 3; j++) {
+        const n = before[j - row],
+          s = before[j + row],
+          e = before[j + 4],
+          west = before[j - 4];
+        const dark = Math.min(n, s, e, west),
+          light = Math.max(n, s, e, west);
+        if (
+          light - dark > 52 ||
+          (before[j] >= dark - 36 && before[j] <= light + 36)
+        )
+          continue;
+        pixels[j] = (n + s + e + west) / 4;
+      }
+    }
+}
+
+export function blendSelection(
+  pixels: Uint8ClampedArray,
+  original: Uint8ClampedArray,
+  mask: Uint8ClampedArray,
+) {
+  for (let i = 0; i < mask.length; i += 4) {
+    const alpha = mask[i + 3] / 255;
+    for (let j = i; j < i + 3; j++)
+      pixels[j] = original[j] + (pixels[j] - original[j]) * alpha;
+  }
+}

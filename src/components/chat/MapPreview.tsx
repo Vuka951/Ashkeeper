@@ -1,3 +1,4 @@
+import RoomHandles from "./RoomHandles";
 import { useMutation } from "@tanstack/react-query";
 import { addFloor } from "../../lib/utils/buildings";
 import { exportFloors } from "../canvas/floorPack";
@@ -6,6 +7,10 @@ import {
   Brush,
   Droplets,
   Sprout,
+  Milestone,
+  Sun,
+  MountainSnow,
+  Move,
   Layers,
   Download,
   Mountain,
@@ -218,6 +223,9 @@ const icons = [
   Bed,
   Droplets,
   Sprout,
+  Milestone,
+  Sun,
+  MountainSnow,
 ];
 function Draw({
   recipe,
@@ -227,9 +235,19 @@ function Draw({
 }: Props & { close: () => void; fresh?: boolean }) {
   const [kind, pick] = useState<Mark["kind"]>("Room"),
     [points, plot] = useState<Point[]>([]),
-    [draft, set] = useState(recipe);
-  const floor = recipe.floor ?? 0,
-    marks = draft.marks ?? [],
+    [edits, record] = useState<{ draft: MapRecipe; floor: number }[]>([]),
+    [moving, move] = useState(false),
+    [floor, view] = useState(recipe.floor ?? 0),
+    [draft, replace] = useState(recipe);
+  const floors = [
+    ...new Set(draft.network?.nodes.map((n) => n.level ?? 0) ?? []),
+  ].sort((a, b) => a - b);
+  function set(next: MapRecipe) {
+    record([...edits.slice(-19), { draft, floor }]);
+    replace(next);
+  }
+  const visible = draft.floor === floor ? draft : { ...draft, floor };
+  const marks = draft.marks ?? [],
     minimum = minPoints(kind),
     limit = marks.length >= 128;
   const undo = marks.findLastIndex((m) => m.floor === floor);
@@ -244,6 +262,37 @@ function Draw({
         <p className="text-sm text-muted">Floor {floor + 1} · Stairs linked</p>
       )}
       <div className="flex flex-wrap gap-1">
+        {floors.length > 1 &&
+          floors.map((level) => (
+            <button
+              key={level}
+              className={
+                BUTTON + " min-h-control text-muted aria-pressed:text-ember"
+              }
+              aria-pressed={floor === level}
+              disabled={!!points.length}
+              title={"Edit floor " + (level + 1)}
+              onClick={() => view(level)}
+            >
+              Floor {level + 1}
+            </button>
+          ))}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {draft.network && draft.layout === "Connected" && (
+          <button
+            className={ICON + " aria-pressed:text-ember aria-pressed:bg-hover"}
+            title="Move or furnish rooms and stairs"
+            aria-label="Edit rooms"
+            aria-pressed={moving}
+            onClick={() => {
+              move(!moving);
+              plot([]);
+            }}
+          >
+            <Move size={17} />
+          </button>
+        )}
         {tools.map((name, i) => {
           const Icon = icons[i];
           return (
@@ -251,11 +300,12 @@ function Draw({
               key={name}
               title={name}
               aria-label={"Draw " + name}
-              aria-pressed={kind === name}
+              aria-pressed={!moving && kind === name}
               className={
                 ICON + " aria-pressed:bg-hover aria-pressed:text-ember"
               }
               onClick={() => {
+                move(false);
                 pick(name);
                 plot([]);
               }}
@@ -265,73 +315,88 @@ function Draw({
           );
         })}
       </div>
-      <div className="relative">
-        <Preview recipe={draft} />
-        <svg
-          className="absolute inset-0 w-full cursor-crosshair touch-none"
-          viewBox="0 0 100 100"
-          aria-label="Draw map points"
-          onPointerDown={(e) => {
-            if (e.button !== 0 || points.length >= 64 || limit) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            const pos = (n: number) =>
-              Math.max(0, Math.min(100, Math.round(n * 1000) / 10));
-            const next: Point[] = [
-              ...points,
-              [
-                pos((e.clientX - r.left) / r.width),
-                pos((e.clientY - r.top) / r.height),
-              ],
-            ];
-            if (minimum === 1) add(next);
-            else plot(next);
-          }}
+      {moving && draft.network ? (
+        <RoomHandles
+          floor={floor}
+          net={draft.network}
+          update={(network) => set({ ...draft, network })}
         >
-          <polyline
-            points={points.map((x) => x.join(",")).join(" ")}
-            fill={minimum === 3 ? "#ffc47555" : "none"}
-            stroke="#ffc475"
-            strokeWidth=".6"
-          />
-          {points.map(([x, y], i) => (
-            <circle
-              key={i}
-              cx={x}
-              cy={y}
-              r={1}
-              stroke="#251819"
-              strokeWidth={0.3}
-              fill="#ffc475"
-            />
-          ))}
-        </svg>
-      </div>
-      <p className="text-muted text-sm">
-        {kind +
-          " · " +
-          (limit
-            ? "Map full"
-            : minimum === 1
-              ? "Click to place."
-              : minimum === 3
-                ? "Click corners, then add the shape."
-                : "Click along the path, then add it.")}
-      </p>
+          <Preview recipe={visible} />
+        </RoomHandles>
+      ) : (
+        <>
+          <div className="relative">
+            <Preview recipe={visible} />
+            <svg
+              className="absolute inset-0 w-full cursor-crosshair touch-none"
+              viewBox="0 0 100 100"
+              aria-label="Draw map points"
+              onPointerDown={(e) => {
+                if (e.button !== 0 || points.length >= 64 || limit) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                const pos = (n: number) =>
+                  Math.max(0, Math.min(100, Math.round(n * 1000) / 10));
+                const next: Point[] = [
+                  ...points,
+                  [
+                    pos((e.clientX - r.left) / r.width),
+                    pos((e.clientY - r.top) / r.height),
+                  ],
+                ];
+                if (minimum === 1) add(next);
+                else plot(next);
+              }}
+            >
+              <polyline
+                points={points.map((x) => x.join(",")).join(" ")}
+                fill={minimum === 3 ? "#ffc47555" : "none"}
+                stroke="#ffc475"
+                strokeWidth=".6"
+              />
+              {points.map(([x, y], i) => (
+                <circle
+                  key={i}
+                  cx={x}
+                  cy={y}
+                  r={1}
+                  stroke="#251819"
+                  strokeWidth={0.3}
+                  fill="#ffc475"
+                />
+              ))}
+            </svg>
+          </div>
+          <p className="text-muted text-sm">
+            {kind +
+              " · " +
+              (limit
+                ? "Map full"
+                : minimum === 1
+                  ? "Click to place."
+                  : minimum === 3
+                    ? "Click corners, then add the shape."
+                    : "Click along the path, then add it.")}
+          </p>
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-x-3">
         <button
           className={ICON}
-          title="Undo last point or layer on this floor"
+          title="Undo the last point or edit"
           aria-label="Undo map drawing"
-          disabled={!points.length && undo < 0}
-          onClick={() =>
-            points.length
-              ? plot(points.slice(0, -1))
-              : set({ ...draft, marks: marks.filter((_, i) => i !== undo) })
-          }
+          disabled={!points.length && !edits.length && undo < 0}
+          onClick={() => {
+            if (points.length) plot(points.slice(0, -1));
+            else if (edits.length) {
+              replace(edits.at(-1)!.draft);
+              view(edits.at(-1)!.floor);
+              record(edits.slice(0, -1));
+            } else set({ ...draft, marks: marks.filter((_, i) => i !== undo) });
+          }}
         >
           <Undo2 size={16} />
         </button>
-        {minimum > 1 && (
+        {!moving && minimum > 1 && (
           <button
             className={BUTTON + " min-h-control text-ember"}
             disabled={points.length < minimum || limit}
@@ -345,7 +410,7 @@ function Draw({
           className={ACTION}
           disabled={(!fresh && draft === recipe) || !!points.length}
           title="Keep a separate copy in this conversation"
-          onClick={() => save(draft)}
+          onClick={() => save(visible)}
         >
           Save version
         </button>

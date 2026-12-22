@@ -99,3 +99,32 @@ export function matchWords(
   syncedLyrics(lines, starts, duration);
   return starts;
 }
+
+// Both the ACE and spectral paths return Studio-rate PCM in lockstep with
+// the source. Keep stereo placement when removing the estimated vocal signal.
+export function backingTrack(original: ArrayBuffer, voice: ArrayBuffer) {
+  if (
+    original.byteLength !== voice.byteLength ||
+    original.byteLength < 48 ||
+    original.byteLength % 4
+  )
+    throw Error("Vocal estimate and recording have different lengths.");
+  for (const buffer of [original, voice]) {
+    const v = new DataView(buffer);
+    if (
+      v.getUint16(20, true) !== 1 ||
+      v.getUint16(22, true) !== 2 ||
+      v.getUint32(24, true) !== 44100 ||
+      v.getUint16(34, true) !== 16 ||
+      v.getUint32(36) !== 0x64617461
+    )
+      throw Error("Choose a stereo Studio recording.");
+  }
+  const output = original.slice(0);
+  const samples = new Int16Array(output, 44);
+  const vocals = new Int16Array(voice, 44);
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.max(-32768, Math.min(32767, samples[i] - vocals[i]));
+  }
+  return output;
+}

@@ -1,6 +1,13 @@
-import { addFloor, building } from "./buildings";
+import {
+  addFloor,
+  changeRoom,
+  building,
+  furnishings,
+  type Furnishing,
+} from "./buildings";
 export type Node = {
   level?: number;
+  furnishing?: Furnishing;
   feature?: Feature;
   rect?: boolean;
   x: number;
@@ -64,13 +71,14 @@ export function networkFor(q: string): Network | undefined {
     q.replaceAll("-", " "),
     "(?:floors?|storeys?|story|stories|levels?)\\b",
   );
+  const roomsRequested = amount(q.replaceAll("-", " "), "rooms?\\b");
   if (levels > 1 || /\bmulti[- ]?(?:storey|story|floor|level)\b/i.test(q))
-    return building(levels || 2);
+    return building(levels || 2, q, roomsRequested);
   if (
     /\b(house|mansion|building|tavern|inn|office|home|castle)\b/i.test(q) &&
-    !/junction|loop|secret passage|dead end|rooms/i.test(q)
+    !/junction|loop|secret passage|dead end/i.test(q)
   )
-    return building(1);
+    return building(1, q, roomsRequested);
   const junctions = Math.max(
     amount(q, "t[- ]junction"),
     q.match(/\bt[- ](?:junctions?|shaped?)|three[- ]way/gi)?.length ?? 0,
@@ -213,6 +221,8 @@ function editOne(text: string, previous: MapRecipe[]) {
     )
   )
     return addFloor(source);
+  const roomChange = changeRoom(source, q);
+  if (roomChange) return roomChange;
   const m = structuredClone(source);
   if (
     m.network &&
@@ -491,6 +501,7 @@ export function validNetwork(raw: unknown): raw is Network {
           (Number.isFinite(p.radius) && p.radius > 0 && p.radius <= 40)) &&
         (p.level === undefined ||
           (Number.isInteger(p.level) && p.level >= 0 && p.level < 12)) &&
+        (p.furnishing === undefined || furnishings.includes(p.furnishing)) &&
         (!p.feature || features.includes(p.feature)),
     ) &&
     Array.isArray(n.links) &&

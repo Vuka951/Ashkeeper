@@ -1,3 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
+import {
+  collectAdventureMedia,
+  playerArtwork,
+  type ProjectMedia,
+  type LinkedMedia,
+} from "../../lib/utils/adventureMedia";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useRecord } from "../../lib/queries/work";
@@ -15,7 +22,7 @@ type Slot = {
   recap: string;
   log: Turn[];
 };
-type Place = {
+type Place = LinkedMedia & {
   id: string;
   name: string;
   description: string;
@@ -36,12 +43,14 @@ function blank(name: string, place: string): Slot {
 }
 export default function Adventure({
   scope,
+  library,
   model,
   entries,
   current,
   move,
 }: {
   scope: string;
+  library: ProjectMedia;
   model?: string;
   entries: Place[];
   current: Place;
@@ -83,7 +92,7 @@ export default function Adventure({
       const journal = slot.log
         .map((t) => t.action + "\n" + t.reply)
         .join("\n\n");
-      if (cmd === "pack") {
+      if (cmd === "pack" || cmd === "media") {
         const { zipSync, strToU8 } = await import("fflate");
         const seen = new Set([
           slot.hero,
@@ -114,16 +123,50 @@ export default function Adventure({
         ]
           .filter(Boolean)
           .join("\n\n");
+        const media =
+          cmd === "media"
+            ? await collectAdventureMedia(entries, seen, library, {
+                image: (id) => invoke<string>("canvas_image", { id }),
+                audio: (id) => invoke<ArrayBuffer>("studio_audio", { id }),
+                prepare: playerArtwork,
+              })
+            : undefined;
+        const mediaIndex = media
+          ? [
+              "## Session media",
+              ...media.links.map(
+                (link) =>
+                  nameOf(link.entry) +
+                  " · " +
+                  (link.file
+                    ? "[" + link.role + "](" + link.file + ")"
+                    : link.role + " · " + link.omitted),
+              ),
+            ].join("\n\n")
+          : "";
         const files = {
-          "journal.md": strToU8(text),
+          ...media?.files,
+          "journal.md": strToU8(text + (mediaIndex ? "\n\n" + mediaIndex : "")),
           "session.json": strToU8(
-            JSON.stringify({ version: 1, slot, names }, null, 2),
+            JSON.stringify(
+              { version: media ? 2 : 1, slot, names, media: media?.links },
+              null,
+              2,
+            ),
           ),
         };
-        return exportFile(
+        const saved = await exportFile(
           "zip",
-          new Blob([zipSync(files, { level: 1 }).buffer as ArrayBuffer]),
+          new Blob([zipSync(files, { level: 0 }).buffer as ArrayBuffer]),
         );
+        const omitted = media?.links.filter((link) => link.omitted).length ?? 0;
+        return saved
+          ? omitted
+            ? "Adventure saved · " +
+              omitted +
+              " unavailable media links listed in the journal."
+            : "Adventure saved."
+          : "";
       }
       if (cmd === "export")
         return exportFile(
@@ -342,6 +385,28 @@ export default function Adventure({
         >
           Export adventure
         </button>
+        <details>
+          <summary
+            className="text-ember cursor-pointer"
+            title="Include artwork and recordings from this session"
+          >
+            Adventure with media
+          </summary>
+          <p className="text-caption text-muted">
+            Includes the hero and visited scenes’ artwork, music and cues. Fog
+            stays covered. Review the journal before sharing.
+          </p>
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            title="Save a ZIP with linked session media. Presenter notes stay private."
+            onClick={() => play.mutate("media")}
+          >
+            Save with media
+          </button>
+        </details>
+        {typeof play.data === "string" && play.data && (
+          <p role="status">{play.data}</p>
+        )}
         {!model && <p>Install a local chat model to narrate turns.</p>}
         <p>{slot.recap}</p>
       </fieldset>

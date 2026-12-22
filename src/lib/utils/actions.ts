@@ -1,3 +1,4 @@
+import { buildingGrounds } from "./buildings";
 import { steps, type Task } from "./plan";
 import { networkFor, type MapRecipe } from "./maps";
 import type { Cinder } from "../types/chat";
@@ -136,6 +137,7 @@ export function mapRequest(q: string): MapRecipe {
   return {
     kind: "map",
     network,
+    marks: buildingGrounds(q, network),
     lake: wants("lake"),
     mushrooms: wants("mushroom"),
     curved: /curved|winding/i.test(q),

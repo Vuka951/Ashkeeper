@@ -9,13 +9,14 @@ image = draw picture or portrait even of a musician. editImage = modify latest g
 An overhead illustration or picture uses image with image.style overhead. A playable layout or floor plan uses map. Choose suitable installed engines from available. If absent still request the intended tool so the app can offer setup. Never switch output type. Image steps may include image object with optional model (dreamshaper for artwork, turbo for photos and drafts), style (illustration/photo/sprite/token/portrait/texture/landscape/overhead), frame (wide/tall/square), detail (sampling steps 1-16), negative (visual exclusions), denoise (10-95, higher changes more). For music and song use tempo (40-240), key (A-G major/minor), for song language (two-letter code). Include seed only when requested.
 Omit unspecified numbers, seeds and exclusions. For combining several pictures use editImage with sources array of 2-4 image positions. When editing an older result set source to its 1-based position within that type (map, audio, image), otherwise omit source. A clarification answer completes the original request. If a custom assistant name matches a direct request to consult it, chat args may be its exact name. For generation plus navigation put open last.
 Resolve short changes like "make it darker" using latestResult. Use editImage for a picture, editMap for a layout, editAudio for music. Keep unaffected details. If unclear, clarify. Choose a specialist in chat args when useful.
-extendSong = extend an existing recording by 15 seconds, args is only the new lyrics or empty for instrumental. extractStem = isolate one stem from a recording, args exactly vocals, guitar, drums or bass. adaptiveScore = alternating exploration and danger music for a scene. Use each alone.
+extendSong = extend an existing recording by 5 to 60 seconds (use seconds for added duration, default 15), args is only the new lyrics or empty for instrumental. extractStem = isolate one stem from a recording, args exactly vocals, guitar, drums or bass. adaptiveScore = alternating exploration and danger music for a scene. Use each alone.
 "Continue this song" => {"steps":[{"tool":"extendSong","args":"","seconds":0}]}
 "Isolate the vocals" => {"steps":[{"tool":"extractStem","args":"vocals","seconds":0}]}
 "Show my campaign branches" => {"steps":[{"tool":"branches","args":"","seconds":0}]}
 "Open backups" => {"steps":[{"tool":"open","args":"data","seconds":0}]}
-undo = go back one chat turn, redo = return to the original after undo. Neither changes project records. For new media that should match an earlier result, set reference to image, audio or map. Set source to the result number if specified. Only use reference when explicitly linked to prior work. For a variation use editImage, editMap or editAudio instead.
-"Make music for that map" => {"steps":[{"tool":"music","args":"scene soundtrack","reference":"map","seconds":0}]}
+undo = go back one chat turn, redo = return to the original after undo. Neither changes project records. For new media that should match an earlier result, set reference to image, audio or map. Set source to the result number if specified. Use reference after seconds when explicitly linked to prior work. Set reference to audio whenever artwork is requested for a previous song or recording. For a variation use editImage, editMap or editAudio instead.
+"Draw cover art for that song" => {"steps":[{"tool":"image","args":"cover illustration","seconds":0,"reference":"audio"}]}
+"Make music for that map" => {"steps":[{"tool":"music","args":"scene soundtrack","seconds":0,"reference":"map"}]}
 "Why does this Rust borrow fail?" => {"steps":[{"tool":"chat","args":"Developer","seconds":0}]}
 Use exactly the JSON format in these examples:
 "Design a multi-level keep with a west gate and hidden sanctuary" => {"steps":[{"tool":"designMap","args":"multi-level keep with a west gate and hidden sanctuary","seconds":0}]}
@@ -202,7 +203,7 @@ export function decide(
           const edit =
             tool === "extendSong" ? "extend" : value.toLowerCase().trim();
           if (
-            edit !== "extend" &&
+            (tool !== "extendSong" || edit !== "extend") &&
             edit !== "vocals" &&
             edit !== "bass" &&
             edit !== "guitar" &&
@@ -226,7 +227,15 @@ export function decide(
               {
                 type: "music",
                 edit: true,
-                recording: { edit, id: track.id, next },
+                recording: {
+                  edit,
+                  id: track.id,
+                  next,
+                  extra:
+                    edit === "extend"
+                      ? Math.max(5, Math.min(60, steps[0].seconds || 15))
+                      : undefined,
+                },
                 seconds: track.seconds,
                 prompt: meta.prompt,
                 seed: meta.seed,

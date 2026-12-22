@@ -866,6 +866,10 @@ function WorldEditor({
                 </p>
               </details>
               <Adventure
+                library={{
+                  images: images.map((i) => i.id),
+                  audio: audio.map((t) => t.id),
+                }}
                 scope={p.id}
                 model={model}
                 entries={entries}
