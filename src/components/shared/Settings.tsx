@@ -22,7 +22,9 @@ import type { Panel } from "../../lib/types/chat";
 export default function Settings({
   open,
   close,
+  news,
 }: {
+  news?: boolean;
   open: (p: Panel) => void;
   close: () => void;
 }) {
@@ -59,6 +61,28 @@ export default function Settings({
       description="Choose your tools and what the Keeper remembers."
       close={close}
     >
+      {news && (
+        <section className="space-y-2 text-sm mb-5">
+          <h2 className="font-display text-xl">What’s new · {version}</h2>
+          <p>
+            0.74 · Advance campaign time from chat, browse backups and check
+            storage in Data and storage. Large Paint layers now share storage
+            across saves. Once saved, this library requires 0.74 or newer.
+          </p>
+          <p>
+            0.73 · Run a queue in the background. Add a specialist brief and
+            review, or export long soundscapes in Studio.
+          </p>
+          <p>
+            0.72 · Open a map to toggle layers or export a printable or tabletop
+            copy. Paint can isolate subjects on macOS 14 and later.
+          </p>
+          <p>
+            0.71 · Refer to earlier results by number and compare local planning
+            models in Model controls.
+          </p>
+        </section>
+      )}
       {(
         [
           [
@@ -138,8 +162,9 @@ export default function Settings({
           </p>
         )}
         <p className="my-3">
-          What’s new in {version} · Story checkpoints, audience displays,
-          waveforms and master effects.
+          What’s new in {version} · Campaign updates, project recall, Paint
+          storage and single-chat recovery. Click the sidebar version for
+          details.
         </p>
         <button
           className={ROW}

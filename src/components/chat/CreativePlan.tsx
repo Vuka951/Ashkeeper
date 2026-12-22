@@ -19,6 +19,7 @@ import Sheet from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  attached,
   chatId,
   queued,
   backlog,
@@ -32,6 +33,7 @@ export default function CreativePlan({
   finish,
 }: {
   tasks: Task[];
+  attached?: boolean;
   chatId: string;
   queued: () => void;
   backlog?: PlanRecord;
@@ -94,7 +96,7 @@ export default function CreativePlan({
       cancel.current = false;
       const results = [...completed];
       const save = async () => {
-        if (scope === undefined) return;
+        if (scope === undefined || attached) return;
         const record = {
           ...checkpoint(request, list, results),
           preferences,
@@ -205,6 +207,12 @@ export default function CreativePlan({
       close={back}
     >
       <div className="space-y-4 text-sm">
+        {attached && (
+          <p>
+            The first attached image is fitted to a square. Finish the edit now.
+            The attachment is not copied into a queue.
+          </p>
+        )}
         {list.some((t) => t.after) && (
           <p>Open {list.find((t) => t.after)?.after} after generation</p>
         )}
@@ -296,6 +304,13 @@ export default function CreativePlan({
                   ? "· Running…"
                   : ""}
             </legend>
+            {task.days && (
+              <p>
+                Review this proposal. Running it advances the calendar by{" "}
+                {task.days} days and saves the event. Character records stay
+                unchanged.
+              </p>
+            )}
             {task.type === "world" && (
               <p>
                 Save to Scene Builder in a regular project chat. Use Type | Name
@@ -515,16 +530,21 @@ export default function CreativePlan({
           <p>Another plan is paused. Queue this one for review after it.</p>
         )}
         <div className="flex flex-wrap gap-4">
-          {!pending && scope !== undefined && !restored && !run.error && (
-            <button
-              className={BUTTON + " min-h-control"}
-              disabled={invalid}
-              onClick={() => schedule.mutate()}
-            >
-              Queue for later
-            </button>
-          )}
-          {scope !== undefined &&
+          {!pending &&
+            !attached &&
+            scope !== undefined &&
+            !restored &&
+            !run.error && (
+              <button
+                className={BUTTON + " min-h-control"}
+                disabled={invalid}
+                onClick={() => schedule.mutate()}
+              >
+                Queue for later
+              </button>
+            )}
+          {!attached &&
+            scope !== undefined &&
             !pending &&
             (completed.length > 0 || !!run.error) && (
               <button className={BUTTON + " min-h-control"} onClick={close}>
@@ -554,7 +574,9 @@ export default function CreativePlan({
                     ? "Retry remaining"
                     : list.length > 1
                       ? "Run plan"
-                      : "Generate"}
+                      : list[0]?.days
+                        ? "Advance and save event"
+                        : "Generate"}
               </button>
               <button className={BUTTON} onClick={back}>
                 {restored && !run.error

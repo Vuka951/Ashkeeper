@@ -9,7 +9,7 @@ import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
 import { memories, memoryContext, forAssistant } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Channel } from "@tauri-apps/api/core";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { historyOptions, remove, reply, save, stop } from "./desktop";
@@ -391,6 +391,34 @@ export function useChat(project?: Project, defaults: number[] = []) {
           const world = await readWork<{ value: Entry[] }>(project.id, "world");
           worldSources = worldContext(world?.value ?? [], subject || body);
           if (subject) {
+            if (localStorage.getItem("project.semantic") === "yes") {
+              const hits = await invoke<
+                {
+                  category: string;
+                  title: string;
+                  text: string;
+                  source: string;
+                }[]
+              >("semantic", {
+                scope: project.id,
+                query: body,
+                sources: ["Projects", "Chats", "Canvas", "Studio"],
+                progress: new Channel<[number, number]>(),
+              }).catch(() => []);
+              for (const hit of hits
+                .filter(
+                  (h) => h.category !== "Chats" || h.source !== active?.id,
+                )
+                .slice(0, 3)) {
+                worldSources.push(
+                  hit.category +
+                    " · " +
+                    hit.title +
+                    " · " +
+                    excerpt(hit.text, subject, 440),
+                );
+              }
+            }
             const chats = await invoke<ChatSummary[]>("history", {
               query: subject,
             });
@@ -614,7 +642,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
       setCinder(null);
     }
     if (!temporary)
-      persist.mutate({ chat, uploads, planScope: project?.id ?? "" });
+      persist.mutate({
+        chat,
+        uploads,
+        planScope: file?.images?.length ? undefined : (project?.id ?? ""),
+      });
   }
   function recordTool(
     request: string,

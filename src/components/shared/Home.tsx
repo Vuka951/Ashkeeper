@@ -225,9 +225,8 @@ export default function Home({
             </button>
           </div>
           <p className="mt-2 text-muted">
-            Create a cave junction in Canvas → Paint reference → Top-down map.
-            Play a story in Scene Builder, send a scene to a separate audience
-            window or mix audio with Studio’s master effects.
+            Ask for a map with music and ambient sound, queue the steps and keep
+            chatting. Click the sidebar version to see recent changes.
           </p>
         </section>
       )}

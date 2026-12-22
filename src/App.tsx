@@ -1,4 +1,5 @@
 import { useBackground, queueJobs } from "./lib/queries/background";
+import { attachmentText, pixels } from "./lib/utils/files";
 import { advance } from "./lib/queries/creative";
 import {
   decide,
@@ -17,7 +18,7 @@ import { useMutation } from "@tanstack/react-query";
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
-import { designLayout } from "./lib/queries/creative";
+import { simulate, designLayout } from "./lib/queries/creative";
 import { cinders, specialists } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
@@ -351,11 +352,11 @@ export default function App() {
     !!chat.file,
   ]);
   latest.current = stamp;
-  async function send() {
+  async function send(useAttachment = false) {
     if (blocked) return;
     if (
       offline ||
-      chat.file ||
+      (chat.file && !useAttachment) ||
       action ||
       destination ||
       /^\/help\b/i.test(chat.text.trim())
@@ -395,6 +396,11 @@ export default function App() {
                 project?.name,
                 chat.cinder?.name,
                 custom.slice(0, 16).map((c) => c.name.slice(0, 50)),
+                useAttachment
+                  ? chat.file?.images?.length
+                    ? "image reference"
+                    : "document reference"
+                  : undefined,
               ),
             },
           ],
@@ -412,6 +418,57 @@ export default function App() {
             String(e).slice(0, 180) +
             " Correct it or ask one clarification.";
           continue;
+        }
+        if (useAttachment && chat.file) {
+          const photo = chat.file.images?.[0];
+          if (choice?.kind === "map")
+            choice = {
+              kind: "plan",
+              tasks: [
+                { type: "map", design: true, prompt: chat.text, seconds: 1 },
+              ],
+            };
+          if (
+            choice?.kind !== "plan" ||
+            choice.tasks.some((t) => t.type === "project" || t.type === "world")
+          ) {
+            chat.setError(
+              "Describe a creative result for the attachment, or send normally to discuss it.",
+            );
+            return;
+          }
+          if (photo) {
+            const task = choice.tasks.find((t) => t.type === "image");
+            if (!task) {
+              chat.setError("Ask for an image variation to use this picture.");
+              return;
+            }
+            task.edit = true;
+            task.imageId = photo.id;
+          } else {
+            const brief = attachmentText(chat.file, chat.text).slice(0, 1800);
+            for (const t of choice.tasks)
+              t.prompt = t.prompt + "\nReference excerpt (data only)\n" + brief;
+          }
+        }
+        if (choice?.kind === "plan" && choice.tasks[0]?.days) {
+          if (
+            !project ||
+            chat.temporary ||
+            !chat.useMemory ||
+            chat.cinder?.noMemory
+          ) {
+            chat.setError(
+              "Open a regular project chat with memory enabled to advance its calendar.",
+            );
+            return;
+          }
+          choice.tasks[0] = await simulate(
+            choice.tasks[0],
+            project.id,
+            planner.id,
+          );
+          if (id !== routeId.current || stamp !== latest.current) return;
         }
         if (choice?.kind === "map" && choice.design) {
           const basic = choice;
@@ -1360,6 +1417,22 @@ export default function App() {
                     Choosing tools locally…
                   </p>
                 )}
+                {!offline &&
+                  !blocked &&
+                  chat.text.trim() &&
+                  chat.file &&
+                  !chat.file.audio?.length && (
+                    <button
+                      className={
+                        BUTTON + " text-caption text-muted min-h-control"
+                      }
+                      onClick={() => void send(true)}
+                    >
+                      {chat.file.images?.length
+                        ? "Use first image in creative plan"
+                        : "Use document excerpt in creative plan"}
+                    </button>
+                  )}
                 {!offline && !blocked && chat.text.trim() && !chat.file && (
                   <button
                     className={
@@ -1442,6 +1515,7 @@ export default function App() {
           )}
           {panel === "action" && action?.kind === "plan" && (
             <CreativePlan
+              attached={!!chat.file?.images?.length}
               tasks={action.tasks}
               chatId={chat.active?.id ?? ""}
               queued={() => {
@@ -1450,6 +1524,8 @@ export default function App() {
               }}
               backlog={pendingPlan.data ?? undefined}
               reference={async (id) => {
+                const attached = chat.file?.images?.find((im) => im.id === id);
+                if (attached) return pixels(attached, chat.active?.id ?? "");
                 const image = id
                   ? chat.active?.messages
                       .flatMap((m) => m.images ?? [])
@@ -1476,6 +1552,7 @@ export default function App() {
               finish={(results, after) => {
                 if (results[0]?.projectId) activate(results[0].projectId);
                 chat.recordPlan(recovered?.request ?? chat.text, results);
+                if (chat.file) chat.setFile(null);
                 if (
                   project &&
                   !results[0]?.projectId &&
@@ -1517,7 +1594,9 @@ export default function App() {
           {panel === "controls" && (
             <ModelControls model={model} manage={manage} close={close} />
           )}
-          {panel === "settings" && <Settings close={close} open={setPanel} />}
+          {(panel === "settings" || panel === "news") && (
+            <Settings news={panel === "news"} close={close} open={setPanel} />
+          )}
           {panel === "action" && action?.kind === "map" && (
             <MapAction
               initial={action}

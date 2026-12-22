@@ -13,6 +13,8 @@
             "enum": [
               "chat",
               "world",
+              "advance",
+              "encounter",
               "recall",
               "help",
               "open",
@@ -57,17 +59,11 @@
             ]
           }
         },
-        "required": [
-          "tool",
-          "args",
-          "seconds"
-        ],
+        "required": ["tool", "args", "seconds"],
         "additionalProperties": false
       }
     }
   },
-  "required": [
-    "steps"
-  ],
+  "required": ["steps"],
   "additionalProperties": false
 }

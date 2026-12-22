@@ -336,3 +336,48 @@ test("Tabletop metadata excludes hidden doors and lights, PDF has four valid til
     pdf.slice(Number(pdf.split("startxref\n")[1].split("\n")[0]), -1),
   ).toMatch(/^xref/);
 });
+test("Campaign simulation requires a bounded day count and a review plan", () => {
+  const run = (args: string) =>
+    decide(
+      JSON.stringify({ steps: [{ tool: "advance", args, seconds: 0 }] }),
+      "Advance by a week",
+      [],
+    );
+  expect(run("7")).toMatchObject({
+    kind: "plan",
+    tasks: [{ days: 7, type: "world" }],
+  });
+  expect(run("0").kind).toBe("clarify");
+  expect(run("2026").kind).toBe("clarify");
+});
+import { routingInput } from "../src/lib/utils/router";
+test("Legacy tool transcripts stay out of routing, including bookmarked results", () => {
+  const data = routingInput("Hello", [
+    { role: "user", content: "private request" },
+    {
+      role: "assistant",
+      tool: true,
+      bookmarked: true,
+      content: "private result",
+    },
+  ]);
+  expect(data).not.toContain("private");
+});
+test("Encounter planning passes the original brief through specialist review", () => {
+  const selection = decide(
+    JSON.stringify({
+      steps: [{ tool: "encounter", args: "tavern", seconds: 0 }],
+    }),
+    "Abandoned mine",
+    [],
+  );
+  if (selection.kind !== "plan") throw Error();
+  expect(selection.tasks.map((t) => t.expert)).toEqual([
+    "Dungeon Master",
+    "Author",
+    "Cartographer",
+    "Composer",
+    "Researcher",
+  ]);
+  expect(selection.tasks[2].prompt).toContain("Abandoned mine");
+});

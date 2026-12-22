@@ -158,7 +158,7 @@ Assistant notes
 Open Memories and set Category to @only Composer to use a note with Composer. Substitute the assistant name exactly. Ordinary categories apply to all assistants in that scope. Anyone with access to Memories can still read the note. Temporary chats and assistants with memory disabled skip saved notes.
 
 Local tool selection
-Type your goal normally. With a chat model installed, Ashkeeper sends your request and short recent conversation excerpts to the local model to choose tools. Review the proposed generations and edits. Send as text only skips tool selection. Attachments are for regular chat. Use /help for guide lookup.
+Type your goal normally. With a chat model installed, Ashkeeper sends your request and short recent conversation excerpts to the local model to choose tools. Review the proposed generations and edits. Send as text only skips tool selection. Send normally to discuss an attachment, or choose the creative plan button to use it as a reference. Use /help for guide lookup.
 
 Connected map editor
 In a connected map choose Edit point and expand Rooms, floors and checks. Add Stairs to create another floor, or a connected room or junction. Choose a point to display its floor. Check for overlaps and disconnected routes. Export editable map JSON keeps all floors. PNG exports the visible floor. The model redesign option replaces the layout preview.
@@ -171,3 +171,30 @@ Use Make variation to review a new performance. Expand Generation settings to se
 
 Project knowledge and calendars
 With a project selected ask “Save Borin as a character. He works at the forge.” Review the proposed type, name and fact. Ask about Borin later and check Project sources. In Scene Builder and world choose an entry and open Calendar and relationships to change month names, track time, date an entry or choose parents for a character.
+
+Choose local models for chat and planning
+Model controls → Tool selection and creative writing lets you test five local tool choices. Pick this model as tool planner or creative plan writer. Clear an assignment to follow the selected chat model. Switching models between steps takes time. Enter sends attachments to regular chat. Choose Use first image in creative plan or Use document excerpt in creative plan to work from a reference.
+
+Edit earlier results
+Ask “Change the first image to night” or “Make the second recording slower”. The planner sees numbered recent results, excerpts and recent bookmarks. Answer a clarification at the end of the draft. Check the target and proposed edits before generating. Changes to a song generate a new performance.
+
+Print a map or export it to a virtual tabletop
+Open the map in chat. Map layers and paths toggles lighting, objects, gameplay, terrain, floor and walls. Print and tabletop offers a player or GM PDF, four A4 tiles, a GM legend and Universal VTT player export with approximate walls. Inspect doors and lighting in your tabletop after import.
+
+Isolate a subject
+In Canvas → Paint reference → Layers and selection choose Isolate subject on new layer on macOS 14 or newer. It uses Apple Vision on the active layer. Hide the original to inspect the cutout. Keep the original in case the mask misses details.
+
+Run a background queue
+Choose Queue for later, then Run queue in background. Review the list. Keep Ashkeeper open. Image, audio, text and map tasks run in order. Project and world updates and reference edits need separate review. Choose Review finished plan to add the results to the original chat. A stopped step may repeat. Add specialist brief and review shares text across creative steps.
+
+Long ambient audio
+Studio → Timeline → Export long soundscape writes 10, 30 or 60 minutes of stereo WAV. Each audible track repeats from its start. Select a track and toggle Long export for occasional effects with random gaps. Master effects and normal repeat counts are bypassed. For an hour, allow at least 636 MB free plus space for existing files.
+
+Simulate a campaign
+Ask “Advance the campaign by seven days and tell me what changed” in a regular project chat with memory enabled. Review or edit the proposed event. Advance and save event saves it and the new calendar day together. Other world records are unchanged. In Data and storage → Project recall and storage checks, optional semantic recall uses the Library search model.
+
+Recover a chat or check storage
+In Settings → Data and storage enter the passphrase if needed. Browse backup and recover a chat lists projects and conversations. Copy a conversation with attachments to General chats. Recover one project copies a named project. Project recall and storage checks can verify the database and remove unused Paint layers. Libraries with shared Paint layers require version 0.74 or newer.
+
+Simplify the sidebar
+Choose Simplify sidebar to hide shortcuts to Canvas and Studio. Ask in chat to open either editor. Show creative tools restores the shortcuts. Click the version at the bottom of the sidebar for recent changes.

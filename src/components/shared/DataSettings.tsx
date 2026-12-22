@@ -4,7 +4,7 @@ import { Protection } from "./Vault";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
+import { ACTION, BUTTON, LABELED_FIELD, ROW } from "../../lib/constants/styles";
 import Sheet from "./Sheet";
 import { useDownloads, pending } from "../../lib/queries/downloads";
 type Info = {
@@ -35,6 +35,18 @@ export default function DataSettings({ close }: { close: () => void }) {
     queryFn: () => invoke<Info>("storage_info"),
     staleTime: 0,
   });
+  const [catalog, browse] = useState<{
+    token: string;
+    projects: string[];
+    chats: { id: string; title: string }[];
+  }>();
+  const [audit, inspected] = useState<{
+    unused: number;
+    projects: { name: string; bytes: number }[];
+  }>();
+  const [semantic, toggleSemantic] = useState(
+    () => localStorage.getItem("project.semantic") === "yes",
+  );
   const [projectName, rename] = useState("");
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
@@ -132,6 +144,137 @@ export default function DataSettings({ close }: { close: () => void }) {
                 Restore backup
               </button>
             </div>
+            <details className="space-y-2">
+              <summary className="cursor-pointer text-ember">
+                Browse backup and recover a chat
+              </summary>
+              <p>
+                Enter the passphrase above if needed. Browse a trusted backup,
+                then choose a conversation to copy with its attachments into
+                General chats. Project references are disconnected.
+              </p>
+              <button
+                className={BUTTON}
+                onClick={() =>
+                  run(async () => {
+                    browse(undefined);
+                    browse(
+                      (await invoke<typeof catalog>("browse_backup", {
+                        pass,
+                      })) ?? undefined,
+                    );
+                  })
+                }
+              >
+                Browse backup
+              </button>
+              {catalog && (
+                <>
+                  <p>
+                    {catalog.projects.length} projects ·{" "}
+                    {catalog.projects.join(", ")}
+                  </p>
+                  <div className="max-h-64 overflow-auto">
+                    {catalog.chats.map((c) => (
+                      <button
+                        className={ROW}
+                        key={c.id}
+                        onClick={() =>
+                          run(async () => {
+                            await flushWork();
+                            const title = await invoke<string>("recover_chat", {
+                              pass,
+                              id: c.id,
+                              token: catalog.token,
+                            });
+                            await client.invalidateQueries({
+                              queryKey: ["history"],
+                            });
+                            show(title + " · General chats");
+                            browse(undefined);
+                            change("");
+                          })
+                        }
+                      >
+                        Copy · {c.title}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </details>
+            <details className="space-y-2">
+              <summary className="cursor-pointer text-ember">
+                Project recall and storage checks
+              </summary>
+              <button
+                className={ROW}
+                aria-pressed={semantic}
+                onClick={() => {
+                  localStorage.setItem(
+                    "project.semantic",
+                    semantic ? "no" : "yes",
+                  );
+                  toggleSemantic(!semantic);
+                }}
+              >
+                Search by meaning in project recall · {semantic ? "On" : "Off"}
+              </button>
+              <p>
+                Uses the Library embedding model for project questions with
+                memory on. The first search can take longer. If unavailable,
+                search uses text matches.
+              </p>
+              <button
+                className={BUTTON}
+                onClick={() =>
+                  run(async () => {
+                    await flushWork();
+                    inspected(
+                      await invoke("inspect_storage", { clean: false }),
+                    );
+                  })
+                }
+              >
+                Check database and Paint layers
+              </button>
+              {audit && (
+                <>
+                  <p>
+                    Database check passed. Unused Paint layers ·{" "}
+                    {bytes(audit.unused)}
+                  </p>
+                  {audit.unused > 0 && (
+                    <button
+                      className={BUTTON}
+                      onClick={() =>
+                        run(async () => {
+                          await flushWork();
+                          const cleaned = await invoke<{ unused: number }>(
+                            "inspect_storage",
+                            { clean: true },
+                          );
+                          show(
+                            "Freed " +
+                              bytes(cleaned.unused) +
+                              " for reuse in the database.",
+                          );
+                          inspected(undefined);
+                        })
+                      }
+                    >
+                      Remove unreferenced layers
+                    </button>
+                  )}
+                  <p>Generated image and audio history by project</p>
+                  {audit.projects.map((p, i) => (
+                    <p key={i}>
+                      {p.name} · {bytes(p.bytes)}
+                    </p>
+                  ))}
+                </>
+              )}
+            </details>
             <details className="space-y-2">
               <summary className="cursor-pointer text-ember">
                 Recover one project

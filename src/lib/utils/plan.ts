@@ -1,4 +1,6 @@
 export type Task = {
+  days?: number;
+  fromDay?: number;
   expert?: string;
   design?: boolean;
   imageId?: string;

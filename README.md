@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Read the 0.71–0.74 guide and remaining work](docs/releases-071-074.md). **Before using Paint**, keep a backup if you need to return to an earlier release. Saving shared Paint layers upgrades the local library to require Ashkeeper 0.74 or newer.
+
 [Read the 0.67–0.70 feature guide and known limits](docs/releases-067-070.md).
 
 With a local chat model selected, describe your goal in one message. The model uses your request and short excerpts from recent messages to choose tools. **Send as text only** skips this step.

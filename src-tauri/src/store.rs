@@ -14,7 +14,7 @@ impl Store {
         let schema: u32 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(err)?;
-        if schema > 2 {
+        if schema > 3 {
             return Err("This database requires a newer release of Ashkeeper.".into());
         }
         db.execute_batch(
@@ -62,7 +62,7 @@ impl Store {
             tx.execute("UPDATE chats SET updated=updated WHERE id=?1", [chat.id])
                 .map_err(err)?;
         }
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS work(scope TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(scope,kind));
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS paint_pixels(digest TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS work(scope TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(scope,kind));
  CREATE TABLE IF NOT EXISTS pages(project TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(project,id));
  CREATE TRIGGER IF NOT EXISTS clear_workspace AFTER DELETE ON projects BEGIN DELETE FROM work WHERE scope=old.id; DELETE FROM pages WHERE project=old.id; END;").map_err(err)?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,owner INTEGER NOT NULL,at INTEGER NOT NULL,data TEXT NOT NULL);
@@ -479,29 +479,28 @@ pub async fn workspace_record(
     let root = Store(store.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
         use rusqlite::OptionalExtension;
-        let db = root.open()?;
+        let mut db = root.open()?;
         if let Some(value) = data {
-            if value.len() > 64 * 1024 * 1024
+            if value.len() > crate::paint_store::limit(&kind)
                 || serde_json::from_str::<serde_json::Value>(&value).is_err()
             {
                 return Err(
-                    "Invalid workspace data or over 64 MB. Export large artwork separately.".into(),
+                    "Invalid workspace record or size limit exceeded (192 MiB for Paint, 64 MiB otherwise).".into(),
                 );
             }
-            db.execute(
+            let tx=db.transaction().map_err(err)?;
+            let value=crate::paint_store::pack(&tx,&kind,value)?;
+            tx.execute(
                 "INSERT INTO work VALUES(?1,?2,?3) ON CONFLICT(scope,kind) DO UPDATE SET data=excluded.data",
                 params![scope, kind, value],
             )
-            .map_err(err)?;
+            .map_err(err)?;tx.commit().map_err(err)?;
             Ok(None)
         } else {
             db.query_row(
                 "SELECT data FROM work WHERE scope=?1 AND kind=?2",
-                params![scope, kind],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(err)
+                params![scope, kind],|r| r.get(0),
+            ).optional().map_err(err)?.map(|s|crate::paint_store::expand(&db,s)).transpose()
         }
     })
     .await
@@ -830,7 +829,16 @@ pub fn revisions(
             Ok(serde_json::json!({"at":row.get::<_,i64>(0)?,"text":row.get::<_,String>(1)?}))
         })
         .map_err(err)?;
-    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
+    rows.map(|row| {
+        let mut v = row.map_err(err)?;
+        let text = v["text"].take();
+        v["text"] = serde_json::Value::String(crate::paint_store::expand(
+            &db,
+            text.as_str().unwrap_or_default().into(),
+        )?);
+        Ok(v)
+    })
+    .collect()
 }
 
 #[test]
@@ -846,7 +854,100 @@ fn upgrade_notebook_once() {
     assert_eq!(pages[0].text, "Keep");
     s.open()
         .unwrap()
-        .execute_batch("PRAGMA user_version=3")
+        .execute_batch("PRAGMA user_version=4")
         .unwrap();
     assert!(s.init().is_err());
+}
+
+fn commit_event(
+    db: &mut Connection,
+    scope: &str,
+    changes: [(&str, Option<serde_json::Value>, serde_json::Value); 2],
+) -> Result<(), String> {
+    use rusqlite::OptionalExtension;
+    let tx = db.transaction().map_err(err)?;
+    if !tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1)",
+            [scope],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(err)?
+    {
+        return Err("Project unavailable.".into());
+    }
+    for (kind, before, after) in changes {
+        let actual = tx
+            .query_row(
+                "SELECT data FROM work WHERE scope=?1 AND kind=?2",
+                params![scope, kind],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(err)?;
+        if actual
+            .map(|s| serde_json::from_str::<serde_json::Value>(&s))
+            .transpose()
+            .map_err(|e| e.to_string())?
+            != before
+        {
+            return Err("Project changed. Review again before advancing.".into());
+        }
+        let data = after.to_string();
+        if data.len() > 64 * 1024 * 1024 {
+            return Err("World exceeds 64 MiB.".into());
+        }
+        tx.execute("INSERT INTO work VALUES(?1,?2,?3) ON CONFLICT(scope,kind) DO UPDATE SET data=excluded.data",params![scope,kind,data]).map_err(err)?;
+    }
+    tx.commit().map_err(err)
+}
+#[tauri::command]
+pub fn advance_world(
+    store: State<Store>,
+    scope: String,
+    expected: Option<serde_json::Value>,
+    calendar: Option<serde_json::Value>,
+    world: serde_json::Value,
+    next: serde_json::Value,
+) -> Result<(), String> {
+    commit_event(
+        &mut store.open()?,
+        &scope,
+        [("world", expected, world), ("calendar", calendar, next)],
+    )
+}
+#[test]
+fn stale_event_cannot_partially_commit() {
+    use serde_json::json;
+    let d = tempfile::tempdir().unwrap();
+    let s = Store(d.path().into());
+    s.init().unwrap();
+    let mut db = s.open().unwrap();
+    db.execute("INSERT INTO projects VALUES('p','{}')", [])
+        .unwrap();
+    let first = json!({"value":[]});
+    commit_event(
+        &mut db,
+        "p",
+        [
+            ("world", None, first.clone()),
+            ("calendar", None, json!({"value":{"day":1}})),
+        ],
+    )
+    .unwrap();
+    assert!(commit_event(
+        &mut db,
+        "p",
+        [
+            ("world", Some(first.clone()), json!({"value":[1]})),
+            ("calendar", None, json!({"value":{"day":2}}))
+        ]
+    )
+    .is_err());
+    assert_eq!(
+        db.query_row("SELECT data FROM work WHERE kind='world'", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        first.to_string()
+    );
 }

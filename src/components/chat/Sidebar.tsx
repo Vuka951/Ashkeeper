@@ -101,6 +101,9 @@ export default function Sidebar({
       fail(String(e));
     }
   }
+  const [simple, simplify] = useState(
+    () => localStorage.getItem("compact.navigation") === "yes",
+  );
   if (!open) return null;
   return (
     <>
@@ -177,7 +180,7 @@ export default function Sidebar({
               ["library", BookOpen, "Library"],
             ] as const
           )
-            .slice()
+            .filter(([id]) => !simple || id === "library" || id === "projects")
             .sort(
               (a, b) =>
                 Number(order.startsWith(b[2])) - Number(order.startsWith(a[2])),
@@ -202,6 +205,15 @@ export default function Sidebar({
               </button>
             ))}
         </div>
+        {simple && (
+          <button
+            disabled={busy}
+            className={ROW}
+            onClick={() => panel(projectName ? "workspace" : "projects")}
+          >
+            Workspace
+          </button>
+        )}
         <label className="mt-2 flex h-control items-center gap-2 rounded-lg px-3 text-muted focus-within:bg-raised focus-within:ring-1 focus-within:ring-edge">
           <Search size={17} />
           <input
@@ -340,6 +352,15 @@ export default function Sidebar({
               Update available · v{update.data}
             </button>
           )}
+        <button
+          className={ROW + " text-caption text-muted"}
+          onClick={() => {
+            localStorage.setItem("compact.navigation", simple ? "no" : "yes");
+            simplify(!simple);
+          }}
+        >
+          {simple ? "Show creative tools" : "Simplify sidebar"}
+        </button>
         <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
           <button
             className={ROW}
@@ -349,12 +370,14 @@ export default function Sidebar({
             <Settings size={18} className="text-muted" />
             Settings
           </button>
-          <span
-            className="pr-2 text-caption text-muted tabular-nums"
+          <button
+            className={ROW + " text-caption text-muted tabular-nums"}
             title="Ashkeeper version"
+            disabled={busy}
+            onClick={() => panel("news")}
           >
             v{version}
-          </span>
+          </button>
         </div>
       </aside>
       <div className="relative hidden w-0 md:block">

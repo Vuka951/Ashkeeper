@@ -47,6 +47,8 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
     }
     tx.execute_batch("CREATE TABLE copy.revisions AS SELECT * FROM main.revisions;CREATE TABLE copy.work AS SELECT * FROM main.work WHERE kind!='private-drafts';CREATE TABLE copy.pages AS SELECT * FROM main.pages;CREATE TABLE copy.memory_tags AS SELECT * FROM main.memory_tags;CREATE TABLE copy.fingerprints AS SELECT * FROM main.fingerprints")
         .map_err(err)?;
+    crate::paint_store::portable(&tx, "copy.work")?;
+    crate::paint_store::portable(&tx, "copy.revisions")?;
     tx.commit().map_err(err)?;
     if db
         .query_row("PRAGMA copy.integrity_check", [], |r| r.get::<_, String>(0))
@@ -127,7 +129,7 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     backup(store, &recovery, crate::privacy::password(store))?;
     let tx = db.transaction().map_err(err)?;
     tx.execute_batch(
-        "DELETE FROM revisions;DELETE FROM work;DELETE FROM pages;DELETE FROM folder_link;DELETE FROM memory_tags",
+        "DELETE FROM paint_pixels;DELETE FROM revisions;DELETE FROM work;DELETE FROM pages;DELETE FROM folder_link;DELETE FROM memory_tags",
     )
     .map_err(err)?;
     for table in TABLES {
@@ -433,4 +435,159 @@ mod tests {
         restore(&s, &original, String::new()).unwrap();
         assert_eq!(measure(&db, "SELECT count(*) FROM chats").unwrap(), 0);
     }
+}
+
+// A chooser grants access to one path. Never accept a path from the webview.
+static BROWSED: std::sync::Mutex<Option<(String, PathBuf)>> = std::sync::Mutex::new(None);
+#[tauri::command]
+pub async fn browse_backup(store: State<'_, Store>, pass: String) -> Result<Option<Value>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Browse a trusted Ashkeeper backup")
+        .add_filter("Ashkeeper", &["ashkeeper"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let path = file.path().to_owned();
+    let root = Store(store.0.clone());
+    tokio::task::spawn_blocking(move || {
+        let (_verified, db) = checked_copy(&root, &path, pass)?;
+        let token = uuid::Uuid::new_v4().to_string();
+        let chats = db
+            .prepare("SELECT id,data->>'title' FROM copy.chats ORDER BY updated DESC")
+            .map_err(err)?
+            .query_map([], |r| {
+                Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?}))
+            })
+            .map_err(err)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(err)?;
+        let projects = db
+            .prepare("SELECT data->>'name' FROM copy.projects")
+            .map_err(err)?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(err)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(err)?;
+        *BROWSED.lock().map_err(err)? = Some((token.clone(), path));
+        Ok(Some(
+            json!({"token":token,"chats":chats,"projects":projects}),
+        ))
+    })
+    .await
+    .map_err(err)?
+}
+fn copy_chat(db: &mut Connection, id: &str) -> Result<String, String> {
+    let tx = db.transaction().map_err(err)?;
+    let raw = tx
+        .query_row("SELECT data FROM copy.chats WHERE id=?1", [id], |r| {
+            r.get::<_, String>(0)
+        })
+        .map_err(err)?;
+    let mut c: Value = serde_json::from_str(&raw).map_err(err)?;
+    let new = uuid::Uuid::new_v4().to_string();
+    let title = format!(
+        "Recovered · {}",
+        c["title"].as_str().ok_or("Missing chat title")?
+    );
+    for m in c
+        .get_mut("messages")
+        .and_then(Value::as_array_mut)
+        .ok_or("Missing chat messages")?
+    {
+        let msg = m.as_object_mut().ok_or("Invalid message")?;
+        for k in [
+            "parent",
+            "branchAt",
+            "books",
+            "memoryIds",
+            "preferences",
+            "projectSources",
+        ] {
+            msg.remove(k);
+        }
+        if let Some(pics) = msg.get_mut("images").and_then(Value::as_array_mut) {
+            for pic in pics {
+                if let Some(scene) = pic
+                    .pointer_mut("/canvas/scene")
+                    .and_then(Value::as_object_mut)
+                {
+                    scene.remove("project");
+                }
+            }
+        }
+    }
+    c["id"] = json!(new);
+    c["title"] = json!(title);
+    c["project"] = Value::Null;
+    c["archived"] = json!(false);
+    c["pinned"] = json!(false);
+    let parsed: crate::store::Chat = serde_json::from_value(c.clone()).map_err(err)?;
+    tx.execute(
+        "INSERT INTO main.chats VALUES(?1,?2,unixepoch('subsec')*1000)",
+        rusqlite::params![new, c.to_string()],
+    )
+    .map_err(err)?;
+    for (table, col) in [("chat_images", "png"), ("chat_audio", "wav")] {
+        tx.execute(
+            &format!("INSERT INTO main.{table} SELECT ?1,id,{col} FROM copy.{table} WHERE chat=?2"),
+            [new.as_str(), id],
+        )
+        .map_err(err)?;
+    }
+    crate::store::index_text(&tx, &parsed)?;
+    tx.commit().map_err(err)?;
+    Ok(title)
+}
+#[tauri::command]
+pub async fn recover_chat(
+    store: State<'_, Store>,
+    token: String,
+    id: String,
+    pass: String,
+) -> Result<String, String> {
+    let path = BROWSED
+        .lock()
+        .map_err(err)?
+        .as_ref()
+        .filter(|(k, _)| k == &token)
+        .map(|(_, p)| p.clone())
+        .ok_or("Browse the backup again.")?;
+    let root = Store(store.0.clone());
+    tokio::task::spawn_blocking(move || {
+        let (_verified, mut db) = checked_copy(&root, &path, pass)?;
+        copy_chat(&mut db, &id)
+    })
+    .await
+    .map_err(err)?
+}
+#[test]
+fn single_chat_recovery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Store(tmp.path().into());
+    s.init().unwrap();
+    let db = s.open().unwrap();
+    db.execute("INSERT INTO chats VALUES('one',?1,1)",[json!({"id":"one","title":"Old","messages":[{"role":"user","content":"hello"}],"project":"work"}).to_string()]).unwrap();
+    db.execute("INSERT INTO chat_audio VALUES('one',1,X'33')", [])
+        .unwrap();
+    let file = tmp.path().join("test.ashkeeper");
+    backup(&s, &file, String::new()).unwrap();
+    let (_temp, mut check) = checked_copy(&s, &file, String::new()).unwrap();
+    copy_chat(&mut check, "one").unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM chat_audio", [], |r| r
+            .get::<_, usize>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM chat_list WHERE project IS NULL",
+            [],
+            |r| r.get::<_, usize>(0)
+        )
+        .unwrap(),
+        1
+    );
 }

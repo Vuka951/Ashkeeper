@@ -108,6 +108,7 @@ export type Panel =
   | "explore"
   | "offline"
   | "setup"
+  | "news"
   | "settings"
   | "controls"
   | "data"

@@ -68,7 +68,11 @@ pub fn branches(store: State<Store>) -> Result<Vec<Value>, String> {
     let rows=st.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"parent":r.get::<_,Option<String>>(1)?,"at":r.get::<_,Option<i64>>(2)?,"folder":r.get::<_,Option<String>>(3)?}))).map_err(err)?;
     rows.collect::<Result<_, _>>().map_err(err)
 }
-fn passages(store: &Store, sources: &[String]) -> Result<Vec<(Value, String)>, String> {
+fn passages(
+    store: &Store,
+    sources: &[String],
+    scope: Option<&str>,
+) -> Result<Vec<(Value, String)>, String> {
     use sha2::{Digest, Sha256};
     let db = store.open()?;
     let mut rows = Vec::new();
@@ -76,8 +80,19 @@ fn passages(store: &Store, sources: &[String]) -> Result<Vec<(Value, String)>, S
         if !sources.iter().any(|s| s == category) {
             continue;
         }
+        let sql = if scope.is_some() {
+            match category{
+                "Projects"=>"SELECT data->>'title',data->>'text',project,NULL FROM pages WHERE project=?1 UNION ALL SELECT item.value->>'name',coalesce(item.value->>'description','')||char(10)||coalesce(item.value->>'detail','')||char(10)||coalesce(item.value->>'fields',''),w.scope,NULL FROM work w,json_each(w.data,'$.value') item WHERE w.kind='world' AND w.scope=?1",
+                "Chats"=>"SELECT c.title, json_extract(c.data,'$.messages['||s.position||'].content'),c.id,s.position FROM chat_search s JOIN (SELECT id,data,data->>'title' title FROM chats WHERE data->>'project'=?1 AND id NOT IN(SELECT id FROM chat_trash)) c ON c.id=s.chat",
+                "Canvas"=>"SELECT 'Image '||id, settings->>'prompt',cast(id AS TEXT),NULL FROM canvas_images WHERE settings->>'project'=?1",
+                "Studio"=>"SELECT 'Recording '||id, settings->>'prompt',cast(id AS TEXT),NULL FROM takes WHERE settings->>'project'=?1",
+                _=>continue
+            }
+        } else {
+            sql
+        };
         let mut st = db.prepare(sql).map_err(err)?;
-        let mut list = st.query([]).map_err(err)?;
+        let mut list = st.query(rusqlite::params_from_iter(scope)).map_err(err)?;
         while let Some(row) = list.next().map_err(err)? {
             let title: String = row.get(0).map_err(err)?;
             let body: Option<String> = row.get(1).map_err(err)?;
@@ -103,12 +118,14 @@ pub async fn semantic(
     query: String,
     sources: Vec<String>,
     progress: tauri::ipc::Channel<(usize, usize)>,
+    scope: Option<String>,
 ) -> Result<Vec<Value>, String> {
     use rusqlite::OptionalExtension;
     let root = Store(store.0.clone());
-    let rows = tauri::async_runtime::spawn_blocking(move || passages(&root, &sources))
-        .await
-        .map_err(err)??;
+    let rows =
+        tauri::async_runtime::spawn_blocking(move || passages(&root, &sources, scope.as_deref()))
+            .await
+            .map_err(err)??;
     if rows.is_empty() {
         return Ok(vec![]);
     }
@@ -162,6 +179,36 @@ pub async fn semantic(
     Ok(ranked.into_iter().take(12).map(|(_, v)| v).collect())
 }
 #[test]
+fn scoped_passages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Store(tmp.path().into());
+    s.init().unwrap();
+    let db = s.open().unwrap();
+    for scope in ["mine", "other"] {
+        db.execute(
+            "INSERT INTO work VALUES(?1,'world',?2)",
+            rusqlite::params![
+                scope,
+                json!({"value":[{"name":"Dwarf","detail":scope,"notes":"hidden"}]}).to_string()
+            ],
+        )
+        .unwrap();
+    }
+    let rows = passages(
+        &s,
+        &[
+            "Projects".into(),
+            "Chats".into(),
+            "Studio".into(),
+            "Canvas".into(),
+        ],
+        Some("mine"),
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0["text"].as_str().unwrap().trim(), "mine");
+}
+#[test]
 fn full_history() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store(dir.path().into());
@@ -177,8 +224,13 @@ fn full_history() {
         )
         .unwrap();
     }
-    assert_eq!(passages(&store, &["Projects".into()]).unwrap().len(), 90);
-    assert!(passages(&store, &["Chats".into()]).unwrap().is_empty());
+    assert_eq!(
+        passages(&store, &["Projects".into()], None).unwrap().len(),
+        90
+    );
+    assert!(passages(&store, &["Chats".into()], None)
+        .unwrap()
+        .is_empty());
 }
 
 #[test]

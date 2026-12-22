@@ -53,6 +53,7 @@ test.beforeEach(async ({ page }) => {
           ) {
             const q = JSON.parse(args.request.messages.at(-1)!.content).request;
             const canned: Record<string, string[][]> = {
+              "Relight this picture": [["editImage", "Relight this picture"]],
               "Open my workspace": [["open", "workspace"]],
               "Open projects": [["open", "projects"]],
               "Create a project for my D&D campaign": [
@@ -893,6 +894,18 @@ for (const width of [1440, 580]) {
     const label = page.getByTitle("Ashkeeper version");
     await expect(label).toHaveText("v" + app.version);
     await expect(label).toBeInViewport({ ratio: 1 });
+    await page.getByText("Simplify sidebar", { exact: true }).click();
+    await expect(page.getByTitle("Open Canvas", { exact: true })).toHaveCount(
+      0,
+    );
+    await page.getByText("Show creative tools", { exact: true }).click();
+    await label.click();
+    await expect(
+      page.getByRole("dialog").getByText("What’s new · " + app.version),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    if (width === 580 && !(await label.isVisible()))
+      await page.getByRole("button", { name: "Show sidebar" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     const settings = page.getByRole("dialog");
     await settings.getByText(/About Ashkeeper ·/).click();
@@ -1211,6 +1224,14 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await open("Data and storage");
     await dialog.getByText(/Password and encryption/).click();
+    await dialog.getByText("Project recall and storage checks").click();
+    await expect(
+      dialog.getByRole("button", {
+        name: /Search by meaning in project recall/,
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await dialog.getByText("Browse backup and recover a chat").click();
+    await checkFormControls(dialog);
     await dialog.getByText("Recover one project", { exact: true }).click();
     await checkFormControls(dialog);
     await dialog.getByLabel("Project name in backup").focus();
@@ -1303,12 +1324,14 @@ test("file requests are chat messages and only selected attachments supply conte
     JSON.parse(sessionStorage.getItem("ipc")!),
   );
   expect(calls.filter((c) => c === "reply")).toHaveLength(2);
+  expect(calls.filter((c) => c === "load_cinders")).toHaveLength(1);
   expect(
     calls.filter(
       (c) =>
         ![
           "reply",
           "read_pending_plan",
+          "load_cinders",
           "save_chat",
           "load_projects",
           "memories",
@@ -4800,6 +4823,27 @@ for (const width of [580, 1440]) {
   });
 }
 for (const width of [580, 1440]) {
+  test("Attachment creative plan at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => localStorage.setItem("art", '["dreamshaper"]'));
+    await page.reload();
+    await page.locator("input[type=file]").setInputFiles("public/lantern.png");
+    await expect(page.getByLabel("Remove image 1")).toBeVisible();
+    await page.getByLabel("Message Ashkeeper").fill("Relight this picture");
+    await page.getByText("Use first image in creative plan").click();
+    const d = page.getByRole("dialog");
+    await expect(d.getByText("Queue for later")).toHaveCount(0);
+    await d.getByRole("button", { name: "Generate", exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("render") ?? "null")?.controls
+              ?.denoise,
+        ),
+      )
+      .toBe(0.48);
+  });
   test("Background queue at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() =>

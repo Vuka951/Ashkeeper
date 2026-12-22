@@ -12,6 +12,7 @@ mod hub;
 mod library;
 mod memory;
 mod models;
+mod paint_store;
 mod privacy;
 mod project_file;
 mod retention;
@@ -87,6 +88,8 @@ fn main() {
             models::choose_folder,
             setup::setup_device,
             assets::model_assets,
+            data::browse_backup,
+            data::recover_chat,
             transfer::transfer_control,
             transfer::transfer_prepare,
             transfer::transfer_finish,
@@ -125,6 +128,8 @@ fn main() {
             studio::song_ready,
             studio::sing,
             studio::export_audio,
+            paint_store::inspect_storage,
+            store::advance_world,
             soundscape::stream_mix,
             studio::studio_render,
             studio::studio_save,

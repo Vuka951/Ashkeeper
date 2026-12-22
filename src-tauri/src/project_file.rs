@@ -27,6 +27,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
     tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','calendar','world','adventures','workflows','snippets','mixes','references','sketchbook')",[id])?;
+    crate::paint_store::portable(&tx, "pkg.work")?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
@@ -236,7 +237,7 @@ fn import(db: &mut Connection) -> ResultFile<String> {
         };
         for row in rows {
             let (kind, raw) = row?;
-            if raw.len() > 64 * 1024 * 1024 {
+            if raw.len() > crate::paint_store::limit(&kind) {
                 return Err("Oversized workspace record".into());
             }
             let mut data: Value = serde_json::from_str(&raw)?;
@@ -342,7 +343,11 @@ fn import(db: &mut Connection) -> ResultFile<String> {
             }
             tx.execute(
                 "INSERT INTO main.work VALUES(?1,?2,?3)",
-                params![id, kind, data.to_string()],
+                params![
+                    id,
+                    kind,
+                    crate::paint_store::pack(&tx, &kind, data.to_string())?
+                ],
             )?;
         }
     }
