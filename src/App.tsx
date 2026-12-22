@@ -86,6 +86,7 @@ import Composer from "./components/chat/Composer";
 import Welcome from "./components/chat/Welcome";
 import Starters from "./components/chat/Starters";
 const MessageList = lazy(() => import("./components/chat/MessageList"));
+import { editSettings } from "./lib/utils/mediaPlan";
 import ModelMenu from "./components/models/ModelMenu";
 import Memories from "./components/chat/Memories";
 const Library = lazy(() => import("./components/models/Library"));
@@ -1734,6 +1735,8 @@ export default function App() {
                 ) : (
                   <>
                     <ModelMenu
+                      voice={voice}
+                      voiceSettings={() => setPanel("voice")}
                       imageDownloading={canvas.download.isPending}
                       install={install}
                       models={models.data}
@@ -1915,7 +1918,7 @@ export default function App() {
                       : undefined
                   }
                   insertion={insertion}
-                  regenerate={(prompt) => {
+                  regenerate={(prompt, source, engine) => {
                     if (chat.text.trim() || chat.file) {
                       chat.setError("Finish your draft first.");
                       return;
@@ -1923,10 +1926,28 @@ export default function App() {
                     chat.setText("Regenerate · " + prompt);
                     dispatch({
                       kind: "plan",
-                      tasks: [{ type: "image", prompt, seconds: 1 }],
+                      tasks: [
+                        {
+                          type: "image",
+                          prompt,
+                          seconds: 1,
+                          engine,
+                          ...(engine && source
+                            ? {
+                                ...editSettings(source, {}),
+                                seed:
+                                  Number.isInteger(source.seed) &&
+                                  source.seed >= 0 &&
+                                  source.seed <= 2147483647
+                                    ? source.seed
+                                    : undefined,
+                              }
+                            : {}),
+                        },
+                      ],
                     });
                   }}
-                  playAction={(message, action) => {
+                  playAction={(message, action, engine) => {
                     if (blocked) return;
                     const t = message.audio![0],
                       m = message.media!;
@@ -1967,6 +1988,7 @@ export default function App() {
                               : t.kind,
                           prompt,
                           seconds: t.seconds,
+                          engine,
                           lyrics: instrumental ? undefined : m.lyrics,
                           language: m.language,
                           tempo: m.tempo,

@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  musicEngine?: import("../utils/toolPreferences").MusicEngine;
   soundLayer?: import("../utils/soundscape").SoundLayer;
   // IDs of unambiguous project characters used for this generation.
   portraitIds?: string[];

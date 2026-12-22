@@ -85,6 +85,7 @@ test.beforeEach(async ({ page }) => {
                 ],
               ],
               "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
+              "Generate a top-down map of a city": [["map", "cave corridor"]],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Show my campaign branches": [["branches"]],
@@ -6978,3 +6979,62 @@ test("Fireside optional creation recall", async ({ page }) => {
     await page.evaluate(() => localStorage.getItem("lastRequest")),
   ).not.toContain("blue owl watching");
 });
+
+for (const width of [580, 1440])
+  test(
+    "Fireside image models and city routing at " + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        sessionStorage.setItem("test-fireside", "1");
+        sessionStorage.setItem("useDefaults", "yes");
+        localStorage.removeItem("chat.view");
+        localStorage.removeItem("creation.mode");
+        localStorage.setItem("art", '["dreamshaper","turbo"]');
+      });
+      await page.reload();
+      const menu = page.getByRole("button", {
+        name: "Qwen 3.5 2B",
+        exact: true,
+      });
+      await menu.click();
+      const images = page.getByRole("menuitem", {
+        name: "Images",
+        exact: true,
+      });
+      await images.click();
+      const turbo = page.getByRole("menuitemradio", { name: "SD-Turbo" });
+      await expect(turbo).toBeInViewport({ ratio: 0.98 });
+      await page.screenshot({ path: info.outputPath("choices.png") });
+      await turbo.click();
+      await page.reload();
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("Generate a top-down map of a city");
+      await input.press("Enter");
+      const last = () =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem("render") ?? "null"),
+        );
+      await expect.poll(last).toMatchObject({
+        variant: "turbo",
+        preset: "Overhead illustration",
+        prompt: expect.stringMatching(/city/i),
+      });
+      const first = await last();
+      await expect(page.getByText("Draw on map", { exact: true })).toHaveCount(
+        0,
+      );
+      await page.getByRole("button", { name: /Try DreamShaper/ }).click();
+      await expect
+        .poll(last)
+        .toMatchObject({ variant: "dreamshaper", seed: first.seed });
+      await expect(
+        page.getByRole("button", { name: /Try SD-Turbo/ }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("creation.engine.image"),
+        ),
+      ).toBe("turbo");
+    },
+  );

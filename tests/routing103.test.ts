@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+import { decide, plannerGuide } from "../src/lib/utils/router";
+import { chatAction } from "../src/lib/utils/actions";
+const city = "Generate a top-down map of a city";
+const step = (tool: string, args: string) => ({ tool, args, seconds: 0 });
+function pick(input: string, tool: string, args = input) {
+  return decide(JSON.stringify({ steps: [step(tool, args)] }), input, []);
+}
+const overhead = {
+  kind: "plan",
+  tasks: [{ type: "image", image: { style: "overhead" } }],
+};
+test("unsupported scenes use one image path, even when a planner guessed a cave", () => {
+  for (const tool of ["map", "designMap", "image"]) {
+    for (const prompt of [
+      city,
+      city + " with winding paths",
+      "Draw a map of the floating mushroom archipelago",
+      "Create an overhead map of a city with a castle",
+      "Generate a map of a wilderness region",
+      "Draw a top down map of a village",
+    ]) {
+      expect(pick(prompt, tool, "cave")).toMatchObject(overhead);
+      expect(chatAction(prompt)).toMatchObject(overhead);
+    }
+  }
+  for (const n of [2048, 4096])
+    expect(plannerGuide(n)).toContain("settlements");
+});
+test("preserves the correct tool for a playable layout, drawing, or mixed plan", () => {
+  expect(
+    pick("Make a connected cave with two T junctions and a room", "map"),
+  ).toMatchObject({ kind: "map", layout: "Connected" });
+  expect(pick("Draw an illustrated map of a castle", "map")).toMatchObject(
+    overhead,
+  );
+  expect(pick("Make a playable map of a nebula", "map")).toMatchObject({
+    kind: "clarify",
+  });
+  expect(pick("Tell me about a city map", "chat")).toMatchObject({
+    kind: "chat",
+  });
+  const mixed = decide(
+    JSON.stringify({ steps: [step("map", city), step("music", "City theme")] }),
+    city + " and compose music",
+    [],
+  );
+  expect(mixed).toMatchObject({
+    kind: "plan",
+    tasks: [{ type: "image", prompt: city }, { type: "music" }],
+  });
+});

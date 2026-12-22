@@ -111,6 +111,10 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.103 · Choose models in chat and draw overhead scenes without a
+            cave template.
+          </p>
+          <p>
             0.102 · Read long chats more smoothly and save power on battery.
           </p>
           <p>

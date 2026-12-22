@@ -1,3 +1,4 @@
+import { pinEngine, readChoices } from "../../lib/utils/toolPreferences";
 import Hearth from "../shared/Hearth";
 import { safeRestart } from "../../lib/queries/background";
 import { CampaignReview } from "../projects/Campaign";
@@ -79,7 +80,11 @@ export default function CreativePlan({
   const waiting = !!backlog && !restored && backlog.jobId !== jobId;
   const started = useRef(false);
   const client = useQueryClient();
-  const [list, set] = useState(tasks);
+  const [list, set] = useState(() => {
+    if (restored) return tasks;
+    const choices = readChoices();
+    return tasks.map((task) => pinEngine(task, choices));
+  });
   const [completed, update] = useState<Output[]>(restored ?? []);
   const [draftFrame, paint] = useState<{ index: number; png: string }>();
   const [current, focus] = useState(0);
@@ -514,12 +519,25 @@ export default function CreativePlan({
                       Audio model
                       <select
                         className={LABELED_FIELD}
-                        value={task.type}
+                        value={
+                          task.type === "music" && task.engine === "ace"
+                            ? "ace"
+                            : task.type
+                        }
                         onChange={(e) =>
                           change(i, {
-                            type: e.target.value as Task["type"],
+                            type:
+                              e.target.value === "ace"
+                                ? "music"
+                                : (e.target.value as Task["type"]),
+                            engine:
+                              e.target.value === "ace"
+                                ? "ace"
+                                : e.target.value === "song"
+                                  ? undefined
+                                  : "stable",
                             seconds: Math.max(
-                              e.target.value === "song" ? 10 : 1,
+                              ["song", "ace"].includes(e.target.value) ? 10 : 1,
                               task.seconds,
                             ),
                           })
@@ -527,6 +545,7 @@ export default function CreativePlan({
                       >
                         <option value="sfx">Stable Audio · SFX</option>
                         <option value="music">Stable Audio · Music</option>
+                        <option value="ace">ACE-Step · Instrumental</option>
                         <option value="song">ACE-Step · Vocals</option>
                       </select>
                     </label>
@@ -878,7 +897,13 @@ function Progress({
           <p>{task.prompt}</p>
           <p className="text-muted text-caption">
             {[
-              task.image?.model,
+              task.engine === "ace"
+                ? "ACE-Step"
+                : task.engine === "stable"
+                  ? "Stable Audio"
+                  : task.engine?.startsWith("sd")
+                    ? "Custom model"
+                    : (task.engine ?? task.image?.model),
               task.image?.style,
               task.image?.frame,
               task.image?.detail && task.image.detail + " steps",

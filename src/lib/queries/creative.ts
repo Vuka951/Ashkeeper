@@ -18,6 +18,7 @@ import type { Entry } from "../../components/projects/World";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
 import { renderImage } from "./useCanvas";
+import { needsAce, type ImageInventory } from "../utils/toolPreferences";
 import { type Catalogue, imageScene } from "../utils/mediaPlan";
 import { renderTake, type RecordTake } from "./useStudio";
 import { type Task } from "../utils/plan";
@@ -28,6 +29,7 @@ import {
   respectsLayout,
   type MapRecipe,
 } from "../utils/maps";
+import { canDrawLayout } from "../utils/visualIntent";
 import { mapRequest } from "../utils/actions";
 import type { Message } from "../types/chat";
 import { type Project } from "./projects";
@@ -226,7 +228,7 @@ export async function groundTasks(
   }
 }
 
-type CanvasStatus = { installed: Catalogue["image"]; ready: boolean };
+type CanvasStatus = ImageInventory & { ready: boolean };
 type StudioStatus = {
   supported: boolean;
   runtime: boolean;
@@ -306,6 +308,14 @@ export async function runTask(
   sourceChat?: string,
   onFrame?: (png: string) => void,
 ): Promise<Output> {
+  // Also cover user-edited plans and jobs restored from an older version.
+  if (t.type === "map" && !canDrawLayout(t.prompt) && !t.design)
+    t = {
+      ...t,
+      type: "image",
+      expert: "Artist",
+      image: { ...t.image, style: "overhead" },
+    };
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
   const brief = prior
@@ -443,7 +453,10 @@ export async function runTask(
   }
   if (t.type === "image") {
     const status = await invoke<CanvasStatus>("canvas_status");
-    if (!status.ready || !status.installed.length)
+    if (
+      !status.ready ||
+      (!status.installed.length && !status.checkpoints?.length)
+    )
       throw Error("Install a Canvas image model first.");
     const refs =
       t.grounding && t.grounding.scope === project && !ephemeral
@@ -459,6 +472,7 @@ export async function runTask(
         new TextEncoder().encode(enriched).length < 3500 ? enriched : prompt,
         seed,
         status.installed,
+        status.checkpoints,
       ),
       project,
     };
@@ -542,7 +556,13 @@ export async function runTask(
       },
     };
   }
-  if (t.type === "music") {
+  const instrumental = needsAce(
+    t,
+    t.type === "music" && !t.recording && !t.engine && t.seconds >= 10
+      ? await toolCatalogue()
+      : undefined,
+  );
+  if (t.type === "music" && !instrumental) {
     const extras = [t.tempo && t.tempo + " BPM", t.key].filter(
       (x): x is string =>
         !!x && !prompt.toLowerCase().includes(String(x).toLowerCase()),
@@ -557,9 +577,9 @@ export async function runTask(
     seconds: t.seconds,
   };
   const song = t.type === "song";
-  if (song && !(await invoke<boolean>("song_ready")))
+  if ((song || instrumental) && !(await invoke<boolean>("song_ready")))
     throw Error(
-      "ACE-Step is missing. Install the optional engine and weights or choose instrumental music.",
+      "ACE-Step is missing. Install the optional engine and weights or choose Stable Audio for music.",
     );
   const lyrics =
     song && !t.lyrics?.trim()
@@ -590,17 +610,17 @@ export async function runTask(
           key: t.key,
         },
       })
-    : song
+    : song || instrumental
       ? await invoke<RecordTake | null>("sing", {
           request,
           ephemeral,
-          lyrics,
+          lyrics: instrumental ? "[Instrumental]" : lyrics,
           language: t.language ?? "en",
           style: { tempo: t.tempo, key: t.key },
         })
       : await renderTake(request, ephemeral);
   if (!take) throw Error("Audio cancelled.");
-  if (t.recording || song) request.seconds = take.seconds;
+  if (t.recording || song || instrumental) request.seconds = take.seconds;
   return {
     content:
       (t.recording
@@ -611,7 +631,7 @@ export async function runTask(
               ? "Vocal estimate"
               : t.recording.edit) +
           " · "
-        : song
+        : song || instrumental
           ? "ACE-Step · "
           : t.soundLayer
             ? t.soundLayer + " · "
@@ -625,6 +645,12 @@ export async function runTask(
     audio: [{ ...request, id: take.id, analysis: "" }],
     media: {
       kind: "audio",
+      musicEngine:
+        !t.recording && t.type === "music"
+          ? instrumental
+            ? "ace"
+            : "stable"
+          : undefined,
       transient: take.transient,
       id: take.id,
       prompt,

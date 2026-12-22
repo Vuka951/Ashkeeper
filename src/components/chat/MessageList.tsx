@@ -153,7 +153,7 @@ export default function MessageList({
     typeof import("../../lib/queries/useChat").useChat
   >["chooseMemory"];
   insertion?: number;
-  regenerate: (prompt: string) => void;
+  regenerate: import("./MediaCard").Regenerate;
   playAction: import("./AudioTools").PlayAction;
   saveEdit: (image: Picture, prompt: string) => void;
   saveMap: (map: import("../../lib/utils/maps").MapRecipe) => void;

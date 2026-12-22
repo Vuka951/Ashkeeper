@@ -19,6 +19,12 @@ import {
   ImagePlus,
 } from "lucide-react";
 
+import { TryImage, TryMusic } from "../models/MediaModelMenu";
+export type Regenerate = (
+  prompt: string,
+  source?: import("../../lib/queries/useCanvas").Scene,
+  engine?: import("../../lib/utils/toolPreferences").ImageEngine,
+) => void;
 export default function MediaCard({
   regenerate,
   post,
@@ -33,7 +39,7 @@ export default function MediaCard({
     image: import("../../lib/types/chat").Picture,
     prompt: string,
   ) => void;
-  regenerate?: (prompt: string) => void;
+  regenerate?: Regenerate;
   reuse: (images: NonNullable<Message["images"]>) => void;
   act: PlayAction;
   chat: string;
@@ -106,6 +112,12 @@ export default function MediaCard({
     set(src);
     return () => URL.revokeObjectURL(src);
   }, [data.data]);
+  const scene = picture?.canvas?.scene;
+  const music =
+    audio &&
+    !m.lyrics &&
+    message.audio?.[0]?.kind === "music" &&
+    message.audio[0].seconds >= 10;
   const takes = useQuery({
     queryKey: ["studio-history"],
     enabled: !!url && audio && !temporary && !m.transient && m.id > 0,
@@ -259,8 +271,29 @@ export default function MediaCard({
               Drag take
             </span>
           )}
+        {music && active && (
+          <TryMusic
+            current={m.musicEngine}
+            run={regenerate ? (id) => act(message, "variation", id) : undefined}
+          />
+        )}
         {!audio && picture && (
           <>
+            {scene && active && (
+              <TryImage
+                current={scene.checkpoint ?? scene.variant}
+                seed={
+                  scene.seed >= 0 && scene.seed <= 2147483647
+                    ? scene.seed
+                    : undefined
+                }
+                run={
+                  regenerate
+                    ? (id) => regenerate(m.prompt, scene, id)
+                    : undefined
+                }
+              />
+            )}
             <button
               className={BUTTON + " min-h-control"}
               disabled={!regenerate}

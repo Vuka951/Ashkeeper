@@ -1,3 +1,5 @@
+import MediaModelMenu from "./MediaModelMenu";
+import type { Voice } from "../../lib/queries/useVoice";
 import { installedModel, quickDownloads } from "../../lib/constants/downloads";
 import type { ModelInstall } from "../../lib/queries/useModelInstall";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -7,6 +9,8 @@ import { BUTTON, ROW } from "../../lib/constants/styles";
 import { label, size } from "../../lib/utils/models";
 export default function ModelMenu({
   models,
+  voice,
+  voiceSettings,
   selected,
   select,
   manage,
@@ -15,6 +19,8 @@ export default function ModelMenu({
   imageDownloading,
 }: {
   models: Model[];
+  voice: Voice;
+  voiceSettings: () => void;
   selected?: Model;
   select: (id: string) => void;
   manage: () => void;
@@ -28,7 +34,7 @@ export default function ModelMenu({
   return (
     <Menu.Root>
       <Menu.Trigger
-        title={selected?.name ?? "Choose model"}
+        title="Choose chat, image, music, sound and voice models"
         disabled={busy}
         className={BUTTON + " h-control min-w-0 px-3 hover:bg-raised"}
       >
@@ -42,8 +48,11 @@ export default function ModelMenu({
         <Menu.Content
           align="start"
           sideOffset={6}
-          className="z-20 max-h-80 w-72 overflow-auto rounded-xl border border-edge bg-raised p-1.5 shadow-xl"
+          className="z-20 max-h-80 w-60 sm:w-72 overflow-auto rounded-xl border border-edge bg-raised p-1.5 shadow-xl"
         >
+          <Menu.Label className="px-3 py-1 text-caption text-muted">
+            Chat
+          </Menu.Label>
           {models.map((m) => (
             <Menu.Item
               className={
@@ -63,6 +72,11 @@ export default function ModelMenu({
           {models.length > 0 && (
             <Menu.Separator className="my-1 border-b border-line" />
           )}
+          <MediaModelMenu
+            voice={voice}
+            manage={manage}
+            settings={voiceSettings}
+          />
           {missing.length > 0 && (
             <Menu.Label className="px-3 py-1 text-caption text-muted">
               Quick downloads

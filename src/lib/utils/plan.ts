@@ -1,4 +1,8 @@
+import { canDrawLayout, overheadView } from "./visualIntent";
 export type Task = {
+  engine?:
+    | import("./toolPreferences").ImageEngine
+    | import("./toolPreferences").MusicEngine;
   soundLayer?: import("./soundscape").SoundLayer;
   score?: "Explore" | "Danger";
   recording?: {
@@ -135,6 +139,13 @@ export function steps(text: string): Task[] | undefined {
       ),
       lyrics: rest.join(" lyrics: ").trim() || undefined,
     });
+  }
+  for (const task of out) {
+    if (task.type === "map" && !canDrawLayout(task.prompt)) {
+      task.type = "image";
+      task.image = { style: "overhead" };
+    } else if (task.type === "image" && overheadView(task.prompt))
+      task.image = { style: "overhead" };
   }
   if (out.length === 1 && ["text", "project", "map"].includes(out[0].type))
     return;

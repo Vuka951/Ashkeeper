@@ -20,6 +20,7 @@ import Sheet, { InlineSheet } from "../shared/Sheet";
 export type PlayAction = (
   m: Message,
   action: "studio" | "variation" | "instrumental",
+  engine?: import("../../lib/utils/toolPreferences").MusicEngine,
 ) => void;
 export default function AudioTools({
   message,

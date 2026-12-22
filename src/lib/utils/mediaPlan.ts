@@ -5,6 +5,7 @@ import {
   type ImageModel,
 } from "../constants/canvas";
 import type { Scene } from "../queries/useCanvas";
+import { imageChoices, type ImageInventory } from "./toolPreferences";
 import type { Task } from "./plan";
 
 export type Catalogue = {
@@ -128,16 +129,33 @@ export function imageScene(
   description: string,
   seed: number,
   installed: ImageModel[],
+  checkpoints: ImageInventory["checkpoints"] = [],
 ): Scene {
   const { model, style, frame, detail, negative } = t.image ?? {};
   const preset =
     presets.find((p) => p.name === (style && styles[style])) ?? presets[0];
-  const preferred = model ?? preset.model ?? "dreamshaper";
-  const variant = installed.includes(preferred)
-    ? preferred
-    : installed.includes("dreamshaper")
-      ? "dreamshaper"
-      : installed[0];
+  const choices = imageChoices({ installed, checkpoints });
+  const pinned = choices.find((m) => m.id === t.engine);
+  if (t.engine && !pinned)
+    throw Error(
+      "The chosen image model is missing. Choose Automatic or install it again.",
+    );
+  const custom = pinned ?? (!installed.length ? choices[0] : undefined);
+  const checkpoint =
+    custom && custom.id !== "dreamshaper" && custom.id !== "turbo"
+      ? custom
+      : undefined;
+  const preferred =
+    pinned?.id === "dreamshaper" || pinned?.id === "turbo"
+      ? pinned.id
+      : (model ?? preset.model ?? "dreamshaper");
+  const variant = checkpoint
+    ? "dreamshaper"
+    : installed.includes(preferred)
+      ? preferred
+      : installed.includes("dreamshaper")
+        ? "dreamshaper"
+        : installed[0];
   const selected = imageModels.find((m) => m.id === variant);
   if (!selected) throw Error("Install a Canvas image model first.");
   const size: [number, number] =
@@ -149,7 +167,8 @@ export function imageScene(
     variant,
     quick: false,
     preset: preset.name,
-    model_name: selected.name,
+    model_name: checkpoint?.name ?? selected.name,
+    checkpoint: checkpoint?.id,
     controls: {
       size,
       steps: detail,
