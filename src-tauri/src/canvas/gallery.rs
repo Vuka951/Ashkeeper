@@ -50,15 +50,42 @@ pub(super) fn save(
     seconds: f64,
     png: &[u8],
 ) -> Result<i64, String> {
+    insert(store, request, seconds, png, false)
+}
+fn insert(
+    store: &Store,
+    request: &Request,
+    seconds: f64,
+    png: &[u8],
+    favourite: bool,
+) -> Result<i64, String> {
     let thumb = thumbnail(png)?;
     let settings = serde_json::to_string(request).map_err(|e| e.to_string())?;
     let mut db = store.open()?;
     let tx = db.transaction().map_err(|e| e.to_string())?;
-    tx.execute("INSERT INTO canvas_images(created,seconds,settings,thumbnail,png) VALUES (unixepoch('subsec')*1000,?1,?2,?3,?4)",rusqlite::params![seconds,settings,thumb,png]).map_err(|e|e.to_string())?;
+    tx.execute("INSERT INTO canvas_images(created,seconds,settings,thumbnail,png,favourite) VALUES (unixepoch('subsec')*1000,?1,?2,?3,?4,?5)",rusqlite::params![seconds,settings,thumb,png,favourite]).map_err(|e|e.to_string())?;
     let id = tx.last_insert_rowid();
-    crate::retention::Library::Canvas.prune(&tx)?;
+    if !favourite {
+        crate::retention::Library::Canvas.prune(&tx)?;
+    }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(id)
+}
+#[tauri::command]
+pub async fn keep_map(
+    store: State<'_, Store>,
+    mut request: Request,
+    data: String,
+) -> Result<i64, String> {
+    if data.len() > 8_000_000
+        || request.prompt.len() > 4096
+        || request.description.as_ref().is_some_and(|s| s.len() > 4096)
+    {
+        return Err("Map is too large.".into());
+    }
+    let png = super::pixels(STANDARD.decode(data).map_err(|_| "Invalid map image.")?)?;
+    request.model_name = Some("Map renderer".into());
+    insert(&store, &request, 0.0, &png, true)
 }
 fn list(store: &Store, limit: Option<u32>) -> Result<Vec<Entry>, String> {
     let db = store.open()?;
@@ -145,6 +172,17 @@ mod tests {
         assert_eq!(entries[0].request.checkpoint.as_deref(), Some("sd15-oak"));
         assert!(read(&db, 1).is_err());
         assert_eq!(read(&db, 2).unwrap(), png);
+        let saved = insert(&db, &request, 0.0, &png, true).unwrap();
+        assert_eq!(list(&db, None).unwrap().len(), 21);
+        assert!(db
+            .open()
+            .unwrap()
+            .query_row(
+                "SELECT favourite FROM canvas_images WHERE id=?1",
+                [saved],
+                |row| row.get::<_, bool>(0)
+            )
+            .unwrap());
         let small = STANDARD.decode(&entries[0].thumbnail).unwrap();
         assert_eq!(
             png::Decoder::new(Cursor::new(small))

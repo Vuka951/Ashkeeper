@@ -130,6 +130,7 @@ fn main() {
             canvas::import_control,
             canvas::export_media,
             canvas::export_png,
+            canvas::gallery::keep_map,
             canvas::gallery::canvas_history,
             canvas::gallery::canvas_image,
             canvas::gallery::canvas_delete,
