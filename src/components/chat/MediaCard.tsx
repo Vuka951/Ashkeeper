@@ -21,6 +21,7 @@ import {
 
 export default function MediaCard({
   regenerate,
+  post,
   reuse,
   act,
   chat,
@@ -28,6 +29,10 @@ export default function MediaCard({
   eager,
   temporary,
 }: {
+  post?: (
+    image: import("../../lib/types/chat").Picture,
+    prompt: string,
+  ) => void;
   regenerate?: (prompt: string) => void;
   reuse: (images: NonNullable<Message["images"]>) => void;
   act: PlayAction;
@@ -222,6 +227,15 @@ export default function MediaCard({
             temporary={temporary}
             src={src!}
             prompt={m.prompt}
+            sourceScene={picture?.canvas?.scene}
+            onPost={
+              post
+                ? (pic) => {
+                    post(pic, m.prompt);
+                    edit(false);
+                  }
+                : undefined
+            }
             onUse={regenerate ? (pic) => reuse([pic]) : undefined}
           />
         </Suspense>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MediaResult } from "../../lib/types/chat";
+import { layerTiming } from "../../lib/utils/soundscape";
 import { stereo } from "../../lib/utils/timeline";
 
 export type SceneTrack = {
@@ -17,6 +18,13 @@ type Score = Layer | "Cycle" | undefined;
 type Channels = { gain: GainNode; manual?: GainNode; cycle?: GainNode };
 type Mix = { ctx: AudioContext; channels: Map<number, Channels> };
 
+export function sceneTiming(t: SceneTrack, tracks: SceneTrack[]) {
+  return layerTiming(
+    t.media.soundLayer,
+    t.seconds,
+    Math.max(...tracks.map((x) => x.seconds)),
+  );
+}
 export function trackLevel(mode: Mode, music: boolean, volume: number) {
   return mode === "Balanced" || (mode === "Music") === music
     ? volume
@@ -63,6 +71,7 @@ async function connect(
   cancelled: () => boolean,
 ) {
   const sources: AudioBufferSourceNode[] = [];
+  const cues = new Map<AudioBufferSourceNode, number>();
   const compressor = ctx.createDynamicsCompressor();
   compressor.connect(ctx.destination);
   const channels = new Map<number, Channels>();
@@ -93,9 +102,12 @@ async function connect(
     if (cancelled()) return;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.loop = true;
+    const timing = sceneTiming(t, tracks);
+    source.loop = timing.loop;
+    if (!timing.loop) cues.set(source, timing.start);
     const gain = ctx.createGain();
-    gain.gain.value = trackLevel(mode, t.music, levels[t.i] ?? 80) / 100;
+    gain.gain.value =
+      trackLevel(mode, t.music, levels[t.i] ?? timing.level) / 100;
     source.connect(gain);
     const lane: Channels = { gain };
     if (score && t.media.score) {
@@ -116,7 +128,7 @@ async function connect(
     sources.push(source);
   }
   const at = ctx.currentTime + (ctx instanceof OfflineAudioContext ? 0 : 0.05);
-  sources.forEach((s) => s.start(at));
+  sources.forEach((s) => s.start(at + (cues.get(s) ?? 0)));
   return channels;
 }
 export function useSceneMix(
@@ -151,6 +163,8 @@ export function useSceneMix(
       t.timestamp,
       t.media.score,
       t.media.tempo,
+      t.media.soundLayer,
+      t.seconds,
     ]),
   ]);
   function release() {
@@ -161,12 +175,34 @@ export function useSceneMix(
   useEffect(() => {
     set("idle");
     lastVolume.current = {};
-    change({});
+    change(
+      Object.fromEntries(
+        tracks.map((t) => [t.i, sceneTiming(t, tracks).level]),
+      ),
+    );
     focus("Balanced");
     select(initial);
     fail("");
-    return release;
+    const stop = () => {
+      release();
+      set("idle");
+    };
+    const interrupt = (e: Event) => {
+      if ((e as CustomEvent).detail !== active) stop();
+    };
+    document.addEventListener("ashkeeper-stop-scenes", interrupt);
+    return () => {
+      document.removeEventListener("ashkeeper-stop-scenes", interrupt);
+      release();
+    };
   }, [identity]);
+  useEffect(() => {
+    document.dispatchEvent(new Event("ashkeeper-media"));
+    return () =>
+      queueMicrotask(() =>
+        document.dispatchEvent(new Event("ashkeeper-media")),
+      );
+  }, [state]);
   function fade(next: Mode, volumes: typeof levels, seconds: number) {
     const mix = active.current;
     if (!mix) return;
@@ -184,6 +220,9 @@ export function useSceneMix(
   }
 
   async function play() {
+    document.dispatchEvent(
+      new CustomEvent("ashkeeper-stop-scenes", { detail: active }),
+    );
     const current = active.current;
     fail("");
     if (current && state === "loading") {

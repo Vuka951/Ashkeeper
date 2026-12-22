@@ -853,6 +853,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     content: string,
     fields: Pick<Message, "map" | "media">,
     preserve = false,
+    edited?: import("../types/chat").Picture,
   ) {
     const timestamp = Date.now();
     const result: Chat = {
@@ -880,12 +881,19 @@ export function useChat(project?: Project, defaults: number[] = []) {
             !cinder?.noMemory &&
             recallEnabled(project?.id),
           ...fields,
+          images: edited
+            ? [temporary ? edited : { ...edited, png: undefined }]
+            : undefined,
         },
       ],
     };
     if (!preserve) drafts.begin(result.id)(true);
     setActive(result);
-    if (!temporary) persist.mutate({ chat: result, uploads: [] });
+    if (!temporary)
+      persist.mutate({
+        chat: result,
+        uploads: edited?.png ? [{ id: edited.id, png: edited.png }] : [],
+      });
   }
   return {
     recordPlan,

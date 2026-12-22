@@ -7,6 +7,7 @@ import {
   enqueuePlan,
   type PlanRecord,
 } from "../../lib/queries/creative";
+import { layerTiming } from "../../lib/utils/soundscape";
 import { clip } from "../../lib/utils/timeline";
 import { readWork } from "../../lib/queries/work";
 import { CHECKBOX } from "../../lib/constants/styles";
@@ -78,6 +79,7 @@ export default function CreativePlan({
   const client = useQueryClient();
   const [list, set] = useState(tasks);
   const [completed, update] = useState<Output[]>(restored ?? []);
+  const [draftFrame, paint] = useState<{ index: number; png: string }>();
   const [current, focus] = useState(0);
   const cancel = useRef(false);
   function change(i: number, fields: Partial<Task>) {
@@ -140,6 +142,7 @@ export default function CreativePlan({
       };
       await save();
       for (let i = results.length; i < list.length; i++) {
+        paint(undefined);
         focus(i);
         if (cancel.current) throw Error("Paused between steps.");
         if (ac || reserve) await invoke("check_budget", { ac, reserve });
@@ -161,7 +164,13 @@ export default function CreativePlan({
           scope === undefined && ephemeral,
           results,
           chatId,
+          inline && task.type === "image"
+            ? (png) => {
+                if (!cancel.current) paint({ index: i, png });
+              }
+            : undefined,
         );
+        paint(undefined);
         results.push(result);
         update([...results]);
         await save();
@@ -171,15 +180,24 @@ export default function CreativePlan({
       if (mix && scope !== undefined) {
         const location = results[0]?.projectId ?? scope;
         const mixes = await readWork<{ value: unknown[] }>(location, "mixes");
-        const sounds = results.flatMap((r) => r.audio ?? []);
-        const tracks = sounds.map((sound, i) => ({
-          ...clip(sound.id, sound.seconds),
-          occasional: sound.kind === "sfx",
-          gain: sound.kind === "music" ? 40 : 65,
-          start: sound.kind === "sfx" ? i * 2 : 0,
-          fadeIn: 0.25,
-          fadeOut: 0.4,
-        }));
+        const sounds = results.flatMap((r) =>
+          (r.audio ?? []).map((sound) => ({
+            sound,
+            layer: r.media?.soundLayer,
+          })),
+        );
+        const span = Math.max(...sounds.map(({ sound }) => sound.seconds));
+        const tracks = sounds.map(({ sound, layer }, i) => {
+          const timing = layerTiming(layer, sound.seconds, span);
+          return {
+            ...clip(sound.id, sound.seconds),
+            occasional: !layer && sound.kind === "sfx",
+            gain: layer ? timing.level : sound.kind === "music" ? 40 : 65,
+            start: layer ? timing.start : sound.kind === "sfx" ? i * 2 : 0,
+            fadeIn: 0.25,
+            fadeOut: 0.4,
+          };
+        });
         if (tracks.length)
           await writeWork(location, "mixes", {
             value: [
@@ -305,6 +323,7 @@ export default function CreativePlan({
         <Progress
           key={current}
           task={list[current]}
+          frame={draftFrame?.index === current ? draftFrame.png : undefined}
           index={current}
           total={list.length}
           stop={stopRun}
@@ -728,19 +747,24 @@ export default function CreativePlan({
 
 function Progress({
   task,
+  frame,
   index,
   total,
   stop,
 }: {
   task: Task;
+  frame?: string;
   index: number;
   total: number;
   stop: () => void;
 }) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    card.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+    const tick = requestAnimationFrame(() =>
+      card.current?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(tick);
+  }, [!!frame]);
   const [seconds, set] = useState(0),
     [stopping, halt] = useState(false);
   useEffect(() => {
@@ -768,6 +792,13 @@ function Progress({
             : "min-h-32")
         }
       >
+        {frame && !stopping && (
+          <img
+            className="draft-frame"
+            alt="Live image draft"
+            src={"data:image/png;base64," + frame}
+          />
+        )}
         <div className="work-scene">
           <Hearth activity={stopping ? "rest" : activity} compact />
         </div>

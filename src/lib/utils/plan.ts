@@ -1,4 +1,5 @@
 export type Task = {
+  soundLayer?: import("./soundscape").SoundLayer;
   score?: "Explore" | "Danger";
   recording?: {
     id: number;

@@ -26,6 +26,99 @@ function point(net: Network, floor: number, name: string) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+// Resolve a named branch on one floor. If the requested side is full,
+// do not clamp the new room onto its parent or create an accidental shortcut.
+function branch(source: MapRecipe, floor: number, match: RegExpMatchArray) {
+  if (!source.network || source.layout !== "Connected") return;
+  const net = source.network,
+    { nodes, links } = net;
+  if (nodes.length >= 64 || links.length >= 256) return;
+  const [, secret, name, direction, origin] = match;
+  const from = point(net, floor, origin);
+  if (from === undefined || nodes[from].inlineFixture) return;
+  const parent = nodes[from];
+  const label = name
+    ? name.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    : (secret ? "Secret room " : "Room ") + (nodes.length + 1);
+  if (
+    nodes.some(
+      (n) =>
+        (n.level ?? 0) === floor &&
+        n.label.toLowerCase() === label.toLowerCase(),
+    )
+  )
+    return;
+  const dx = direction === "east" ? 1 : direction === "west" ? -1 : 0;
+  const dy = direction === "south" ? 1 : direction === "north" ? -1 : 0;
+  const margin = corridorSpan(source.width, net) / 2;
+  const onFloor = (n: Node) => (n.level ?? 0) === floor;
+  const distance = (x: number, y: number, a: Node, b: Node) => {
+    const vx = b.x - a.x,
+      vy = b.y - a.y;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy || 1)),
+    );
+    return Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
+  };
+  const radius = 7;
+  for (let length = 30; length >= (parent.radius ?? 0) + radius + 3; length--) {
+    const x = parent.x + length * dx,
+      y = parent.y + length * dy;
+    if (Math.min(x, y, 100 - x, 100 - y) < radius + 1) continue;
+    const room: Node = { x, y, label, level: floor, radius, secret: !!secret };
+    if (
+      nodes.some(
+        (n) =>
+          onFloor(n) &&
+          n !== parent &&
+          (Math.hypot(x - n.x, y - n.y) < radius + (n.radius ?? margin) + 1 ||
+            distance(n.x, n.y, parent, room) < (n.radius ?? margin) + margin),
+      )
+    )
+      continue;
+    let split = -1;
+    if (
+      links.some(([i, j], edge) => {
+        const a = nodes[i],
+          b = nodes[j];
+        if (!onFloor(a) || !onFloor(b)) return false;
+        // When the requested bearing follows a corridor, insert the room
+        // into that corridor. Never create a parallel edge or hide a route.
+        const end = a === parent ? b : b === parent ? a : undefined;
+        const gap = distance(x, y, a, b);
+        if (
+          gap < 0.001 &&
+          !secret &&
+          end &&
+          !end.secret &&
+          !end.inlineFixture &&
+          split < 0
+        ) {
+          split = edge;
+          return false;
+        }
+        if (gap < radius + margin) return true;
+        if (a === parent || b === parent) return false;
+        // Include corridor crossings between the endpoints.
+        for (let k = 1; k < length; k++)
+          if (distance(parent.x + dx * k, parent.y + dy * k, a, b) < 2 * margin)
+            return true;
+        return false;
+      })
+    )
+      continue;
+    const next = structuredClone(net);
+    const id = next.nodes.push(room) - 1;
+    if (split >= 0) {
+      const [a, b] = next.links[split];
+      next.links[split] = [id, a === from ? b : a];
+    }
+    next.links.push([from, id]);
+    return { ...source, floor, network: next };
+  }
+}
+
 // Null means this is not a fixture request. Undefined means we recognised
 // one but cannot safely apply it. Avoid falling through to broad edits like
 // adding a new room when the user asked to put a key in an existing room.
@@ -45,6 +138,10 @@ export function editFixture(
         )) - 1
     : (source.floor ?? 0);
   const request = level ? q.slice(0, level.index) : q;
+  const sideRoom = request.match(
+    /^(?:add|put|place) (?:a |another |a new )?(secret )?(?:room|chamber)(?: (?:called|named) ([\p{L}\d][\p{L}\d '-]{0,36}?))? (?:to the )?(north|south|west|east) (?:of|from) (.+)$/u,
+  );
+  if (sideRoom) return branch(source, floor, sideRoom);
   const join = request.match(/^connect (.+?) (?:to|with) (.+)$/);
   const door = request.match(
     /^(?:add|put|place) (?:a |the )?(locked door|door|bridge) between (.+?) and (.+)$/,

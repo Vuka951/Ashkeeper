@@ -352,6 +352,40 @@ async fn stage_lora(dir: &Path, work: &Path, id: Lora) -> Result<String, String>
 }
 
 async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, String> {
+    render_frames(binary, dir, req, None).await
+}
+// Preview PNGs live in the generation's private temp directory. Never publish
+// partial writes or accumulate frames in the gallery, chat or memory.
+async fn peek(path: &Path, last: &mut Vec<u8>, show: &(dyn Fn(String) + Sync)) {
+    use tokio::io::AsyncReadExt;
+    let Ok(file) = tokio::fs::File::open(path).await else {
+        return;
+    };
+    let mut data = Vec::new();
+    if file
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut data)
+        .await
+        .is_err()
+    {
+        return;
+    }
+    if data.len() > 1024 * 1024
+        || data.as_slice() == last.as_slice()
+        || !data.starts_with(b"\x89PNG\r\n\x1a\n")
+        || !data.ends_with(b"IEND\xaeB\x60\x82")
+    {
+        return;
+    }
+    show(STANDARD.encode(&data));
+    *last = data;
+}
+async fn render_frames(
+    binary: &Path,
+    dir: &Path,
+    req: &Request,
+    preview: Option<&(dyn Fn(String) + Sync)>,
+) -> Result<Vec<u8>, String> {
     let mut prompt = validate(req)?.to_owned();
     let mut model = req.variant.model();
     let quick = req.quick && matches!(req.variant, Variant::Dreamshaper);
@@ -514,10 +548,33 @@ async fn render(binary: &Path, dir: &Path, req: &Request) -> Result<Vec<u8>, Str
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let status = tokio::time::timeout(Duration::from_secs(600), cmd.status())
-        .await
-        .map_err(|_| "Generating took over ten minutes. Close other apps and try again.")?
-        .map_err(|e| e.to_string())?;
+    if preview.is_some() {
+        cmd.args([
+            "--preview",
+            "proj",
+            "--preview-path",
+            "draft.png",
+            "--preview-interval",
+            "1",
+        ]);
+    }
+    let status = tokio::time::timeout(Duration::from_secs(600), async {
+        let Some(show) = preview else {
+            return cmd.status().await;
+        };
+        let path = work.path().join("draft.png");
+        let mut last = Vec::new();
+        let mut child = cmd.spawn()?;
+        loop {
+            tokio::select! {
+             result=child.wait()=>{peek(&path,&mut last,show).await;return result},
+             _=tokio::time::sleep(Duration::from_millis(300))=>peek(&path,&mut last,show).await,
+            }
+        }
+    })
+    .await
+    .map_err(|_| "Generating took over ten minutes. Close other apps and try again.")?
+    .map_err(|e| e.to_string())?;
     if !status.success() {
         return Err("The image engine stopped. Check available memory and try again.".into());
     }
@@ -534,11 +591,21 @@ pub async fn render_image(
 
     request: Request,
     ephemeral: Option<bool>,
+    frames: Channel<String>,
+    show_frames: Option<bool>,
 ) -> Result<Option<Preview>, String> {
     let binary = executable("sd-cli").ok_or("Install the full Ashkeeper app to use Canvas.")?;
     let start = Instant::now();
+    let stream = (show_frames == Some(true)).then_some(move |frame| {
+        let _ = frames.send(frame);
+    });
     let Some(bytes) = engine
-        .with_canvas(render(&binary, &store.0.join("images"), &request))
+        .with_canvas(render_frames(
+            &binary,
+            &store.0.join("images"),
+            &request,
+            stream.as_ref().map(|f| f as &(dyn Fn(String) + Sync)),
+        ))
         .await?
     else {
         return Ok(None);
@@ -1017,15 +1084,26 @@ mod tests {
             quick: false,
         };
         let engine = Engine::default();
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        let sample = |data: String| {
+            let png = STANDARD.decode(data).unwrap();
+            assert!(png::Decoder::new(Cursor::new(&png)).read_info().is_ok());
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        };
         let bytes = engine
-            .with_canvas(render(
+            .with_canvas(render_frames(
                 &executable("sd-cli").unwrap(),
                 Path::new(&dir),
                 &req,
+                Some(&sample),
             ))
             .await
             .unwrap()
             .unwrap();
+        assert!(
+            seen.load(std::sync::atomic::Ordering::Relaxed) >= 1,
+            "missing live preview"
+        );
         assert!(bytes.len() > 10000);
         assert_eq!(
             png::Decoder::new(Cursor::new(&bytes))

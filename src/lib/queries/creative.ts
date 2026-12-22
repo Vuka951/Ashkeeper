@@ -24,7 +24,7 @@ import {
   spaceRooms,
   features,
   validNetwork,
-  checkNetwork,
+  respectsLayout,
   type MapRecipe,
 } from "../utils/maps";
 import { mapRequest } from "../utils/actions";
@@ -70,18 +70,26 @@ export async function designLayout(
     return map;
   const raw = await write(
     model,
-    'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
+    'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Every T-junction has exactly three distinct paths. Label them T 1, T 2 in order. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
       features.join(", ") +
       ".",
     prompt,
   );
-  const parsed = JSON.parse(
-    raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1),
-  );
-  if (!validNetwork(parsed)) throw Error("Invalid map geometry.");
-  const network = spaceRooms(parsed);
-  if (checkNetwork(network).some((p) => p.includes("unreachable")))
-    throw Error("Map has unreachable points.");
+  // Keep the connected template when the model emits incomplete geometry.
+  // Never suppress a cancelled generation or runtime failure.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  } catch {
+    parsed = null;
+  }
+  const network = validNetwork(parsed) ? spaceRooms(parsed) : undefined;
+  if (!network || !respectsLayout(network, map.network)) {
+    if (map.network) return { ...map, design: false };
+    throw Error(
+      "The new layout didn’t connect. Try fewer rooms or use a map template.",
+    );
+  }
   return { ...map, network, design: false, layout: "Connected" };
 }
 export async function simulate(t: Task, scope: string, model: string) {
@@ -118,39 +126,52 @@ export async function groundTasks(
   history: Message[] = [],
   request = "",
 ) {
-  const previous = history.at(-1);
-  const cast = previous?.media?.portraitIds;
-  // Only continue the immediately preceding local generation. For an edit
-  // keep its pixels as the reference and refresh descriptions only.
-  const repeat =
-    tasks.length === 1 &&
-    previous?.role === "assistant" &&
-    !previous.stopped &&
-    !previous.ignoreMemory &&
-    previous.media?.kind === "image" &&
-    previous.images?.[0]?.canvas?.scene?.project === scope &&
-    Array.isArray(cast) &&
-    cast.length > 0 &&
-    cast.length <= 3 &&
-    !/\b(?:without|replace|remove|instead|different|another|not)\b/i.test(
+  // Explicit edits follow the picture selected by the planner, even after
+  // intervening conversation. New generations require an immediate follow-up.
+  const excluded =
+    /\b(?:without|replace|remove|instead|different|another|not)\b/i.test(
       request,
-    ) &&
-    (/\b(?:same (?:characters|people|group|pair|duo|trio)|them (?:again|at|in|on|with|as|by|wearing))\b/i.test(
-      request,
-    ) ||
+    );
+  function castFor(t: Task) {
+    if (excluded || t.additionalImageIds?.length) return;
+    const source = t.edit
+      ? t.imageId &&
+        history.findLast(
+          (m) => m.role === "assistant" && m.images?.[0]?.id === t.imageId,
+        )
+      : history.at(-1);
+    if (
+      !source ||
+      source.role !== "assistant" ||
+      source.stopped ||
+      source.interrupted ||
+      source.ignoreMemory ||
+      source.media?.kind !== "image" ||
+      source.images?.[0]?.canvas?.scene?.project !== scope
+    )
+      return;
+    const cast = source.media.portraitIds;
+    if (!Array.isArray(cast) || !cast.length || cast.length > 3) return;
+    if (t.edit) return cast;
+    if (tasks.length !== 1) return;
+    if (
+      /\b(?:same (?:characters|people|group|pair|duo|trio)|them (?:again|at|in|on|with|as|by|wearing))\b/i.test(
+        request,
+      ) ||
       (cast.length === 1 &&
         /\b(?:same (?:character|person|hero|heroine)|(?:him|her) (?:again|at|in|on|with|as|by|wearing))\b/i.test(
           request,
-        )));
-  const targets = tasks.filter(
-    (t) =>
-      (t.type === "image" &&
-        (!t.edit ||
-          (repeat &&
-            !t.additionalImageIds?.length &&
-            t.imageId === previous.images?.[0]?.id))) ||
-      (t.type === "world" && !t.days),
-  );
+        ))
+    )
+      return cast;
+  }
+  const sources = new Map<Task, string[]>();
+  const targets = tasks.filter((t) => {
+    if (t.type !== "image") return t.type === "world" && !t.days;
+    const ids = castFor(t);
+    if (ids) sources.set(t, ids);
+    return !t.edit || !!ids;
+  });
   if (!targets.length) return;
   const entries =
     (await readWork<{ value: Entry[] }>(scope, "world"))?.value ?? [];
@@ -180,10 +201,11 @@ export async function groundTasks(
       }
       continue;
     }
+    const cast = sources.get(t);
     const grounding = visualGrounding(
       entries,
       t.edit ? request : t.prompt,
-      repeat ? cast : [],
+      cast ?? [],
     );
     if (
       t.edit &&
@@ -274,6 +296,7 @@ export async function runTask(
   ephemeral = false,
   prior: Output[] = [],
   sourceChat?: string,
+  onFrame?: (png: string) => void,
 ): Promise<Output> {
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
@@ -448,7 +471,10 @@ export async function runTask(
           ? t.image.denoise / 100
           : t.additionalImageIds?.length
             ? 0.65
-            : (portrait?.denoise ?? 0.48);
+            : (portrait?.denoise ??
+              (t.edit && refs.length && t.grounding?.portraitIds?.length
+                ? 0.36
+                : 0.48));
     const result = await renderImage(
       png
         ? {
@@ -461,6 +487,7 @@ export async function runTask(
           }
         : scene,
       ephemeral,
+      onFrame,
     );
     if (!result) throw Error("Image cancelled.");
     return {
@@ -578,9 +605,11 @@ export async function runTask(
           " · "
         : song
           ? "ACE-Step · "
-          : t.type === "sfx"
-            ? "Sound effect · "
-            : "Music · ") +
+          : t.soundLayer
+            ? t.soundLayer + " · "
+            : t.type === "sfx"
+              ? "Sound effect · "
+              : "Music · ") +
       request.seconds +
       " s · " +
       prompt +
@@ -593,6 +622,7 @@ export async function runTask(
       prompt,
       seed,
       score: t.score,
+      soundLayer: t.soundLayer,
       lyrics: t.recording ? t.lyrics : song ? lyrics : undefined,
       tempo: t.tempo,
       key: t.key,

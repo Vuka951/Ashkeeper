@@ -1,4 +1,4 @@
-import { useSceneMix, trackLevel } from "./useSceneMix";
+import { useSceneMix, trackLevel, sceneTiming } from "./useSceneMix";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Archive, Play, Pause, Volume1, Volume2, VolumeX } from "lucide-react";
@@ -139,13 +139,14 @@ export default function SceneCard({
                 t.media.score !== score
                   ? 0
                   : trackLevel(mode, t.music, levels[t.i] ?? 80),
-              layer: t.media.score,
+              layer: t.media.score ?? t.media.soundLayer,
               score,
               cycleSeconds: score === "Cycle" ? duration : undefined,
               level: levels[t.i] ?? 80,
               prompt: t.name,
               focus: mode,
-              loop: true,
+              loop: sceneTiming(t, tracks).loop,
+              start: sceneTiming(t, tracks).start,
             })),
             null,
             2,
@@ -162,6 +163,7 @@ export default function SceneCard({
   return (
     <section
       aria-label="Scene"
+      data-scene-playing={playing || loading}
       className="rounded-xl border border-edge p-3 space-y-2 bg-sidebar"
     >
       <div className="flex flex-wrap gap-2 items-center">
@@ -169,7 +171,11 @@ export default function SceneCard({
           <button
             className={ACTION}
             onClick={play}
-            title="Loop this scene’s audio together"
+            title={
+              tracks.some((t) => t.media.soundLayer === "Cue")
+                ? "Loop music and ambience with a single timed effect"
+                : "Loop this scene’s audio together"
+            }
           >
             {playing ? <Pause size={15} /> : <Play size={15} />}
             {loading
@@ -258,6 +264,15 @@ export default function SceneCard({
               return (
                 <div key={t.i} className="flex items-center gap-1 text-sm">
                   <span className="flex-1 truncate" title={t.name}>
+                    {t.media.soundLayer && (
+                      <strong>
+                        {t.media.soundLayer}
+                        {t.media.soundLayer === "Cue"
+                          ? " at " + sceneTiming(t, tracks).start + "s"
+                          : ""}{" "}
+                        ·{" "}
+                      </strong>
+                    )}
                     {t.name}
                   </span>
                   <button

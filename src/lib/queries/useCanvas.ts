@@ -2,7 +2,7 @@ import { useSession, writeWork, readWork } from "./work";
 import type { Project } from "./projects";
 import { enqueue } from "./downloads";
 import { useHistorySettings } from "./useHistorySettings";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Channel } from "@tauri-apps/api/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState, useEffect } from "react";
 import {
@@ -77,8 +77,23 @@ export type Scene = {
   quick: boolean;
 };
 
-export function renderImage(request: Scene, ephemeral = false) {
-  return invoke<Preview | null>("render_image", { request, ephemeral });
+export async function renderImage(
+  request: Scene,
+  ephemeral = false,
+  onFrame?: (png: string) => void,
+) {
+  const frames = new Channel<string>();
+  if (onFrame) frames.onmessage = onFrame;
+  try {
+    return await invoke<Preview | null>("render_image", {
+      request,
+      ephemeral,
+      frames,
+      showFrames: !!onFrame,
+    });
+  } finally {
+    frames.onmessage = () => {};
+  }
 }
 export function useCanvas(enabled: boolean, project?: Project, home = false) {
   const settings = useHistorySettings("canvas", enabled);

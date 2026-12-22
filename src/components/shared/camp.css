@@ -588,3 +588,55 @@ main[data-view="fireside"] [data-map-scroll]::after {
     transform: translateY(0.6rem) rotate(-1deg);
   }
 }
+.creation-stage .draft-frame {
+  max-width: min(100%, 16rem);
+  max-height: min(25vh, 12rem);
+  object-fit: contain;
+  border-radius: 0.6rem;
+  box-shadow: 0 3px 14px #10071e33;
+  justify-self: center;
+}
+.creation-stage:has(.draft-frame) .work-scene {
+  display: none;
+}
+main[data-view="fireside"] .creation-stage:has(.draft-frame) {
+  justify-content: flex-start;
+  gap: 0.8rem;
+}
+main[data-view="fireside"] .creation-stage .draft-frame {
+  width: clamp(5rem, 15cqw, 12rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"])
+    main[data-view="fireside"]
+    [data-map-scroll]
+    canvas {
+    animation: ink-in 0.9s 0.14s cubic-bezier(0.36, 0.03, 0.24, 1) backwards;
+  }
+}
+@keyframes ink-in {
+  0% {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 50% 0, 0 0);
+    opacity: 0.2;
+  }
+  55% {
+    clip-path: polygon(0 0, 100% 0, 100% 37%, 50% 74%, 0 48%);
+    opacity: 0.92;
+  }
+  100% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 100%, 0 100%);
+    opacity: 1;
+  }
+}
+main[data-view="fireside"] .creation-stage .work-scene + span {
+  align-self: center;
+}
+main[data-view="fireside"] .creation-stage .draft-frame {
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+@container camp (height < 600px) {
+  main[data-view="fireside"] .creation-stage .draft-frame {
+    width: 4rem;
+  }
+}

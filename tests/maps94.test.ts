@@ -11,6 +11,7 @@ import { readWork } from "../src/lib/queries/work";
 
 vi.mock("../src/lib/queries/work", () => ({ readWork: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class {},
   invoke: vi.fn(async (cmd: string) => {
     if (cmd === "canvas_status")
       return { ready: true, installed: ["dreamshaper"] };

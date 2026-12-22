@@ -385,6 +385,41 @@ export function spaceRooms(net: Network) {
       }
   return next;
 }
+// Do not accept a disconnected layout or let a designer drop explicit rooms
+// and junctions. Only count real, public connections, including door links.
+export function respectsLayout(next: Network, base?: Network) {
+  if (!validNetwork(next) || next.nodes.length < 2 || next.nodes[0].secret)
+    return false;
+  const seen = new Set<string>();
+  const neighbors = next.nodes.map(() => 0);
+  for (const [a, b] of next.links) {
+    const key = Math.min(a, b) + ":" + Math.max(a, b);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const p = next.nodes[a],
+      q = next.nodes[b];
+    if (
+      (p.level ?? 0) === (q.level ?? 0) &&
+      Math.hypot(p.x - q.x, p.y - q.y) < 1
+    )
+      return false;
+    if (!p.secret && !q.secret) {
+      neighbors[a]++;
+      neighbors[b]++;
+    }
+  }
+  if (checkNetwork(next).length) return false;
+  if (!base) return true;
+  const minimum = base.nodes.filter((n) => /^T \d+$/.test(n.label)).length;
+  const rooms = (map: Network) =>
+    map.nodes.filter((n) => n.radius && !n.secret).length;
+  return (
+    neighbors.filter((d) => d === 3).length >= minimum &&
+    rooms(next) >= rooms(base) &&
+    (!base.nodes.some((n) => n.secret) || next.nodes.some((n) => n.secret))
+  );
+}
+
 export function checkNetwork(net: Network) {
   const problems = new Set<string>();
   for (const [a, b] of net.links) {
@@ -529,6 +564,8 @@ export function validNetwork(raw: unknown): raw is Network {
         p &&
         typeof p.label === "string" &&
         p.label.length <= 80 &&
+        (p.secret === undefined || typeof p.secret === "boolean") &&
+        (p.rect === undefined || typeof p.rect === "boolean") &&
         [p.x, p.y].every((x) => Number.isFinite(x) && x >= 0 && x <= 100) &&
         (p.radius === undefined ||
           (Number.isFinite(p.radius) && p.radius > 0 && p.radius <= 40)) &&

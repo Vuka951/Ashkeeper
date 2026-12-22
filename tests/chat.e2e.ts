@@ -43,6 +43,7 @@ test.beforeEach(async ({ page }) => {
             source: string;
             variant: "2B" | "4B" | "dreamshaper" | "turbo" | "rousk" | "pira";
             progress: { onmessage: (n: number) => void };
+            frames?: { onmessage: (png: string) => void };
             tokens: { onmessage: (s: string) => void };
             notify: { onmessage: (s: string) => void };
             cancel: boolean;
@@ -77,6 +78,12 @@ test.beforeEach(async ({ page }) => {
                 ["designMap", "three floor house map"],
               ],
               "Extend this song": [["extendSong"]],
+              "Mix cavern music, dripping ambience and a bat screech": [
+                [
+                  "soundscape",
+                  "Haunting cave strings | Drops in a cavern | Bat screech",
+                ],
+              ],
               "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
@@ -686,6 +693,9 @@ test.beforeEach(async ({ page }) => {
               );
               return;
             case "render_image": {
+              args.frames?.onmessage(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sL1kAAAAASUVORK5CYII=",
+              );
               localStorage.setItem("render", JSON.stringify(args.request));
               if (localStorage.getItem("waitRender")) {
                 return new Promise((resolve) => {
@@ -5895,6 +5905,35 @@ for (const width of [580, 1440]) {
     await art.getByLabel("Replace with").focus();
     await checkFormControls(art);
     await expect(page.getByText("Review paused plan")).toHaveCount(0);
+    await input.fill("Keep my draft");
+    await art.getByText("Add copy to chat").click();
+    await expect(page.locator('[data-creation="image"]')).toHaveCount(2);
+    await expect(input).toHaveValue("Keep my draft");
+  });
+  test("Fireside soundscape at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Mix cavern music, dripping ambience and a bat screech");
+    await input.press("Enter");
+    await expect(page.getByLabel("Generated audio")).toHaveCount(3);
+    const scene = page.getByRole("region", { name: "Scene", exact: true });
+    await scene.getByText("Mix · 3 tracks").click();
+    await expect(scene.getByText("60%")).toBeVisible();
+    await expect(scene.getByText("30%")).toBeVisible();
+    await expect(scene.getByText("70%")).toBeVisible();
+    await expect(scene.getByText(/Cue at 6\.4s/)).toBeVisible();
+    await scene.getByRole("button", { name: "Play scene" }).click();
+    await scene.getByRole("button", { name: "Pause scene" }).click();
+    await expect(
+      scene.getByRole("button", { name: "Resume scene" }),
+    ).toBeVisible();
   });
   test("Chat floors and score at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
@@ -6155,6 +6194,10 @@ for (const width of [580, 1440])
     await input.press("Enter");
     await expect(page.getByText("Creating image…")).toBeVisible();
     await expect(keeper).toHaveAttribute("data-activity", "draw");
+    await expect(page.getByAltText("Live image draft")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Stop generation" }),
+    ).toBeInViewport();
     await page.screenshot({ path: info.outputPath("draw.png") });
     await page.getByRole("button", { name: "Stop generation" }).click();
     await expect(keeper).toHaveAttribute("data-activity", "rest");

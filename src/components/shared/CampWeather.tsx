@@ -50,15 +50,23 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     };
     const check = () =>
       playing(
-        Array.from(document.querySelectorAll("audio,video")).some(
-          (el) =>
-            el instanceof HTMLMediaElement &&
-            !el.paused &&
-            !el.ended &&
-            !el.muted,
-        ),
+        !!document.querySelector('[data-scene-playing="true"]') ||
+          Array.from(document.querySelectorAll("audio,video")).some(
+            (el) =>
+              el instanceof HTMLMediaElement &&
+              !el.paused &&
+              !el.ended &&
+              !el.muted,
+          ),
       );
-    const signals = ["play", "pause", "ended", "volumechange", "emptied"];
+    const signals = [
+      "ashkeeper-media",
+      "play",
+      "pause",
+      "ended",
+      "volumechange",
+      "emptied",
+    ];
     document.addEventListener("visibilitychange", sync);
     for (const name of signals) document.addEventListener(name, check, true);
     sync();
@@ -77,6 +85,7 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     if (media) {
       const id = window.setInterval(() => {
         if (
+          !document.querySelector('[data-scene-playing="true"]') &&
           !Array.from(document.querySelectorAll("audio,video")).some(
             (el) =>
               el instanceof HTMLMediaElement &&
@@ -90,6 +99,9 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       return () => clearInterval(id);
     }
   }, [media]);
+  useEffect(() => {
+    if (pause) document.dispatchEvent(new Event("ashkeeper-stop-scenes"));
+  }, [pause]);
   const error = useAmbience(
     enabled ? sound : "off",
     rain,

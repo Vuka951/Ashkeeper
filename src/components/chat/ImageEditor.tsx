@@ -119,6 +119,8 @@ type Props = {
   temporary?: boolean;
   src: string;
   prompt: string;
+  sourceScene?: import("../../lib/queries/useCanvas").Scene;
+  onPost?: (p: Picture) => void;
   onUse?: (p: Picture) => void;
 };
 export default function ImageEditor({
@@ -126,6 +128,8 @@ export default function ImageEditor({
   prompt,
   close,
   onUse,
+  onPost,
+  sourceScene,
   temporary = true,
 }: Props & { close: () => void }) {
   const [redo, remember] = useState<HTMLCanvasElement[]>([]);
@@ -388,6 +392,39 @@ export default function ImageEditor({
     c.putImageData(image, 0, 0);
     push(next);
     work.reset();
+  }
+  function copy(base: HTMLCanvasElement, submit: (p: Picture) => void) {
+    const encoded = png(base);
+    if (encoded.length > 12000000 || Math.max(base.width, base.height) > 2048) {
+      warn("This copy is too large for chat. Crop it or save the edited PNG.");
+      return;
+    }
+    const scene = sourceScene && {
+      description: prompt,
+      prompt,
+      model_name: sourceScene.model_name,
+      variant: sourceScene.variant,
+      preset: sourceScene.preset,
+      seed: sourceScene.seed,
+      quick: false,
+      project: sourceScene.project,
+      controls: { size: [base.width, base.height] as [number, number] },
+    };
+    const ratio = Math.min(1, 144 / max),
+      small = surface(
+        Math.max(1, Math.round(base.width * ratio)),
+        Math.max(1, Math.round(base.height * ratio)),
+      );
+    small.getContext("2d")!.drawImage(base, 0, 0, small.width, small.height);
+    submit({
+      canvas: scene
+        ? { description: prompt, prompt, settings: "Edited copy", scene }
+        : undefined,
+      id: crypto.randomUUID(),
+      png: encoded,
+      thumb: small.toDataURL(),
+      name: "Edited image.png",
+    });
   }
   const max = base ? Math.max(base.width, base.height) : 0;
   return (
@@ -746,24 +783,21 @@ export default function ImageEditor({
                 <Save size={16} />
                 Save edited PNG
               </button>
+              {onPost && (
+                <button
+                  className={BUTTON + " min-h-control text-ember"}
+                  title="Keep this version in the conversation alongside the original"
+                  disabled={before}
+                  onClick={() => copy(base, onPost)}
+                >
+                  Add copy to chat
+                </button>
+              )}
               {onUse && (
                 <button
                   className={BUTTON + " min-h-control"}
                   onClick={() => {
-                    const ratio = Math.min(1, 144 / max),
-                      small = surface(
-                        Math.max(1, Math.round(base.width * ratio)),
-                        Math.max(1, Math.round(base.height * ratio)),
-                      );
-                    small
-                      .getContext("2d")!
-                      .drawImage(base, 0, 0, small.width, small.height);
-                    onUse({
-                      id: crypto.randomUUID(),
-                      png: png(base),
-                      thumb: small.toDataURL(),
-                      name: "Edited image.png",
-                    });
+                    copy(base, onUse);
                   }}
                 >
                   Attach copy

@@ -91,6 +91,38 @@ export function mediaSettings(
   return settings;
 }
 
+// Keep trusted framing and style for single-source edits. Imported metadata
+// is untrusted. Do not copy model paths, references, masks or raw controls.
+export function editSettings(source: Scene, overrides: Parameters): Parameters {
+  const size = source.controls?.size;
+  const frame: ImageOptions["frame"] =
+    Array.isArray(size) &&
+    size.length === 2 &&
+    size.every((x) => Number.isFinite(x) && x > 0)
+      ? size[0] === size[1]
+        ? "square"
+        : size[0] > size[1]
+          ? "wide"
+          : "tall"
+      : undefined;
+  const style = (Object.keys(styles) as (keyof typeof styles)[]).find(
+    (k) => styles[k] === source.preset,
+  );
+  const defaults = mediaSettings(
+    "image",
+    {
+      image: {
+        frame,
+        style,
+        model: source.variant,
+        detail: source.controls?.steps,
+        negative: source.controls?.negative,
+      },
+    },
+    "",
+  );
+  return { ...overrides, image: { ...defaults.image, ...overrides.image } };
+}
 export function imageScene(
   t: Task,
   description: string,

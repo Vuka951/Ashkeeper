@@ -1876,6 +1876,23 @@ export default function App() {
                     });
                   }}
                   project={project?.id}
+                  saveEdit={(image, prompt) =>
+                    !blocked &&
+                    chat.recordTool(
+                      "Edit image",
+                      "Edited copy",
+                      {
+                        media: {
+                          kind: "image",
+                          prompt,
+                          id: -1,
+                          seed: image.canvas?.scene?.seed ?? 0,
+                        },
+                      },
+                      true,
+                      image,
+                    )
+                  }
                   saveMap={(map) =>
                     !blocked &&
                     chat.recordTool(

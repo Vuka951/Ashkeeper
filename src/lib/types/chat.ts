@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  soundLayer?: import("../utils/soundscape").SoundLayer;
   // IDs of unambiguous project characters used for this generation.
   portraitIds?: string[];
   score?: "Explore" | "Danger";

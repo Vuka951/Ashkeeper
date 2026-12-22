@@ -101,6 +101,7 @@ export default function MessageList({
   insertion,
   regenerate,
   playAction,
+  saveEdit,
   saveMap,
   project,
   open,
@@ -127,6 +128,7 @@ export default function MessageList({
   insertion?: number;
   regenerate: (prompt: string) => void;
   playAction: import("./AudioTools").PlayAction;
+  saveEdit: (image: Picture, prompt: string) => void;
   saveMap: (map: import("../../lib/utils/maps").MapRecipe) => void;
   project?: string;
   chatId: string;
@@ -374,6 +376,7 @@ export default function MessageList({
             )}
           {m.media && (
             <MediaCard
+              post={busy ? undefined : saveEdit}
               act={playAction}
               regenerate={busy ? undefined : regenerate}
               reuse={reuse}
