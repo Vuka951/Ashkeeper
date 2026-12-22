@@ -2742,7 +2742,13 @@ for (const area of ["Canvas", "Studio"]) {
         .selectOption(canvas ? "Sky" : "Stable Audio 3 · Small-SFX");
       if (canvas) await page.getByLabel("All LoRAs").selectOption("Ink");
       else await page.getByLabel("All durations").selectOption("1–5 seconds");
-      await expect(page.getByText("Forest", { exact: true })).toBeVisible();
+      await expect(
+        canvas
+          ? page.getByText("Forest", { exact: true })
+          : page
+              .getByRole("region", { name: "Recording results" })
+              .getByRole("button", { name: /^Forest SFX/ }),
+      ).toBeVisible();
       await page.screenshot({ path: info.outputPath(area + "-search.png") });
       await search.fill("River");
       await expect(page.getByText("No matches")).toBeVisible();
@@ -3174,6 +3180,21 @@ for (const width of [1440, 580])
         await page.getByRole("button", { name: /^history$/i }).click();
       }
       await history();
+      const playlist = page.getByText(/^Playlist ·/);
+      await playlist.click();
+      const picker = page.getByRole("combobox", {
+        name: "Add recording",
+        exact: true,
+      });
+      await picker.selectOption("120");
+      await picker.selectOption("121");
+      await page.getByRole("button", { name: /2 · Thunder rolls/ }).click();
+      const playing = page.getByLabel("Playing Thunder rolls");
+      await expect(playing).toBeVisible();
+      await click("Remove from playlist: Piano melody");
+      await expect(playing).toBeVisible();
+      await playlist.click();
+      await expect(playing).toHaveCount(0);
       await click("Send to chat: Piano melody");
       const field = page.getByLabel("Message Ashkeeper");
       await expect(field).toHaveValue(/improve this take/);
@@ -3181,7 +3202,10 @@ for (const width of [1440, 580])
       await expect(page.getByText(/Peak -6.5/)).toBeVisible();
       await field.fill("Make both softer");
       await history();
-      await page.getByText("Thunder rolls", { exact: true }).click();
+      await page
+        .getByRole("region", { name: "Recording results" })
+        .getByRole("button", { name: /^Thunder rolls SFX/ })
+        .click();
       await click("Send to chat");
       await expect(field).toHaveValue("Make both softer");
       await click("Send message");
@@ -5809,9 +5833,7 @@ for (const width of [580, 1440]) {
     await input.press("Enter");
     await expect(page.getByText("Creating image…")).toBeVisible();
     await page.screenshot({ path: info.outputPath("drawing.png") });
-    await expect(
-      page.locator('.hearth[data-activity="draw"]').first(),
-    ).toBeVisible();
+    await expect(page.getByAltText("Live image draft")).toBeVisible();
     await expect(
       page
         .locator("main form:visible")
@@ -6544,6 +6566,28 @@ for (const width of [580, 1440]) {
     await expect(map).toBeInViewport();
   });
 }
+
+test("Explicit stop survives restart without another render", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem("waitRender", "yes");
+  });
+  await page.reload();
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Top down house");
+  await field.press("Enter");
+  await expect(page.getByAltText("Live image draft")).toBeVisible();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await expect(page.getByText("Retry remaining")).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("render"));
+  await page.reload();
+  await expect(page.getByText("Review paused plan")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("render"))).toBeNull();
+});
 
 test("Fireside performance sample", async ({ page, browserName }) => {
   test.skip(

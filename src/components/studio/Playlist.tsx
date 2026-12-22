@@ -12,11 +12,12 @@ export default function Playlist({ s }: { s: StudioState }) {
     return () => window.removeEventListener("playlist-added", sync);
   }, []);
   const [error, fail] = useState(false);
-  const [pos, at] = useState(-1),
+  const [selected, at] = useState<number>(),
     [url, play] = useState("");
   const items = ids.flatMap(
     (id) => s.history.data?.find((t) => t.id === id) ?? [],
   );
+  const pos = items.findIndex((t) => t.id === selected);
   const id = items[pos]?.id;
   const data = useQuery({
     enabled: id != null,
@@ -39,14 +40,19 @@ export default function Playlist({ s }: { s: StudioState }) {
     try {
       writePlaylist(list);
       fail(false);
-      at(-1);
+      if (!list.includes(selected ?? -1)) at(undefined);
       set(list);
     } catch {
       fail(true);
     }
   }
   return (
-    <details className="text-sm">
+    <details
+      className="text-sm"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) at(undefined);
+      }}
+    >
       <summary className="cursor-pointer text-ember">
         Playlist · {items.length}
       </summary>
@@ -71,13 +77,23 @@ export default function Playlist({ s }: { s: StudioState }) {
       </label>
       {items.map((t, i) => (
         <div className="flex items-center justify-between gap-3" key={t.id}>
-          <button className={BUTTON + " min-w-0"} onClick={() => at(i)}>
+          <button
+            type="button"
+            className={BUTTON + " min-w-0 min-h-control text-left"}
+            aria-pressed={id === t.id}
+            title={id === t.id ? "Stop playback" : "Play recording"}
+            onClick={() => at(id === t.id ? undefined : t.id)}
+          >
+            <span aria-hidden="true" className="text-ember">
+              {id === t.id ? "■" : "▶"}
+            </span>
             <span className="truncate">
               {i + 1} · {t.prompt}
             </span>
           </button>
           <button
-            className={BUTTON}
+            className={BUTTON + " min-h-control"}
+            aria-label={"Remove from playlist: " + t.prompt}
             onClick={() => update(ids.filter((n) => n !== t.id))}
           >
             Remove
@@ -85,15 +101,26 @@ export default function Playlist({ s }: { s: StudioState }) {
         </div>
       ))}
       {error && <p role="alert">Could not save your playlist.</p>}
-      {data.error && <p role="alert">{String(data.error)}</p>}
-      {url && (
+      {data.error && (
+        <p role="alert">
+          Couldn’t open this recording.{" "}
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={() => void data.refetch()}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {url && id != null && (
         <audio
           key={url}
           src={url}
           autoPlay
           controls
           className="w-full"
-          onEnded={() => at(pos + 1 < items.length ? pos + 1 : -1)}
+          aria-label={"Playing " + items[pos].prompt}
+          onEnded={() => at(items[pos + 1]?.id)}
         />
       )}
     </details>

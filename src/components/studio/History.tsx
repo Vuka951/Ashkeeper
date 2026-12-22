@@ -103,7 +103,11 @@ export default function History({
       {!only && history.data?.length === 0 && (
         <p>Your first take will appear here.</p>
       )}
-      <div className="max-h-80 overflow-y-auto">
+      <div
+        role="region"
+        aria-label="Recording results"
+        className="max-h-80 overflow-y-auto"
+      >
         {items?.map((t) => (
           <div
             key={t.id}
@@ -113,7 +117,8 @@ export default function History({
               {...(!s.busy &&
                 !listening &&
                 mediaDrag(t, "Drag to chat or the player"))}
-              className={ROW + " flex-1 min-w-0 text-left py-2"}
+              title={"Open recording · " + t.prompt}
+              className={ROW + " flex-1 min-w-0 text-left"}
               disabled={s.busy || listening}
               onClick={() => restore.mutate(t, { onSuccess: close })}
             >

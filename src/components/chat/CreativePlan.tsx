@@ -82,6 +82,7 @@ export default function CreativePlan({
   const [draftFrame, paint] = useState<{ index: number; png: string }>();
   const [current, focus] = useState(0);
   const cancel = useRef(false);
+  const latestCheckpoint = useRef<PlanRecord | undefined>(undefined);
   function change(i: number, fields: Partial<Task>) {
     set(list.map((s, j) => (i === j ? { ...s, ...fields } : s)));
   }
@@ -137,8 +138,10 @@ export default function CreativePlan({
           mix,
           waiting: backlog?.waiting,
         };
+        latestCheckpoint.current = record;
         await writeWork(scope, "pending-plan", record);
-        client.setQueryData(["pending-plan", scope], record);
+        if (latestCheckpoint.current === record)
+          client.setQueryData(["pending-plan", scope], record);
       };
       await save();
       for (let i = results.length; i < list.length; i++) {
@@ -300,7 +303,23 @@ export default function CreativePlan({
       run.mutate();
   }, []);
   const stopRun = () => {
+    if (cancel.current) return;
     cancel.current = true;
+    // Persist an explicit stop before waiting for a slow engine to exit.
+    const saved = latestCheckpoint.current;
+    if (
+      scope !== undefined &&
+      !attached &&
+      saved?.jobId === jobId &&
+      saved.interrupted
+    ) {
+      const paused = { ...saved, interrupted: false };
+      latestCheckpoint.current = paused;
+      client.setQueryData(["pending-plan", scope], paused);
+      void writeWork(scope, "pending-plan", paused).catch(() =>
+        client.invalidateQueries({ queryKey: ["pending-plan", scope] }),
+      );
+    }
     void stop();
   };
   if (inline && run.isSuccess) return <p role="status">Saving result…</p>;
@@ -760,9 +779,20 @@ function Progress({
 }) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const tick = requestAnimationFrame(() =>
-      card.current?.scrollIntoView({ block: "nearest" }),
-    );
+    const tick = requestAnimationFrame(() => {
+      const node = card.current;
+      if (!node) return;
+      const transcript = node.closest("[data-transcript]");
+      // A late preview must not pull the reader back from earlier messages.
+      if (
+        frame &&
+        transcript &&
+        node.getBoundingClientRect().top >=
+          transcript.getBoundingClientRect().bottom
+      )
+        return;
+      node.scrollIntoView({ block: "nearest" });
+    });
     return () => cancelAnimationFrame(tick);
   }, [!!frame]);
   const [seconds, set] = useState(0),

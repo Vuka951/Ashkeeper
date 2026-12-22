@@ -111,6 +111,9 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
+            0.99 · Stop a render safely or play recordings from Studio history.
+          </p>
+          <p>
             0.98 · Search the Journal or opt in to workspace undo across
             restarts.
           </p>
