@@ -1,3 +1,4 @@
+import { doorAngle, corridorSpan } from "../../lib/utils/mapFixtures";
 import { furnish } from "./furnish";
 import { drawMarks } from "./drawMarks";
 import { floorNetwork } from "../../lib/utils/maps";
@@ -24,7 +25,7 @@ export function renderMap(
     c.fillStyle = "black";
     c.fillRect(0, 0, 100, 100);
     c.fillStyle = c.strokeStyle = "white";
-    c.lineWidth = m.width * (network.nodes.length > 8 ? 0.25 : 0.4);
+    c.lineWidth = corridorSpan(m.width, network);
     c.lineCap = c.lineJoin = "round";
     const { nodes, links } = network;
     for (const [a, b] of links) {
@@ -150,14 +151,17 @@ export function renderMap(
           }
           break;
         case "Door":
-        case "Locked door":
-          c.fillRect(-0.65, -3, 1.3, 6);
-          c.strokeRect(-0.65, -3, 1.3, 6);
+        case "Locked door": {
+          const span = corridorSpan(m.width, network);
+          c.rotate(doorAngle(network, n));
+          c.fillRect(-0.65, -span / 2, 1.3, span);
+          c.strokeRect(-0.65, -span / 2, 1.3, span);
           if (n.feature === "Locked door") {
             c.fillStyle = "#fac55c";
             c.fillRect(-1, -0.8, 2, 1.6);
           }
           break;
+        }
         case "Trap":
         case "Key":
         case "Altar":

@@ -7,7 +7,7 @@ import {
   campaignBrief,
   campaignProposal,
   reconcileWorld,
-  visualReferences,
+  visualGrounding,
   worldChange,
   updateWorld,
   dateName,
@@ -66,7 +66,8 @@ export async function designLayout(
   prompt: string,
   map: MapRecipe,
 ) {
-  if (map.network?.nodes.some((n) => n.level || n.furnishing)) return map;
+  if (map.lock || map.network?.nodes.some((n) => n.level || n.furnishing))
+    return map;
   const raw = await write(
     model,
     'Design a playable top-down map. Respond only with JSON {"nodes":[{"label":"Entrance","x":0,"y":50},{"label":"Chamber","x":70,"y":50,"radius":12}],"links":[[0,1]]}. Connect all nodes by zero-based indices. Coordinates from 0 to 100. North is smaller y. Use bends and junctions. Only rooms use radius. Secret nodes have secret:true. Use level:0 for ground, level:1 for next floor, feature:"Stairs" at both ends of a floor change. Optional feature must be one of ' +
@@ -144,8 +145,8 @@ export async function groundTasks(tasks: Task[], scope: string) {
       }
       continue;
     }
-    const refs = visualReferences(entries, t.prompt);
-    if (refs.length) t.grounding = { scope, refs };
+    const grounding = visualGrounding(entries, t.prompt);
+    if (grounding.refs.length) t.grounding = { scope, ...grounding };
   }
 }
 
@@ -386,7 +387,11 @@ export async function runTask(
     };
     const portrait =
       !t.edit && refs.length && project
-        ? await characterReference(project, refs, scene.controls!.size!)
+        ? await characterReference(
+            project,
+            (t.grounding?.portraitIds ?? []).map((id) => ({ id })),
+            scene.controls!.size!,
+          )
         : undefined;
     const png = t.edit
       ? await fittedReference(t, scene.controls!.size!, reference)
@@ -417,7 +422,17 @@ export async function runTask(
         scene.description === prompt ? undefined : refs.map((r) => r.text),
       worldEntryIds:
         scene.description === prompt ? undefined : refs.map((r) => r.id),
-      content: scene.model_name + " · " + prompt,
+      content:
+        scene.model_name +
+        " · " +
+        prompt +
+        (portrait
+          ? "\n\nUsed character reference" +
+            ((t.grounding?.portraitIds?.length ?? 0) > 1 ? "s" : "") +
+            "."
+          : !t.edit && refs.length
+            ? "\n\nUsed scene descriptions only."
+            : ""),
       images: [
         {
           id: crypto.randomUUID(),
@@ -495,7 +510,7 @@ export async function runTask(
         })
       : await renderTake(request, ephemeral);
   if (!take) throw Error("Audio cancelled.");
-  if (t.recording) request.seconds = take.seconds;
+  if (t.recording || song) request.seconds = take.seconds;
   return {
     content:
       (t.recording

@@ -525,7 +525,7 @@ pub fn song_ready(store: State<Store>) -> bool {
         .all(|n| song_models(&store).join(n).is_file())
 }
 // The Studio timeline uses a fixed stereo PCM16 format. ACE-Step emits 48 kHz.
-fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
+fn studio_pcm(data: &[u8], seconds: u32, generated: bool) -> Result<Vec<u8>, String> {
     if data.len() < 48
         || !data.starts_with(b"RIFF")
         || &data[8..16] != b"WAVEfmt "
@@ -549,9 +549,23 @@ fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
         pos += 8 + n + n % 2;
     };
     let frames = bytes.len() / 4;
-    if frames < 48000 || frames.abs_diff(seconds as usize * 48000) > 48000 {
+    // The vocal planner emits a variable number of audio codes. Keep its
+    // real length, padding only the last partial second for Studio. Edits
+    // must still match their existing timeline.
+    let target = seconds as usize * 48000;
+    let tolerance = if generated {
+        (target / 4).min(4 * 48000)
+    } else {
+        48000
+    };
+    if frames < 48000 || bytes.len() % 4 != 0 || frames.abs_diff(target) > tolerance {
         return Err("Unexpected song duration.".into());
     }
+    let seconds = if generated {
+        frames.div_ceil(48000).min(120) as u32
+    } else {
+        seconds
+    };
     let len = seconds * 44100 * 4;
     let mut out = Vec::with_capacity(len as usize + 44);
     out.extend(b"RIFF");
@@ -787,7 +801,7 @@ async fn edited_pcm(
             let data = tokio::fs::read(dir.path().join("song0.wav"))
                 .await
                 .map_err(|e| e.to_string())?;
-            let mut wav = studio_pcm(&data, end)?;
+            let mut wav = studio_pcm(&data, end, false)?;
             if options.edit == SongEdit::Extend {
                 // Restore the exact input PCM up to a 100 ms transition into the generated tail.
                 let seam = clip.len() - SECOND / 10;
@@ -947,11 +961,12 @@ pub async fn sing(
                 )
                 .await
                 .map_err(|e| e.to_string())?;
-            studio_pcm(&data, request.seconds)
+            studio_pcm(&data, request.seconds, true)
         })
         .await?;
     request.kind = Kind::Music;
     if let Some(data) = wav {
+        request.seconds = ((data.len() - 44) / 176400) as u32;
         finish_take(
             &store,
             request,
@@ -974,8 +989,23 @@ fn accepts_ace_pcm() {
     wav[20..28].copy_from_slice(&[1, 0, 2, 0, 128, 187, 0, 0]);
     wav[34..40].copy_from_slice(b"\x10\0data");
     wav[40..44].copy_from_slice(&192000u32.to_le_bytes());
-    assert_eq!(studio_pcm(&wav, 1).unwrap().len(), 176444);
-    assert!(studio_pcm(&wav[..45], 1).is_err());
+    assert_eq!(studio_pcm(&wav, 1, false).unwrap().len(), 176444);
+    assert!(studio_pcm(&wav[..45], 1, false).is_err());
+    let bytes = 499200u32 * 4;
+    wav[40..44].copy_from_slice(&bytes.to_le_bytes());
+    wav.resize(bytes as usize + 44, 0);
+    assert_eq!(studio_pcm(&wav, 12, true).unwrap().len(), 44 + 11 * 176400);
+    assert!(studio_pcm(&wav, 12, false).is_err());
+    assert!(studio_pcm(&wav, 30, true).is_err());
+}
+
+#[test]
+#[ignore = "requires a 12s vocal render in ASHKEEPER_TEST_SONG"]
+fn local_vocal_import() {
+    let wav = std::fs::read(std::env::var("ASHKEEPER_TEST_SONG").unwrap()).unwrap();
+    let clip = studio_pcm(&wav, 12, true).unwrap();
+    assert!(clip[44..].iter().any(|b| *b != 0));
+    assert_eq!((clip.len() - 44) % 176400, 0);
 }
 
 #[derive(Deserialize)]

@@ -1,3 +1,4 @@
+import { editFixture } from "./mapFixtures";
 import {
   addFloor,
   changeRoom,
@@ -9,6 +10,7 @@ export type Node = {
   level?: number;
   furnishing?: Furnishing;
   feature?: Feature;
+  inlineFixture?: boolean;
   rect?: boolean;
   x: number;
   y: number;
@@ -188,7 +190,7 @@ export function editMap(
   previous: MapRecipe[],
 ): MapRecipe | undefined {
   const clauses = text.split(
-    /(?:,?\s+and(?: then)?\s+|;\s*)(?=(?:add|put|make|move|remove|keep|change|turn|extend|switch|connect|vary)\b)/i,
+    /(?:,?\s+and(?: then)?\s+|;\s*)(?=(?:add|put|place|make|move|remove|keep|change|turn|extend|switch|connect|vary)\b)/i,
   );
   const versions = [...previous];
   for (const clause of clauses) {
@@ -203,7 +205,7 @@ function editOne(text: string, previous: MapRecipe[]) {
     q = text.trim().toLowerCase();
   if (
     !source ||
-    !/^(?:please )?(?:add|put|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary)\b/.test(
+    !/^(?:please )?(?:add|put|place|make|move|remove|keep|change|turn|undo|extend|switch|connect|vary)\b/.test(
       q,
     )
   )
@@ -221,6 +223,8 @@ function editOne(text: string, previous: MapRecipe[]) {
     )
   )
     return addFloor(source);
+  const fixture = editFixture(source, q, features);
+  if (fixture !== null) return fixture;
   const roomChange = changeRoom(source, q);
   if (roomChange) return roomChange;
   const m = structuredClone(source);
@@ -232,7 +236,7 @@ function editOne(text: string, previous: MapRecipe[]) {
     !q.includes("room")
   ) {
     let net = m.network;
-    const from = net.nodes.findLastIndex((n) => !n.secret);
+    const from = net.nodes.findLastIndex((n) => !n.secret && !n.inlineFixture);
     if (from < 0 || net.nodes.length > 61) return;
     net = addPoint(net, from, "Junction");
     const point = net.nodes.length - 1;
@@ -386,6 +390,24 @@ export function checkNetwork(net: Network) {
       );
   }
   const { nodes, links } = net;
+  if (nodes.some((n) => n.feature === "Locked door")) {
+    const open = {
+      nodes,
+      links: links.filter(([a, b]) =>
+        [a, b].every(
+          (i) => nodes[i].feature !== "Locked door" && !nodes[i].secret,
+        ),
+      ),
+    };
+    if (
+      !nodes.some(
+        (n, i) => n.feature === "Key" && !n.secret && route(open, 0, i).length,
+      )
+    )
+      problems.add(
+        "Place a key on a reachable path before the first locked door.",
+      );
+  }
   for (const [i, n] of nodes.entries()) {
     if (!route(net, 0, i).length && i)
       problems.add(n.label + " is unreachable from the entrance.");
@@ -502,6 +524,8 @@ export function validNetwork(raw: unknown): raw is Network {
         (p.level === undefined ||
           (Number.isInteger(p.level) && p.level >= 0 && p.level < 12)) &&
         (p.furnishing === undefined || furnishings.includes(p.furnishing)) &&
+        (p.inlineFixture === undefined ||
+          typeof p.inlineFixture === "boolean") &&
         (!p.feature || features.includes(p.feature)),
     ) &&
     Array.isArray(n.links) &&

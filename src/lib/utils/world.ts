@@ -343,36 +343,64 @@ export function reconcileWorld(entries: Entry[], changes: CampaignChange[]) {
 }
 
 export function visualReferences(entries: Entry[], request: string) {
+  return visualGrounding(entries, request).refs;
+}
+
+export function visualGrounding(entries: Entry[], request: string) {
   const words = (s: string) =>
     s
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu)
       ?.join(" ") ?? "";
   const terms = " " + words(request) + " ";
-  return entries
-    .filter((e) => {
-      const name = words(e.name);
-      return (
-        ["Character", "Location", "Scene", "Item", "Faction"].includes(
-          e.type,
-        ) &&
-        name.length >= 3 &&
-        terms.includes(" " + name + " ")
-      );
-    })
-    .sort((a, b) => b.name.length - a.name.length)
-    .slice(0, 3)
-    .map((e) => ({
-      id: e.id,
-      text: [
-        e.name,
-        e.fields?.Appearance,
-        e.description,
-        e.fields?.Lighting,
-        e.fields?.Weather,
-      ]
-        .filter(Boolean)
-        .join(", ")
-        .slice(0, 260),
-    }));
+  // Prefer the longest matching name at each position ("Rook Grey"
+  // must not also select "Rook"). Preserve the requested order for group
+  // portraits and avoid guessing between duplicate character names.
+  const names = new Map<string, Entry | null>();
+  for (const entry of entries) {
+    if (
+      !["Character", "Location", "Scene", "Item", "Faction"].includes(
+        entry.type,
+      )
+    )
+      continue;
+    const name = words(entry.name);
+    if (name.length >= 3 && terms.includes(" " + name + " "))
+      names.set(name, names.has(name) ? null : entry);
+  }
+  let ambiguous = false;
+  let remaining = terms;
+  const chosen: { entry: Entry; start: number }[] = [];
+  for (const name of [...names.keys()].sort((a, b) => b.length - a.length)) {
+    const entry = names.get(name);
+    const start = remaining.indexOf(" " + name + " ");
+    if (start === -1) continue;
+    remaining = remaining.replaceAll(
+      " " + name + " ",
+      " " + "#".repeat(name.length) + " ",
+    );
+    if (entry) chosen.push({ entry, start });
+    else ambiguous = true;
+  }
+  chosen.sort((a, b) => a.start - b.start);
+  // Cap text independently. A location can precede three named people,
+  // and a fourth person must disable the whole group reference.
+  const characters = chosen.flatMap(({ entry }) =>
+    entry.type === "Character" ? [entry.id] : [],
+  );
+  const portraitIds = ambiguous || characters.length > 3 ? [] : characters;
+  const refs = chosen.slice(0, 3).map(({ entry: e }) => ({
+    id: e.id,
+    text: [
+      e.name,
+      e.fields?.Appearance,
+      e.description,
+      e.fields?.Lighting,
+      e.fields?.Weather,
+    ]
+      .filter(Boolean)
+      .join(", ")
+      .slice(0, 260),
+  }));
+  return { refs, portraitIds };
 }

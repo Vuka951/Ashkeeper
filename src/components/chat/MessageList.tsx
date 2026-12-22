@@ -188,6 +188,15 @@ export default function MessageList({
       return group;
     });
   }, [messages]);
+  // Count results, not the hidden continuation turns between them.
+  // Keep the first picture of a mixed scene ready on small screens.
+  let eagerFrom = messages.length;
+  for (
+    let count = 0;
+    eagerFrom > Math.max(0, messages.length - 10) && count < 3;
+  ) {
+    if (messages[--eagerFrom].media) count++;
+  }
   const rows = messages.map((m, i) =>
     m.role === "user" &&
     m.continuation &&
@@ -354,7 +363,7 @@ export default function MessageList({
               act={playAction}
               regenerate={busy ? undefined : regenerate}
               reuse={reuse}
-              eager={i >= messages.length - 3}
+              eager={i >= eagerFrom}
               chat={chatId}
               message={m}
               temporary={temporary}

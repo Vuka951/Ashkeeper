@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; media-src 'self' file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Ashkeeper • Adventure</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font: 16px/1.55 system-ui;
+        background: #19191e;
+        color: #f7f1e7;
+      }
+      body {
+        max-width: 48rem;
+        margin: auto;
+        padding: 1.5rem;
+        overflow-wrap: anywhere;
+      }
+      h1,
+      h2 {
+        font-family: Georgia, serif;
+        line-height: 1.2;
+      }
+      h1 {
+        font-size: clamp(2rem, 7vw, 3rem);
+        margin: 0.6em 0;
+      }
+      p {
+        white-space: pre-wrap;
+      }
+      small,
+      summary {
+        color: #ffbf7d;
+      }
+      button,
+      summary {
+        cursor: pointer;
+        min-height: 40px;
+        font: inherit;
+      }
+      button {
+        color: #ffcb90;
+        background: #322d32;
+        border: 1px solid #55484b;
+        border-radius: 8px;
+        padding: 0.4rem 0.8rem;
+        margin: 0 0.45rem 0.45rem 0;
+      }
+      button:hover,
+      button:focus-visible {
+        color: #1b1819;
+        background: #ffbf7d;
+      }
+      summary {
+        padding-top: 0.6rem;
+      }
+      details {
+        border-top: 1px solid #413942;
+      }
+      img {
+        display: block;
+        width: 100%;
+        max-height: 62vh;
+        object-fit: contain;
+      }
+      audio {
+        display: block;
+        width: 100%;
+      }
+      figure {
+        position: relative;
+        margin: 0;
+      }
+      figure img {
+        max-height: none;
+      }
+      figure button {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        min-width: 40px;
+      }
+      #event {
+        color: #ffcb90;
+        min-height: 1.6em;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="application/json" id="state">
+      __ADVENTURE__
+    </script>
+    <main id="root"></main>
+    <noscript
+      >Open journal.md to read this adventure without JavaScript.</noscript
+    >
+    <script>
+      "use strict";
+      const original = document.documentElement.cloneNode(true);
+      const data = JSON.parse(document.getElementById("state").textContent);
+      const { slot, world } = data;
+      const root = document.getElementById("root");
+      const find = (id) => world.find((item) => item.id === id);
+      const progress = data.progress ?? { history: [], items: [], tasks: [] };
+      progress.back ??= [];
+      const checkpoint = () => {
+        const page = original.cloneNode(true);
+        page.querySelector("#state").textContent = JSON.stringify({
+          slot,
+          world,
+          progress,
+        })
+          .replaceAll("<", "\\u003c")
+          .replaceAll("&", "\\u0026");
+        const a = document.createElement("a");
+        const url = URL.createObjectURL(
+          new Blob(["<!doctype html>", page.outerHTML], { type: "text/html" }),
+        );
+        a.download = "checkpoint.html";
+        a.href = url;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      };
+      function node(tag, text, parent = root) {
+        const el = document.createElement(tag);
+        if (text != null) el.textContent = text;
+        parent.appendChild(el);
+        return el;
+      }
+      function button(label, run, parent) {
+        const el = node("button", label, parent);
+        el.onclick = run;
+        return el;
+      }
+      function panel(label) {
+        const box = node("details");
+        node("summary", label, box);
+        return box;
+      }
+      let enabled = false,
+        muted = false,
+        playingAt = null,
+        tracks = [],
+        cue = null,
+        reset;
+      function silence() {
+        clearTimeout(reset);
+        for (const track of tracks) track.audio.pause();
+        tracks = [];
+        if (cue) cue.pause();
+        cue = null;
+        playingAt = null;
+      }
+      function startAudio(track) {
+        track.muted = muted;
+        track.play().catch(() => {
+          if (enabled && tracks.some((t) => t.audio === track)) {
+            const status = document.getElementById("event");
+            if (status)
+              status.textContent =
+                "Audio unavailable. Check that the audio folder is beside this page.";
+          }
+        });
+      }
+      function score(place, roll) {
+        if (!enabled) return;
+        if (playingAt !== place.id) {
+          silence();
+          playingAt = place.id;
+          for (const asset of place.assets.filter(
+            (a) => a.role === "Ambience" || a.role === "Music",
+          )) {
+            const audio = new Audio(asset.file);
+            audio.loop = true;
+            audio.volume = 0.34;
+            tracks.push({ audio, role: asset.role });
+            startAudio(audio);
+          }
+        }
+        if (!roll) return;
+        const low = roll <= 0.25,
+          high = roll > 0.75;
+        for (const track of tracks)
+          track.audio.volume =
+            track.role === "Music"
+              ? low
+                ? 0.55
+                : high
+                  ? 0.2
+                  : 0.32
+              : low
+                ? 0.15
+                : high
+                  ? 0.46
+                  : 0.38;
+        const number = Math.min(place.cueCount, low ? 1 : high ? 2 : 3);
+        const chosen = place.assets.find((a) => a.role === "Cue " + number);
+        if (cue) cue.pause();
+        if (chosen) {
+          cue = new Audio(chosen.file);
+          cue.volume = 0.4;
+          startAudio(cue);
+        }
+        clearTimeout(reset);
+        reset = setTimeout(() => {
+          for (const t of tracks) t.audio.volume = 0.34;
+          if (cue) cue.pause();
+        }, 5000);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && enabled) {
+          enabled = false;
+          silence();
+          draw();
+        }
+      });
+      function draw(navigated = false) {
+        const opened = navigated
+          ? []
+          : Array.from(root.querySelectorAll("details"), (d) => d.open);
+        const focused = navigated
+          ? null
+          : document.activeElement?.textContent?.replace(/^[✓○] /, "");
+        root.querySelectorAll("audio").forEach((a) => a.pause());
+        root.replaceChildren();
+        const here = find(slot.place) ?? world[0];
+        if (!here) {
+          node("h1", "Adventure unavailable");
+          return;
+        }
+        node(
+          "small",
+          slot.name + "  /  " + (find(slot.hero)?.name || "Traveller"),
+        );
+        const heading = node("h1", here.name);
+        heading.tabIndex = -1;
+        const event = node("p", progress.history.at(-1)?.message);
+        event.id = "event";
+        event.setAttribute("role", "status");
+        function action(message, target = here.id) {
+          progress.history.push({ from: here.id, message });
+          slot.place = target;
+          draw(target !== here.id);
+        }
+        function travel(item, back = false) {
+          if (item.id === here.id) return;
+          if (!back) progress.back.push(here.id);
+          action("From " + here.name + " to " + item.name, item.id);
+        }
+        function interact(item) {
+          if (item.type === "Item") {
+            if (!progress.items.includes(item.id)) {
+              progress.items.push(item.id);
+              action("Collected " + item.name);
+            }
+          } else if (item.type === "Character") {
+            action(item.name + " · " + (item.dialogue || item.description));
+          } else travel(item);
+        }
+        const art = here.assets.find((a) => a.role === "Artwork");
+        if (art) {
+          const figure = node("figure");
+          const image = node("img", null, figure);
+          image.alt = here.name;
+          image.src = art.file;
+          here.pins.forEach((pin, index) => {
+            const item = find(pin.target);
+            if (item.type === "Item" && progress.items.includes(item.id))
+              return;
+            const mark = button(
+              String(index + 1),
+              () => interact(item),
+              figure,
+            );
+            mark.title = item.name;
+            mark.setAttribute("aria-label", item.name);
+            mark.style.left = pin.x + "%";
+            mark.style.top = pin.y + "%";
+          });
+        }
+        node("p", here.description);
+        if (here.dialogue) node("blockquote", here.dialogue);
+        const destinations = new Set([
+          ...here.links,
+          ...here.pins.map((p) => p.target),
+        ]);
+        for (const id of destinations) {
+          const item = find(id);
+          if (!item || item === here) continue;
+          if (item.type === "Item" && progress.items.includes(id)) continue;
+          const verb =
+            item.type === "Item"
+              ? "Take "
+              : item.type === "Character"
+                ? "Talk to "
+                : "Visit ";
+          button(verb + item.name, () => interact(item));
+        }
+        const previous = find(progress.back.at(-1));
+        if (previous)
+          button("Return to " + previous.name, () => {
+            progress.back.pop();
+            travel(previous, true);
+          });
+        const dice = node("div");
+        for (const sides of [4, 6, 8, 10, 12, 20, 100]) {
+          button(
+            "d" + sides,
+            () => {
+              const value = 1 + Math.floor(Math.random() * sides);
+              score(here, value / sides);
+              action("d" + sides + " · " + value);
+            },
+            dice,
+          );
+        }
+        score(here);
+        if (enabled) {
+          button(muted ? "Unmute" : "Mute", () => {
+            muted = !muted;
+            for (const t of tracks) t.audio.muted = muted;
+            if (cue) cue.muted = muted;
+            draw();
+          });
+          button("Stop soundtrack", () => {
+            enabled = false;
+            silence();
+            draw();
+          });
+        } else if (here.assets.some((a) => a.role !== "Artwork")) {
+          button("Play soundtrack", () => {
+            enabled = true;
+            muted = false;
+            draw();
+          });
+        }
+        const audio = here.assets.filter((a) => a.role !== "Artwork");
+        if (audio.length && !enabled) {
+          const sounds = panel("Scene audio");
+          for (const asset of audio) {
+            node("small", asset.role, sounds);
+            const player = node("audio", null, sounds);
+            player.preload = "none";
+            player.controls = true;
+            player.loop = asset.role === "Music" || asset.role === "Ambience";
+            player.src = asset.file;
+          }
+        }
+        const sheet = panel("Character and inventory");
+        const hero = find(slot.hero);
+        if (hero) node("p", hero.description, sheet);
+        node(
+          "p",
+          [slot.inventory, ...progress.items.map((id) => find(id)?.name)]
+            .filter(Boolean)
+            .join("\n") || "Empty",
+          sheet,
+        );
+        const quests = panel("Quests and rules");
+        slot.quests
+          .split("\n")
+          .filter((q) => q.trim())
+          .forEach((q, i) => {
+            const done = progress.tasks.includes(i);
+            button(
+              (done ? "✓ " : "○ ") + q,
+              () => {
+                progress.tasks = done
+                  ? progress.tasks.filter((k) => k !== i)
+                  : [...progress.tasks, i];
+                action((done ? "Reopened " : "Completed ") + q);
+              },
+              quests,
+            );
+          });
+        node("p", slot.rules, quests);
+        const directory = panel("All entries · " + world.length);
+        world.forEach((item) =>
+          button(item.name, () => travel(item), directory),
+        );
+        const log = panel(
+          "Journal · " + (slot.log.length + progress.history.length),
+        );
+        node("p", slot.recap, log);
+        slot.log.forEach((t) => {
+          node("small", find(t.scene)?.name, log);
+          node("p", t.action + "\n" + t.reply, log);
+        });
+        progress.history.forEach((t) => node("p", t.message, log));
+        button("Save checkpoint", checkpoint);
+        node(
+          "p",
+          "Keep the downloaded checkpoint beside index.html to retain local artwork and sound.",
+        );
+        if (navigated) heading.focus();
+        else {
+          root.querySelectorAll("details").forEach((panel, index) => {
+            panel.open = !!opened[index];
+          });
+          if (focused)
+            Array.from(root.querySelectorAll("button"))
+              .find((el) => el.textContent.replace(/^[✓○] /, "") === focused)
+              ?.focus({ preventScroll: true });
+        }
+      }
+      draw();
+    </script>
+  </body>
+</html>

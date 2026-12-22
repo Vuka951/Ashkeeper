@@ -632,13 +632,14 @@ pub async fn upscale(
     else {
         return Ok(false);
     };
-    export_media(STANDARD.encode(bytes), "png".into(), None).await
+    export_media(STANDARD.encode(bytes), "png".into(), None, None).await
 }
 #[tauri::command]
 pub async fn export_media(
     data: String,
     kind: String,
     launch: Option<bool>,
+    private_gm: Option<bool>,
 ) -> Result<bool, String> {
     if !matches!(
         kind.as_str(),
@@ -660,7 +661,11 @@ pub async fn export_media(
     }
     let bytes = STANDARD.decode(data).map_err(|_| "Invalid file data.")?;
     let Some(file) = rfd::AsyncFileDialog::new()
-        .set_file_name(format!("Ashkeeper.{kind}"))
+        .set_file_name(if kind == "zip" && private_gm == Some(true) {
+            "Ashkeeper-PRIVATE-GM-unencrypted.zip".to_owned()
+        } else {
+            format!("Ashkeeper.{kind}")
+        })
         .add_filter(&kind, &[&kind])
         .save_file()
         .await

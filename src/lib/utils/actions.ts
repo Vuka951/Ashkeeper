@@ -1,6 +1,7 @@
 import { buildingGrounds } from "./buildings";
 import { steps, type Task } from "./plan";
-import { networkFor, type MapRecipe } from "./maps";
+import { networkFor, features, type MapRecipe } from "./maps";
+import { editFixture } from "./mapFixtures";
 import type { Cinder } from "../types/chat";
 export type MediaSearch = {
   kind: "search";
@@ -120,6 +121,22 @@ export function chatAction(text: string): ChatAction | undefined {
   }
 }
 export function mapRequest(q: string): MapRecipe {
+  const [layout, ...changes] = q.split(
+    /(?:[.,;]\s*(?:then\s+)?|\s+(?:and(?: then)?|then)\s+)(?=(?:put|add|place|connect)\b)/i,
+  );
+  if (changes.length && changes.length <= 12) {
+    // Count rooms and junctions in the layout only. A placement may refer to a
+    // room several times. Apply the whole chain or leave it to the designer.
+    let recipe: MapRecipe | null | undefined = basicMap(layout);
+    for (const change of changes) {
+      recipe = editFixture(recipe, change.trim().toLowerCase(), features);
+      if (!recipe) break;
+    }
+    if (recipe) return { ...recipe, lock: true };
+  }
+  return basicMap(q);
+}
+function basicMap(q: string): MapRecipe {
   const network = networkFor(q);
   const wants = (term: string) => {
     let enabled = false;

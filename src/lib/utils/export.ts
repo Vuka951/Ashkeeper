@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-export async function exportFile(kind: string, content: Blob | string) {
+export async function exportFile(
+  kind: string,
+  content: Blob | string,
+  privateGm = false,
+) {
   const blob = typeof content === "string" ? new Blob([content]) : content;
   if (blob.size > 74000000)
     throw Error("Choose a shorter clip or smaller export.");
@@ -9,5 +13,8 @@ export async function exportFile(kind: string, content: Blob | string) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-  return invoke<boolean>("export_media", { kind, data });
+  return invoke<boolean>(
+    "export_media",
+    privateGm ? { kind, data, privateGm } : { kind, data },
+  );
 }

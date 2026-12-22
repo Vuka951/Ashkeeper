@@ -1,3 +1,4 @@
+import { doorAngle, corridorSpan } from "./mapFixtures";
 import { marksFor } from "./mapMarks";
 import { floorNetwork, type MapRecipe } from "./maps";
 
@@ -30,10 +31,11 @@ export function battlemap(
       }
     }
   }
-  const nodes =
+  const network =
     m.network && m.layout === "Connected"
-      ? floorNetwork(m.network, m.floor ?? 0).nodes.filter((n) => !n.secret)
-      : [];
+      ? floorNetwork(m.network, m.floor ?? 0)
+      : undefined;
+  const nodes = network?.nodes.filter((n) => !n.secret) ?? [];
   const pos = (n: { x: number; y: number }) => ({
     x: (n.x * columns) / 100,
     y: (n.y * columns) / 100,
@@ -57,14 +59,20 @@ export function battlemap(
     )
     .map((n) => {
       const position = pos(n),
-        h = columns * 0.03;
+        h =
+          (columns *
+            (network && "label" in n ? corridorSpan(m.width, network) : 6)) /
+          200,
+        angle = network && "label" in n ? doorAngle(network, n) : 0,
+        x = Math.sin(angle) * h,
+        y = Math.cos(angle) * h;
       return {
         position,
         bounds: [
-          { x: position.x, y: position.y - h },
-          { x: position.x, y: position.y + h },
+          { x: position.x + x, y: position.y - y },
+          { x: position.x - x, y: position.y + y },
         ],
-        rotation: 0,
+        rotation: angle,
         closed: true,
         freestanding: true,
       };

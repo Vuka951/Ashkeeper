@@ -139,8 +139,9 @@ export default function PortraitLock({
       )}
       {id && current.data && (
         <p role="status" className="text-muted">
-          {current.data.protectedArea ? "Selection protected. " : ""}Name this
-          character in a project image request with memory on.
+          {current.data.protectedArea ? "Selection protected. " : ""}With
+          project memory on, name up to three pinned characters from left to
+          right.
         </p>
       )}
       {(current.error || pin.error) && (

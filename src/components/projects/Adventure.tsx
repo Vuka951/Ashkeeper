@@ -1,9 +1,9 @@
+import Hearth from "../shared/Hearth";
 import { invoke } from "@tauri-apps/api/core";
 import {
   collectAdventureMedia,
   playerArtwork,
   type ProjectMedia,
-  type LinkedMedia,
 } from "../../lib/utils/adventureMedia";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -11,24 +11,15 @@ import { useRecord } from "../../lib/queries/work";
 import { infer } from "../../lib/queries/intelligence";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
-type Turn = { action: string; reply: string; scene: string };
-type Slot = {
-  name: string;
-  hero: string;
-  place: string;
-  inventory: string;
-  quests: string;
-  rules: string;
-  recap: string;
-  log: Turn[];
-};
-type Place = LinkedMedia & {
-  id: string;
-  name: string;
-  description: string;
-  type: string;
-  links: string[];
-};
+import { diceEvent, useAdventureSound } from "./useAdventureSound";
+import {
+  playerPage,
+  playerSession,
+  playerWorld,
+  gmRecords,
+  type AdventureSlot as Slot,
+  type Place,
+} from "../../lib/utils/portableAdventure";
 function blank(name: string, place: string): Slot {
   return {
     name,
@@ -62,8 +53,16 @@ export default function Adventure({
   const [index, pick] = useState(0),
     [action, type] = useState(""),
     [die, sides] = useState(20);
+  const rollFits =
+    action.trimEnd().length + (" [d" + die + " rolled " + die + "]").length <=
+    600;
   const slot = slots.value[index] ?? slots.value[0];
   const place = entries.find((e) => e.id === slot.place) ?? current;
+  const audio = useAdventureSound(
+    place,
+    library.audio,
+    JSON.stringify([scope, index]),
+  );
   const cast = entries.filter(
     (e) => e.id === slot.hero || place.links.includes(e.id),
   );
@@ -92,13 +91,14 @@ export default function Adventure({
       const journal = slot.log
         .map((t) => t.action + "\n" + t.reply)
         .join("\n\n");
-      if (cmd === "pack" || cmd === "media") {
+      if (["pack", "media", "world", "private"].includes(cmd)) {
+        const full = cmd === "world" || cmd === "private";
         const { zipSync, strToU8 } = await import("fflate");
-        const seen = new Set([
-          slot.hero,
-          place.id,
-          ...slot.log.map((t) => t.scene),
-        ]);
+        const seen = new Set(
+          full
+            ? entries.map((e) => e.id)
+            : [slot.hero, place.id, ...slot.log.map((t) => t.scene)],
+        );
         // Project records may include private notes or unrelated assets.
         const names = entries
           .filter((e) => seen.has(e.id))
@@ -124,7 +124,7 @@ export default function Adventure({
           .filter(Boolean)
           .join("\n\n");
         const media =
-          cmd === "media"
+          cmd !== "pack"
             ? await collectAdventureMedia(entries, seen, library, {
                 image: (id) => invoke<string>("canvas_image", { id }),
                 audio: (id) => invoke<ArrayBuffer>("studio_audio", { id }),
@@ -144,28 +144,59 @@ export default function Adventure({
               ),
             ].join("\n\n")
           : "";
-        const files = {
+        const scenes = playerWorld(entries, seen, media?.links ?? []);
+        const session = playerSession({ ...slot, place: place.id });
+        const files: Record<string, Uint8Array> = {
           ...media?.files,
+          "index.html": strToU8(playerPage(session, scenes)),
+          "README.txt": strToU8(
+            [
+              "Extract this folder and open index.html in your browser. The player runs offline.",
+              "Explore linked scenes, talk to characters, collect items, check quests and roll dice. The local narrator requires Ashkeeper.",
+              "Save checkpoints beside index.html and reopen them to continue. Keep the art and audio folders in place.",
+              "The journal can include spoilers and private information. Review before sharing.",
+              cmd === "private"
+                ? "Private archive. Keep PRIVATE-GM.json confidential."
+                : "",
+            ].join("\n\n"),
+          ),
           "journal.md": strToU8(text + (mediaIndex ? "\n\n" + mediaIndex : "")),
           "session.json": strToU8(
             JSON.stringify(
-              { version: media ? 2 : 1, slot, names, media: media?.links },
+              { version: 3, slot: session, names, scenes, media: media?.links },
               null,
               2,
             ),
           ),
         };
+        if (cmd === "private")
+          files["PRIVATE-GM.json"] = strToU8(
+            JSON.stringify(gmRecords(entries), null, 2),
+          );
+        if (
+          Object.values(files).reduce((sum, f) => sum + f.byteLength, 0) >
+          73_000_000
+        )
+          throw Error(
+            "Adventure exceeds 73 MB. Export the session without media.",
+          );
         const saved = await exportFile(
           "zip",
           new Blob([zipSync(files, { level: 0 }).buffer as ArrayBuffer]),
+          cmd === "private",
         );
         const omitted = media?.links.filter((link) => link.omitted).length ?? 0;
+        const label =
+          cmd === "private"
+            ? "Private GM archive saved · unencrypted"
+            : "Adventure saved";
         return saved
           ? omitted
-            ? "Adventure saved · " +
+            ? label +
+              " · " +
               omitted +
               " unavailable media links listed in the journal."
-            : "Adventure saved."
+            : label + "."
           : "";
       }
       if (cmd === "export")
@@ -194,6 +225,7 @@ export default function Adventure({
       );
       if (cmd === "recap") edit({ recap: answer });
       else {
+        audio.react("turn");
         edit({
           log: [...slot.log, { action, reply: answer, scene: place.id }],
           place: place.id,
@@ -203,10 +235,57 @@ export default function Adventure({
     },
   });
   return (
-    <details className="space-y-3">
+    <details
+      className="space-y-3"
+      onToggle={(e) => {
+        if (e.currentTarget === e.target && !e.currentTarget.open) audio.stop();
+      }}
+    >
       <summary className="text-ember cursor-pointer">
         Play a story · {slot.log.length} turns
       </summary>
+      {(audio.available || audio.playing) && (
+        <div className="flex items-center flex-wrap gap-3 text-sm text-ember">
+          {audio.playing ? (
+            <>
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Silence the soundtrack without stopping the scene"
+                aria-pressed={audio.muted}
+                onClick={audio.mute}
+              >
+                {audio.muted ? "Unmute" : "Mute"}
+              </button>
+              <button
+                className={BUTTON + " min-h-control"}
+                title="Stop scene music, ambience and cues"
+                onClick={audio.stop}
+              >
+                Stop soundtrack
+              </button>
+            </>
+          ) : (
+            <button
+              className={BUTTON + " min-h-control"}
+              title="Use this scene’s music and ambience. Rolls and turns trigger cues and change the mix."
+              disabled={!slots.ready}
+              onClick={audio.start}
+            >
+              Play soundtrack
+            </button>
+          )}
+          {audio.playing && !audio.available && (
+            <span className="text-muted">No linked sound in this scene</span>
+          )}
+          {audio.playing &&
+            audio.available &&
+            !place.music &&
+            !place.ambience && (
+              <span className="text-muted">Cues on rolls and turns</span>
+            )}
+        </div>
+      )}
+      {audio.error && <p role="alert">{audio.error}</p>}
       <fieldset disabled={!slots.ready || play.isPending} className="space-y-3">
         <label className="block">
           Save slot
@@ -246,6 +325,7 @@ export default function Adventure({
           disabled={slots.value.length < 2}
           onClick={() => {
             if (confirm("Delete this session?")) {
+              audio.stop();
               slots.set(slots.value.filter((_, i) => i !== index));
               pick(0);
               type("");
@@ -297,6 +377,38 @@ export default function Adventure({
           </select>
         </label>
         <p>{place.description}</p>
+        <div className="flex flex-wrap gap-2">
+          {cast
+            .filter(
+              (e) =>
+                e.id !== place.id &&
+                place.links.includes(e.id) &&
+                ["Scene", "Location", "Map"].includes(e.type),
+            )
+            .map((e) => (
+              <button
+                key={e.id}
+                className={BUTTON + " min-h-control text-ember"}
+                title="Travel to this linked place"
+                onClick={() => {
+                  edit({
+                    place: e.id,
+                    log: [
+                      ...slot.log,
+                      {
+                        action: "Travel to " + e.name,
+                        scene: place.id,
+                        reply: e.description,
+                      },
+                    ],
+                  });
+                  move(e.id);
+                }}
+              >
+                Visit {e.name}
+              </button>
+            ))}
+        </div>
         {(["inventory", "quests", "rules"] as const).map((field) => (
           <label key={field} className="block capitalize">
             {field}
@@ -344,23 +456,27 @@ export default function Adventure({
         </label>
         <button
           className={BUTTON}
-          onClick={() =>
-            type(
-              (
-                action +
-                " [d" +
-                die +
-                " rolled " +
-                (1 + Math.floor(Math.random() * die)) +
-                "]"
-              )
-                .trim()
-                .slice(0, 600),
-            )
+          disabled={!rollFits}
+          title={
+            rollFits
+              ? "Append a roll to this action"
+              : "Shorten your action to leave room for a roll"
           }
+          onClick={() => {
+            const roll = 1 + Math.floor(Math.random() * die);
+            audio.react(diceEvent(roll, die));
+            type(
+              (action.trimEnd() + " [d" + die + " rolled " + roll + "]").trim(),
+            );
+          }}
         >
           Roll dice
         </button>
+        {!rollFits && (
+          <p className="text-caption text-muted">
+            Shorten the action to leave room for a roll.
+          </p>
+        )}
         <button
           className={ACTION}
           disabled={!model || !action.trim()}
@@ -380,7 +496,7 @@ export default function Adventure({
         </button>
         <button
           className={BUTTON}
-          title="Save this slot, full journal, rules, inventory and quests as a ZIP"
+          title="Save a playable ZIP with this session, journal, visited scenes and character. Extract it and open index.html."
           onClick={() => play.mutate("pack")}
         >
           Export adventure
@@ -393,8 +509,8 @@ export default function Adventure({
             Adventure with media
           </summary>
           <p className="text-caption text-muted">
-            Includes the hero and visited scenes’ artwork, music and cues. Fog
-            stays covered. Review the journal before sharing.
+            Extract the ZIP and open index.html to play offline. Check the
+            journal before sharing. Fog stays covered.
           </p>
           <button
             className={BUTTON + " text-ember min-h-control"}
@@ -403,6 +519,37 @@ export default function Adventure({
           >
             Save with media
           </button>
+          <details>
+            <summary className="cursor-pointer text-ember">
+              Include unvisited places
+            </summary>
+            <p className="text-caption text-muted">
+              Includes every entry’s description, dialogue, links and media.
+              Unvisited areas can reveal spoilers.
+            </p>
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              title="Include all entries with this session"
+              onClick={() => play.mutate("world")}
+            >
+              Save playable world
+            </button>
+            <details>
+              <summary className="cursor-pointer text-muted">
+                Private GM copy
+              </summary>
+              <p className="text-caption text-muted">
+                Adds presenter notes, details, fields and hidden pin locations
+                in an unencrypted PRIVATE-GM.json. Keep this archive private.
+              </p>
+              <button
+                className={BUTTON + " text-danger min-h-control"}
+                onClick={() => play.mutate("private")}
+              >
+                Include private notes and export
+              </button>
+            </details>
+          </details>
         </details>
         {typeof play.data === "string" && play.data && (
           <p role="status">{play.data}</p>
@@ -410,7 +557,18 @@ export default function Adventure({
         {!model && <p>Install a local chat model to narrate turns.</p>}
         <p>{slot.recap}</p>
       </fieldset>
-      {play.isPending && <p role="status">Preparing session…</p>}
+      {play.isPending && (
+        <div role="status" className="flex items-center gap-2 text-sm">
+          <Hearth compact activity="write" />
+          {play.variables === "turn"
+            ? "Writing turn…"
+            : play.variables === "recap"
+              ? "Writing recap…"
+              : play.variables === "export"
+                ? "Saving journal…"
+                : "Packing adventure…"}
+        </div>
+      )}
       {(play.error || slots.error) && (
         <p role="alert">{String(play.error || slots.error)}</p>
       )}

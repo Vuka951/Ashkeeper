@@ -14,7 +14,11 @@ export type Task = {
     start: import("./world").Calendar;
     changes: import("./world").CampaignChange[];
   };
-  grounding?: { scope: string; refs: { id: string; text: string }[] };
+  grounding?: {
+    scope: string;
+    portraitIds?: string[];
+    refs: { id: string; text: string }[];
+  };
   expert?: string;
   design?: boolean;
   imageId?: string;

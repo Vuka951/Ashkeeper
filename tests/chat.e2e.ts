@@ -5809,3 +5809,55 @@ for (const width of [580, 1440])
       ).toBe(2);
     },
   );
+
+for (const width of [580, 1440])
+  test("Portable adventure checkpoint at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    const html = await page.evaluate(async () => {
+      const path = "/src/lib/utils/portableAdventure.ts";
+      const { playerPage, playerWorld } = await import(path);
+      const entries = ["Lake", "Hill", "Cave"].map((name, i) => ({
+        name,
+        id: name,
+        type: "Scene",
+        description: "Visit the " + name,
+        links: [["Hill"], ["Cave"], []][i],
+      }));
+      return playerPage(
+        {
+          name: "Camp",
+          place: "Lake",
+          hero: "",
+          inventory: "Boots",
+          quests: "Find a lantern",
+          rules: "Take turns",
+          recap: "Back at camp",
+          log: [],
+        },
+        playerWorld(entries, new Set(entries.map((e) => e.id)), []),
+      );
+    });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.route("**/player.html", (route) =>
+      route.fulfill({ contentType: "text/html", body: html }),
+    );
+    await page.goto("/player.html");
+    await button("Visit Hill").click();
+    await button("Visit Cave").click();
+    await page.screenshot({ path: info.outputPath("player.png") });
+    const pending = page.waitForEvent("download");
+    await button("Save checkpoint").click();
+    const saved = await pending;
+    expect(saved.suggestedFilename()).toBe("checkpoint.html");
+    await page.route("**/checkpoint.html", async (route) =>
+      route.fulfill({ contentType: "text/html", path: await saved.path() }),
+    );
+    await page.goto("/checkpoint.html");
+    await button("Return to Hill").click();
+    await button("Return to Lake").click();
+    await expect(button("Visit Hill")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Return to/ })).toHaveCount(
+      0,
+    );
+  });
