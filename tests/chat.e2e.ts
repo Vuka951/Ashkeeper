@@ -5,6 +5,8 @@ import type { Chat } from "../src/lib/types/chat";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
+    if (!sessionStorage.getItem("test-fireside"))
+      localStorage.setItem("chat.view", "classic");
     if (!sessionStorage.getItem("useDefaults")) {
       localStorage.setItem("creation.mode", "Manual");
       if (!localStorage.getItem("compact.navigation"))
@@ -5938,4 +5940,44 @@ for (const width of [580, 1440])
     await expect(page.getByRole("button", { name: /^Return to/ })).toHaveCount(
       0,
     );
+  });
+
+for (const width of [580, 1440])
+  test("Fireside conversation at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      sessionStorage.setItem("test-fireside", "1");
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("chat.view");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("art", '["dreamshaper"]');
+      localStorage.setItem("waitRender", "yes");
+    });
+    await page.reload();
+    const keeper = page.locator(".camp-keeper");
+    await expect(keeper).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath("camp.png") });
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Hi, how is your evening?");
+    await input.press("Enter");
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("[data-inline]:empty")).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("reply.png") });
+    await page.getByLabel("Classic chat").click();
+    await expect(keeper).toHaveCount(0);
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await page.getByLabel("Fireside view").click();
+    await input.fill("Top down house");
+    await input.press("Enter");
+    await expect(page.getByText("Creating image…")).toBeVisible();
+    await expect(keeper).toHaveAttribute("data-activity", "draw");
+    await page.screenshot({ path: info.outputPath("draw.png") });
+    await page.getByRole("button", { name: "Stop generation" }).click();
+    await expect(keeper).toHaveAttribute("data-activity", "rest");
   });

@@ -1,4 +1,7 @@
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
+import Camp from "./components/shared/Camp";
+import type { Activity } from "./components/shared/Hearth";
+import { Flame, MessagesSquare } from "lucide-react";
 import Hearth from "./components/shared/Hearth";
 import WorkspaceDock from "./components/chat/WorkspaceDock";
 import QueueControls from "./components/chat/QueueControls";
@@ -164,7 +167,15 @@ export default function App() {
     localStorage.getItem("restore.notice"),
   );
   const [deleting, setDeleting] = useState<ChatSummary>();
-  const [open, setOpen] = useState(() => window.innerWidth >= 768);
+  const [camp, setCamp] = useState(
+    () => localStorage.getItem("chat.view") !== "classic",
+  );
+  const [open, setOpen] = useState(() => !camp && window.innerWidth >= 768);
+  function changeView() {
+    localStorage.setItem("chat.view", camp ? "classic" : "fireside");
+    setCamp(!camp);
+    if (!camp) setOpen(false);
+  }
   const [override, overrideModel] = useState<string>();
   useEffect(() => {
     overrideModel(undefined);
@@ -247,6 +258,27 @@ export default function App() {
       "offline",
     ].includes(panel ?? "");
   const [rendering, setRendering] = useState(false);
+  const [craft, work] = useState<Activity>("think");
+  const sceneActive = !!(chat.active || inline || clarification || visual);
+  const activity: Activity = voice.dictate.isPending
+    ? voice.phase === "transcribing"
+      ? "think"
+      : "listen"
+    : voice.speak.isPending
+      ? "speak"
+      : routing
+        ? "think"
+        : rendering
+          ? craft
+          : chat.send.isPending
+            ? chat.active?.messages.at(-1)?.content
+              ? "write"
+              : "think"
+            : canvas.generate.isPending
+              ? "draw"
+              : studio.render.isPending
+                ? "music"
+                : "rest";
   const [sideBusy, setSideBusy] = useState(false);
   const [insertion, setInsertion] = useState<number>();
   const [follow, setFollow] = useState("");
@@ -1176,6 +1208,7 @@ export default function App() {
         <CreativePlan
           sideBusy={sideBusy || !!chat.unsaved}
           rendering={setRendering}
+          pose={work}
           setup={(target) => {
             close();
             setPanel(target);
@@ -1411,7 +1444,12 @@ export default function App() {
               }}
             />
           )}
-          <main className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+          <main
+            data-view={camp ? "fireside" : "classic"}
+            data-engaged={sceneActive}
+            className={home ? "hidden" : "flex min-w-0 flex-1 flex-col"}
+          >
+            {camp && !home && <Camp activity={activity} />}
             {focus ? (
               <button
                 className={BUTTON + " self-end m-2 text-muted"}
@@ -1465,6 +1503,14 @@ export default function App() {
                   </button>
                 )}
                 <div className="ml-auto flex items-center">
+                  <button
+                    className={ICON}
+                    aria-label={camp ? "Classic chat" : "Fireside view"}
+                    title={camp ? "Classic chat" : "Fireside view"}
+                    onClick={changeView}
+                  >
+                    {camp ? <MessagesSquare size={18} /> : <Flame size={18} />}
+                  </button>
                   <button
                     className={ICON}
                     title="Explore"
@@ -1748,6 +1794,7 @@ export default function App() {
               </Suspense>
             )}
             <div
+              data-composer-area=""
               hidden={inline && !composingDuring}
               className={
                 inline
@@ -1770,19 +1817,26 @@ export default function App() {
               >
                 {!composingDuring && (
                   <>
-                    {!chat.active && !clarification && !visual && (
-                      <Welcome
-                        activity={
-                          routing
-                            ? "think"
-                            : voice.dictate.isPending
-                              ? "listen"
-                              : voice.speak.isPending
-                                ? "speak"
-                                : "rest"
-                        }
-                      />
-                    )}
+                    {!chat.active &&
+                      !clarification &&
+                      !visual &&
+                      (camp ? (
+                        <h1 className="camp-greeting font-display">
+                          What’s on your mind?
+                        </h1>
+                      ) : (
+                        <Welcome
+                          activity={
+                            routing
+                              ? "think"
+                              : voice.dictate.isPending
+                                ? "listen"
+                                : voice.speak.isPending
+                                  ? "speak"
+                                  : "rest"
+                          }
+                        />
+                      ))}
                     {chat.unsaved && (
                       <div role="alert" className="mb-3 text-sm text-danger">
                         {chat.saveError ||
@@ -1971,6 +2025,7 @@ export default function App() {
                       !routing &&
                       (voice.dictate.isPending || voice.speak.isPending) && (
                         <div
+                          data-speaking=""
                           role="status"
                           className="flex items-center gap-2 text-caption text-muted"
                         >
@@ -1995,6 +2050,7 @@ export default function App() {
                       )}
                     {routing && (
                       <p
+                        data-routing=""
                         role="status"
                         className="flex items-center gap-2 text-caption text-muted"
                       >
@@ -2003,7 +2059,7 @@ export default function App() {
                             <Hearth compact activity="think" />
                           </span>
                         )}
-                        Choosing tools locally…
+                        Thinking…
                       </p>
                     )}
                     {!offline &&

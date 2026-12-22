@@ -1,0 +1,316 @@
+main[data-view="fireside"] {
+  container: camp / size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #181328;
+  --glass: color-mix(in srgb, var(--color-raised) 95%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-ember) 23%, var(--color-line));
+}
+.camp-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+}
+.camp-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    #0d0a2445,
+    transparent 20%,
+    transparent 62%,
+    #110e1cd9
+  );
+  z-index: -1;
+}
+.camp-actor {
+  position: absolute;
+  --size: min(41cqh, 54cqw);
+  width: var(--size);
+  top: calc(44% - var(--size) * 0.57);
+  left: calc(50% - var(--size) * 0.5);
+}
+.camp-keeper {
+  position: relative;
+}
+.camp-seat {
+  position: absolute;
+  inset: 82% -18% -3%;
+  border-radius: 100%;
+  background: radial-gradient(
+    ellipse,
+    #170f24 28%,
+    #130e22af 48%,
+    transparent 71%
+  );
+}
+.camp-fire {
+  position: absolute;
+  width: 118%;
+  left: -9%;
+  top: 72%;
+  overflow: visible;
+}
+.camp-tongue {
+  transform-origin: 240px 199px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .camp-tongue {
+    animation: camp-burn 1.24s ease-in-out infinite alternate;
+  }
+  :root:not([data-motion="Reduced"]) .camp-tongue.inner {
+    animation-duration: 0.81s;
+    animation-direction: alternate-reverse;
+  }
+  :root:not([data-motion="Reduced"]) .camp-spark {
+    animation: camp-float linear infinite;
+  }
+  :root:not([data-motion="Reduced"]) .camp-light {
+    animation: camp-warmth 1.76s ease-in-out infinite alternate;
+  }
+}
+@keyframes camp-float {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate(6px, -58px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-9px, -94px);
+  }
+}
+@keyframes camp-warmth {
+  from {
+    opacity: 0.57;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes camp-burn {
+  0% {
+    transform: scale(0.94, 0.91) skewX(4deg);
+  }
+  47% {
+    transform: scale(1.05, 1.06) skewX(-5deg);
+  }
+  100% {
+    transform: scale(0.91, 1) skewX(2deg);
+  }
+}
+.camp-greeting {
+  position: absolute;
+  top: 11cqh;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass);
+  color: var(--color-ink);
+  padding: 0.65rem 1.3rem;
+  white-space: nowrap;
+  line-height: 1.3;
+  font-size: clamp(1.1rem, 2.6cqh, 1.55rem);
+  border-radius: 1.4rem;
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 6px 26px #10081c33;
+}
+.camp-greeting:after {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 12px;
+  left: 46%;
+  top: 100%;
+  background: var(--color-raised);
+  clip-path: polygon(0 0, 100% 0, 10% 100%);
+}
+main[data-view="fireside"] {
+  > header {
+    justify-content: space-between;
+    padding-inline: 1.1rem;
+    background: linear-gradient(#15102888, transparent);
+  }
+  > header button {
+    color: #f9eee2;
+    background: #181325ba;
+    border-radius: 1.25rem;
+  }
+  > header button:hover {
+    background: #43354d;
+  }
+  > header > div:last-child {
+    gap: 0.22rem;
+  }
+  [data-composer-area] {
+    background: none;
+    flex: none;
+    min-height: 0;
+    max-height: 54%;
+    padding-block: 0.65rem 1.25rem;
+    margin-top: auto;
+  }
+  [data-composer-area] > div {
+    margin-block: 0;
+    max-width: 49rem;
+  }
+  [data-composer-area] form {
+    background: var(--glass);
+    border-color: var(--glass-edge);
+    box-shadow: 0 8px 26px #09041255;
+  }
+  [data-composer-area] form:focus-within {
+    border-color: var(--color-ember);
+  }
+  [data-composer-area] form + div button {
+    background: var(--glass);
+    border-color: var(--color-edge);
+  }
+  [data-composer-area] form + div button:hover {
+    background: var(--color-hover);
+  }
+  [data-composer-area]
+    > div
+    > :is(p, button, details, section, div:not(:last-child)) {
+    background: var(--glass);
+    border-radius: 0.8rem;
+    padding-inline: 0.6rem;
+  }
+  [data-routing],
+  [data-speaking] {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  &[data-engaged="true"] .camp-actor {
+    --size: min(41cqh, 30cqw);
+    left: calc(18% - var(--size) * 0.5);
+    top: calc(48% - var(--size) * 0.5);
+  }
+  [data-transcript] {
+    margin-left: 34%;
+    padding-inline: 1.2rem;
+    scroll-padding-block: 1rem;
+  }
+  [data-transcript] > div {
+    padding-block: 1.1rem;
+  }
+  [data-speaker="keeper"],
+  [data-inline] {
+    position: relative;
+    min-width: 0;
+    width: fit-content;
+    max-width: 100%;
+    background: var(--glass);
+    box-shadow: 0 4px 20px #0e081d36;
+    border: 1px solid var(--glass-edge);
+    padding: 1rem 1.15rem;
+    border-radius: 0.35rem 1.45rem 1.45rem 1.45rem;
+  }
+  [data-speaker="keeper"]::before {
+    content: "";
+    position: absolute;
+    left: -0.58rem;
+    top: 1.2rem;
+    width: 0.6rem;
+    height: 1rem;
+    background: var(--color-raised);
+    clip-path: polygon(100% 0, 100% 100%, 0 28%);
+  }
+  [data-rich="true"],
+  [data-inline] {
+    width: 100%;
+  }
+  [data-speaker="keeper"] > div:first-child {
+    margin-bottom: 0.35rem;
+    color: var(--color-ember);
+    font-size: 0.875rem;
+  }
+  [data-speaker="keeper"] .avatar-scene:not([role="status"] *) {
+    display: none;
+  }
+  [data-speaker="you"] > div:last-child {
+    background: color-mix(in srgb, var(--color-raised) 80%, var(--color-lilac));
+    border: 1px solid #e8c6ff3b;
+    border-radius: 1.35rem 1.35rem 0.35rem 1.35rem;
+    max-width: calc(100% - 5.25rem);
+  }
+  [data-speaker="you"] > button {
+    background: var(--glass);
+    opacity: 1;
+  }
+  [data-inline] .avatar-scene,
+  .creation-stage .work-scene {
+    display: none;
+  }
+  .creation-stage {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: none;
+    min-height: 3rem;
+    padding: 0.7rem;
+    aspect-ratio: auto;
+  }
+}
+@container camp (height < 720px) {
+  .camp-actor {
+    --size: min(35cqh, 42cqw);
+    top: calc(42% - var(--size) * 0.58);
+  }
+  .camp-greeting {
+    top: 12cqh;
+    font-size: 1rem;
+    padding: 0.42rem 0.9rem;
+  }
+  main[data-view="fireside"] [data-composer-area] {
+    padding-block: 0.3rem 0.6rem;
+  }
+  main[data-view="fireside"] [data-composer-area] form + div {
+    margin-top: 0.45rem;
+  }
+}
+@container camp (width < 820px) {
+  main[data-view="fireside"] [data-transcript] {
+    margin-left: 26%;
+    padding-inline: 0.5rem;
+  }
+  main[data-view="fireside"][data-engaged="true"] .camp-actor {
+    --size: 25cqw;
+    left: 1%;
+  }
+  main[data-view="fireside"] [data-speaker="keeper"],
+  main[data-view="fireside"] [data-inline] {
+    padding: 0.75rem;
+  }
+  main[data-view="fireside"] > header {
+    padding-inline: 0.45rem;
+  }
+}
+@container camp (width < 550px) {
+  main[data-view="fireside"] [data-transcript] {
+    margin-left: 0;
+  }
+  main[data-view="fireside"][data-engaged="true"] .camp-actor {
+    display: none;
+  }
+  main[data-view="fireside"] [data-composer-area] {
+    padding-inline: 0.5rem;
+  }
+  main[data-view="fireside"] > header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 3.5rem;
+  }
+}

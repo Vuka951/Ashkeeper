@@ -1,0 +1,174 @@
+.camp-keeper {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.camp-keeper .ck-blink,
+.camp-keeper .ck-mouth {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ck-bell {
+  transform-origin: 286px 61px;
+}
+.ck-breathe {
+  transform-origin: 180px 212px;
+}
+.ck-brush {
+  transform-origin: 116px 259px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .camp-keeper {
+    .ck-breathe {
+      animation: ck-nod 4.3s ease-in-out infinite alternate;
+    }
+    .ck-wave {
+      animation: ck-wave 1.4s ease-in-out infinite alternate;
+    }
+    .ck-reflection {
+      animation: ck-fire 1.8s ease-in-out infinite alternate;
+    }
+    .ck-blink {
+      animation: ck-blink 5s infinite;
+    }
+    .ck-mouth {
+      animation: ck-talk 0.38s ease-in-out infinite alternate;
+    }
+    .ck-steam {
+      animation: ck-rise 3.2s ease-out infinite;
+    }
+    .ck-note {
+      animation: ck-rise 1.89s ease-out infinite;
+    }
+    .ck-bell {
+      animation: ck-ring 2.2s ease-in-out infinite alternate;
+    }
+    .ck-ponder {
+      animation: ck-lift 3s ease-in-out infinite alternate;
+    }
+    .ck-brush {
+      animation: ck-scribble 2.7s ease-in-out infinite;
+    }
+    .ck-ink {
+      stroke-dasharray: 100;
+      animation: ck-ink 5.4s ease-in-out infinite;
+    }
+    .ck-strum {
+      animation: ck-strum 0.56s ease-in-out infinite alternate;
+    }
+    .ck-thought {
+      animation: ck-dot 1.4s ease-in-out infinite;
+    }
+  }
+}
+@keyframes ck-nod {
+  from {
+    transform: rotate(-1deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(1deg);
+  }
+}
+@keyframes ck-blink {
+  0%,
+  62%,
+  67%,
+  100% {
+    transform: scaleY(1);
+  }
+  65% {
+    transform: scaleY(0.06);
+  }
+}
+@keyframes ck-talk {
+  from {
+    transform: scaleY(0.18);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes ck-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  30% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -25px);
+  }
+}
+@keyframes ck-ring {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+@keyframes ck-lift {
+  to {
+    transform: translateY(-15px);
+  }
+}
+@keyframes ck-scribble {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  25% {
+    transform: rotate(-23deg) translateX(13px);
+  }
+  45% {
+    transform: rotate(-4deg) translateX(4px);
+  }
+  70% {
+    transform: rotate(-12deg) translateX(20px);
+  }
+}
+@keyframes ck-ink {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  85%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ck-strum {
+  from {
+    transform: translate(-6px, -9px);
+  }
+  to {
+    transform: translate(5px, 10px);
+  }
+}
+@keyframes ck-dot {
+  50% {
+    transform: translateY(-6px);
+    opacity: 0.4;
+  }
+}
+
+@keyframes ck-wave {
+  from {
+    opacity: 0.34;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ck-fire {
+  0%,
+  74% {
+    opacity: 0.34;
+  }
+  25%,
+  100% {
+    opacity: 0.53;
+  }
+}

@@ -8,7 +8,7 @@ import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
 import Reader from "../library/Reader";
 import { location, type Passage } from "../../lib/queries/library";
-import { memo, useEffect, useMemo } from "react";
+import { Children, memo, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import type { Voice } from "../../lib/queries/useVoice";
@@ -162,6 +162,7 @@ export default function MessageList({
   const [citation, read] = useState<Passage>();
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
+  const hasPending = Children.toArray(children).length > 0;
   const nearBottom = useRef(true);
   const simple = localStorage.getItem("creation.mode") !== "Manual";
   const [more, expand] = useState<number>();
@@ -174,7 +175,7 @@ export default function MessageList({
     if (pending && insertion === undefined)
       pending.scrollIntoView({ block: "nearest" });
     else if (nearBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages, !!children, insertion]);
+  }, [messages, hasPending, insertion]);
   useLayoutEffect(() => {
     if (jump)
       region.current
@@ -240,6 +241,7 @@ export default function MessageList({
       <div
         data-message={i}
         key={i}
+        data-speaker="you"
         className="group flex items-center justify-end gap-1"
       >
         {!temporary &&
@@ -321,7 +323,19 @@ export default function MessageList({
         </div>
       </div>
     ) : (
-      <article key={i} data-message={i}>
+      <article
+        key={i}
+        data-message={i}
+        data-speaker="keeper"
+        data-rich={
+          !!(
+            m.media ||
+            m.map ||
+            m.content.length > 650 ||
+            m.content.includes("```")
+          )
+        }
+      >
         <div className="mb-2 flex items-center gap-2">
           <div className="avatar-scene grid place-items-center shrink-0">
             {streaming && i === messages.length - 1 ? (
@@ -679,7 +693,7 @@ export default function MessageList({
       </article>
     ),
   );
-  if (children)
+  if (hasPending)
     rows.splice(
       insertion ?? rows.length,
       0,
@@ -689,6 +703,7 @@ export default function MessageList({
     );
   return (
     <div
+      data-transcript=""
       ref={region}
       className="min-h-0 flex-1 overflow-y-auto px-6"
       onScroll={(e) => {

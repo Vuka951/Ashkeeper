@@ -264,6 +264,9 @@
 .hearth .brush {
   transform-origin: 10% 70%;
 }
+main[data-view="fireside"] [data-composer-area] form textarea:not(.form-field) {
+  min-height: 2.55rem;
+}
 .fireside {
   background: radial-gradient(
     ellipse at 50% 49%,

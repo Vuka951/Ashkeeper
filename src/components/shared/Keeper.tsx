@@ -1,0 +1,611 @@
+import { memo, useId } from "react";
+import type { Activity } from "./Hearth";
+import "./keeper.css";
+
+const glint = "M0 -10 Q1 -1 8 0 Q1 1 0 10 Q-1 1 -8 0 Q-1 -1 0 -10";
+const opening =
+  "M89 164C102 129 143 84 179 82S256 124 271 164C273 179 245 213 180 214S88 179 89 164Z";
+const robe =
+  "M180 169C50 178 98 275 21 312Q35 338 118 331L180 343L247 331Q310 341 339 310C273 305 313 190 180 169";
+const gradients = {
+  wool: ["#9c75ca", "#643e8a", "#462554", "#9d4c50"],
+  edge: ["#f3d9ff", "#be8cb4", "#f69b64", "#ffe68e"],
+  leather: ["#994858", "#532739", "#30172c", "#7e3431"],
+  copper: ["#ffdb72", "#ff9345", "#ab4133", "#582136"],
+  arm: ["#69427b", "#301939", "#532645", "#a9493b"],
+  hem: ["#d86442", "#742e44", "#e36d42"],
+  gold: ["#fff5ba", "#ffcb58", "#ed6f2e"],
+};
+export default memo(function Keeper({ activity }: { activity: Activity }) {
+  const base = useId().replace(/:/g, "");
+  const fill = (
+    k: keyof typeof gradients | "shadow" | "cheek" | "light" | "eye" | "face",
+  ) => "url(#" + base + k + ")";
+  const writing =
+    activity === "draw" || activity === "write" || activity === "map";
+  const think = activity === "think",
+    listen = activity === "listen";
+  const music = activity === "music";
+  const tilt = think ? -6 : listen ? 6 : writing ? 3 : 0;
+  const gaze = think ? "8 -8" : writing ? "-1 10" : "0 0";
+  return (
+    <svg
+      viewBox="0 0 360 360"
+      className="camp-keeper"
+      data-activity={activity}
+      aria-hidden="true"
+      focusable="false"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <defs>
+        {Object.entries(gradients).map(([k, colors]) => (
+          <linearGradient
+            key={k}
+            id={base + k}
+            x1="0"
+            x2={k === "wool" ? ".2" : "0"}
+            y1="0"
+            y2="1"
+          >
+            {colors.map((c, i) => (
+              <stop key={i} offset={i / (colors.length - 1)} stopColor={c} />
+            ))}
+          </linearGradient>
+        ))}
+        <radialGradient id={base + "shadow"}>
+          <stop stopColor="#0d0716" stopOpacity=".95" />
+          <stop offset="1" stopColor="#10091e" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={base + "face"} cx=".5" cy="1.03" r=".72">
+          <stop stopColor="#c45738" />
+          <stop offset=".26" stopColor="#672636" />
+          <stop offset=".66" stopColor="#24102c" />
+          <stop offset="1" stopColor="#120d22" />
+        </radialGradient>
+        <radialGradient id={base + "light"}>
+          <stop stopColor="#ff8f2f" stopOpacity=".88" />
+          <stop offset="1" stopColor="#ff631a" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={base + "cheek"}>
+          <stop stopColor="#ff7059" stopOpacity=".65" />
+          <stop offset="1" stopColor="#f3464c" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={base + "eye"} cx=".47" cy=".35" r=".8">
+          <stop stopColor="#fffef0" />
+          <stop offset=".58" stopColor="#fff0a5" />
+          <stop offset="1" stopColor="#ffaa43" />
+        </radialGradient>
+      </defs>
+      {[105, 255].map((x) => (
+        <ellipse
+          key={x}
+          cx={x}
+          cy="344"
+          rx="66"
+          ry="16"
+          fill={fill("shadow")}
+        />
+      ))}
+      {/* The cape pools behind the two forward facing boots. */}
+      <path d={robe} fill={fill("arm")} stroke="#201328" strokeWidth="5" />
+      <path
+        d="M75 253Q54 319 24 312Q81 337 126 316L117 266M283 240Q293 308 337 311Q288 329 254 310Z"
+        fill="#795186"
+      />
+      <path
+        d="M30 313Q52 337 114 319M329 314Q301 330 242 320"
+        stroke={fill("gold")}
+        strokeWidth="2"
+        fill="none"
+      />
+      <path
+        d="M104 226L180 214L256 226L267 307Q240 337 179 334T94 312Z"
+        fill={fill("wool")}
+      />
+      <path fill={fill("light")} opacity=".46" d="M100 229H260V343H100Z" />
+      <path
+        d="M176 246L149 330Q171 332 177 325L183 268L191 322Q207 332 225 327L209 249Z"
+        fill="#421a39"
+        opacity=".68"
+      />
+      <path
+        d="M119 312Q180 329 241 312"
+        fill="none"
+        stroke="#fd9f64"
+        strokeWidth="2"
+        strokeDasharray="4 5"
+      />
+      <path
+        d="M118 318Q180 338 241 318"
+        fill="none"
+        stroke={fill("gold")}
+        strokeWidth="3"
+      />
+      {[-1, 1].map((side) => (
+        <g key={side} transform={"translate(180) scale(" + side + " 1)"}>
+          <path
+            d="M34 306Q61 248 96 266Q129 289 84 323L50 328Z"
+            fill={fill("arm")}
+            stroke="#361932"
+            strokeWidth="4"
+          />
+          <g transform="translate(78 312) rotate(25)">
+            <path
+              d="M-25 -14Q-39 -2 -32 20Q-11 40 14 29C34 17 26 -18 13 -27Z"
+              fill={fill("leather")}
+              stroke="#24132a"
+              strokeWidth="4"
+            />
+            <path
+              d="M-32 -19Q-2 -37 18 -12L21 -23Q3 -46 -32 -30Z"
+              fill={fill("copper")}
+              stroke="#50203a"
+              strokeWidth="3"
+            />
+            <ellipse
+              rx="25"
+              ry="31"
+              cx="4"
+              cy="4"
+              fill="#30152e"
+              stroke="#ad5445"
+              strokeWidth="4"
+            />
+            <path
+              d="M-12 -7Q4 -19 20 -7M-10 4Q4 -6 19 4M-7 16Q5 10 16 15"
+              stroke="#773743"
+              strokeWidth="4"
+              fill="none"
+            />
+            <path
+              d="M-27 4Q-32 19 -12 30"
+              stroke="#ff9e4c"
+              strokeWidth="3"
+              fill="none"
+            />
+          </g>
+        </g>
+      ))}
+      <path
+        d="M217 214Q150 225 100 302L111 300L122 313Q144 259 228 237Z"
+        fill={fill("hem")}
+        stroke="#7e253d"
+        strokeWidth="3"
+      />
+      <path
+        d="M92 186Q180 204 268 186L244 225Q164 259 110 223Z"
+        fill={fill("hem")}
+        stroke="#ff9a4c"
+        strokeWidth="3"
+      />
+      <path d="M111 214Q174 239 241 217Q181 250 111 214" fill="#f5894c" />
+      <g transform={"rotate(" + tilt + " 180 204)"}>
+        <g className="ck-breathe">
+          <path
+            fill={fill("wool")}
+            stroke={fill("edge")}
+            strokeWidth="3"
+            d="M68 178C47 136 89 103 110 67C137 24 131 5 187 13C228 18 287 38 290 62Q293 72 273 68L237 64C267 102 306 132 292 175C277 204 234 224 180 222C126 221 82 206 68 178Z"
+          />
+          <path
+            d="M164 39Q211 29 241 57L275 65L237 65L251 83Q209 41 164 39Z"
+            fill="#3c215b"
+          />
+          <path
+            d="M76 128Q136 73 148 29Q159 52 115 93Z"
+            fill="#cfaff4"
+            opacity=".34"
+          />
+          <path
+            d="M257 92Q244 91 214 61Q231 88 261 107L284 126Z"
+            fill="#48235f"
+          />
+          <path
+            d="M67 155Q117 66 180 66Q240 66 291 153Q254 101 223 97L107 149L75 174Z"
+            fill="#562b64"
+          />
+          <path d="M76 144Q132 63 182 68Q134 70 76 144" fill="#db91d6" />
+          <path
+            d="M75 170C87 116 147 67 179 69S262 101 285 166"
+            stroke="#ffb778"
+            opacity=".72"
+            strokeWidth="2.2"
+            strokeDasharray="2 7"
+            fill="none"
+          />
+          <path
+            d="M125 71Q152 27 151 22Q153 13 206 20Q155 17 153 27Q138 62 125 71"
+            fill="#e1aef0"
+            opacity=".58"
+          />
+          <path
+            d={glint}
+            transform="translate(145 59) scale(1.05)"
+            fill="#ffdb8d"
+          />
+          <path
+            d={glint}
+            transform="translate(130 73) scale(.5)"
+            fill="#ffe89b"
+          />
+          <circle cx="158" cy="48" r="2.5" fill="#f3c898" />
+          <path d={opening} fill="none" stroke="#3b1a3b" strokeWidth="16" />
+          <path
+            d={opening}
+            fill={fill("face")}
+            stroke={fill("edge")}
+            strokeWidth="7"
+          />
+          <path
+            d="M96 148Q105 124 148 97Q119 123 106 151L96 173L93 161Z"
+            fill="#10091e"
+            opacity=".65"
+          />
+          <path
+            d="M103 182Q130 207 181 208T256 182Q238 209 180 211T103 182"
+            fill="#ff9e59"
+            opacity=".8"
+          />
+          <g transform={"translate(" + gaze + ")"}>
+            {[142, 218].map((x, i) => (
+              <g key={x}>
+                <ellipse
+                  cx={x}
+                  cy="154"
+                  rx="29"
+                  ry="32"
+                  fill={fill("light")}
+                  className="ck-reflection"
+                  opacity=".38"
+                />
+                <ellipse
+                  cx={x + (i ? 18 : -18)}
+                  cy="176"
+                  rx="17"
+                  ry="9"
+                  fill={fill("cheek")}
+                />
+                <path
+                  d={"M" + (x + (i ? 15 : -22)) + " 176l2 -3m4 3l2 -3"}
+                  fill="none"
+                  opacity=".68"
+                  stroke="#ffaf84"
+                  strokeWidth="1.8"
+                />
+                <g className="ck-blink">
+                  <ellipse
+                    cx={x}
+                    cy="153"
+                    rx={listen ? 13 : 11}
+                    ry={listen ? 22 : 19}
+                    fill={fill("eye")}
+                  />
+                  <circle cx={x - 3} cy="145" r="4" fill="#fff" />
+                </g>
+              </g>
+            ))}
+            {activity === "speak" ? (
+              <ellipse
+                className="ck-mouth"
+                cx="180"
+                cy="178"
+                rx="10"
+                ry="9"
+                stroke="#ffdb88"
+                strokeWidth="3"
+                fill="#822b42"
+              />
+            ) : (
+              <path
+                d={
+                  think
+                    ? "M174 180Q178 176 186 177"
+                    : "M169 176Q179 190 191 176"
+                }
+                stroke="#ffd889"
+                strokeWidth="4"
+                fill="none"
+              />
+            )}
+          </g>
+          <g className="ck-bell">
+            <path d="M286 61V91" stroke="#f8bd73" strokeWidth="2" />
+            <circle
+              cx="286"
+              cy="91"
+              r="22"
+              fill={fill("light")}
+              opacity=".48"
+            />
+            <circle cx="286" cy="73" r="3" fill={fill("gold")} />
+            <path
+              d={glint}
+              transform="translate(286 92) scale(1.45)"
+              fill={fill("gold")}
+              stroke="#ffcf78"
+              strokeWidth="1.4"
+            />
+          </g>
+        </g>
+      </g>
+      <path
+        d={glint}
+        transform="translate(180 229) scale(1.5)"
+        fill={fill("gold")}
+        stroke="#78313c"
+        strokeWidth="1.7"
+      />
+      {/* Sleeves */}
+      {[false, true].map((right) => (
+        <g
+          key={String(right)}
+          transform={right ? "translate(360) scale(-1 1)" : undefined}
+        >
+          <path
+            d="M103 208Q59 233 78 258Q90 276 136 281L150 243L110 238Z"
+            fill={fill("arm")}
+            stroke="#381932"
+            strokeWidth="4"
+          />
+          <path
+            d="M98 218Q80 225 79 247Q90 233 110 236Z"
+            fill="#ae70b0"
+            opacity=".55"
+          />
+          <path
+            d="M111 238Q97 237 88 241Q107 244 117 253L103 250L116 263Z"
+            fill="#a967a1"
+            opacity=".56"
+          />
+          <path
+            d="M126 238L114 274L128 281L142 241Z"
+            fill={fill("hem")}
+            stroke="#ffad5c"
+            strokeWidth="2"
+          />
+          <circle cx="127" cy="257" r="4" fill={fill("gold")} />
+        </g>
+      ))}
+      {writing ? (
+        <Sketch activity={activity} />
+      ) : music ? (
+        <Lute />
+      ) : (
+        <g className={think ? "ck-ponder" : undefined}>
+          <path
+            d="M206 251Q242 246 230 269Q222 278 210 275"
+            stroke="#ffac59"
+            strokeWidth="6"
+            fill="none"
+          />
+          <path
+            d="M150 247L155 281Q179 297 204 281L211 247Z"
+            stroke="#fcaf62"
+            strokeWidth="3"
+            fill={fill("copper")}
+          />
+          <ellipse
+            cx="180"
+            cy="247"
+            rx="30"
+            ry="6"
+            fill="#482033"
+            stroke="#ffde9e"
+            strokeWidth="3"
+          />
+          <path
+            d="M166 245q8-2 17 0m3 1 4 1"
+            stroke="#e09167"
+            fill="none"
+            strokeWidth="1.8"
+          />
+          <path d={glint} transform="translate(180 268)" fill="#ffda91" />
+          {[141, 219].map((x) => (
+            <ellipse
+              key={x}
+              cx={x}
+              cy="263"
+              rx="18"
+              ry="16"
+              stroke="#fc9953"
+              strokeWidth="3"
+              fill={fill("face")}
+            />
+          ))}
+          {[0, 1].map((i) => (
+            <path
+              key={i}
+              className="ck-steam"
+              style={{ animationDelay: -i * 1.6 + "s" }}
+              d={"M" + (167 + 22 * i) + " 237q9 -8 0 -17t4 -20"}
+              stroke="#fff4dd"
+              strokeWidth="4"
+              opacity=".22"
+              fill="none"
+            />
+          ))}
+        </g>
+      )}
+      {listen && (
+        <g fill="none" stroke="#ffe2a1" strokeWidth="4">
+          <path className="ck-wave" d="M70 95q-14 8 -19 25" />
+          <path
+            className="ck-wave"
+            style={{ animationDelay: ".25s" }}
+            d="M64 78q-23 11 -30 35"
+          />
+        </g>
+      )}
+      {think &&
+        [0, 1, 2].map((n) => (
+          <circle
+            key={n}
+            className="ck-thought"
+            style={{ animationDelay: n * 0.18 + "s" }}
+            cx={309 + n * 17}
+            cy={97 - n * 8}
+            r={4 + n}
+            fill="#ffe4ac"
+          />
+        ))}
+    </svg>
+  );
+});
+
+function Sketch({ activity }: { activity: Activity }) {
+  return (
+    <g>
+      <path
+        d="M129 240L241 230L250 294L135 309Z"
+        fill="#723544"
+        stroke="#351730"
+        strokeWidth="4"
+      />
+      <path
+        d="M132 235L235 225L244 289L138 301Z"
+        fill="#ffdda0"
+        stroke="#c27138"
+        strokeWidth="2"
+      />
+      <path d="M143 238L221 230L238 247L243 289L138 301Z" fill="#ffefb5" />
+      <path d="M221 227L235 225L237 240Z" fill="#784040" />
+      <path d="M221 227L237 240L220 242Z" fill="#e69f56" />
+      {activity === "draw" && <circle cx="194" cy="247" r="5" fill="#f99f49" />}
+      {activity === "map" && (
+        <path
+          d="M210 274l9 8m-8 1 6-10"
+          fill="none"
+          stroke="#cc4121"
+          strokeWidth="3"
+        />
+      )}
+      <path
+        d={
+          activity === "map"
+            ? "M151 285l-4-29 63-8 3 21 17-2M168 253l3 23 25-2m-5-23 1 11"
+            : activity === "write"
+              ? "M152 250l54-6m-50 17 64-7m-62 18 42-5m-38 15 58-6"
+              : "M151 275l21-24 23 18 14-16 17 14M160 285l23-4m21-2 17-2"
+        }
+        pathLength="100"
+        className="ck-ink"
+        fill="none"
+        stroke="#894330"
+        strokeWidth="3.5"
+      />
+      <ellipse
+        cx="243"
+        cy="265"
+        rx="14"
+        ry="17"
+        stroke="#ee935a"
+        strokeWidth="3"
+        fill="#37172b"
+      />
+      <g className="ck-brush">
+        <path d="M102 201L163 274" stroke="#461a33" strokeWidth="7" />
+        <path d="M152 260L169 278L159 257Z" fill="#d36a35" />
+        <path
+          d="M126 232Q108 238 95 226L106 225L91 223Q79 214 81 188Q114 195 121 213L119 221L123 217Z"
+          fill="#bc93e6"
+          stroke="#562960"
+          strokeWidth="2"
+        />
+        <path d="M84 195Q99 215 123 228Q105 214 95 212" fill="#8762c5" />
+        <path d="M90 199L139 247" stroke="#fdd899" strokeWidth="2.5" />
+        <ellipse
+          cx="139"
+          cy="254"
+          rx="19"
+          ry="17"
+          fill="#3c1736"
+          stroke="#ffa752"
+          strokeWidth="3"
+        />
+      </g>
+    </g>
+  );
+}
+function Lute() {
+  return (
+    <g>
+      <path d="M296 169l15 25m-5-31 16 24" stroke="#ffbf7d" strokeWidth="6" />
+      <path d="M181 264L301 176" stroke="#562733" strokeWidth="21" />
+      <path
+        d="M293 176L318 162L329 180L301 192Z"
+        fill="#ed9042"
+        stroke="#6b2830"
+        strokeWidth="3"
+      />
+      <path
+        d="M176 233C218 218 232 258 214 278C188 309 140 319 125 287C113 262 132 246 176 233Z"
+        fill="#e68036"
+        stroke="#522534"
+        strokeWidth="6"
+      />
+      <path
+        d="M144 256Q187 224 202 243"
+        stroke="#ffdf94"
+        strokeWidth="4"
+        fill="none"
+      />
+      <path
+        d="M202 271Q194 299 159 293M257 197l12 15M270 187l12 17M283 177l12 19"
+        fill="none"
+        stroke="#fab562"
+        strokeWidth="2"
+      />
+      <circle
+        cx="185"
+        cy="259"
+        r="15"
+        fill="#492334"
+        stroke="#ffbe63"
+        strokeWidth="4"
+      />
+      {[0, 1, 2].map((n) => (
+        <path
+          key={n}
+          d={"M155 " + (275 + n * 4) + "l150 -105"}
+          stroke="#ffe0a2"
+          strokeWidth="1.5"
+        />
+      ))}
+      <ellipse
+        cx="243"
+        cy="224"
+        rx="14"
+        ry="17"
+        stroke="#ee935a"
+        strokeWidth="3"
+        fill="#37172b"
+      />
+      <ellipse
+        className="ck-strum"
+        cx="148"
+        cy="271"
+        rx="18"
+        ry="16"
+        stroke="#fca765"
+        strokeWidth="3"
+        fill="#37172b"
+      />
+      {[0, 1, 2].map((n) => (
+        <path
+          key={n}
+          className="ck-note"
+          style={{ animationDelay: -n * 0.63 + "s" }}
+          d={
+            "M" +
+            (35 + n * 9) +
+            " " +
+            (225 - n * 38) +
+            "v-24l14 3v6l-11-2v18a7 5 0 1 1-3-1"
+          }
+          fill="#ffe993"
+        />
+      ))}
+    </g>
+  );
+}

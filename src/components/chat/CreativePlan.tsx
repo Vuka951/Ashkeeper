@@ -29,6 +29,7 @@ export default function CreativePlan({
   tasks,
   sideBusy,
   rendering,
+  pose,
   setup,
   attached,
   chatId,
@@ -46,6 +47,7 @@ export default function CreativePlan({
   tasks: Task[];
   sideBusy?: boolean;
   rendering?: (active: boolean) => void;
+  pose?: (activity: import("../shared/Hearth").Activity) => void;
   setup: (target: "canvas" | "studio") => void;
   attached?: boolean;
   chatId: string;
@@ -212,11 +214,12 @@ export default function CreativePlan({
   const delivered = useRef(false);
   useEffect(() => {
     rendering?.(run.isPending);
+    if (run.isPending && list[current]) pose?.(taskPose(list[current]));
     if (run.isSuccess && !sideBusy && !delivered.current) {
       delivered.current = true;
       finish(run.data, list.find((t) => t.after)?.after);
     }
-  }, [run.isSuccess, run.isPending, sideBusy]);
+  }, [run.isSuccess, run.isPending, sideBusy, current, pose]);
   const pending =
     !!sideBusy || run.isPending || draft.isPending || schedule.isPending;
   async function back() {
@@ -749,16 +752,7 @@ function Progress({
     return () => clearInterval(timer);
   }, []);
   const image = task.type === "image" || task.type === "map";
-  const activity =
-    task.type === "map"
-      ? "map"
-      : image
-        ? "draw"
-        : task.type === "sfx"
-          ? "listen"
-          : ["music", "song"].includes(task.type)
-            ? "music"
-            : "write";
+  const activity = taskPose(task);
   return (
     <div ref={card} className="space-y-2">
       <div
@@ -837,4 +831,17 @@ function Progress({
       </div>
     </div>
   );
+}
+
+function taskPose(task: Task) {
+  const image = task.type === "image" || task.type === "map";
+  return task.type === "map"
+    ? "map"
+    : image
+      ? "draw"
+      : task.type === "sfx"
+        ? "listen"
+        : ["music", "song"].includes(task.type)
+          ? "music"
+          : "write";
 }

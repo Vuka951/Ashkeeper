@@ -1,0 +1,182 @@
+import { memo, useId } from "react";
+import Keeper from "./Keeper";
+import Forest from "./Forest";
+import type { Activity } from "./Hearth";
+import "./camp.css";
+
+const Fire = memo(function Fire() {
+  const id = useId().replace(/:/g, "");
+  const fill = (name: string) => "url(#" + id + name + ")";
+  return (
+    <svg viewBox="0 0 480 250" className="camp-fire" aria-hidden="true">
+      <defs>
+        <radialGradient id={id + "halo"}>
+          <stop stopColor="#ffc463" stopOpacity=".75" />
+          <stop offset=".34" stopColor="#ff7624" stopOpacity=".39" />
+          <stop offset="1" stopColor="#ff5c00" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={id + "flame"} x2="0" y2="1">
+          <stop stopColor="#fa6635" />
+          <stop offset=".65" stopColor="#ffac30" />
+          <stop offset="1" stopColor="#ffe17e" />
+        </linearGradient>
+        <linearGradient id={id + "coal"} x2="0" y2="1">
+          <stop stopColor="#ffd48d" />
+          <stop offset=".16" stopColor="#bf6046" />
+          <stop offset=".55" stopColor="#6d3640" />
+          <stop offset="1" stopColor="#2b192b" />
+        </linearGradient>
+        <linearGradient id={id + "rock"} x2="0" y2="1">
+          <stop stopColor="#ec9665" />
+          <stop offset=".32" stopColor="#935357" />
+          <stop offset="1" stopColor="#39263e" />
+        </linearGradient>
+      </defs>
+      <ellipse
+        cx="240"
+        cy="210"
+        rx="183"
+        ry="33"
+        fill="#180f22"
+        opacity=".66"
+      />
+      <ellipse
+        className="camp-light"
+        cx="240"
+        cy="195"
+        rx="240"
+        ry="65"
+        fill={fill("halo")}
+      />
+      <ellipse cx="240" cy="206" rx="109" ry="17" fill="#391726" />
+      {Array.from({ length: 26 }, (_, i) => (
+        <ellipse
+          key={i}
+          cx={154 + ((i * 53) % 173)}
+          cy={194 + ((i * 7) % 21)}
+          rx={2 + (i % 4)}
+          ry="2"
+          fill={i % 3 ? "#ff9055" : "#ffd57f"}
+        />
+      ))}
+      <ellipse
+        className="camp-light"
+        cx="240"
+        cy="139"
+        rx="192"
+        ry="132"
+        fill={fill("halo")}
+      />
+      <g className="camp-tongue">
+        <path
+          d="M236 201Q179 192 192 131Q198 152 215 150C207 119 255 103 226 55C277 91 243 125 270 138Q285 130 282 106C321 164 280 201 254 201"
+          fill={fill("flame")}
+        />
+      </g>
+      <g className="camp-tongue inner">
+        <path
+          d="M232 199C193 181 225 144 232 131Q229 153 240 157C257 142 246 119 250 104C253 125 285 148 274 176Q271 196 252 201"
+          fill="#ffeb83"
+        />
+        <path
+          d="M232 197Q214 177 239 164L238 178Q253 168 253 151Q274 181 248 199"
+          fill="#fff9ce"
+        />
+      </g>
+      {[15, -14].map((angle, i) => (
+        <g key={angle} transform={"rotate(" + angle + " 240 198)"}>
+          <rect
+            x="162"
+            y="185"
+            width="154"
+            height="27"
+            rx="12"
+            fill={fill("coal")}
+            stroke="#411f30"
+            strokeWidth="2"
+          />
+          <path
+            d="M196 193l25 1 4 5 19 -3m8 6 16 -1 4 -6 21 1m-83 9 21 1"
+            stroke="#481f32"
+            strokeWidth="3"
+            fill="none"
+          />
+          <path
+            d="M205 189l21 2m4 -1 34 1m-31 13 12 0 3 -5"
+            fill="none"
+            stroke="#ffb053"
+            strokeWidth="2"
+          />
+          <g transform={"translate(" + (i ? 172 : 305) + " 199)"}>
+            <ellipse
+              rx="13"
+              ry="14"
+              fill="#d27856"
+              stroke="#472638"
+              strokeWidth="3"
+            />
+            <path
+              d="M-1 0q1 6 5 0Q5 -7 -1 -7Q-12 -6 -6 6Q1 14 9 5"
+              fill="none"
+              stroke="#814443"
+              strokeWidth="2"
+            />
+          </g>
+        </g>
+      ))}
+      {[-121, -93, -62, -27, 12, 52, 87, 118].map((x, i) => (
+        <g
+          key={x}
+          transform={
+            "translate(" +
+            (240 + x) +
+            " " +
+            (229 - Math.round((x * x) / 500)) +
+            ") scale(" +
+            (i % 3 === 0 ? 0.85 : 1) +
+            ")"
+          }
+        >
+          <path
+            d="M-18 2L-15 -8 -4 -13 12 -10 19 0 13 7 -10 8Z"
+            fill={fill("rock")}
+            stroke="#392137"
+            strokeWidth="2"
+          />
+          <path
+            d="M-15 -7L-4 -12 12 -9 6 -6 -6 -4Z"
+            fill="#fab579"
+            opacity=".68"
+          />
+        </g>
+      ))}
+      {Array.from({ length: 15 }, (_, i) => (
+        <circle
+          key={i}
+          className="camp-spark"
+          cx={196 + ((i * 37) % 88)}
+          cy={120 + ((i * 11) % 48)}
+          r={1 + (i % 3) * 0.6}
+          fill={i % 2 ? "#ffd98b" : "#ff9b46"}
+          style={{
+            animationDelay: -i * 0.58 + "s",
+            animationDuration: 2 + (i % 5) * 0.49 + "s",
+          }}
+        />
+      ))}
+    </svg>
+  );
+});
+
+export default memo(function Camp({ activity }: { activity: Activity }) {
+  return (
+    <div className="camp-backdrop" aria-hidden="true" data-activity={activity}>
+      <Forest />
+      <div className="camp-actor">
+        <div className="camp-seat" />
+        <Keeper activity={activity} />
+        <Fire />
+      </div>
+    </div>
+  );
+});
