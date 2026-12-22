@@ -15,8 +15,13 @@ import {
   Boxes,
   Flame,
   BookOpen,
-  ChevronRight,
+  Activity,
+  Palette,
+  ChevronDown,
+  Download,
+  FileJson,
 } from "lucide-react";
+import Load from "./Load";
 import Sheet from "./Sheet";
 import { ROW } from "../../lib/constants/styles";
 import type { Panel } from "../../lib/types/chat";
@@ -29,6 +34,8 @@ export default function Settings({
   open: (p: Panel) => void;
   close: () => void;
 }) {
+  const [monitor, showMonitor] = useState(false);
+  const [about, showAbout] = useState(false);
   const report = useMutation({
     mutationFn: async () =>
       exportFile(
@@ -50,6 +57,7 @@ export default function Settings({
     queryFn: () => invoke<string>("latest_release"),
   });
   const device = useQuery({
+    enabled: about,
     queryKey: ["about-device"],
     queryFn: () =>
       invoke<{ os: string; cpu: string; ram: number; arch: string }>(
@@ -59,7 +67,7 @@ export default function Settings({
   return (
     <Sheet
       title="Settings"
-      description="Choose your tools and what the Keeper remembers."
+      description="Personalize Ashkeeper on this device."
       close={close}
     >
       {!news && <GenerationMode />}
@@ -67,117 +75,133 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
-            0.75 · Generate in chat. Choose Automatic, Guided or Manual in
-            Settings.
+            0.76 · Automatic creative settings, picture combinations and a live
+            system monitor.
           </p>
           <p>
-            0.74 · Advance campaign time from chat, browse backups and check
-            storage in Data and storage. Large Paint layers now share storage
-            across saves. Once saved, this library requires 0.74 or newer.
+            0.75 · Create directly in chat. Choose Automatic, Guided or Manual
+            in Settings.
           </p>
-          <p>
-            0.73 · Run a queue in the background. Add a specialist brief and
-            review, or export long soundscapes in Studio.
-          </p>
-          <p>
-            0.72 · Open a map to toggle layers or export a printable or tabletop
-            copy. Paint can isolate subjects on macOS 14 and later.
-          </p>
-          <p>
-            0.71 · Refer to earlier results by number and compare local planning
-            models in Model controls.
-          </p>
+          <details className="space-y-2 text-muted">
+            <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.74 · Project recall, campaign updates and backup recovery. Saved
+              shared Paint layers require 0.74 or newer.
+            </p>
+            <p>
+              0.73 · Background queues, specialist reviews and long soundscapes.
+            </p>
+            <p>0.72 · Map layers, printable maps and tabletop exports.</p>
+            <p>0.71 · Compare local planners and refer to results by number.</p>
+          </details>
         </section>
       )}
-      {(
-        [
+      <button
+        className={ROW + " mb-2 border border-line"}
+        aria-expanded={monitor}
+        title="View CPU, memory and local engines"
+        onClick={() => showMonitor(!monitor)}
+      >
+        <Activity className="text-success" size={18} /> System monitor
+        <ChevronDown
+          size={16}
+          className={"ml-auto text-muted " + (monitor ? "rotate-180" : "")}
+        />
+      </button>
+      {monitor && (
+        <div className="mb-3">
+          <Load detailed />
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {(
           [
-            "offline",
-            CloudOff,
-            "Offline readiness",
-            "Check your tools and get missing files",
-          ],
-          [
-            "models",
-            Boxes,
-            "Model library",
-            "Download and manage local models",
-          ],
-          [
-            "controls",
-            Gauge,
-            "Model controls",
-            "Context, reply length and performance",
-          ],
-          [
-            "voice",
-            AudioLines,
-            "Voice",
-            "Dictation, conversation and playback",
-          ],
-          ["memories", Bookmark, "Memories", "Global and project notes"],
-          [
-            "cinders",
-            Flame,
-            "Cinders",
-            "Chat assistants and reusable instructions",
-          ],
-          [
-            "setup",
-            SlidersHorizontal,
-            "Setup",
-            "Choose tools and download recommended models",
-          ],
-          [
-            "data",
-            Database,
-            "Data and storage",
-            "Backups, retention and model folders",
-          ],
-          [
-            "appearance",
-            SlidersHorizontal,
-            "Appearance and shortcuts",
-            "Theme, layout and startup view",
-          ],
-          ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
-        ] as const
-      ).map(([id, Icon, name, detail]) => (
-        <button
-          key={id}
-          className={ROW + " py-3 text-left"}
-          aria-label={name}
-          onClick={() => open(id)}
-        >
-          <Icon size={18} className="text-ember" />
-          <span className="flex-1">
-            {name}
-            <span className="block text-caption text-muted">{detail}</span>
-          </span>
-          <ChevronRight size={16} className="text-muted" />
-        </button>
-      ))}
-      <details className="mt-3 text-sm">
+            [
+              "offline",
+              CloudOff,
+              "Offline readiness",
+              "Check your tools and get missing files",
+            ],
+            [
+              "models",
+              Boxes,
+              "Model library",
+              "Download and manage local models",
+            ],
+            [
+              "controls",
+              Gauge,
+              "Model controls",
+              "Context, reply length and performance",
+            ],
+            [
+              "voice",
+              AudioLines,
+              "Voice",
+              "Dictation, conversation and playback",
+            ],
+            ["memories", Bookmark, "Memories", "Global and project notes"],
+            [
+              "cinders",
+              Flame,
+              "Cinders",
+              "Chat assistants and reusable instructions",
+            ],
+            [
+              "setup",
+              SlidersHorizontal,
+              "Setup",
+              "Choose tools and download recommended models",
+            ],
+            [
+              "data",
+              Database,
+              "Data and storage",
+              "Backups, retention and model folders",
+            ],
+            [
+              "appearance",
+              Palette,
+              "Appearance and shortcuts",
+              "Theme, layout and startup view",
+            ],
+            ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
+          ] as const
+        ).map(([id, Icon, name, detail]) => (
+          <button
+            key={id}
+            title={detail}
+            aria-description={detail}
+            className={ROW + " border border-line text-left hover:border-edge"}
+            aria-label={name}
+            onClick={() => open(id)}
+          >
+            <Icon size={18} className="shrink-0 text-ember" />
+            <span className="text-balance">{name}</span>
+          </button>
+        ))}
+      </div>
+      <details
+        className="mt-4 text-sm"
+        onToggle={(e) => showAbout(e.currentTarget.open)}
+      >
         <summary className="cursor-pointer text-muted">
           About Ashkeeper · v{version}
         </summary>
         {device.data && (
-          <p>
+          <p className="my-2 text-caption">
             {device.data.os} {device.data.arch} · {device.data.cpu} ·{" "}
             {Math.round(device.data.ram / 2 ** 30)} GB RAM
           </p>
         )}
-        <p className="my-3">
-          What’s new in {version} · Campaign updates, project recall, Paint
-          storage and single-chat recovery. Click the sidebar version for
-          details.
-        </p>
+        {device.error && <p role="alert">{String(device.error)}</p>}
         <button
           className={ROW}
-          disabled={report.isPending}
+          title="Export hardware, system load and version without chat text"
+          disabled={report.isPending || !device.data}
           onClick={() => report.mutate()}
         >
-          Save local device report
+          <FileJson size={16} /> Save local device report
         </button>
         <p className="text-caption text-muted">
           Includes hardware, system load and version. No conversation text.
@@ -185,9 +209,11 @@ export default function Settings({
         {report.error && <p role="alert">{String(report.error)}</p>}
         <button
           className={ROW}
+          title="Check for an update online"
           disabled={release.isFetching}
           onClick={() => void release.refetch()}
         >
+          <Download size={16} />{" "}
           {release.isFetching ? "Checking…" : "Check GitHub Releases"}
         </button>
         {release.data && (

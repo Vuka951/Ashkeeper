@@ -1,3 +1,4 @@
+import { HardDrive, Folder, Archive, ShieldCheck, Clock } from "lucide-react";
 import { flushWork } from "../../lib/queries/work";
 import { flushDrafts } from "../../lib/queries/privateDrafts";
 import { Protection } from "./Vault";
@@ -47,6 +48,8 @@ export default function DataSettings({ close }: { close: () => void }) {
   const [semantic, toggleSemantic] = useState(
     () => localStorage.getItem("project.semantic") === "yes",
   );
+  const [eraseId, requestErase] = useState<string>();
+  const [restoreName, requestRestore] = useState<string>();
   const [projectName, rename] = useState("");
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
@@ -76,6 +79,7 @@ export default function DataSettings({ close }: { close: () => void }) {
       automatic,
     });
     ask(false);
+    requestRestore(undefined);
     if (!file) return;
     change("");
     if (restoreFile) {
@@ -87,6 +91,7 @@ export default function DataSettings({ close }: { close: () => void }) {
     } else show("Saved " + file);
   }
   const data = info.data;
+  const largest = Math.max(1, ...Object.values(data?.sizes ?? {}));
   return (
     <Sheet
       title="Data and storage"
@@ -112,12 +117,16 @@ export default function DataSettings({ close }: { close: () => void }) {
           className="grid min-w-0 gap-6 text-sm md:grid-cols-2"
         >
           <section className="min-w-0 space-y-3">
-            <h3 className="font-semibold">Back up saved work</h3>
-            <p className="text-muted">
-              Includes chats, projects, memories, Cinders, indexed documents and
-              media. Excludes model files, original documents, drafts and device
-              preferences.
-            </p>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Archive className="text-ember" size={18} />
+              Back up saved work
+            </h3>
+            <details className="text-caption text-muted">
+              <summary className="cursor-pointer">What’s included?</summary>
+              Chats, projects, memories, Cinders, indexed documents and media.
+              Save original documents, models, drafts and device preferences
+              separately.
+            </details>
             <label className="block">
               Backup passphrase
               <input
@@ -132,6 +141,11 @@ export default function DataSettings({ close }: { close: () => void }) {
             <div className="flex flex-wrap gap-3">
               <button
                 className={ACTION}
+                title={
+                  pass
+                    ? "Save an encrypted backup"
+                    : "Save an unencrypted backup"
+                }
                 onClick={() => run(() => backup(false))}
               >
                 Save backup
@@ -357,6 +371,10 @@ export default function DataSettings({ close }: { close: () => void }) {
                 });
               }}
             >
+              <h3 className="flex items-center gap-2 font-semibold">
+                <Clock size={18} className="text-ember" />
+                Retention
+              </h3>
               <label className="block">
                 Automatic backups
                 <select
@@ -414,18 +432,22 @@ export default function DataSettings({ close }: { close: () => void }) {
                 </select>
               </label>
               <p className="text-muted">
-                At startup, expired unpinned and unarchived chats move to trash.
-                New automatic backups are{" "}
+                At startup, expired chats go to trash unless pinned or archived.
+                Automatic backups are{" "}
                 {data.protected
                   ? "encrypted with your app password"
                   : "unencrypted"}
-                . Older backups above your limit are removed after the next
-                successful automatic backup.
+                . Older copies above your limit are removed after the next
+                successful backup.
               </p>
               <button className={ACTION}>Save storage policy</button>
             </form>
           </section>
           <section className="min-w-0 space-y-3">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <ShieldCheck size={18} className="text-ember" />
+              Privacy and recovery
+            </h3>
             <Protection enabled={!!data.protected} run={run} />
             <details>
               <summary className="cursor-pointer text-ember">
@@ -437,17 +459,17 @@ export default function DataSettings({ close }: { close: () => void }) {
                   <p className="text-caption text-muted">
                     Expires {new Date(c.expires * 1000).toLocaleString()}
                   </p>
-                  <div className="flex gap-4">
+                  <div className="flex flex-wrap gap-4">
                     {[false, true].map((erase) => (
                       <button
                         key={String(erase)}
                         className={BUTTON}
                         onClick={() => {
-                          if (
-                            erase &&
-                            !window.confirm("Permanently erase this chat?")
-                          )
+                          if (erase && c.id !== eraseId) {
+                            requestErase(c.id);
                             return;
+                          }
+                          requestErase(undefined);
                           run(async () => {
                             await invoke("trash_action", { id: c.id, erase });
                             await client.invalidateQueries({
@@ -461,9 +483,27 @@ export default function DataSettings({ close }: { close: () => void }) {
                           });
                         }}
                       >
-                        {erase ? "Delete forever" : "Restore chat"}
+                        {erase ? (
+                          eraseId === c.id ? (
+                            <span className="text-danger">
+                              Confirm permanent deletion
+                            </span>
+                          ) : (
+                            "Delete forever"
+                          )
+                        ) : (
+                          "Restore chat"
+                        )}
                       </button>
                     ))}
+                    {eraseId === c.id && (
+                      <button
+                        className={BUTTON}
+                        onClick={() => requestErase(undefined)}
+                      >
+                        Cancel
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -479,37 +519,83 @@ export default function DataSettings({ close }: { close: () => void }) {
                   <button
                     disabled={downloading}
                     className={BUTTON + " text-ember"}
-                    onClick={() => run(() => backup(true, b.name))}
+                    onClick={() =>
+                      requestRestore(
+                        restoreName === b.name ? undefined : b.name,
+                      )
+                    }
+                    aria-expanded={restoreName === b.name}
                   >
                     Review and restore
                   </button>
+                  {restoreName === b.name && (
+                    <div className="space-y-2 rounded-lg border border-edge p-3">
+                      <p>
+                        Restore replaces saved work, clears unsent drafts and
+                        reloads Ashkeeper. A{" "}
+                        {data.protected ? "password-protected" : "plain"}{" "}
+                        recovery copy stays in the app folder. Enter the backup
+                        passphrase above if needed.
+                      </p>
+                      <button
+                        className={ACTION}
+                        disabled={downloading}
+                        onClick={() => run(() => backup(true, b.name))}
+                      >
+                        Replace saved work
+                      </button>
+                      <button
+                        className={BUTTON + " ml-2"}
+                        onClick={() => requestRestore(undefined)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </details>
+            <h3 className="flex items-center gap-2 border-t border-line pt-3 font-semibold">
+              <HardDrive size={18} className="text-ember" />
+              Database · {bytes(data.database)}
+            </h3>
             {data.free != null && <p>{bytes(data.free)} available</p>}
-            <h3 className="font-semibold">Database · {bytes(data.database)}</h3>
             <p className="break-all text-caption text-muted">{data.root}</p>
             <dl>
-              {Object.entries(data.sizes).map(([k, n]) => (
-                <div
-                  key={k}
-                  className="flex justify-between border-b border-line py-2"
-                >
-                  <dt>{k}</dt>
-                  <dd>{bytes(n)}</dd>
-                </div>
-              ))}
+              {Object.entries(data.sizes)
+                .sort((a, b) => b[1] - a[1])
+                .map(([k, n]) => (
+                  <div
+                    key={k}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-1 py-1"
+                    title={k + " · " + bytes(n)}
+                  >
+                    <dt>{k}</dt>
+                    <dd className="text-muted tabular-nums">{bytes(n)}</dd>
+                    <dd
+                      aria-hidden="true"
+                      className="col-span-2 h-1.5 rounded-full bg-edge"
+                    >
+                      <div
+                        className="h-full rounded-full bg-lilac"
+                        style={{ width: (100 * n) / largest + "%" }}
+                      />
+                    </dd>
+                  </div>
+                ))}
             </dl>
             <p className="text-caption text-muted">
-              Approximate content sizes. Chat models include linked files
-              outside the database.
+              Approximate sizes relative to the largest category. Chat models
+              include external files.
             </p>
-            <h3 className="font-semibold">New chat model downloads</h3>
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Folder size={18} className="text-ember" />
+              New chat model downloads
+            </h3>
             <p className="break-all text-muted">{data.folder}</p>
             <p>
-              Choose a folder or external drive. Existing files stay in place.
-              Keep the drive connected for access. Use an empty Ashkeeper-GGUF
-              subfolder for managed files.
+              Existing files stay in place. Keep external drives connected. Use
+              an empty Ashkeeper-GGUF subfolder for managed files.
             </p>
             <div className="flex gap-3">
               {[false, true].map((reset) => (

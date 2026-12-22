@@ -471,6 +471,13 @@ test.beforeEach(async ({ page }) => {
                 samples[i] = Math.sin(i / 30) * 12000;
               return wav;
             }
+            case "resources":
+              return {
+                cpu: 32,
+                used: 4 * 2 ** 30,
+                total: 8 * 2 ** 30,
+                engines: [{ name: "ashkeeper", bytes: 1000 }],
+              };
             case "canvas_status":
               return {
                 checkpoints: localStorage.getItem("sky")
@@ -914,6 +921,14 @@ for (const width of [1440, 580]) {
       await page.getByRole("button", { name: "Show sidebar" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
     const settings = page.getByRole("dialog");
+    await settings.getByRole("button", { name: "System monitor" }).click();
+    await expect(settings.getByRole("meter", { name: "RAM" })).toHaveAttribute(
+      "aria-valuenow",
+      "50",
+    );
+    await settings.getByLabel("Pause monitor").click();
+    await settings.getByLabel("Resume monitor").click();
+    await settings.getByRole("button", { name: "System monitor" }).click();
     await settings.getByText(/About Ashkeeper ·/).click();
     await checkFormControls(settings, true);
     const startup = settings.getByLabel(
@@ -1337,6 +1352,9 @@ test("file requests are chat messages and only selected attachments supply conte
         ![
           "reply",
           "read_pending_plan",
+          "canvas_status",
+          "studio_status",
+          "song_ready",
           "load_cinders",
           "save_chat",
           "load_projects",

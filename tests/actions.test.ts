@@ -381,3 +381,98 @@ test("Encounter planning passes the original brief through specialist review", (
   ]);
   expect(selection.tasks[2].prompt).toContain("Abandoned mine");
 });
+
+import { imageScene, mediaSettings } from "../src/lib/utils/mediaPlan";
+
+test("Image settings retain exclusions, size, seed and overhead framing across engine fallback", () => {
+  const request = "A house from above with no roads, seed 0";
+  const result = decide(
+    JSON.stringify({
+      steps: [
+        {
+          tool: "image",
+          args: "house",
+          seconds: 0,
+          seed: 42,
+          image: {
+            model: "dreamshaper",
+            style: "overhead",
+            frame: "wide",
+            negative: "roads",
+            detail: 7,
+          },
+        },
+      ],
+    }),
+    request,
+    [],
+  );
+  if (result.kind !== "plan") throw Error();
+  const t = result.tasks[0];
+  expect(t).toMatchObject({ seed: 0, expert: "Artist", prompt: request });
+  const scene = imageScene(t, t.prompt, t.seed!, ["turbo"]);
+  expect(scene).toMatchObject({
+    variant: "turbo",
+    controls: { negative: "roads", steps: 7, size: [768, 512] },
+  });
+  expect(scene.prompt).toContain(request);
+  expect(scene.prompt).toContain("directly above");
+  expect(() => imageScene(t, request, 42, [])).toThrow(/Install/);
+});
+
+test("Settings validation strips unsafe engine options and preserves explicit user preferences", () => {
+  expect(
+    mediaSettings(
+      "image",
+      { seed: -1, image: { detail: 999, negative: "<lora:fake>", denoise: 0 } },
+      "house",
+    ),
+  ).toEqual({ image: {} });
+  expect(
+    mediaSettings(
+      "song",
+      { language: "FR", tempo: 88, key: "A major" },
+      "92 BPM in D minor",
+    ),
+  ).toEqual({ language: "fr", tempo: 92, key: "D minor" });
+  expect(
+    mediaSettings("song", { language: "aaa", tempo: 241, key: "Z sharp" }, ""),
+  ).toEqual({});
+});
+
+test("Image combinations resolve actual prior results, keep separate edits distinct, and reject missing pictures", () => {
+  const images = ["Borin", "City", "River", "Cave", "Gates", "Sun"].map(
+    (id) => ({
+      role: "assistant" as const,
+      content: "",
+      images: [{ id, name: id, thumb: "" }],
+      media: { kind: "image" as const, id: 1, seed: 1, prompt: id },
+    }),
+  );
+  const step = { tool: "editImage", args: "night", seconds: 0 };
+  const select = (steps: unknown[]) =>
+    decide(JSON.stringify({ steps }), "First image and second image", images);
+  expect(select([{ ...step, sources: [1, 3, 2, 2] }])).toMatchObject({
+    tasks: [{ imageId: "Borin", additionalImageIds: ["River", "City"] }],
+  });
+  expect(
+    select([
+      { ...step, source: 1 },
+      { ...step, source: 2 },
+    ]),
+  ).toMatchObject({ tasks: [{ imageId: "Borin" }, { imageId: "City" }] });
+  expect(() => select([{ ...step, sources: [1, 7] }])).toThrow();
+  const input = JSON.parse(
+    routingInput(
+      "Bring back Borin",
+      images,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { image: ["turbo"], music: false, sfx: true, song: false },
+    ),
+  );
+  expect(input.available.image).toEqual(["turbo"]);
+  expect(input.assets[0]).toMatchObject({ source: 1, summary: "Borin" });
+});

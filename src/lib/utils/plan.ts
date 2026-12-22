@@ -4,6 +4,8 @@ export type Task = {
   expert?: string;
   design?: boolean;
   imageId?: string;
+  additionalImageIds?: string[];
+  image?: import("./mediaPlan").ImageOptions;
   after?: "studio" | "canvas";
   tempo?: number;
   key?: string;

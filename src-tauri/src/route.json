@@ -57,6 +57,61 @@
               "Composer",
               "Developer"
             ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "image": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "enum": ["dreamshaper", "turbo"]
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "illustration",
+                  "photo",
+                  "sprite",
+                  "token",
+                  "portrait",
+                  "texture",
+                  "landscape",
+                  "overhead"
+                ]
+              },
+              "frame": {
+                "type": "string",
+                "enum": ["wide", "tall", "square"]
+              },
+              "detail": {
+                "type": "integer"
+              },
+              "negative": {
+                "type": "string"
+              },
+              "denoise": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          },
+          "tempo": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
           }
         },
         "required": ["tool", "args", "seconds"],

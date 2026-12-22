@@ -9,7 +9,8 @@ import {
 import type { Entry } from "../../components/projects/World";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
-import { renderImage, type Scene } from "./useCanvas";
+import { renderImage } from "./useCanvas";
+import { type Catalogue, imageScene } from "../utils/mediaPlan";
 import { renderTake, type RecordTake } from "./useStudio";
 import { type Task } from "../utils/plan";
 import {
@@ -101,20 +102,72 @@ export async function simulate(t: Task, scope: string, model: string) {
     prompt: "Event | " + until + " | " + facts.slice(0, 2800),
   };
 }
-async function fittedReference(png: string) {
-  const image = new Image();
-  image.src = "data:image/png;base64," + png;
-  await image.decode();
-  if (image.naturalWidth === 512 && image.naturalHeight === 512) return png;
+type CanvasStatus = { installed: Catalogue["image"]; ready: boolean };
+type StudioStatus = {
+  supported: boolean;
+  runtime: boolean;
+  music: number;
+  sfx: number;
+};
+let catalogue: { expires: number; data: Promise<Catalogue> } | undefined;
+
+export function toolCatalogue() {
+  if (catalogue && catalogue.expires > Date.now()) return catalogue.data;
+  const data = Promise.all([
+    invoke<CanvasStatus>("canvas_status").catch(() => null),
+    invoke<StudioStatus>("studio_status").catch(() => null),
+    invoke<boolean>("song_ready").catch(() => false),
+  ]).then(([canvas, studio, song]) => ({
+    image: canvas?.ready ? canvas.installed : [],
+    music: !!(studio?.supported && studio.runtime && studio.music === 0),
+    sfx: !!(studio?.supported && studio.runtime && studio.sfx === 0),
+    song,
+  }));
+  catalogue = { expires: Date.now() + 15000, data };
+  return data;
+}
+
+// Produce one bounded contact sheet. No raw image data enters the language model or saved scene.
+async function fittedReference(
+  t: Task,
+  [width, height]: [number, number],
+  reference?: (id?: string) => Promise<string | undefined>,
+) {
+  const ids = [t.imageId, ...(t.additionalImageIds ?? []).slice(0, 3)];
   const out = document.createElement("canvas");
-  out.width = out.height = 512;
-  const c = out.getContext("2d")!,
-    scale = Math.min(512 / image.naturalWidth, 512 / image.naturalHeight),
-    w = image.naturalWidth * scale,
-    h = image.naturalHeight * scale;
+  out.width = width;
+  out.height = height;
+  const c = out.getContext("2d")!;
   c.fillStyle = "#eee";
-  c.fillRect(0, 0, 512, 512);
-  c.drawImage(image, (512 - w) / 2, (512 - h) / 2, w, h);
+  c.fillRect(0, 0, width, height);
+  const columns =
+    ids.length === 1 || (ids.length === 2 && height > width) ? 1 : 2;
+  const dx = width / columns,
+    dy = height / Math.ceil(ids.length / columns);
+  for (const [i, id] of ids.entries()) {
+    const png = await reference?.(id);
+    if (!png)
+      throw Error("Open a chat containing the source image before editing.");
+    const image = new Image();
+    image.src = "data:image/png;base64," + png;
+    await image.decode();
+    if (
+      ids.length === 1 &&
+      image.naturalWidth === width &&
+      image.naturalHeight === height
+    )
+      return png;
+    const scale = Math.min(dx / image.naturalWidth, dy / image.naturalHeight);
+    const w = scale * image.naturalWidth,
+      h = scale * image.naturalHeight;
+    c.drawImage(
+      image,
+      (i % columns) * dx + (dx - w) / 2,
+      Math.floor(i / columns) * dy + (dy - h) / 2,
+      w,
+      h,
+    );
+  }
   return out.toDataURL().split(",")[1];
 }
 export async function runTask(
@@ -235,36 +288,28 @@ export async function runTask(
     return { map: { ...map, seed }, content: map.theme + " · " + map.layout };
   }
   if (t.type === "image") {
-    const status = await invoke<{
-      installed: Scene["variant"][];
-      ready: boolean;
-    }>("canvas_status");
-    const variant = status.installed.includes("dreamshaper")
-      ? "dreamshaper"
-      : status.installed[0];
-    if (!status.ready || !variant)
+    const status = await invoke<CanvasStatus>("canvas_status");
+    if (!status.ready || !status.installed.length)
       throw Error("Install a Canvas image model first.");
-    const scene: Scene = {
-      description: prompt,
-      project,
-      prompt,
-      seed,
-      variant,
-      quick: false,
-      preset: "No preset",
-      model_name: variant === "dreamshaper" ? "DreamShaper 8 LCM" : "SD-Turbo",
-    };
-    const png = t.edit ? await reference?.(t.imageId) : undefined;
-    if (t.edit && !png)
-      throw Error("Open a chat containing the source image before editing.");
+    const scene = { ...imageScene(t, prompt, seed, status.installed), project };
+    const png = t.edit
+      ? await fittedReference(t, scene.controls!.size!, reference)
+      : undefined;
+    if (png)
+      scene.controls!.denoise =
+        t.image?.denoise !== undefined
+          ? t.image.denoise / 100
+          : t.additionalImageIds?.length
+            ? 0.65
+            : 0.48;
     const result = await renderImage(
       png
         ? {
             ...scene,
             controls: {
-              reference: await fittedReference(png),
-              denoise: 0.48,
-            } as Scene["controls"],
+              ...scene.controls,
+              reference: png,
+            } as typeof scene.controls,
           }
         : scene,
       ephemeral,
@@ -282,7 +327,7 @@ export async function runTask(
             : "",
           canvas: {
             description: prompt,
-            prompt,
+            prompt: scene.prompt,
             settings: scene.model_name,
             scene,
           },
@@ -290,6 +335,13 @@ export async function runTask(
       ],
       media: { kind: "image", id: result.id, prompt, seed },
     };
+  }
+  if (t.type === "music") {
+    const extras = [t.tempo && t.tempo + " BPM", t.key].filter(
+      (x): x is string =>
+        !!x && !prompt.toLowerCase().includes(String(x).toLowerCase()),
+    );
+    prompt = [prompt, ...extras].join(", ");
   }
   const request = {
     project,
@@ -303,13 +355,23 @@ export async function runTask(
     throw Error(
       "ACE-Step is missing. Install the optional engine and weights or choose instrumental music.",
     );
-  if (song && !t.lyrics?.trim())
-    throw Error("Add lyrics or draft them locally before singing.");
+  const lyrics =
+    song && !t.lyrics?.trim()
+      ? await write(
+          model,
+          "Write only original singable lyrics in language " +
+            (t.language ?? "en") +
+            ". Use short lines and [Verse] and [Chorus] tags. No title or commentary. Limit the lyrics to " +
+            Math.max(4, Math.floor(t.seconds / 3)) +
+            " lines.",
+          prompt,
+        )
+      : t.lyrics;
   const take = song
     ? await invoke<RecordTake | null>("sing", {
         request,
         ephemeral,
-        lyrics: t.lyrics,
+        lyrics,
         language: t.language ?? "en",
         style: { tempo: t.tempo, key: t.key },
       })
@@ -325,7 +387,7 @@ export async function runTask(
       t.seconds +
       " s · " +
       prompt +
-      (song ? "\n\n" + t.lyrics : ""),
+      (song ? "\n\n" + lyrics : ""),
     audio: [{ ...request, id: take.id, analysis: "" }],
     media: {
       kind: "audio",
@@ -333,7 +395,7 @@ export async function runTask(
       id: take.id,
       prompt,
       seed,
-      lyrics: song ? t.lyrics : undefined,
+      lyrics: song ? lyrics : undefined,
       tempo: t.tempo,
       key: t.key,
       language: t.language,

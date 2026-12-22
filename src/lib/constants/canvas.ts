@@ -28,6 +28,12 @@ type Setting = {
 export const presets: Setting[] = [
   { name: plain },
   {
+    name: "Overhead illustration",
+    model: "dreamshaper",
+    suffix: "orthographic view from directly above, clear silhouettes",
+    example: "A country house between an orchard and a walled garden",
+  },
+  {
     name: "Fantasy illustration",
     example:
       "A brass key in the snow outside the lantern-lit Hearthside Tavern",

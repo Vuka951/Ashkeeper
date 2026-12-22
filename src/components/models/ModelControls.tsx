@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { toolCatalogue } from "../../lib/queries/creative";
+import { useEffect, useRef, useState } from "react";
 import { reply } from "../../lib/queries/desktop";
 import { instructions, routingInput, decide } from "../../lib/utils/router";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -15,6 +16,18 @@ import {
 import { label } from "../../lib/utils/models";
 import type { Model } from "../../lib/types/chat";
 import Sheet from "../shared/Sheet";
+
+const scenarios = [
+  ["What makes rainbows?", "chat"],
+  ["Open my workspace", "open"],
+  ["Draw a portrait of a musician", "image"],
+  ["Compose a forest soundtrack without vocals", "music"],
+  ["How do I use Studio in Ashkeeper?", "help"],
+  ["Generate a cave corridor with two junctions", "map"],
+  ["Make the sound of breaking glass", "sfx"],
+  ["Create a song in French with vocals", "song"],
+  ["Draw a guitarist and compose a soundtrack", "image + music"],
+] as const;
 
 export default function ModelControls({
   model,
@@ -42,18 +55,25 @@ export default function ModelControls({
       (k) => localStorage.getItem("role." + k) === model?.id,
     ),
   );
+  const [scores, report] = useState<
+    { request: string; expected: string; actual: string; time: string }[]
+  >([]);
+  const cancelled = useRef(false);
+  useEffect(
+    () => () => {
+      cancelled.current = true;
+    },
+    [],
+  );
   const benchmark = useMutation({
     mutationFn: async () => {
       if (!model) throw Error("Choose a model.");
-      const start = performance.now();
-      let correct = 0;
-      for (const [request, expected] of [
-        ["What makes rainbows?", "chat"],
-        ["Open my workspace", "open"],
-        ["Draw a portrait of a musician", "image"],
-        ["Compose a forest soundtrack without vocals", "music"],
-        ["How do I use Studio in Ashkeeper?", "help"],
-      ]) {
+      cancelled.current = false;
+      report([]);
+      const available = await toolCatalogue();
+      for (const [request, expected] of scenarios) {
+        if (cancelled.current) return;
+        const start = performance.now();
         let raw = "";
         const result = await reply({
           model: model.id,
@@ -62,29 +82,43 @@ export default function ModelControls({
           settings: readProfile(model.id),
           messages: [
             { role: "system", content: instructions },
-            { role: "user", content: routingInput(request, []) },
+            {
+              role: "user",
+              content: routingInput(
+                request,
+                [],
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                available,
+              ),
+            },
           ],
           emit: (s) => (raw += s),
         });
         if (!result) throw Error("Test interrupted");
+        let actual = "Invalid response";
         try {
           const selected = decide(raw, request, []);
-          if (
-            (selected.kind === "plan"
-              ? selected.tasks[0].type
-              : selected.kind) === expected
-          )
-            correct++;
+          actual =
+            selected.kind === "plan"
+              ? selected.tasks.map((t) => t.type).join(" + ")
+              : selected.kind;
         } catch {
           /* malformed answer is a miss */
         }
+        if (!cancelled.current)
+          report((items) => [
+            ...items,
+            {
+              request,
+              expected,
+              actual,
+              time: ((performance.now() - start) / 1000).toFixed(1) + " s",
+            },
+          ]);
       }
-      return (
-        correct +
-        "/5 tool choices · " +
-        ((performance.now() - start) / 1000).toFixed(1) +
-        " s"
-      );
     },
   });
   const runtime = profile.runtime;
@@ -158,12 +192,9 @@ export default function ModelControls({
               Tool selection and creative writing
             </summary>
             {ram && (
-              <p>
-                {ram <= 8
-                  ? "Try a 2B quantized model and 4K context first."
-                  : "Try a 4B quantized model first and compare local speeds."}{" "}
-                Using one model for both jobs avoids loading another model
-                between steps.
+              <p className="text-muted">
+                {ram <= 8 ? "2B · 4K context" : "4B"} recommended · Share a
+                model for faster switching
               </p>
             )}
             {["planner", "writer"].map((k) => (
@@ -190,16 +221,56 @@ export default function ModelControls({
             <button
               type="button"
               className={BUTTON}
-              disabled={benchmark.isPending}
-              onClick={() => benchmark.mutate()}
+              title="Test local routing speed and accuracy without creating any files"
+              onClick={() =>
+                benchmark.isPending
+                  ? (cancelled.current = true)
+                  : benchmark.mutate()
+              }
             >
               {benchmark.isPending
-                ? "Testing…"
-                : "Test five tool choices locally"}
+                ? "Stop after this test"
+                : "Test tool selection"}
             </button>
-            <p role="status">
-              {benchmark.error ? String(benchmark.error) : benchmark.data}
-            </p>
+            <div role="status">
+              {benchmark.error ? (
+                String(benchmark.error)
+              ) : scores.length || benchmark.isPending ? (
+                <>
+                  <progress
+                    className="block w-full accent-ember"
+                    aria-label="Tool tests"
+                    value={scores.length}
+                    max={scenarios.length}
+                  />
+                  {scores.filter((s) => s.expected === s.actual).length}/
+                  {scores.length} correct · {scores.length} of{" "}
+                  {scenarios.length} tested
+                </>
+              ) : null}
+            </div>
+            {!!scores.length && (
+              <ul className="grid gap-1">
+                {scores.map(({ request, expected, actual, time }) => (
+                  <li
+                    key={request}
+                    title={request}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span
+                      className={
+                        actual === expected ? "text-ember" : "text-danger"
+                      }
+                    >
+                      {actual === expected ? "✓ " : "× "}
+                      {expected}
+                      {actual !== expected && " → " + actual}
+                    </span>
+                    <span className="text-muted">{time}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </details>
           <div className="grid grid-cols-2 gap-3">
             <label className="text-sm">

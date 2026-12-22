@@ -148,7 +148,12 @@ export default function Composer({
   const listening = voice.dictate.isPending;
   const vision = useVision(model?.id, !!file?.images && !file.asText);
   const disabled =
-    !!(file?.images && !file.asText && !vision.status.data?.installed) ||
+    !!(
+      file?.images &&
+      !file.asText &&
+      !vision.status.data?.installed &&
+      (localStorage.getItem("creation.mode") ?? "Automatic") !== "Automatic"
+    ) ||
     !!(file?.asText && !file.text.trim()) ||
     listening ||
     !text.trim() ||

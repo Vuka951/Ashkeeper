@@ -1,6 +1,6 @@
 import { useBackground, queueJobs } from "./lib/queries/background";
 import { attachmentText, pixels } from "./lib/utils/files";
-import { advance } from "./lib/queries/creative";
+import { advance, toolCatalogue } from "./lib/queries/creative";
 import {
   decide,
   instructions,
@@ -367,9 +367,14 @@ export default function App() {
   latest.current = stamp;
   async function send(useAttachment = false) {
     if (blocked) return;
+    const autoReference =
+      !useAttachment &&
+      mode === "Automatic" &&
+      !!chat.file?.images?.length &&
+      !chat.file.asText;
     if (
       offline ||
-      (chat.file && !useAttachment) ||
+      (chat.file && !useAttachment && !autoReference) ||
       action ||
       destination ||
       /^\/help\b/i.test(chat.text.trim())
@@ -390,6 +395,8 @@ export default function App() {
         chat.temporary || chat.cinder
           ? []
           : await invoke<Cinder[]>("load_cinders").catch(() => []);
+      if (id !== routeId.current || stamp !== latest.current) return;
+      const available = await toolCatalogue();
       if (id !== routeId.current || stamp !== latest.current) return;
       let repair = "";
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -413,11 +420,12 @@ export default function App() {
                 project?.name,
                 chat.cinder?.name,
                 custom.slice(0, 16).map((c) => c.name.slice(0, 50)),
-                useAttachment
+                useAttachment || autoReference
                   ? chat.file?.images?.length
                     ? "image reference"
                     : "document reference"
                   : undefined,
+                available,
               ),
             },
           ],
@@ -436,7 +444,16 @@ export default function App() {
             " Correct it or ask one clarification.";
           continue;
         }
-        if (useAttachment && chat.file) {
+        if (
+          autoReference &&
+          (choice?.kind !== "plan" ||
+            !choice.tasks.some((t) => t.type === "image") ||
+            choice.tasks.some(
+              (t) => t.type === "world" || t.type === "project",
+            ))
+        ) {
+          if (choice?.kind !== "clarify") choice = { kind: "chat" };
+        } else if ((useAttachment || autoReference) && chat.file) {
           const photo = chat.file.images?.[0];
           if (choice?.kind === "map")
             choice = {
@@ -462,6 +479,9 @@ export default function App() {
             }
             task.edit = true;
             task.imageId = photo.id;
+            task.additionalImageIds = chat.file.images
+              ?.slice(1, 4)
+              .map((im) => im.id);
           } else {
             const brief = attachmentText(chat.file, chat.text).slice(0, 1800);
             for (const t of choice.tasks)
@@ -827,6 +847,10 @@ export default function App() {
       {" "}
       {panel === "action" && action?.kind === "plan" && (
         <CreativePlan
+          setup={(target) => {
+            close();
+            setPanel(target);
+          }}
           attached={!!chat.file?.images?.length}
           tasks={action.tasks}
           chatId={chat.active?.id ?? ""}

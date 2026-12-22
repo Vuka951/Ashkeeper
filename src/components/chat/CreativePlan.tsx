@@ -30,6 +30,7 @@ import Sheet, { InlineSheet } from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  setup,
   attached,
   chatId,
   queued,
@@ -44,6 +45,7 @@ export default function CreativePlan({
   finish,
 }: {
   tasks: Task[];
+  setup: (target: "canvas" | "studio") => void;
   attached?: boolean;
   chatId: string;
   queued: () => void;
@@ -231,7 +233,7 @@ export default function CreativePlan({
         (t.type === "world" &&
           (scope === undefined || (!project && list[0].type !== "project"))) ||
         (t.type === "project" && i > 0) ||
-        (t.type === "song" && !t.lyrics?.trim()),
+        (t.type === "song" && !t.lyrics?.trim() && (!model || !inline)),
     );
   useEffect(() => {
     if (started.current) return;
@@ -288,11 +290,21 @@ export default function CreativePlan({
             {String(run.error)}
           </p>
         )}
+        {inline &&
+          run.error &&
+          /install|missing|download/i.test(String(run.error)) && (
+            <button
+              className={ACTION}
+              onClick={() =>
+                setup(list[current].type === "image" ? "canvas" : "studio")
+              }
+            >
+              Choose a local{" "}
+              {list[current].type === "image" ? "image" : "audio"} model
+            </button>
+          )}
         {attached && (
-          <p>
-            The first attached image is fitted to a square. Finish the edit now.
-            The attachment is not copied into a queue.
-          </p>
+          <p>Attached pictures guide this edit and stay out of the queue.</p>
         )}
         {list.some((t) => t.after) && (
           <p>Open {list.find((t) => t.after)?.after} after generation</p>
