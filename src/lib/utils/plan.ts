@@ -2,7 +2,8 @@ export type Task = {
   tempo?: number;
   key?: string;
   seed?: number;
-  type: "image" | "music" | "sfx" | "song" | "text" | "map" | "project";
+  type:
+    "world" | "image" | "music" | "sfx" | "song" | "text" | "map" | "project";
   prompt: string;
   seconds: number;
   edit?: boolean;

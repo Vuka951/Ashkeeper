@@ -265,3 +265,34 @@ mod tests {
         assert!(passed)
     }
 }
+
+#[tauri::command]
+pub fn job_attention(window: tauri::WebviewWindow) -> Result<(), String> {
+    window
+        .request_user_attention(Some(tauri::UserAttentionType::Informational))
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+pub async fn check_budget(ac: bool, reserve: u32) -> Result<(), String> {
+    if ac {
+        #[cfg(target_os = "macos")]
+        {
+            let output = tokio::process::Command::new("/usr/bin/pmset")
+                .args(["-g", "batt"])
+                .output()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !String::from_utf8_lossy(&output.stdout).contains("AC Power") {
+                return Err("Paused. Connect power or disable the battery preference.".into());
+            }
+        }
+    }
+    if reserve > 0 {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        if sys.available_memory() < u64::from(reserve) * 1_073_741_824 {
+            return Err("Paused. Less available memory than requested. Close other apps or adjust the minimum.".into());
+        }
+    }
+    Ok(())
+}

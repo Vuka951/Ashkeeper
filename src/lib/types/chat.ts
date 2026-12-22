@@ -26,6 +26,7 @@ export type AudioTake = {
   analysis: string;
 };
 export type MediaResult = {
+  transient?: string;
   tempo?: number;
   key?: string;
   language?: string;
@@ -36,6 +37,7 @@ export type MediaResult = {
   seed: number;
 };
 export type Message = {
+  worldSources?: string[];
   map?: import("../utils/maps").MapRecipe;
   media?: MediaResult;
   preferences?: import("../queries/intelligence").Preferences;

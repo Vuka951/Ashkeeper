@@ -165,6 +165,23 @@ function editOne(text: string, previous: MapRecipe[]) {
     return;
   if (/^undo (?:the )?last (?:map )?change/.test(q)) return previous.at(-2);
   const m = structuredClone(source);
+  if (
+    m.network &&
+    /^(?:please )?(?:add|put|extend).*?(?:another|a|new) (?:t[- ])?junction/.test(
+      q,
+    ) &&
+    !q.includes("room")
+  ) {
+    let net = m.network;
+    const from = net.nodes.findLastIndex((n) => !n.secret);
+    if (from < 0 || net.nodes.length > 61) return;
+    net = addPoint(net, from, "Junction");
+    const point = net.nodes.length - 1;
+    net = addPoint(addPoint(net, point, "Exit"), point, "Exit");
+    net.nodes[point].label =
+      "T " + (net.nodes.filter((n) => /^T /.test(n.label)).length + 1);
+    return { ...m, network: net };
+  }
   if (/narrow|wider/.test(q)) m.width = /narrow/.test(q) ? 12 : 26;
   else if (/mushroom/.test(q)) m.mushrooms = !q.includes("remove");
   else if (/lake|water/.test(q)) m.lake = !q.includes("remove");

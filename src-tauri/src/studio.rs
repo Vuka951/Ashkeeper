@@ -201,6 +201,8 @@ async fn generate(dir: &Path, r: &Request) -> Result<Vec<u8>, String> {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Take {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    transient: Option<String>,
     id: i64,
     created: i64,
     elapsed: f64,
@@ -321,6 +323,7 @@ fn remember(store: &Store, request: Request, elapsed: f64, wav: &[u8]) -> Result
     crate::retention::Library::Studio.prune(&tx)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(Take {
+        transient: None,
         id,
         created,
         elapsed,
@@ -341,6 +344,7 @@ pub fn studio_history(store: State<Store>, limit: Option<u32>) -> Result<Vec<Tak
     rows.map(|row| {
         let (id, created, elapsed, json) = row.map_err(|e| e.to_string())?;
         Ok(Take {
+            transient: None,
             id,
             created,
             elapsed,
@@ -369,6 +373,7 @@ pub async fn studio_delete(store: State<'_, Store>, id: i64) -> Result<(), Strin
 }
 #[tauri::command]
 pub async fn studio_render(
+    ephemeral: Option<bool>,
     store: State<'_, Store>,
     engine: State<'_, Engine>,
     request: Request,
@@ -380,7 +385,14 @@ pub async fn studio_render(
     else {
         return Ok(None);
     };
-    remember(&store, request, start.elapsed().as_secs_f64(), &wav).map(Some)
+    finish_take(
+        &store,
+        request,
+        start.elapsed().as_secs_f64(),
+        &wav,
+        ephemeral,
+    )
+    .map(Some)
 }
 #[tauri::command]
 pub async fn studio_save(store: State<'_, Store>, id: i64) -> Result<bool, String> {
@@ -564,16 +576,22 @@ fn studio_pcm(data: &[u8], seconds: u32) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+#[derive(Deserialize, Default)]
+pub struct SongStyle {
+    tempo: Option<u32>,
+    key: Option<String>,
+}
 #[tauri::command]
 pub async fn sing(
+    ephemeral: Option<bool>,
     store: State<'_, Store>,
     engine: State<'_, Engine>,
     mut request: Request,
     lyrics: String,
     language: String,
-    tempo: Option<u32>,
-    key: Option<String>,
+    style: Option<SongStyle>,
 ) -> Result<Option<Take>, String> {
+    let SongStyle { tempo, key } = style.unwrap_or_default();
     request.validate()?;
     if !(10..=120).contains(&request.seconds)
         || lyrics.trim().is_empty()
@@ -662,7 +680,14 @@ pub async fn sing(
         .await?;
     request.kind = Kind::Music;
     if let Some(data) = wav {
-        remember(&store, request, start.elapsed().as_secs_f64(), &data).map(Some)
+        finish_take(
+            &store,
+            request,
+            start.elapsed().as_secs_f64(),
+            &data,
+            ephemeral,
+        )
+        .map(Some)
     } else {
         Ok(None)
     }
@@ -852,4 +877,45 @@ pub async fn export_audio(store: State<'_, Store>, options: AudioExport) -> Resu
         .await
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+fn finish_take(
+    store: &Store,
+    request: Request,
+    elapsed: f64,
+    wav: &[u8],
+    ephemeral: Option<bool>,
+) -> Result<Take, String> {
+    use base64::Engine as _;
+    if ephemeral == Some(true) {
+        return Ok(Take {
+            transient: Some(base64::engine::general_purpose::STANDARD.encode(wav)),
+            id: -1,
+            created: 0,
+            request,
+            elapsed,
+        });
+    }
+    remember(store, request, elapsed, wav)
+}
+#[test]
+fn transient_media_skips_database() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store(temp.path().join("no-database"));
+    let result = finish_take(
+        &store,
+        Request {
+            project: None,
+            kind: Kind::Sfx,
+            prompt: "Wind".into(),
+            seconds: 1,
+            seed: 1,
+        },
+        0.,
+        b"test",
+        Some(true),
+    )
+    .unwrap();
+    assert_eq!(result.transient.as_deref(), Some("dGVzdA=="));
+    assert!(!store.0.exists())
 }

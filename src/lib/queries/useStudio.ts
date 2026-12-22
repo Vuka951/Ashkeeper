@@ -25,6 +25,7 @@ type Take = {
   seed: number;
 };
 export type RecordTake = Take & {
+  transient?: string;
   id: number;
   created: number;
   elapsed: number;
@@ -51,8 +52,8 @@ export function waveform(wav: ArrayBuffer) {
   });
 }
 
-export function renderTake(request: Take) {
-  return invoke<RecordTake | null>("studio_render", { request });
+export function renderTake(request: Take, ephemeral = false) {
+  return invoke<RecordTake | null>("studio_render", { request, ephemeral });
 }
 export function useStudio(enabled: boolean, project?: Project, home = false) {
   const settings = useHistorySettings("studio", enabled);

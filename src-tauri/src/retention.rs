@@ -28,7 +28,11 @@ impl Library {
         let limit = self.limit(tx).map_err(|e| e.to_string())?;
         if limit != 0 {
             let table = self.table();
-            tx.execute(&format!("DELETE FROM {table} WHERE id IN (SELECT id FROM {table} WHERE favourite=0 ORDER BY id DESC LIMIT -1 OFFSET ?1)"),[limit]).map_err(|e|e.to_string())?;
+            let kind = match self {
+                Self::Canvas => "image",
+                Self::Studio => "audio",
+            };
+            tx.execute(&format!("DELETE FROM {table} WHERE id IN (SELECT id FROM {table} WHERE favourite=0 ORDER BY id DESC LIMIT -1 OFFSET ?1) AND id NOT IN (SELECT result.value->>'$.media.id' FROM work w,json_each(w.data,'$.done') result WHERE w.kind='pending-plan' AND result.value->>'$.media.kind'=?2 AND result.value->>'$.media.id' IS NOT NULL)"),rusqlite::params![limit,kind]).map_err(|e|e.to_string())?;
         }
         Ok(())
     }
@@ -213,7 +217,7 @@ mod tests {
     #[test]
     fn upgrade_preserves_rows_and_favourites_are_extra() {
         let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch("CREATE TABLE takes(id INTEGER PRIMARY KEY); CREATE TABLE canvas_images(id INTEGER PRIMARY KEY);INSERT INTO takes VALUES (1); INSERT INTO canvas_images VALUES (1);").unwrap();
+        db.execute_batch("CREATE TABLE work(kind TEXT,data TEXT);CREATE TABLE takes(id INTEGER PRIMARY KEY); CREATE TABLE canvas_images(id INTEGER PRIMARY KEY);INSERT INTO takes VALUES (1); INSERT INTO canvas_images VALUES (1);").unwrap();
         init(&mut db).unwrap();
         for library in [Library::Canvas, Library::Studio] {
             assert_eq!(library.limit(&db).unwrap(), 20);

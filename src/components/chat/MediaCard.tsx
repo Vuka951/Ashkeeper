@@ -40,7 +40,14 @@ export default function MediaCard({
   }, []);
   const data = useQuery({
     enabled: visible || eager,
-    queryKey: ["chat-result", chat, m.kind, m.id, picture?.id],
+    queryKey: [
+      "chat-result",
+      chat,
+      m.kind,
+      m.id,
+      picture?.id,
+      m.transient ? message.timestamp : undefined,
+    ],
     staleTime: Infinity,
     gcTime: 0,
     retry: 2,
@@ -52,6 +59,9 @@ export default function MediaCard({
         if (!image) throw Error("Waiting for the chat image");
         return image;
       }
+      if (m.transient)
+        return Uint8Array.from(atob(m.transient), (s) => s.charCodeAt(0))
+          .buffer;
       return await invoke<ArrayBuffer>(
         temporary ? "studio_audio" : "chat_audio",
         { chat, id: m.id },

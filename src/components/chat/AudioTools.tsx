@@ -94,6 +94,7 @@ export default function AudioTools({
         </button>
         <button
           className={BUTTON + " min-h-control"}
+          disabled={!!message.media?.transient}
           onClick={() => act(message, "studio")}
         >
           Open in Studio
@@ -114,6 +115,7 @@ export default function AudioTools({
         )}
         <button
           className={BUTTON + " min-h-control"}
+          disabled={!!message.media?.transient}
           onClick={() => edit(true)}
         >
           Trim and export

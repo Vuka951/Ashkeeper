@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { enqueuePlan, type PlanRecord } from "../../lib/queries/creative";
 import { clip } from "../../lib/utils/timeline";
 import { readWork } from "../../lib/queries/work";
 import { CHECKBOX } from "../../lib/constants/styles";
@@ -17,6 +19,9 @@ import Sheet from "../shared/Sheet";
 
 export default function CreativePlan({
   tasks,
+  chatId,
+  queued,
+  backlog,
   reference,
   request,
   scope,
@@ -27,6 +32,9 @@ export default function CreativePlan({
   finish,
 }: {
   tasks: Task[];
+  chatId: string;
+  queued: () => void;
+  backlog?: PlanRecord;
   reference?: () => Promise<string | undefined>;
   request: string;
   scope?: string;
@@ -36,7 +44,12 @@ export default function CreativePlan({
   close: () => void;
   finish: (results: Output[]) => void;
 }) {
-  const [mix, combine] = useState(false);
+  const [ephemeral, forget] = useState(false);
+  const [mix, combine] = useState(restored ? !!backlog?.mix : false);
+  const [notify, bell] = useState(false),
+    [ac, plug] = useState(false),
+    [reserve, budget] = useState(0);
+  const waiting = !!backlog && !restored;
   const client = useQueryClient();
   const [list, set] = useState(tasks);
   const [completed, update] = useState<Output[]>(restored ?? []);
@@ -58,19 +71,41 @@ export default function CreativePlan({
     }),
     onSuccess: ({ i, lyrics }) => change(i, { lyrics }),
   });
+  const schedule = useMutation({
+    mutationFn: async () => {
+      if (scope === undefined) return;
+      const record = enqueuePlan(backlog, {
+        request,
+        tasks: list,
+        chatId,
+        mix,
+        done: [],
+      });
+      await writeWork(scope, "pending-plan", record);
+      client.setQueryData(["pending-plan", scope], record);
+    },
+    onSuccess: queued,
+  });
   const run = useMutation({
     mutationFn: async () => {
       cancel.current = false;
       const results = [...completed];
       const save = async () => {
         if (scope === undefined) return;
-        const record = checkpoint(request, list, results);
+        const record = {
+          ...checkpoint(request, list, results),
+          chatId,
+          mix,
+          waiting: backlog?.waiting,
+        };
         await writeWork(scope, "pending-plan", record);
         client.setQueryData(["pending-plan", scope], record);
       };
       await save();
       for (let i = results.length; i < list.length; i++) {
         focus(i);
+        if (cancel.current) throw Error("Paused between steps.");
+        if (ac || reserve) await invoke("check_budget", { ac, reserve });
         if (cancel.current) throw Error("Paused between steps.");
         const task = list[i];
         const result = await runTask(
@@ -84,6 +119,8 @@ export default function CreativePlan({
           async () =>
             results.findLast((r) => r.images?.length)?.images?.[0]?.png ??
             reference?.(),
+          scope === undefined && ephemeral,
+          results,
         );
         results.push(result);
         update([...results]);
@@ -119,10 +156,11 @@ export default function CreativePlan({
         "workspace-images",
       ])
         void client.invalidateQueries({ queryKey: [key] });
+      if (notify) void invoke("job_attention").catch(() => {});
       finish(results);
     },
   });
-  const pending = run.isPending || draft.isPending;
+  const pending = run.isPending || draft.isPending || schedule.isPending;
   function back() {
     if (pending) return;
     if (restored && !run.isSuccess && !run.error) {
@@ -130,17 +168,7 @@ export default function CreativePlan({
       return;
     }
     if (completed.length) finish(completed);
-    else {
-      if (
-        scope !== undefined &&
-        !restored &&
-        client.getQueryData(["pending-plan", scope])
-      )
-        void writeWork(scope, "pending-plan", null)
-          .then(() => client.setQueryData(["pending-plan", scope], null))
-          .catch(() => {});
-      close();
-    }
+    else close();
   }
   const invalid =
     list.length > 12 ||
@@ -158,16 +186,31 @@ export default function CreativePlan({
         t.seconds > 120 ||
         (t.type === "song" &&
           (t.seconds < 10 || !/^([a-z]{2})$/.test(t.language ?? "en"))) ||
+        (t.type === "world" &&
+          (scope === undefined || (!project && list[0].type !== "project"))) ||
         (t.type === "project" && i > 0) ||
         (t.type === "song" && !t.lyrics?.trim()),
     );
   return (
     <Sheet
       title={list.length > 1 ? "Review plan" : "Generate in chat"}
-      description="Variations generate a new performance. Media goes to local history, including in temporary chats. Completed work is kept if you stop."
+      description="Variations generate a new performance. By default, images and audio go to local history even in temporary chats. Completed work is kept if you stop."
       close={back}
     >
       <div className="space-y-4 text-sm">
+        {scope === undefined && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={ephemeral}
+              disabled={pending || !!completed.length}
+              onChange={(e) => forget(e.target.checked)}
+            />
+            Keep generated images and audio out of history. Save copies before
+            leaving this chat.
+          </label>
+        )}
         {scope !== undefined &&
           list.filter((t) => ["music", "sfx", "song"].includes(t.type)).length >
             1 && (
@@ -196,6 +239,13 @@ export default function CreativePlan({
                   ? "· Running…"
                   : ""}
             </legend>
+            {task.type === "world" && (
+              <p>
+                Save to Scene Builder in a regular project chat. Use Type | Name
+                | Fact. Existing details are retained. Earlier generated artwork
+                and sound are linked where available.
+              </p>
+            )}
             <label className="block">
               Step {i + 1} prompt
               <textarea
@@ -366,7 +416,57 @@ export default function CreativePlan({
             images and one new project at the start.
           </p>
         )}
-        <div className="flex gap-4">
+        <details>
+          <summary className="cursor-pointer">Run preferences</summary>
+          <label className="block">
+            Minimum available memory before each step
+            <select
+              className={LABELED_FIELD}
+              value={reserve}
+              onChange={(e) => budget(Number(e.target.value))}
+            >
+              {[0, 1, 2, 4, 8].map((n) => (
+                <option key={n} value={n}>
+                  {n ? n + " GiB" : "Off"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {navigator.userAgent.includes("Mac") && (
+            <label className="flex gap-2 items-center">
+              <input
+                type="checkbox"
+                className={CHECKBOX}
+                checked={ac}
+                onChange={(e) => plug(e.target.checked)}
+              />
+              Pause between steps on battery
+            </label>
+          )}
+          <label className="flex gap-2 items-center">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={notify}
+              onChange={(e) => bell(e.target.checked)}
+            />
+            Request desktop attention when finished
+          </label>
+        </details>
+        {schedule.error && <p role="alert">{String(schedule.error)}</p>}
+        {waiting && (
+          <p>Another plan is paused. Queue this one for review after it.</p>
+        )}
+        <div className="flex flex-wrap gap-4">
+          {!pending && scope !== undefined && !restored && !run.error && (
+            <button
+              className={BUTTON + " min-h-control"}
+              disabled={invalid}
+              onClick={() => schedule.mutate()}
+            >
+              Queue for later
+            </button>
+          )}
           {scope !== undefined &&
             !pending &&
             (completed.length > 0 || !!run.error) && (
@@ -388,7 +488,7 @@ export default function CreativePlan({
             <>
               <button
                 className={ACTION}
-                disabled={invalid}
+                disabled={invalid || waiting}
                 onClick={() => run.mutate()}
               >
                 {completed.length === list.length

@@ -228,3 +228,29 @@ test("Model-directed audio edits preserve lyrics and use the new tempo", () => {
     tasks: [{ type: "song", lyrics: "Sing", tempo: 70, seconds: 42 }],
   });
 });
+
+import {
+  dateName,
+  initialCalendar,
+  updateWorld,
+  worldContext,
+  family,
+} from "../src/lib/utils/world";
+test("Project changes keep earlier knowledge and exclude presenter notes", () => {
+  const old = updateWorld([], "Character | Borin | At the forge", { cues: [] });
+  old[0].notes = "private target";
+  const next = updateWorld(old, "Character | Borin | Left town", {
+    music: 8,
+    cues: [5],
+  });
+  expect(next).toHaveLength(1);
+  expect(worldContext(next, "Where is Borin?").join()).toContain("Left town");
+  expect(worldContext(next, "Where is Borin?").join()).not.toContain("private");
+  expect(next[0].music).toBe(8);
+  expect(dateName({ ...initialCalendar, day: 120 })).toBe(
+    "Year 2 · First Moon · 1",
+  );
+  expect(family([{ ...old[0], parents: [old[0].id] }], old[0].id)).toHaveLength(
+    0,
+  );
+});

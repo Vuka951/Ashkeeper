@@ -1,3 +1,4 @@
+import Chronicle from "./Chronicle";
 import Adventure from "./Adventure";
 import { Presenter } from "./Audience";
 import Restore from "../shared/Restore";
@@ -27,6 +28,7 @@ const types = [
   "Faction",
   "Item",
   "Event",
+  "Quest",
   "Map",
   "Template",
 ];
@@ -54,7 +56,10 @@ const fields: Record<string, string[]> = {
   Event: ["Participants", "Consequences", "Dependencies"],
   Map: ["Legend", "Distance scale", "Roads and borders"],
 };
-type Entry = {
+export type Entry = {
+  state?: string;
+  parents?: string[];
+  ordinal?: number;
   notes?: string;
   fog?: number[];
   parent?: string;
@@ -92,6 +97,7 @@ const hints: Record<string, string> = {
   Faction: "Goals, rivals and allies",
   Item: "Properties, owner and quantity",
   Event: "Participants and consequences",
+  Quest: "Objectives and progress",
   Map: "Legend and travel routes",
   Template: "Custom fields and prompts",
 };
@@ -697,9 +703,11 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                     {entries
                       .filter((e) => e.date)
                       .sort((a, b) =>
-                        a.date!.localeCompare(b.date!, undefined, {
-                          numeric: true,
-                        }),
+                        a.ordinal != null && b.ordinal != null
+                          ? a.ordinal - b.ordinal
+                          : a.date!.localeCompare(b.date!, undefined, {
+                              numeric: true,
+                            }),
                       )
                       .map((e) => (
                         <button
@@ -763,6 +771,13 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                   </div>
                 </div>
               </div>
+              <Chronicle
+                scope={p.id}
+                entries={entries}
+                current={current}
+                update={update}
+                move={move}
+              />
               {review.data && (
                 <p className="whitespace-pre-wrap">{review.data}</p>
               )}
@@ -861,7 +876,9 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                     <input
                       className={LABELED_FIELD}
                       value={current.date ?? ""}
-                      onChange={(e) => update({ date: e.target.value })}
+                      onChange={(e) =>
+                        update({ date: e.target.value, ordinal: undefined })
+                      }
                     />
                   </label>
                   <label>
@@ -1064,6 +1081,7 @@ export default function World({ p, images, audio, docs, read, insert }: Props) {
                           pins: e.pins.filter(
                             (pin) => pin.target !== current.id,
                           ),
+                          parents: e.parents?.filter((x) => x !== current.id),
                           links: e.links.filter((x) => x !== current.id),
                         })),
                     );

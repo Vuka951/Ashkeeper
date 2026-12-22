@@ -1,3 +1,4 @@
+import { advance } from "./lib/queries/creative";
 import {
   decide,
   instructions,
@@ -15,7 +16,7 @@ import { useMutation } from "@tanstack/react-query";
 const CreativePlan = lazy(() => import("./components/chat/CreativePlan"));
 import { editMap } from "./lib/utils/maps";
 const MapAction = lazy(() => import("./components/chat/MapAction"));
-import { cinders } from "./lib/constants/cinders";
+import { cinders, specialists } from "./lib/constants/cinders";
 import type { Cinder } from "./lib/types/chat";
 import ProjectAction from "./components/chat/ProjectAction";
 const ChatShelf = lazy(() => import("./components/chat/ChatShelf"));
@@ -271,7 +272,7 @@ export default function App() {
   const resume = useMutation({
     mutationFn: async (discard: boolean) => {
       if (discard) {
-        await writeWork(scope, "pending-plan", null);
+        await writeWork(scope, "pending-plan", advance(pendingPlan.data));
         await pendingPlan.refetch();
         return;
       }
@@ -290,6 +291,16 @@ export default function App() {
         r.tasks.some((t) => typeof t?.prompt !== "string")
       )
         throw Error("Invalid saved plan.");
+      if (r.chatId && r.chatId !== chat.active?.id) {
+        const original = chat.history.data?.find(
+          (h) => h.id === r.chatId && (h.project ?? undefined) === project?.id,
+        );
+        if (!original)
+          throw Error(
+            "The original chat is missing. Restore it from Trash before resuming.",
+          );
+        await chat.load.mutateAsync(original);
+      } else if (r.chatId === "" && chat.active) chat.select();
       return restorePlan(r);
     },
     onSuccess: (r) => {
@@ -344,13 +355,25 @@ export default function App() {
     try {
       const history = chat.active?.messages ?? [];
       let answer = "";
+      const { instructions: _userInstructions, ...settings } = readProfile(
+        model.id,
+      );
       const result = await routeReply({
+        settings,
         route: true,
         model: model.id,
         thinking: false,
         messages: [
           { role: "system", content: instructions },
-          { role: "user", content: routingInput(chat.text, history) },
+          {
+            role: "user",
+            content: routingInput(
+              chat.text,
+              history,
+              project?.name,
+              chat.cinder?.name,
+            ),
+          },
         ],
         emit: (s) => (answer += s),
       });
@@ -379,11 +402,15 @@ export default function App() {
       return;
     }
     const action =
-      choice?.kind === "chat" || choice?.kind === "help" ? undefined : choice;
+      choice?.kind === "chat" ||
+      choice?.kind === "help" ||
+      choice?.kind === "recall"
+        ? undefined
+        : choice;
     if (
       action?.kind === "plan" &&
       !chat.temporary &&
-      (pendingPlan.data || pendingPlan.isPending || pendingPlan.error)
+      (pendingPlan.isPending || pendingPlan.error)
     ) {
       chat.setError(
         pendingPlan.data
@@ -469,6 +496,11 @@ export default function App() {
         model,
         thinking,
         forcedHelp: choice?.kind === "help",
+        specialist:
+          choice?.kind === "chat" && !chat.cinder
+            ? specialists.find((c) => c.name === choice.specialist)
+            : undefined,
+        subject: choice?.kind === "recall" ? choice.subject : undefined,
         onToken: auto?.push,
       },
       {
@@ -1152,6 +1184,40 @@ export default function App() {
                     >
                       Discard plan
                     </button>
+                    {pendingPlan.data.waiting?.length ? (
+                      <details className="self-center">
+                        <summary className="cursor-pointer">
+                          Waiting · {pendingPlan.data.waiting.length}
+                        </summary>
+                        {pendingPlan.data.waiting.map((job, i) => (
+                          <div className="flex items-center gap-3" key={i}>
+                            <span className="truncate max-w-48">
+                              {job.request}
+                            </span>
+                            <button
+                              className={BUTTON + " min-h-control"}
+                              disabled={blocked || i === 0}
+                              onClick={async () => {
+                                const waiting = [...pendingPlan.data!.waiting!];
+                                waiting.splice(i, 1);
+                                waiting.unshift(job);
+                                try {
+                                  await writeWork(scope, "pending-plan", {
+                                    ...pendingPlan.data,
+                                    waiting,
+                                  });
+                                  await pendingPlan.refetch();
+                                } catch (e) {
+                                  chat.setError(String(e));
+                                }
+                              }}
+                            >
+                              Move up to first
+                            </button>
+                          </div>
+                        ))}
+                      </details>
+                    ) : null}
                   </div>
                 )}
                 {routing && (
@@ -1242,6 +1308,12 @@ export default function App() {
           {panel === "action" && action?.kind === "plan" && (
             <CreativePlan
               tasks={action.tasks}
+              chatId={chat.active?.id ?? ""}
+              queued={() => {
+                chat.setText("");
+                close();
+              }}
+              backlog={pendingPlan.data ?? undefined}
               reference={async () => {
                 const image = chat.active?.messages.findLast(
                   (m) => m.role === "assistant" && m.images?.length,

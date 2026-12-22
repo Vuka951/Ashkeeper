@@ -1211,6 +1211,9 @@ for (const width of [1440, 580]) {
     await page.keyboard.press("Escape");
     await open("Data and storage");
     await dialog.getByText(/Password and encryption/).click();
+    await dialog.getByText("Recover one project", { exact: true }).click();
+    await checkFormControls(dialog);
+    await dialog.getByLabel("Project name in backup").focus();
     await checkFormControls(dialog);
     for (const field of await dialog.locator("select,input").all()) {
       await field.focus();
@@ -2984,6 +2987,13 @@ for (const width of [1440, 580]) {
       await checkFormControls(d);
       await d.getByText("Add entry", { exact: true }).click();
       await d.getByLabel("Entry name").fill("Forest trail");
+      await d.getByText("Calendar and relationships").click();
+      await checkFormControls(d);
+      await d.getByLabel("Days per month").fill("31");
+      await checkFormControls(d);
+      await d.getByText("+7 days", { exact: true }).click();
+      await expect(d.getByText(/Year 1 · First Moon · 8/)).toBeVisible();
+      await d.getByText("Calendar and relationships").click();
       await d
         .getByLabel("Public description")
         .fill("A quiet path through waving pines");
@@ -4226,6 +4236,7 @@ test("Library folder skips unchanged files", async ({ page }) => {
   await d.getByLabel("Collection").fill("Campaign");
   await d.getByText("Choose folder").click();
   await d.getByLabel(/Remember this folder/).check();
+  await expect(d.getByLabel(/Automatically index new/)).not.toBeChecked();
   await d.getByText("Index changes").click();
   await expect(d.getByText(/0 new or changed/)).toBeVisible();
   await expect(d.getByText("Index changes")).toBeDisabled();
@@ -4822,6 +4833,10 @@ for (const width of [580, 1440]) {
     await send("Generate a song with vocals about caves. Lyrics: Walk with me");
     await checkFormControls(d);
     await d.getByText("Generation settings", { exact: true }).click();
+    await d.getByText("Run preferences").click();
+    await checkFormControls(d);
+    await d.getByLabel(/Minimum available memory/).focus();
+    await checkFormControls(d);
     await d.getByLabel("Tempo (BPM)").fill("90");
     await d.getByLabel("Musical key").selectOption("G minor");
     await checkFormControls(d);
@@ -4830,6 +4845,9 @@ for (const width of [580, 1440]) {
     await expect(
       d.getByRole("textbox", { name: "Lyrics", exact: true }),
     ).toHaveValue("Walk with me");
+    await d.getByRole("button", { name: "Queue for later" }).click();
+    await page.getByText("Review paused plan", { exact: true }).click();
+    await expect(d.getByLabel("Tempo (BPM)")).toHaveValue("90");
     await d.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByLabel("Generated audio").last()).toBeVisible();
     await expect(page.getByText(/Save lyrics SRT/)).toBeVisible();

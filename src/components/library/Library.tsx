@@ -90,6 +90,8 @@ export default function Library({
     watch: boolean;
     missing?: string[];
   }>();
+  const [automatic, automate] = useState(false);
+  const lastSync = useRef("");
   const [watch, watchId] = useState<number>();
   const watches = useQuery({
     queryKey: ["watches"],
@@ -120,6 +122,10 @@ export default function Library({
       current = false;
     };
   }, [pinned, watch]);
+  useEffect(() => {
+    automate(false);
+    lastSync.current = "";
+  }, [watch, pinned]);
   async function rememberFolder(on: boolean) {
     await invoke("pin_folder", {
       watch,
@@ -183,6 +189,24 @@ export default function Library({
     [],
   );
   const hasFolder = useRef(false);
+  useEffect(() => {
+    if (
+      !automatic ||
+      !pinned ||
+      !folder?.watch ||
+      busy ||
+      !data?.installed ||
+      !changed.length
+    )
+      return;
+    const signature = JSON.stringify(changed);
+    if (signature === lastSync.current) return;
+    const timer = setTimeout(() => {
+      lastSync.current = signature;
+      void run("Indexing changes…", sync);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [folder, automatic, pinned, busy, data, changed.length]);
   async function sync() {
     if (!folder) return;
     cancelled.current = false;
@@ -376,6 +400,22 @@ export default function Library({
             />
             Remember this folder and check while Ashkeeper is open
           </label>
+          {pinned && folder.watch && (
+            <label className="flex items-center gap-2">
+              <input
+                className={CHECKBOX}
+                type="checkbox"
+                checked={automatic}
+                disabled={!data?.installed || !!busy}
+                onChange={(e) => {
+                  lastSync.current = "";
+                  automate(e.target.checked);
+                }}
+              />
+              Automatically index new and changed files in this folder while
+              Library stays open. Matching indexed copies will be replaced.
+            </label>
+          )}
           {folder.missing?.map((name) => (
             <p key={name}>
               Missing · {name}

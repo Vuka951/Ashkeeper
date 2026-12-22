@@ -533,6 +533,7 @@ pub async fn render_image(
     store: State<'_, Store>,
 
     request: Request,
+    ephemeral: Option<bool>,
 ) -> Result<Option<Preview>, String> {
     let binary = executable("sd-cli").ok_or("Install the full Ashkeeper app to use Canvas.")?;
     let start = Instant::now();
@@ -543,7 +544,11 @@ pub async fn render_image(
         return Ok(None);
     };
     let seconds = start.elapsed().as_secs_f64();
-    let id = gallery::save(&store, &request, seconds, &bytes)?;
+    let id = if ephemeral == Some(true) {
+        -1
+    } else {
+        gallery::save(&store, &request, seconds, &bytes)?
+    };
     Ok(Some(Preview {
         thumbnail: STANDARD.encode(gallery::thumbnail(&bytes)?),
         id,

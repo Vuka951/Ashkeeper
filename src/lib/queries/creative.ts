@@ -1,3 +1,6 @@
+import { readWork, writeWork } from "./work";
+import { updateWorld, dateName, type Calendar } from "../utils/world";
+import type { Entry } from "../../components/projects/World";
 import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
 import { renderImage, type Scene } from "./useCanvas";
@@ -35,6 +38,8 @@ export async function runTask(
   model: string | undefined,
   context: string,
   reference?: () => Promise<string | undefined>,
+  ephemeral = false,
+  prior: Output[] = [],
 ): Promise<Output> {
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   const prompt = t.prompt.trim();
@@ -64,6 +69,28 @@ export async function runTask(
       },
     });
     return { projectId: id, content: "Created project · " + name };
+  }
+  if (t.type === "world") {
+    if (!project || ephemeral)
+      throw Error(
+        "Choose a project in a regular chat before updating its world.",
+      );
+    const old = await readWork<{ value: Entry[] }>(project, "world"),
+      calendar = await readWork<{ value: Calendar }>(project, "calendar");
+    const sounds = prior.flatMap((r) => r.audio ?? []);
+    const image = prior.findLast((r) => r.media?.kind === "image")?.media?.id;
+    const value = updateWorld(
+      old?.value ?? [],
+      prompt,
+      {
+        image,
+        music: sounds.find((r) => r.kind === "music")?.id,
+        cues: sounds.filter((r) => r.kind === "sfx").map((t) => t.id),
+      },
+      calendar ? dateName(calendar.value) : undefined,
+    );
+    await writeWork(project, "world", { value });
+    return { content: "Saved in Scene Builder · " + prompt };
   }
   if (t.type === "text")
     return {
@@ -111,6 +138,7 @@ export async function runTask(
             controls: { reference: png, denoise: 0.48 } as Scene["controls"],
           }
         : scene,
+      ephemeral,
     );
     if (!result) throw Error("Image cancelled.");
     return {
@@ -151,12 +179,12 @@ export async function runTask(
   const take = song
     ? await invoke<RecordTake | null>("sing", {
         request,
+        ephemeral,
         lyrics: t.lyrics,
         language: t.language ?? "en",
-        tempo: t.tempo,
-        key: t.key,
+        style: { tempo: t.tempo, key: t.key },
       })
-    : await renderTake(request);
+    : await renderTake(request, ephemeral);
   if (!take) throw Error("Audio cancelled.");
   return {
     content:
@@ -172,6 +200,7 @@ export async function runTask(
     audio: [{ ...request, id: take.id, analysis: "" }],
     media: {
       kind: "audio",
+      transient: take.transient,
       id: take.id,
       prompt,
       seed,
@@ -183,7 +212,29 @@ export async function runTask(
   };
 }
 
-export type PlanRecord = { request: string; tasks: Task[]; done: Output[] };
+export type PlanRecord = {
+  request: string;
+  tasks: Task[];
+  done: Output[];
+  chatId?: string;
+  waiting?: PlanRecord[];
+  mix?: boolean;
+};
+export function advance(record?: PlanRecord | null) {
+  const [next, ...waiting] = record?.waiting ?? [];
+  return next ? { ...next, waiting } : null;
+}
+export function enqueuePlan(
+  record: PlanRecord | undefined | null,
+  item: PlanRecord,
+) {
+  if (!record) return item;
+  if ((record.waiting?.length ?? 0) >= 15)
+    throw Error(
+      "Finish or remove a plan first. Up to 16 plans fit in this queue.",
+    );
+  return { ...record, waiting: [...(record.waiting ?? []), item] };
+}
 export function checkpoint(
   request: string,
   tasks: Task[],

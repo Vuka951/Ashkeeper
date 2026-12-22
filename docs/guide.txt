@@ -59,7 +59,7 @@ Data and storage
 Use Settings → Data and storage for a backup, restore, disk usage and retention. Keep the passphrase for an encrypted backup. Keep original files and models separately. Enabling database encryption also protects new automatic backups. Use Temporary chat to skip chat history, drafts and saved memories.
 
 Folder imports and sources
-Choose a folder in Library to review new and changed files before indexing. Leave Library open for periodic checks. Reconnect after closing. Import DOCX, PPTX, XLSX, ODT, EPUB, CSV or HTML files too. Open a cited passage to read nearby indexed text.
+Choose a folder in Library to review new and changed files before indexing. Remember a folder to check periodically. Optional automatic indexing replaces changed copies while Library stays open. Reconnect after closing. Import DOCX, PPTX, XLSX, ODT, EPUB, CSV or HTML files too. Open a cited passage to read nearby indexed text.
 
 Project workspace
 Type “Open my workspace” in chat or click Workspace beside the model picker above a project chat. If no project is selected, choose Open workspace beside a project in Projects. If the list is empty, choose New project, enter a name, click Create project and then Workspace. The workspace contains Scene Builder and world, Local workflows, Knowledge graph, notes and linked media. General chats have no workspace.
@@ -143,7 +143,7 @@ Generate music, singing and sound effects
 Type “Compose 30 seconds of forest music” or “Generate a sound effect of thunder”. For experimental singing on a configured Apple silicon Mac, try “Generate a 30 second pop song with vocals about caves”. Supply lyrics or draft them with a local chat model. Review the language and lyrics before generating. Listen in chat or choose Save and open locally.
 
 Combine requests in chat
-Try “Generate an image of a forest and then compose music and generate a sound effect of rain”. Review the prompts before you run the plan. Stop generation pauses work. Retry remaining skips finished steps. Temporary chats still put generated media into local history.
+Try “Generate an image of a forest and then compose music and generate a sound effect of rain”. Review the prompts before you run the plan. Stop generation pauses work. Retry remaining skips finished steps. In temporary chats select Keep generated images and audio out of history to skip saving new media to Studio or Canvas. Export copies before leaving.
 
 Compare images beside chat
 In a project type “Show my workspace beside chat”. Switch between Notes, Images and Audio. On a wide screen drag the divider to resize. Select an image, choose Compare with another image and pick a second result. Drag a prompt or note into the message field or use Insert prompt.
@@ -152,7 +152,22 @@ Editable captions and groups
 In Canvas → Paint reference → Layers and selection, enter an Editable caption and leave the field to apply it. Set the same Layer group on multiple layers to hide them together. Layer colour changes are reversible until merged. Clear solid backgrounds from corners removes connected areas of exactly matching colour.
 
 Resume a plan
-In a regular chat, one plan per project can be paused between steps. General chats share one slot. Choose Review paused plan above the message field to continue in the open chat. Completed steps are marked. The last interrupted step can run again. Discard plan leaves generated media in history. Temporary chats do not save checkpoints.
+Use Queue for later or stop between steps. Each project and General chats have separate queues of up to 16 plans. Choose Review paused plan to return to the original conversation. The interrupted step can repeat. Temporary chats have no saved queue. Run preferences can pause on battery or low memory and request desktop attention when finished.
 
 Assistant notes
 Open Memories and set Category to @only Composer to use a note with Composer. Substitute the assistant name exactly. Ordinary categories apply to all assistants in that scope. Anyone with access to Memories can still read the note. Temporary chats and assistants with memory disabled skip saved notes.
+
+Local tool selection
+Type your goal normally. With a chat model installed, Ashkeeper sends your request and short recent conversation excerpts to the local model to choose tools. Review the proposed generations and edits. Send as text only skips tool selection. Attachments are for regular chat. Use /help for guide lookup.
+
+Connected map editor
+In a connected map choose Edit point and expand Rooms, floors and checks. Add Stairs to create another floor, or a connected room or junction. Choose a point to display its floor. Check for overlaps and disconnected routes. Export editable map JSON keeps all floors. PNG exports the visible floor. The model redesign option replaces the layout preview.
+
+Paint references and masks
+In Paint reference, Add reference layers imports several images. Reference interpretation presets adjust redraw strength. Exact cave floor turns light paths on black rock into a rendered layer. Use PNG export for fixed geometry. Under Layers and selection open Adjustment stack and masks to keep or cut masked pixels on a new layer.
+
+Audio variations and export
+Use Make variation to review a new performance. Expand Generation settings to set seed, key and tempo for songs. Trim and export uses local FFmpeg for clip length, repeats, speed, fades, noise reduction and codec conversion. SRT uses Whisper to transcribe. Singing can be missed. Enable the soundscape option for multiple tracks to create a Studio mix.
+
+Project knowledge and calendars
+With a project selected ask “Save Borin as a character. He works at the forge.” Review the proposed type, name and fact. Ask about Borin later and check Project sources. In Scene Builder and world choose an entry and open Calendar and relationships to change month names, track time, date an entry or choose parents for a character.

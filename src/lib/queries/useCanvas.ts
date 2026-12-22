@@ -77,8 +77,8 @@ export type Scene = {
   quick: boolean;
 };
 
-export function renderImage(request: Scene) {
-  return invoke<Preview | null>("render_image", { request });
+export function renderImage(request: Scene, ephemeral = false) {
+  return invoke<Preview | null>("render_image", { request, ephemeral });
 }
 export function useCanvas(enabled: boolean, project?: Project, home = false) {
   const settings = useHistorySettings("canvas", enabled);

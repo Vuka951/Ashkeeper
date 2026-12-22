@@ -343,6 +343,14 @@ export default function MessageList({
                   </button>
                 )}
                 {!collapsed.includes(i) && <Answer content={m.content} />}
+                {!!m.worldSources?.length && (
+                  <details className="text-sm text-muted">
+                    <summary>Project sources · {m.worldSources.length}</summary>
+                    {m.worldSources.map((s, i) => (
+                      <p key={i}>{s}</p>
+                    ))}
+                  </details>
+                )}
                 {!!m.memoryIds?.length && (
                   <details className="text-caption text-muted">
                     <summary className="cursor-pointer">

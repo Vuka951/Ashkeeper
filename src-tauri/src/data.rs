@@ -57,7 +57,7 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn backup(store: &Store, dest: &Path, pass: String) -> Result<(), String> {
+pub(crate) fn backup(store: &Store, dest: &Path, pass: String) -> Result<(), String> {
     let dir = dest.parent().ok_or("Choose a backup folder.")?;
     let temp = NamedTempFile::new_in(&store.0).map_err(err)?;
     snapshot(store, temp.path())?;
@@ -75,7 +75,11 @@ fn backup(store: &Store, dest: &Path, pass: String) -> Result<(), String> {
     output.persist(dest).map_err(err)?;
     Ok(())
 }
-fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
+pub(crate) fn checked_copy(
+    store: &Store,
+    src: &Path,
+    pass: String,
+) -> Result<(NamedTempFile, Connection), String> {
     let mut temp = NamedTempFile::new_in(&store.0).map_err(err)?;
     let mut input = fs::File::open(src).map_err(err)?;
     if pass.is_empty() {
@@ -89,7 +93,7 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
         io::copy(&mut decrypted, &mut temp).map_err(err)?;
     }
     temp.flush().map_err(err)?;
-    let mut db = store.open()?;
+    let db = store.open()?;
     db.execute_batch("PRAGMA trusted_schema=OFF").map_err(err)?;
     db.execute("ATTACH ?1 AS copy KEY ''", [path(temp.path())?])
         .map_err(|_| "Choose a valid backup and supply its passphrase if encrypted.")?;
@@ -99,6 +103,11 @@ fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
     if !ok {
         return Err("Invalid or incompatible Ashkeeper backup.".into());
     }
+    Ok((temp, db))
+}
+
+fn restore(store: &Store, src: &Path, pass: String) -> Result<PathBuf, String> {
+    let (_temp, mut db) = checked_copy(store, src, pass)?;
     #[cfg(not(test))]
     {
         let details=format!("{}\n{} chats · {} projects · {} documents · {} images · {} recordings\nReplace current saved work and clear drafts?",src.display(),measure(&db,"SELECT count(*) FROM copy.chats")?,measure(&db,"SELECT count(*) FROM copy.projects")?,measure(&db,"SELECT count(*) FROM copy.books")?,measure(&db,"SELECT count(*) FROM copy.canvas_images")?,measure(&db,"SELECT count(*) FROM copy.takes")?);

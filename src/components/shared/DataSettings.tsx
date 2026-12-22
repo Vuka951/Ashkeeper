@@ -35,6 +35,7 @@ export default function DataSettings({ close }: { close: () => void }) {
     queryFn: () => invoke<Info>("storage_info"),
     staleTime: 0,
   });
+  const [projectName, rename] = useState("");
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [status, show] = useState(""),
@@ -131,6 +132,55 @@ export default function DataSettings({ close }: { close: () => void }) {
                 Restore backup
               </button>
             </div>
+            <details className="space-y-2">
+              <summary className="cursor-pointer text-ember">
+                Recover one project
+              </summary>
+              <p>
+                Copy a named project and its linked documents, chats and media
+                from a trusted backup. It gets a new name. Existing projects
+                stay in place. Enter the backup passphrase above if needed.
+              </p>
+              <label className="block">
+                Project name in backup
+                <input
+                  className={LABELED_FIELD}
+                  value={projectName}
+                  onChange={(e) => rename(e.target.value)}
+                />
+              </label>
+              <button
+                className={ACTION}
+                disabled={!projectName.trim() || downloading}
+                onClick={() =>
+                  run(async () => {
+                    await flushWork();
+                    const restored = await invoke<string | null>(
+                      "recover_project",
+                      { name: projectName.trim(), pass },
+                    );
+                    if (!restored) return;
+                    change("");
+                    rename("");
+                    show("Recovered " + restored);
+                    await Promise.all(
+                      [
+                        "projects",
+                        "books",
+                        "history",
+                        "studio-history",
+                        "workspace-images",
+                        "canvas-history",
+                      ].map((key) =>
+                        client.invalidateQueries({ queryKey: [key] }),
+                      ),
+                    );
+                  })
+                }
+              >
+                Choose backup and copy project
+              </button>
+            </details>
             {confirm && (
               <div className="space-y-2 rounded-lg border border-edge p-3">
                 <p>

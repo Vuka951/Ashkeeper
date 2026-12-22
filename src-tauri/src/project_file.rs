@@ -26,7 +26,7 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{table} WHERE {condition}");
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
-    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','world','adventures','workflows','snippets','mixes','references','sketchbook')",[id])?;
+    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','calendar','world','adventures','workflows','snippets','mixes','references','sketchbook')",[id])?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
     tx.commit()?;
@@ -331,6 +331,12 @@ fn import(db: &mut Connection) -> ResultFile<String> {
                         return Err("Invalid workflow".into());
                     }
                 }
+                "calendar" => {
+                    let c = &data["value"];
+                    if !c["months"].is_string() || !c["days"].is_u64() || !c["day"].is_u64() {
+                        return Err("Invalid calendar".into());
+                    }
+                }
                 "graph" | "snippets" | "references" | "sketchbook" => {}
                 _ => continue,
             }
@@ -398,6 +404,78 @@ pub async fn project_file(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn recover_one(store: &Store, src: &Path, pass: String, name: &str) -> ResultFile<String> {
+    let (verified, check) = crate::data::checked_copy(store, src, pass)?;
+    drop(check);
+    let package = tempfile::NamedTempFile::new_in(&store.0)?;
+    {
+        let mut source = Connection::open(verified.path())?;
+        attach(&source, package.path())?;
+        source.execute_batch("CREATE TABLE main.chat_trash(id TEXT PRIMARY KEY)")?;
+        let ids = source
+            .prepare("SELECT id FROM projects WHERE lower(trim(data->>'name'))=lower(trim(?1))")?
+            .query_map([name], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if ids.len() != 1 {
+            return Err("Enter the unique project name as it appears in the backup.".into());
+        }
+        export(&mut source, &ids[0])?;
+    }
+    let mut db = store.open()?;
+    attach(&db, package.path())?;
+    import(&mut db)
+}
+#[tauri::command]
+pub async fn recover_project(
+    store: tauri::State<'_, Store>,
+    pass: String,
+    name: String,
+) -> Result<Option<String>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Choose a trusted backup to copy one project")
+        .add_filter("Ashkeeper", &["ashkeeper"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let root = Store(store.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        recover_one(&root, file.path(), pass, &name)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[test]
+fn selective_restore_keeps_existing_projects() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(dir.path().into());
+    store.init().unwrap();
+    let db = store.open().unwrap();
+    db.execute_batch(r#"INSERT INTO projects VALUES('abc','{"id":"abc","name":"Oak","instructions":"","shelves":[],"canvas":"","studio":""}'),('def','{"id":"def","name":"Bay","instructions":"","shelves":[],"canvas":"","studio":""}');"#).unwrap();
+    let file = dir.path().join("one.ashkeeper");
+    crate::data::backup(&store, &file, String::new()).unwrap();
+    assert!(recover_one(&store, &file, String::new(), "missing").is_err());
+    recover_one(&store, &file, String::new(), "Oak").unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM projects", [], |row| row
+            .get::<_, usize>(0))
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM projects WHERE data->>'name' LIKE 'Oak%'",
+            [],
+            |row| row.get::<_, usize>(0)
+        )
+        .unwrap(),
+        2
+    );
 }
 
 #[test]

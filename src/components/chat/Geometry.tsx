@@ -56,6 +56,19 @@ export default function Geometry({
   const linked = net.links.some(
     (l) => l.includes(selected) && l.includes(target),
   );
+  const loadFile = useMutation({
+    mutationFn: async (file: File) => {
+      if (file.size > 500000)
+        throw Error("Choose an Ashkeeper layout under 500 KB.");
+      const recipe = JSON.parse(await file.text());
+      if (!validNetwork(recipe.network))
+        throw Error(
+          "Choose an exported connected map with valid points and links.",
+        );
+      select(0);
+      change(recipe.network);
+    },
+  });
   const design = useMutation({
     mutationFn: async (cmd: string) => {
       if (cmd === "export")
@@ -94,6 +107,20 @@ export default function Geometry({
         Rooms, floors and checks
       </summary>
       <div className="space-y-2 mt-2">
+        <label className="block">
+          Import connected layout
+          <input
+            className={LABELED_FIELD}
+            type="file"
+            accept=".json"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) loadFile.mutate(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {loadFile.error && <p role="alert">{String(loadFile.error)}</p>}
         {model && prompt && (
           <button
             className={ROW}
