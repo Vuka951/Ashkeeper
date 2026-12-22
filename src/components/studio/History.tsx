@@ -1,3 +1,4 @@
+import { mediaDrag, MediaTargets } from "../chat/MediaDrag";
 import {
   HistorySearch,
   Organise,
@@ -41,6 +42,22 @@ export default function History({
   const error = history.error || restore.error || remove.error;
   return (
     <>
+      {!s.busy && !listening && (
+        <MediaTargets
+          position="top-16"
+          choices={(asset) =>
+            "request" in asset || !history.data?.includes(asset)
+              ? []
+              : [
+                  { label: "Add to chat", apply: () => send(asset) },
+                  {
+                    label: "Open in player",
+                    apply: () => restore.mutate(asset, { onSuccess: close }),
+                  },
+                ]
+          }
+        />
+      )}
       <HistoryControls
         settings={s.settings}
         only={only}
@@ -64,6 +81,9 @@ export default function History({
             className="flex items-center border-t border-line py-1"
           >
             <button
+              {...(!s.busy &&
+                !listening &&
+                mediaDrag(t, "Drag to chat or the player"))}
               className={ROW + " flex-1 min-w-0 text-left py-2"}
               disabled={s.busy || listening}
               onClick={() => restore.mutate(t, { onSuccess: close })}

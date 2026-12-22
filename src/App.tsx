@@ -4,12 +4,7 @@ import QueueControls from "./components/chat/QueueControls";
 import { canRecover, useBackground } from "./lib/queries/background";
 import { attachmentText, pixels } from "./lib/utils/files";
 import { advance, toolCatalogue } from "./lib/queries/creative";
-import {
-  decide,
-  instructions,
-  routingInput,
-  type Selection,
-} from "./lib/utils/router";
+import type { Selection } from "./lib/utils/router";
 import {
   reply as routeReply,
   stop as stopRouting,
@@ -494,6 +489,8 @@ export default function App() {
     const history = chat.active?.messages ?? [];
     setSideBusy(true);
     try {
+      const { instructions, routingInput, decide } =
+        await import("./lib/utils/router");
       const { instructions: _user, ...settings } = readProfile(model.id);
       let plan = "";
       const routed = await routeReply({
@@ -590,7 +587,8 @@ export default function App() {
           ? []
           : await invoke<Cinder[]>("load_cinders").catch(() => []);
       if (id !== routeId.current || stamp !== latest.current) return;
-      const available = await toolCatalogue();
+      const [available, { instructions, routingInput, decide }] =
+        await Promise.all([toolCatalogue(), import("./lib/utils/router")]);
       if (id !== routeId.current || stamp !== latest.current) return;
       let repair = "";
       for (let attempt = 0; attempt < 2; attempt++) {

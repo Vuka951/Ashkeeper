@@ -118,9 +118,11 @@ fn list(store: &Store, limit: Option<u32>) -> Result<Vec<Entry>, String> {
 pub(crate) fn read(store: &Store, id: i64) -> Result<Vec<u8>, String> {
     store
         .open()?
-        .query_row("SELECT png FROM canvas_images WHERE id=?1", [id], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT png FROM resolved_canvas_images WHERE id=?1",
+            [id],
+            |r| r.get(0),
+        )
         .map_err(|e| e.to_string())
 }
 #[tauri::command]

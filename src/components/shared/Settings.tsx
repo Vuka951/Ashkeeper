@@ -6,6 +6,9 @@ import { version } from "../../../package.json";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import {
+  WandSparkles,
+  ListChecks,
+  Settings2,
   CloudOff,
   Database,
   Gauge,
@@ -77,20 +80,16 @@ export default function Settings({
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
-          <p>
-            0.82 · Float the workspace, save campaign branches and back up
-            changes.
-          </p>
-          <p>
-            0.81 · Keep a character in frame, map several floors and extend
-            songs.
-          </p>
-          <p>
-            0.80 · Ask questions during a render and recover interrupted work.
-          </p>
-          <p>0.79 · Answer questions in chat and keep settings beside it.</p>
+          <p>0.86 · Open notes in another window and verify backups.</p>
+          <p>0.85 · Pin portraits, furnish maps and extend music.</p>
+          <p>0.84 · Undo chat turns and build on earlier results.</p>
+          <p>0.83 · Edit and reorder follow-ups in chat.</p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.79–0.82 · Chat during renders, float the workspace and save
+              campaign branches.
+            </p>
             <p>
               0.75–0.78 · Create in chat, edit images, mix scenes and manage
               project queues.
@@ -202,7 +201,17 @@ export default function Settings({
               aria-label={name}
               onClick={() => open(id)}
             >
-              <Icon size={18} className="shrink-0 text-ember" />
+              <Icon
+                size={18}
+                className={
+                  "shrink-0 " +
+                  (id === "appearance" || id === "voice"
+                    ? "text-lilac"
+                    : id === "data" || id === "memories"
+                      ? "text-success"
+                      : "text-ember")
+                }
+              />
               <span className="text-balance">{name}</span>
             </button>
           ))}
@@ -302,23 +311,32 @@ function GenerationMode() {
         role="group"
         aria-label="Generation mode"
       >
-        {Object.entries(modes).map(([m, title]) => (
-          <button
-            key={m}
-            className={
-              ROW +
-              " flex-1 justify-center! aria-pressed:bg-hover aria-pressed:text-ember"
-            }
-            title={title}
-            aria-pressed={mode === m}
-            onClick={() => {
-              localStorage.setItem("creation.mode", m);
-              set(m);
-            }}
-          >
-            {m}
-          </button>
-        ))}
+        {Object.entries(modes).map(([m, title]) => {
+          const ModeIcon =
+            m === "Automatic"
+              ? WandSparkles
+              : m === "Guided"
+                ? ListChecks
+                : Settings2;
+          return (
+            <button
+              key={m}
+              className={
+                ROW +
+                " flex-1 justify-center! aria-pressed:bg-hover aria-pressed:text-ember"
+              }
+              title={title}
+              aria-pressed={mode === m}
+              onClick={() => {
+                localStorage.setItem("creation.mode", m);
+                set(m);
+              }}
+            >
+              <ModeIcon size={16} aria-hidden="true" />
+              {m}
+            </button>
+          );
+        })}
       </div>
       <p className="text-muted text-caption">
         {modes[mode as keyof typeof modes]}

@@ -25,7 +25,9 @@ type BackupHistory = {
   name: string;
   versions: { id: number; time: number; added: number; total: number }[];
 };
+type SharingResult = { changed: number; freed: number; compacted: boolean };
 type Info = {
+  sharing?: { count: number; bytes: number; saved: number; enabled: boolean };
   database: number;
   trash: number;
   keep: number;
@@ -54,6 +56,8 @@ export default function DataSettings({ close }: { close: () => void }) {
     staleTime: 0,
   });
   const [history, setHistory] = useState<BackupHistory>();
+  const [verified, setVerified] = useState<number>();
+  const [result, setResult] = useState<SharingResult>();
   const [catalog, browse] = useState<{
     token: string;
     projects: string[];
@@ -126,23 +130,27 @@ export default function DataSettings({ close }: { close: () => void }) {
     location.reload();
   }
   async function snapshot(
-    action: "create" | "open" | "append" | "restore",
+    action: "create" | "open" | "append" | "restore" | "verify",
     version?: number,
   ) {
-    if (action !== "open") {
+    setVerified(undefined);
+    if (action !== "open" && action !== "verify") {
       await flushWork();
       await flushDrafts();
     }
-    const result = await invoke<BackupHistory | { recovery: string } | null>(
-      "incremental_backup",
-      {
-        action,
-        version,
-        pass,
-        token: history?.token,
-      },
-    );
+    const result = await invoke<
+      BackupHistory | { recovery: string } | { verified: number } | null
+    >("incremental_backup", {
+      action,
+      version,
+      pass,
+      token: history?.token,
+    });
     if (!result) return;
+    if ("verified" in result) {
+      setVerified(result.verified);
+      return;
+    }
     if ("recovery" in result) {
       finishRestore(result.recovery);
       return;
@@ -150,6 +158,22 @@ export default function DataSettings({ close }: { close: () => void }) {
     setHistory(result);
     if (action !== "open") show("Snapshot saved");
   }
+  async function share(action: "share" | "unpack" | "compact") {
+    setResult(undefined);
+    await flushWork();
+    await flushDrafts();
+    const updated = await invoke<SharingResult>("share_media", { action });
+    report(undefined);
+    setResult(updated);
+    show(
+      action === "unpack"
+        ? "Media unpacked"
+        : updated.compacted
+          ? bytes(updated.freed) + " freed on disk"
+          : "Space is available for reuse inside the database.",
+    );
+  }
+  const potential = review?.reduce((sum, r) => sum + r.bytes, 0) ?? 0;
   const data = info.data;
   const largest = Math.max(1, ...Object.values(data?.sizes ?? {}));
   return (
@@ -276,6 +300,19 @@ export default function DataSettings({ close }: { close: () => void }) {
                             reused
                           </p>
                         </div>
+                        <button
+                          className={BUTTON}
+                          aria-label={"Verify snapshot " + v.id}
+                          title="Rebuild and check this snapshot in a temporary file. Your library stays unchanged."
+                          onClick={() => run(() => snapshot("verify", v.id))}
+                        >
+                          <ShieldCheck size={16} />{" "}
+                          {verified === v.id ? (
+                            <span role="status">Verified</span>
+                          ) : (
+                            "Verify"
+                          )}
+                        </button>
                         <button
                           className={BUTTON}
                           disabled={downloading}
@@ -466,12 +503,58 @@ export default function DataSettings({ close }: { close: () => void }) {
                 <CopyCheck size={16} />
                 Check duplicate and detached media
               </button>
+              {data.sharing?.enabled && (
+                <div className="space-y-2">
+                  <p className="text-caption text-muted">
+                    {data.sharing.count} shared records ·{" "}
+                    {bytes(data.sharing.saved)} saved
+                  </p>
+                  <button
+                    className={BUTTON}
+                    title="Put a full copy in each record. This uses more disk space and restores compatibility with earlier versions."
+                    onClick={() => run(() => share("unpack"))}
+                  >
+                    <RotateCcw size={16} /> Unpack media
+                  </button>
+                </div>
+              )}
+              {result && !result.compacted && (
+                <div className="space-y-2">
+                  <p className="text-caption text-muted">
+                    Space is reusable inside Ashkeeper. Close other tasks or
+                    free up disk space to shrink the database.
+                  </p>
+                  <button
+                    className={BUTTON}
+                    title="Try shrinking the database file again without changing your records"
+                    onClick={() => run(() => share("compact"))}
+                  >
+                    Retry compaction
+                  </button>
+                </div>
+              )}
               {review && (
                 <div className="space-y-2">
                   <p className="text-caption text-muted">
-                    Extra copies can keep chats playable. Detached items have a
-                    missing chat or project. Nothing was deleted.
+                    Detached items have a missing chat or project. This scan
+                    leaves all records unchanged.
                   </p>
+                  {potential > 0 && (
+                    <>
+                      <button
+                        className={ACTION}
+                        title="Store identical media once on this device. Each record can still be opened and deleted independently."
+                        onClick={() => run(() => share("share"))}
+                      >
+                        <CopyCheck size={16} /> Share duplicate media
+                      </button>
+                      <p className="text-caption text-muted">
+                        Save up to {bytes(potential)} locally. All records stay
+                        separate. Unpack before using an older Ashkeeper
+                        version.
+                      </p>
+                    </>
+                  )}
                   {review.map((row) => (
                     <div
                       key={row.source}

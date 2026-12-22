@@ -127,7 +127,7 @@ pub async fn chat_audio(
     let bytes: Vec<u8> = store
         .open()?
         .query_row(
-            "SELECT wav FROM chat_audio WHERE chat=?1 AND id=?2",
+            "SELECT wav FROM resolved_chat_audio WHERE chat=?1 AND id=?2",
             rusqlite::params![chat, id],
             |row| row.get(0),
         )

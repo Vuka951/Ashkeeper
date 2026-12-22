@@ -220,24 +220,6 @@ Open Settings → Data and storage. Browse a trusted backup to copy individual C
 Simpler chat and settings
 Start with Image, Map or Music or just type a request. If Ashkeeper asks a question, type the answer or choose You choose. Use + for all creation tools. Settings sits beside chat on wide screens. More settings reveals setup, model controls and assistants. Select the version number at the bottom of the sidebar for recent changes.
 
-Chat while creating
-Ask a separate question during a single image, instrumental music or sound effect render in Automatic. Chat can run alongside generation when enough memory is available. Requests for tools wait for the result. Attachments, connected collections, temporary chats and longer plans use Send next. Stop generation pauses the current task. Undo creation returns to a point before a single result and keeps the original chat in history.
-
-Recovery and memory
-When you reopen Ashkeeper in Automatic, an interrupted independent image, music or sound effect can retry once. Open Review finished plan to add the result. Deliberately paused work waits for you. In Memories, inspect similar or conflicting notes before saving. These suggestions can miss contradictions. Project notes take precedence over global notes.
-
-Keep a character consistent
-Attach a portrait or open Edit image below a chat picture. Expand Character reference. Strong keeps the reference closer. Paint the character and choose Keep subject to protect the marked area. Restore image or Restore selection redraws detail and may change features. With project memory enabled, mention one character with linked art to guide a new picture. Resemblance can vary.
-
-Multi-floor maps
-Try “Make a three floor house map”. Expand Manage floors on a connected map. Choose a floor to preview it. Add floor copies the highest floor and links the stairs. Export floors creates PNG and Universal VTT files. Check stairs and routes before play. Draw on map adds details like ponds and meadows.
-
-Extend a song and isolate vocals
-Ask “Extend this song” to add 15 seconds with ACE-Step Turbo. In Song tools, fill Next lyrics for a sung ending. Start with saved music up to two minutes. Ask “Isolate the vocals” to use optional ACE-Step Base weights. Bass, guitar and drums are also available. Stem quality varies. Stereo centre and sides are separate channel effects. Use Sync lyrics for manual timing or try Whisper.
-
-Adaptive music
-Ask “Make an adaptive score for exploring a dangerous cave”. Play scene in the reply and choose Explore or Danger to crossfade between loops. Mix changes individual levels. Export scene ZIP includes levels and audio. Generated tracks can differ in rhythm and melody.
-
 Floating workspace
 In a project ask “Open my workspace”. In Automatic or Guided on a wide window choose Float workspace. Move or resize with its handles or the arrow keys. Dock workspace puts it back beside chat. Drag project artwork to Canvas, recordings to Studio, or either into chat. On a smaller display use the individual buttons.
 
@@ -246,3 +228,30 @@ In a project ask “Show my campaign branches” or open Scene Builder and world
 
 Incremental backups
 Open Settings → Data and storage → Incremental backups. Create history saves the first snapshot. Open history selects an existing file. Add snapshot stores changes and reuses unchanged data. Leave Backup passphrase empty for an unencrypted history. Restore replaces the app data after confirmation. Use only a trusted history. Allow temporary space for a full backup.
+
+Chat while creating
+Ask a separate question during a single image, instrumental music or sound effect in Automatic. If memory allows, chat continues while the render runs. Send next queues several messages. Hover over the buttons above the composer to pause, edit, move to front or cancel. These follow-ups stay in this session. Each goes through the tool planner.
+
+Undo a chat turn
+Ask “Undo the last turn” or open the latest reply’s actions. Redo last turn restores the original conversation. Starting a new turn clears redo. Undo creation keeps the old conversation in history. Finish queued messages first. Temporary chats and project writes have separate limits. Use campaign undo for campaign events.
+
+Recovery and memory
+Automatic can retry an interrupted regular creation once, skipping completed steps. Review paused plans, edits, mixes and world changes manually. Check possible conflicts in Memories. Project notes take precedence over global notes. Memory matching can miss contradictions. For a follow-up try “Make music for that map” or “Draw a scene for that song”.
+
+Keep a character consistent
+In a regular project chat open Edit image below a picture and expand Character reference. Choose a Project character from Scene Builder. Brush over the subject before pinning to protect those pixels. Mention one character by name with memory enabled in a new request. Results can vary. Clone stamp copies pixels. Restore selection redraws detail.
+
+Multi-floor maps
+Try “Make a three floor house map with a garden and paths”. Expand Manage floors on a connected map. Choose a floor, move rooms and stairs, and furnish rooms. Add floor copies the highest floor. Export floors saves PNG and Universal VTT files. Check stairs and routes before play.
+
+Extend a song and isolate vocals
+Ask “Extend this song by 30 seconds”. ACE-Step Turbo adds 5–60 seconds to saved music up to two minutes long. Song tools lets you preview the join and enter Next lyrics. Ask “Isolate the vocals”. Without ACE-Step Base a stereo filter estimates the voice and may include other centred instruments. Bass, guitar and drums require Base.
+
+Adaptive music
+Ask “Make an adaptive score for a dangerous cave”. Play scene and choose Explore or Danger to crossfade between loops. Cycle switches automatically every eight bars. Use Mix to adjust levels and Save mix WAV for a single recording. Rhythm and melody may differ between tracks.
+
+Detach notes
+Choose a project and ask “Open my workspace”. Use Detach notes to write project notes or pages in a separate window. Close it to edit in the main window again. Drag Canvas or Studio history into chat. Drag project artwork onto a cover or into an open Scene Builder entry. Use existing pickers for keyboard access.
+
+Share duplicate media and verify backups
+Open backups and choose Check duplicate and detached media. Share duplicate media reuses matching bytes locally. Each item stays independent. Choose Unpack media before using an older version. Keep a full backup first. In Incremental backups open a history and click Verify on a snapshot to check it without restoring.

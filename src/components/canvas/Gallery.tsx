@@ -1,4 +1,5 @@
-import { sceneLabel } from "../../lib/utils/revisions";
+import { mediaDrag, MediaTargets, toPicture } from "../chat/MediaDrag";
+export { toPicture } from "../chat/MediaDrag";
 import {
   HistorySearch,
   Organise,
@@ -24,24 +25,6 @@ export type ChatTransfer = {
   file: Attachment | null;
   attach: (images: Picture[]) => void;
 };
-
-export async function toPicture(entry: Artwork): Promise<Picture> {
-  const r = entry.request;
-  const png = await invoke<string>("canvas_image", { id: entry.id });
-  if (!png) throw Error("This image is no longer available.");
-  return {
-    id: crypto.randomUUID(),
-    name: "Canvas " + r.seed + ".png",
-    thumb: uri(entry.thumbnail),
-    png,
-    canvas: {
-      description: r.description,
-      prompt: r.prompt,
-      settings: sceneLabel(r),
-      scene: r,
-    },
-  };
-}
 
 const uri = (png: string) => "data:image/png;base64," + png;
 
@@ -122,10 +105,34 @@ export default function Gallery({
       description={
         selected
           ? "Send the image and its prompt to chat, reuse its settings or save a PNG."
-          : "Select up to four images for chat, or open one to see its settings."
+          : "Drag or select up to four images for chat."
       }
       close={close}
     >
+      {!send.isPending && !remove.isPending && (
+        <MediaTargets
+          choices={(asset) => {
+            if (!("request" in asset) || !history.data?.includes(asset))
+              return [];
+            const batch = chosen.includes(asset.id) ? picks : [asset];
+            const actions = [
+              {
+                label:
+                  batch.length > 1
+                    ? "Add " + batch.length + " to chat"
+                    : "Add to chat",
+                apply: () => add(batch),
+              },
+            ];
+            if (!selected)
+              actions.push({
+                label: "View settings",
+                apply: () => select(asset),
+              });
+            return actions;
+          }}
+        />
+      )}
       {!selected && (
         <HistoryControls
           settings={canvas.settings}
@@ -172,6 +179,9 @@ export default function Gallery({
           {items?.map((entry) => (
             <div className="relative min-w-0" key={entry.id}>
               <button
+                {...(!send.isPending &&
+                  !remove.isPending &&
+                  mediaDrag(entry, "Drag to chat or view settings"))}
                 disabled={send.isPending}
                 className="group w-full min-w-0 cursor-pointer rounded-lg text-left outline-offset-4 focus-visible:outline-ember"
                 onClick={() => {
@@ -181,6 +191,7 @@ export default function Gallery({
                 }}
               >
                 <img
+                  draggable={false}
                   loading="lazy"
                   decoding="async"
                   src={uri(entry.thumbnail)}
@@ -329,6 +340,7 @@ function Detail({
   return (
     <div className="grid gap-5 sm:grid-cols-2 min-[500px]:grid-cols-2">
       <img
+        {...(!busy ? mediaDrag(entry, "Drag to chat") : { draggable: false })}
         className="aspect-square w-full object-contain rounded-xl"
         src={uri(image.data ?? entry.thumbnail)}
         alt={r.description}

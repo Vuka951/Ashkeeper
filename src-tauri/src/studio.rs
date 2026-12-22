@@ -356,7 +356,9 @@ pub fn studio_history(store: State<Store>, limit: Option<u32>) -> Result<Vec<Tak
 pub(crate) fn read_take(store: &Store, id: i64) -> Result<Vec<u8>, String> {
     store
         .open()?
-        .query_row("SELECT wav FROM takes WHERE id=?1", [id], |r| r.get(0))
+        .query_row("SELECT wav FROM resolved_takes WHERE id=?1", [id], |r| {
+            r.get(0)
+        })
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
@@ -679,7 +681,7 @@ fn recording(store: &Store, chat: Option<&str>, id: i64) -> Result<Vec<u8>, Stri
         store
             .open()?
             .query_row(
-                "SELECT wav FROM chat_audio WHERE chat=?1 AND id=?2",
+                "SELECT wav FROM resolved_chat_audio WHERE chat=?1 AND id=?2",
                 rusqlite::params![chat, id],
                 |r| r.get(0),
             )

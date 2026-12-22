@@ -121,22 +121,7 @@ type Props = {
   prompt: string;
   onUse?: (p: Picture) => void;
 };
-export default function ImageEditor(props: Props) {
-  const [open, toggle] = useState(false);
-  if (!open)
-    return (
-      <button
-        className={BUTTON + " min-h-control text-ember"}
-        title="Crop, restore, replace, or keep a character in a new scene"
-        onClick={() => toggle(true)}
-      >
-        <Brush size={16} /> Edit image
-      </button>
-    );
-  return <Editor {...props} close={() => toggle(false)} />;
-}
-
-function Editor({
+export default function ImageEditor({
   src,
   prompt,
   close,

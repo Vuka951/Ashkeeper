@@ -13,8 +13,12 @@ use tempfile::NamedTempFile;
 static KEYS: LazyLock<Mutex<HashMap<PathBuf, String>>> = LazyLock::new(Default::default);
 static SCREEN_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[tauri::command]
-pub fn lock_screen() {
-    SCREEN_LOCKED.store(true, std::sync::atomic::Ordering::SeqCst)
+pub fn lock_screen(app: tauri::AppHandle) {
+    SCREEN_LOCKED.store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::store::notepad::lock(&app, true);
+}
+pub fn screen_locked() -> bool {
+    SCREEN_LOCKED.load(std::sync::atomic::Ordering::SeqCst)
 }
 static WARNING: Mutex<Option<String>> = Mutex::new(None);
 fn err(e: impl std::fmt::Display) -> String {
@@ -74,11 +78,14 @@ pub fn vault_status(store: State<Store>) -> Result<serde_json::Value, String> {
     )
 }
 #[tauri::command]
-pub async fn unlock(store: State<'_, Store>, pass: String) -> Result<(), String> {
+pub async fn unlock(
+    app: tauri::AppHandle,
+    store: State<'_, Store>,
+    pass: String,
+) -> Result<(), String> {
     let s = Store(store.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
         connect(&s, &pass)?;
-        SCREEN_LOCKED.store(false, std::sync::atomic::Ordering::SeqCst);
         if password(&s).is_empty() && encrypted(&s)? {
             KEYS.lock().unwrap().insert(s.0.clone(), pass);
             if let Err(e) = initialise(&s) {
@@ -89,7 +96,10 @@ pub async fn unlock(store: State<'_, Store>, pass: String) -> Result<(), String>
         Ok(())
     })
     .await
-    .map_err(err)?
+    .map_err(err)??;
+    SCREEN_LOCKED.store(false, std::sync::atomic::Ordering::SeqCst);
+    crate::store::notepad::lock(&app, false);
+    Ok(())
 }
 pub(crate) fn convert(s: &Store, current: &str, next: &str) -> Result<(), String> {
     if !next.is_empty() && (next.chars().count() < 10 || next.contains('\0')) {

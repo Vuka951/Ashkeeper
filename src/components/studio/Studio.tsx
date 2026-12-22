@@ -165,8 +165,7 @@ export default function Studio({
                 )}
                 {view === "history" && historyCount > 0 && (
                   <p className="mb-3 text-caption text-muted">
-                    Use the chat icon to analyse a take locally and ask for
-                    feedback.
+                    Drag a take to chat or use the chat icon.
                   </p>
                 )}
                 {view === "history" ? (

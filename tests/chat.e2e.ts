@@ -126,6 +126,46 @@ test.beforeEach(async ({ page }) => {
             JSON.stringify([...calls, pendingRead ? "read_pending_plan" : cmd]),
           );
           switch (cmd) {
+            case "plugin:event|listen":
+              return 1;
+            case "notepad_activity":
+            case "notepad_project":
+            case "plugin:event|unlisten":
+              return null;
+            case "notepad_data": {
+              type Note = { id: string; title: string; text: string };
+              const change = (
+                args as unknown as {
+                  change: {
+                    revision: string | null;
+                    page: Note;
+                    new: boolean;
+                  } | null;
+                }
+              ).change;
+              const book: {
+                name: string;
+                notes: string;
+                revision: string | null;
+                pages: Note[];
+              } = JSON.parse(
+                sessionStorage.getItem("test-notes") ??
+                  '{"name":"Coast","notes":"Quay","revision":null,"pages":[]}',
+              );
+              if (change) {
+                if (change.revision !== book.revision)
+                  throw Error("Stale note");
+                if (!change.page.id) book.notes = change.page.text;
+                else if (change.new) book.pages.push(change.page);
+                else
+                  book.pages = book.pages.map((p) =>
+                    p.id === change.page.id ? change.page : p,
+                  );
+                book.revision = crypto.randomUUID();
+                sessionStorage.setItem("test-notes", JSON.stringify(book));
+              }
+              return book;
+            }
             case "workspace_record": {
               const { scope, kind, data } = args as unknown as {
                 scope: string;
@@ -148,8 +188,27 @@ test.beforeEach(async ({ page }) => {
             case "lock_screen":
               sessionStorage.setItem("locked", "1");
               return;
+            case "review_media":
+              return [
+                {
+                  source: "Canvas",
+                  count: 2,
+                  duplicates: 1,
+                  bytes: 13000,
+                  detached: 0,
+                },
+              ];
+            case "share_media":
+              sessionStorage.setItem("sharing", String(args.action));
+              return { changed: 2, compacted: true, freed: 12000 };
             case "storage_info":
               return {
+                sharing: {
+                  enabled: sessionStorage.getItem("sharing") === "share",
+                  count: 2,
+                  bytes: 13000,
+                  saved: 13000,
+                },
                 database: 1024,
                 sizes: { Chats: 120 },
                 root: "/local",
@@ -175,6 +234,7 @@ test.beforeEach(async ({ page }) => {
             }
             case "incremental_backup": {
               const { action } = args as unknown as { action: string };
+              if (action === "verify") return { verified: 2 };
               return {
                 token: "test",
                 name: "test.ashhistory",
@@ -980,6 +1040,10 @@ for (const width of [1440, 580]) {
       "aria-valuenow",
       "50",
     );
+    for (const name of ["CPU history", "RAM history"])
+      await expect(
+        settings.getByRole("img", { name }).locator("rect").first(),
+      ).toBeVisible();
     await settings.getByLabel("Pause monitor").click();
     await settings.getByLabel("Resume monitor").click();
     await settings.getByRole("button", { name: "System monitor" }).click();
@@ -1203,6 +1267,36 @@ async function checkFormControls(scope: Locator, checkboxOnly = false) {
 }
 
 for (const width of [1440, 580]) {
+  test("Detached notebook controls at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.goto("/?notepad");
+    const editor = page.getByRole("main");
+    const notes = editor.getByRole("textbox", { name: "Project notes" });
+    await expect(notes).toHaveValue("Quay");
+    await checkFormControls(editor);
+    const select = editor.getByRole("combobox", { name: "Notebook" });
+    await select.focus();
+    await checkFormControls(editor);
+    await notes.focus();
+    await checkFormControls(editor);
+    await notes.fill("Old harbour");
+    await expect(editor.getByRole("status")).toHaveText("Saved locally");
+    await editor.getByRole("button", { name: "New page" }).click();
+    await checkFormControls(editor);
+    const title = editor.getByRole("textbox", { name: "Page title" });
+    await title.focus();
+    await checkFormControls(editor);
+    const body = editor.getByRole("textbox", { name: "Page text" });
+    await body.focus();
+    await checkFormControls(editor);
+    await body.fill("Dockside tavern");
+    await title.fill("Harbour");
+    await expect(editor.getByRole("status")).toHaveText("Saved locally");
+    await page.reload();
+    await expect(notes).toHaveValue("Old harbour");
+    await select.selectOption({ label: "Harbour" });
+    await expect(body).toHaveValue("Dockside tavern");
+  });
   test("shared form controls at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
@@ -5046,6 +5140,15 @@ for (const width of [580, 1440]) {
     await expect(
       data.getByLabel("Backup passphrase", { exact: true }),
     ).toHaveValue("");
+    await data.getByRole("button", { name: "Verify snapshot 2" }).click();
+    await expect(data.getByText("Verified", { exact: true })).toBeVisible();
+    await data.getByText("Project recall and storage checks").click();
+    await data.getByText("Check duplicate and detached media").click();
+    await expect(data.getByText("Unpack media")).toHaveCount(0);
+    await data.getByText("Share duplicate media").click();
+    await expect(data.getByText(/2 shared records/)).toBeVisible();
+    await data.getByText("Unpack media").click();
+    await expect(data.getByText("Media unpacked")).toBeVisible();
   });
   test("Chat questions and settings at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });

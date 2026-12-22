@@ -13,7 +13,14 @@ fn attach(db: &Connection, path: &Path) -> ResultFile<()> {
     Ok(())
 }
 fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
+    export_from(db, id, false)
+}
+// Backups contain independent media bytes, even when live media is shared.
+fn export_from(db: &mut Connection, id: &str, portable: bool) -> ResultFile<()> {
     let tx = db.transaction()?;
+    if !portable {
+        crate::data::sharing::verify(&tx)?;
+    }
     for (table,condition) in [
  ("projects","id=?1"),("chats","data->>'project'=?1 AND id NOT IN(SELECT id FROM main.chat_trash)"),
  ("memories","project=?1"),
@@ -23,10 +30,11 @@ fn export(db: &mut Connection, id: &str) -> ResultFile<()> {
  ("chat_images","chat IN(SELECT id FROM pkg.chats)"),("chat_audio","chat IN(SELECT id FROM pkg.chats)"),
  ("canvas_images","settings->>'project'=?1 OR EXISTS(SELECT 1 FROM json_each(groups_json) WHERE value=(SELECT data->>'canvas' FROM pkg.projects) AND value!='')"),
  ("takes","settings->>'project'=?1 OR EXISTS(SELECT 1 FROM json_each(groups_json) WHERE value=(SELECT data->>'studio' FROM pkg.projects) AND value!='')")]{
- let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{table} WHERE {condition}");
+ let source=if portable {table.to_owned()}else{crate::data::sharing::source(table)};
+ let sql=format!("CREATE TABLE pkg.{table} AS SELECT * FROM main.{source} WHERE {condition}");
  if condition.contains("?1"){tx.execute(&sql,[id])?;}else{tx.execute(&sql,[])?;}
  }
-    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND kind IN('graph','calendar','world','adventures','workflows','snippets','mixes','references','sketchbook')",[id])?;
+    tx.execute("CREATE TABLE pkg.work AS SELECT kind,data FROM main.work WHERE scope=?1 AND (kind IN('graph','calendar','world','adventures','workflows','snippets','mixes','references','sketchbook') OR (kind GLOB 'portrait-?*' AND data!='null' AND EXISTS (SELECT 1 FROM main.work AS w,json_each(w.data,'$.value') AS person WHERE w.scope=?1 AND w.kind='world' AND person.value->>'type'='Character' AND 'portrait-' || (person.value->>'id')=main.work.kind)))",[id])?;
     crate::paint_store::portable(&tx, "pkg.work")?;
     tx.query_row("SELECT id FROM pkg.projects", [], |_| Ok(()))?;
     tx.execute_batch("UPDATE pkg.projects SET data=json_set(data,'$.workspace.pages',json((SELECT json_group_array(json(data)) FROM main.pages WHERE project=pkg.projects.id))) WHERE json_type(data,'$.workspace')='object'; PRAGMA pkg.user_version=1")?;
@@ -338,6 +346,17 @@ fn import(db: &mut Connection) -> ResultFile<String> {
                         return Err("Invalid calendar".into());
                     }
                 }
+                key if key.starts_with("portrait-") && key.len() <= 256 => {
+                    let png = |v: &Value| {
+                        v.as_str()
+                            .is_some_and(|s| s.starts_with("data:image/png;base64,"))
+                    };
+                    if !png(&data["source"])
+                        || (!data["protectedArea"].is_null() && !png(&data["protectedArea"]))
+                    {
+                        return Err("Invalid portrait".into());
+                    }
+                }
                 "graph" | "snippets" | "references" | "sketchbook" => {}
                 _ => continue,
             }
@@ -426,7 +445,7 @@ fn recover_one(store: &Store, src: &Path, pass: String, name: &str) -> ResultFil
         if ids.len() != 1 {
             return Err("Enter the unique project name as it appears in the backup.".into());
         }
-        export(&mut source, &ids[0])?;
+        export_from(&mut source, &ids[0], true)?;
     }
     let mut db = store.open()?;
     attach(&db, package.path())?;
@@ -501,10 +520,24 @@ fn round_trip_and_rollback() {
         [include_str!("../examples/tavern.json")],
     )
     .unwrap();
-    db.execute("INSERT INTO work VALUES('a','world',?1)",[r#"{"value":[{"name":"Road","image":1,"book":1,"pins":[],"links":[],"cues":[],"description":"North"}]}"#]).unwrap();
+    db.execute(
+        "INSERT INTO work VALUES('a','portrait-hero',?1)",
+        [r#"{"source":"data:image/png;base64,AA=="}"#],
+    )
+    .unwrap();
+    db.execute("INSERT INTO work VALUES('a','world',?1)",[r#"{"value":[{"name":"Road","type":"Character","id":"hero","image":1,"book":1,"pins":[],"links":[],"cues":[],"description":"North"}]}"#]).unwrap();
+    db.execute("INSERT INTO chat_images VALUES('c','img',X'02')", [])
+        .unwrap();
+    crate::data::sharing::change(&store, "share").unwrap();
     let tmp = tempfile::NamedTempFile::new().unwrap();
     attach(&db, tmp.path()).unwrap();
     export(&mut db, "a").unwrap();
+    assert_eq!(
+        db.query_row("SELECT png FROM pkg.chat_images", [], |row| row
+            .get::<_, Vec<u8>>(0))
+            .unwrap(),
+        vec![2]
+    );
     for table in ["books", "memories", "chats", "canvas_images"] {
         assert_eq!(
             db.query_row(&format!("SELECT count(*) FROM pkg.{table}"), [], |r| r
@@ -524,12 +557,21 @@ fn round_trip_and_rollback() {
     assert_eq!(p["workspace"]["cover"], 2);
     assert_eq!(
         db.query_row(
-            "SELECT data->>'$.value[0].image' FROM work WHERE scope!='a'",
+            "SELECT data->>'$.value[0].image' FROM work WHERE scope!='a' AND kind='world'",
             [],
             |r| r.get::<_, i64>(0)
         )
         .unwrap(),
         2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM work WHERE scope!='a' AND kind='portrait-hero'",
+            [],
+            |r| r.get::<_, usize>(0)
+        )
+        .unwrap(),
+        1
     );
     db.execute("UPDATE pkg.chats SET data='bad'", []).unwrap();
     assert!(import(&mut db).is_err());

@@ -1,3 +1,4 @@
+import { MediaTargets, mediaDrag } from "../chat/MediaDrag";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import Markdown from "react-markdown";
@@ -54,13 +55,14 @@ export default function Notebook({
     ...images.map((i) => ({ at: i.created, title: i.request.description })),
     ...audio.map((t) => ({ at: t.created, title: t.prompt })),
   ].sort((a, b) => b.at - a.at);
-  return (
+  const notebook = (
     <div className="mt-3 space-y-3 text-sm">
       {cover && (
         <div className="relative overflow-hidden rounded-xl">
           <img
             className="h-36 w-full object-cover"
             alt="Project cover"
+            {...mediaDrag(cover, "Drag project cover to chat or Canvas")}
             src={"data:image/png;base64," + cover.thumbnail}
           />
           <span className="absolute bottom-3 left-4 rounded-lg bg-sidebar p-2 text-xl">
@@ -228,5 +230,29 @@ export default function Notebook({
         <p role="alert">{String(save.error || transfer.error)}</p>
       )}
     </div>
+  );
+  return (
+    <>
+      {!draft && !save.isPending && !transfer.isPending && (
+        <MediaTargets
+          position="top-48"
+          choices={(asset) =>
+            "request" in asset &&
+            asset.id !== cover?.id &&
+            images.some((i) => i.id === asset.id)
+              ? [
+                  {
+                    label: cover
+                      ? "Replace project cover"
+                      : "Set project cover",
+                    apply: () => save.mutate({ cover: asset.id }),
+                  },
+                ]
+              : []
+          }
+        />
+      )}
+      {notebook}
+    </>
   );
 }

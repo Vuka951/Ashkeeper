@@ -192,12 +192,13 @@ fn append(store: &Store, archive: &mut Connection) -> Result<(), String> {
     tx.commit().map_err(err)
 }
 
-fn recover(
+// A dry run uses exactly the same hash and database checks as restoration,
+// then drops the scratch copy without touching the application library.
+fn materialize(
     store: &Store,
     archive: &mut Connection,
     id: u64,
-    name: &str,
-) -> Result<PathBuf, String> {
+) -> Result<(NamedTempFile, i64), String> {
     let tx = archive.transaction().map_err(err)?;
     let (mut remaining, expected, stamp) = tx
         .query_row(
@@ -244,13 +245,23 @@ fn recover(
         if remaining != 0 {
             return Err(CORRUPT.into());
         }
+        validate_snapshot(&db, "main")?;
     }
     tx.commit().map_err(err)?;
+    Ok((temp, stamp))
+}
+
+fn recover(
+    store: &Store,
+    archive: &mut Connection,
+    id: u64,
+    name: &str,
+) -> Result<PathBuf, String> {
+    let (temp, stamp) = materialize(store, archive, id)?;
     let db = store.open()?;
     db.execute_batch("PRAGMA trusted_schema=OFF").map_err(err)?;
     db.execute("ATTACH ?1 AS copy KEY ''", [path(temp.path())?])
         .map_err(err)?;
-    validate_snapshot(&db, "copy")?;
     let date = db
         .query_row(
             "SELECT datetime(?1,'unixepoch','localtime')",
@@ -307,7 +318,7 @@ pub async fn incremental_backup(
             };
             file.path().to_owned()
         }
-        "append" | "restore" => OPEN
+        "append" | "restore" | "verify" => OPEN
             .lock()
             .map_err(err)?
             .as_ref()
@@ -326,6 +337,11 @@ pub async fn incremental_backup(
         }
         let mut archive = connect(&file, &pass, false, action == "append")?;
         let name = path(&file)?;
+        if action == "verify" {
+            let id = version.ok_or("Choose a snapshot.")?;
+            materialize(&store, &mut archive, id)?;
+            return Ok(Some(json!({"verified":id})));
+        }
         if action == "restore" {
             let recovery = recover(
                 &store,
@@ -381,6 +397,7 @@ mod tests {
     #[test]
     fn shares_media_and_restores_each_version() {
         let (_dir, store, file) = setup();
+        super::super::sharing::change(&store, "share").unwrap();
         create_history(&store, &file, "").unwrap();
         assert!(create_history(&store, &file, "").is_err());
         let mut db = connect(&file, "", false, true).unwrap();
@@ -399,6 +416,11 @@ mod tests {
             )
             .unwrap(),
             1
+        );
+        materialize(&store, &mut db, 1).unwrap();
+        assert_eq!(
+            measure(&live, "SELECT count(*) FROM chat_images").unwrap(),
+            0
         );
         let rollback = recover(&store, &mut db, 1, "test").unwrap();
         assert!(rollback.exists());
@@ -431,6 +453,7 @@ mod tests {
         .unwrap();
         let live = store.open().unwrap();
         live.execute("DELETE FROM chat_images", []).unwrap();
+        assert!(materialize(&store, &mut db, 1).is_err());
         assert!(recover(&store, &mut db, 1, "test").is_err());
         assert_eq!(
             measure(&live, "SELECT count(*) FROM chat_images").unwrap(),

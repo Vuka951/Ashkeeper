@@ -69,7 +69,7 @@ fn copy_favourite(db: &mut Connection, kind: &str, id: i64) -> Result<bool, Stri
     };
     // Restrict duplicate checks to identical global favourites. Never change
     // existing projects, groups, history limits or the original backup.
-    let exists:bool=tx.query_row(&format!("SELECT EXISTS(SELECT 1 FROM main.{table} WHERE favourite=1 AND settings=?1 AND length({col})=?2 AND {col}=?3)"),params![settings,data.len(),data],|r|r.get(0)).map_err(err)?;
+    let exists:bool=tx.query_row(&format!("SELECT EXISTS(SELECT 1 FROM main.resolved_{table} WHERE favourite=1 AND settings=?1 AND length({col})=?2 AND {col}=?3)"),params![settings,data.len(),data],|r|r.get(0)).map_err(err)?;
     if exists {
         return Ok(false);
     }
@@ -108,7 +108,14 @@ pub async fn recover_media(
 // Keep one digest per media object. The database owns all pixel/sample
 // buffers and no attachments or project names leave the device.
 fn review(db: &Connection) -> Result<Value, String> {
-    let mut seen = std::collections::HashSet::new();
+    super::sharing::verify(db)?;
+    let mut seen = db
+        .prepare("SELECT digest FROM media_pool")
+        .map_err(err)?
+        .query_map([], |r| r.get::<_, Vec<u8>>(0))
+        .map_err(err)?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()
+        .map_err(err)?;
     let mut report = vec![];
     for (table, field, source) in [
         ("canvas_images", "png", "Canvas"),
@@ -131,8 +138,12 @@ fn review(db: &Connection) -> Result<Value, String> {
             if row.get::<_, bool>(0).map_err(err)? {
                 missing += 1
             }
-            let blob = row.get_ref(1).map_err(err)?.as_blob().map_err(err)?;
-            if !seen.insert(Sha256::digest(blob)) {
+            let field = row.get_ref(1).map_err(err)?;
+            if matches!(field, rusqlite::types::ValueRef::Integer(_)) {
+                continue;
+            }
+            let blob = field.as_blob().map_err(err)?;
+            if !blob.is_empty() && !seen.insert(Sha256::digest(blob).to_vec()) {
                 duplicates += 1;
                 bytes += blob.len() as u64;
             }

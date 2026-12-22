@@ -1,5 +1,6 @@
 pub mod incremental;
 pub mod media_recovery;
+pub mod sharing;
 use crate::store::Store;
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -35,6 +36,7 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
     db.execute("ATTACH ?1 AS copy KEY ''", [path(dest)?])
         .map_err(err)?;
     let tx = db.transaction().map_err(err)?;
+    sharing::verify(&tx)?;
     tx.execute_batch("CREATE TABLE copy.ashkeeper_backup(version INTEGER);INSERT INTO copy.ashkeeper_backup VALUES(1);").map_err(err)?;
     for table in TABLES {
         let filter = match *table {
@@ -43,7 +45,8 @@ fn snapshot(store: &Store, dest: &Path) -> Result<(), String> {
             _ => "",
         };
         tx.execute_batch(&format!(
-            "CREATE TABLE copy.{table} AS SELECT * FROM main.{table}{filter}"
+            "CREATE TABLE copy.{table} AS SELECT * FROM main.{}{filter}",
+            sharing::source(table)
         ))
         .map_err(err)?;
     }
@@ -146,6 +149,7 @@ fn restore_verified(store: &Store, mut db: Connection, _name: &str) -> Result<Pa
             return Err("Restore cancelled. No data changed.".into());
         }
     }
+    let _lease = crate::store::notepad::guard_restore()?;
     let recovery = store
         .0
         .join(format!("before-restore-{}.ashkeeper", uuid::Uuid::new_v4()));
@@ -290,15 +294,31 @@ pub async fn storage_info(store: State<'_, Store>) -> Result<Value, String> {
     let mut sizes = serde_json::Map::new();
     for (name, table, expression) in [
         ("Chats", "chats", "length(cast(data as blob))"),
-        ("Chat images", "chat_images", "length(png)"),
-        ("Chat audio", "chat_audio", "length(wav)"),
+        (
+            "Chat images",
+            "chat_images",
+            "CASE WHEN typeof(png)='blob' THEN length(png) ELSE 0 END",
+        ),
+        (
+            "Chat audio",
+            "chat_audio",
+            "CASE WHEN typeof(wav)='blob' THEN length(wav) ELSE 0 END",
+        ),
         (
             "Library",
             "passages",
             "length(cast(content as blob))+length(vector)",
         ),
-        ("Canvas", "canvas_images", "length(png)+length(thumbnail)"),
-        ("Studio", "takes", "length(wav)"),
+        (
+            "Canvas",
+            "canvas_images",
+            "CASE WHEN typeof(png)='blob' THEN length(png) ELSE 0 END + length(thumbnail)",
+        ),
+        (
+            "Studio",
+            "takes",
+            "CASE WHEN typeof(wav)='blob' THEN length(wav) ELSE 0 END",
+        ),
     ] {
         sizes.insert(
             name.into(),
@@ -308,13 +328,17 @@ pub async fn storage_info(store: State<'_, Store>) -> Result<Value, String> {
             )?),
         );
     }
+    let sharing = sharing::stats(&db)?;
+    if sharing["count"].as_u64().unwrap_or_default() > 0 {
+        sizes.insert("Shared media".into(), sharing["bytes"].clone());
+    }
     let models = crate::models::inventory(&store)?
         .iter()
         .map(|m| m.size)
         .sum::<u64>();
     sizes.insert("Chat models".into(), json!(models));
     Ok(
-        json!({"trash":measure(&db,"SELECT trash FROM cleanup")?,"keep":measure(&db,"SELECT keep FROM cleanup")?,"deleted":deleted(&db)?,"backups":backups(&store)?,"free":fs2::available_space(&store.0).ok(),"protected":!crate::privacy::password(&store).is_empty(),"sizes":sizes,"root":store.0,"folder":crate::models::folder(&store),"database":fs::metadata(store.0.join("ashkeeper.sqlite")).map_err(err)?.len(),"days":measure(&db,"SELECT coalesce((SELECT days FROM storage_policy WHERE id=1),0)")?,"interval":measure(&db,"SELECT coalesce((SELECT interval FROM storage_policy WHERE id=1),0)")?}),
+        json!({"sharing":sharing,"trash":measure(&db,"SELECT trash FROM cleanup")?,"keep":measure(&db,"SELECT keep FROM cleanup")?,"deleted":deleted(&db)?,"backups":backups(&store)?,"free":fs2::available_space(&store.0).ok(),"protected":!crate::privacy::password(&store).is_empty(),"sizes":sizes,"root":store.0,"folder":crate::models::folder(&store),"database":fs::metadata(store.0.join("ashkeeper.sqlite")).map_err(err)?.len(),"days":measure(&db,"SELECT coalesce((SELECT days FROM storage_policy WHERE id=1),0)")?,"interval":measure(&db,"SELECT coalesce((SELECT interval FROM storage_policy WHERE id=1),0)")?}),
     )
 }
 #[tauri::command]

@@ -1,4 +1,5 @@
 pub mod branches;
+pub mod notepad;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -15,7 +16,7 @@ impl Store {
         let schema: u32 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(err)?;
-        if schema > 3 {
+        if schema > 4 {
             return Err("This database requires a newer release of Ashkeeper.".into());
         }
         db.execute_batch(
@@ -97,7 +98,8 @@ CREATE TRIGGER IF NOT EXISTS work_deleted AFTER DELETE ON work BEGIN DELETE FROM
             tx.execute_batch("PRAGMA user_version=2").map_err(err)?;
         }
         tx.commit().map_err(err)?;
-        crate::retention::init(&mut db).map_err(|e| e.to_string())
+        crate::retention::init(&mut db).map_err(err)?;
+        crate::data::sharing::init(&mut db)
     }
 }
 #[derive(Serialize, Deserialize, Debug)]
@@ -260,7 +262,7 @@ pub fn chat_image(store: State<Store>, chat: String, id: String) -> Result<Strin
     let bytes: Vec<u8> = store
         .open()?
         .query_row(
-            "SELECT png FROM chat_images WHERE chat=?1 AND id=?2",
+            "SELECT png FROM resolved_chat_images WHERE chat=?1 AND id=?2",
             params![chat, id],
             |row| row.get(0),
         )
@@ -287,7 +289,7 @@ fn write_chat(
     if let Some(source) = source {
         // Only copy media referenced by the retained prefix. A branch owns its copies.
         for (field, table) in [("images", "chat_images"), ("audio", "chat_audio")] {
-            let sql=format!("INSERT OR IGNORE INTO {table} SELECT ?1,id,{} FROM {table} WHERE chat=?2 AND id IN (SELECT item.value->>'id' FROM json_each(?3,'$.messages') m, json_each(m.value,?4) item)",if field=="images"{"png"}else{"wav"});
+            let sql=format!("INSERT OR IGNORE INTO {table} SELECT ?1,id,{} FROM resolved_{table} WHERE chat=?2 AND id IN (SELECT item.value->>'id' FROM json_each(?3,'$.messages') m, json_each(m.value,?4) item)",if field=="images"{"png"}else{"wav"});
             tx.execute(&sql, params![chat.id, source, data, format!("$.{field}")])
                 .map_err(err)?;
         }
@@ -310,7 +312,7 @@ fn write_chat(
         {
             let copied = tx
                 .execute(
-                    "INSERT INTO chat_audio SELECT ?1,id,wav FROM takes WHERE id=?2",
+                    "INSERT INTO chat_audio SELECT ?1,id,wav FROM resolved_takes WHERE id=?2",
                     params![chat.id, id],
                 )
                 .map_err(|e| e.to_string())?;
@@ -389,6 +391,8 @@ pub fn save_cinders(store: State<Store>, items: Vec<serde_json::Value>) -> Resul
 }
 #[derive(Serialize, Deserialize)]
 pub struct Project {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    notes_revision: Option<String>,
     id: String,
     name: String,
     instructions: String,
@@ -468,7 +472,20 @@ pub(crate) fn put_tx(db: &Connection, mut p: Project) -> Result<(), String> {
 }
 fn put(s: &Store, p: Project) -> Result<(), String> {
     let mut db = s.open()?;
-    let tx = db.transaction().map_err(err)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    // Reject stale project forms even after the detached editor closes.
+    let revision: Option<String> = tx
+        .query_row(
+            "SELECT (SELECT data->>'notes_revision' FROM projects WHERE id=?1)",
+            [&p.id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if revision != p.notes_revision {
+        return Err("Project notes changed. Reopen this project before saving.".into());
+    }
     put_tx(&tx, p)?;
     tx.commit().map_err(err)
 }
@@ -511,6 +528,7 @@ pub async fn workspace_record(
 }
 #[tauri::command]
 pub fn save_project(store: State<Store>, project: Project) -> Result<(), String> {
+    notepad::available(&project.id)?;
     put(&store, project)
 }
 fn ungroup(s: &Store, id: &str) -> Result<(), String> {
@@ -525,6 +543,7 @@ fn ungroup(s: &Store, id: &str) -> Result<(), String> {
 }
 #[tauri::command]
 pub fn delete_project(store: State<Store>, id: String) -> Result<(), String> {
+    notepad::available(&id)?;
     ungroup(&store, &id)
 }
 pub(crate) fn markdown(chat: &Chat) -> String {
@@ -631,6 +650,7 @@ mod tests {
             messages: vec![serde_json::json!({"audio":[{"id":1},{"id":2}]})],
         };
         save(&db, chat(), vec![]).unwrap();
+        crate::data::sharing::change(&db, "share").unwrap();
         conn.execute("DELETE FROM takes", []).unwrap();
         save(&db, chat(), vec![]).unwrap();
         let count = || {
@@ -645,6 +665,13 @@ mod tests {
         branch.messages[0]["audio"] = serde_json::json!([{"id":1}]);
         write_chat(&db, branch, vec![], Some("a")).unwrap();
         erase(&db, "a").unwrap();
+        assert_eq!(
+            conn.query_row("SELECT wav FROM chat_audio WHERE chat='fork'", [], |row| {
+                row.get::<_, Vec<u8>>(0)
+            })
+            .unwrap(),
+            vec![0, 255]
+        );
         assert_eq!(count(), 1);
         erase(&db, "fork").unwrap();
         assert_eq!(count(), 0);
@@ -776,6 +803,7 @@ fn separate_notebooks() {
     let s = Store(d.path().into());
     s.init().unwrap();
     let p = Project {
+        notes_revision: None,
         id: "id".into(),
         name: "Book".into(),
         instructions: String::new(),
@@ -901,7 +929,7 @@ fn upgrade_notebook_once() {
     assert_eq!(pages[0].text, "Keep");
     s.open()
         .unwrap()
-        .execute_batch("PRAGMA user_version=4")
+        .execute_batch("PRAGMA user_version=5")
         .unwrap();
     assert!(s.init().is_err());
 }

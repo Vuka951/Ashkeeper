@@ -342,7 +342,7 @@ export default function MessageList({
               act={playAction}
               regenerate={busy ? undefined : regenerate}
               reuse={reuse}
-              eager={i >= messages.length - 8}
+              eager={i >= messages.length - 3}
               chat={chatId}
               message={m}
               temporary={temporary}

@@ -14,7 +14,9 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
-[Read the 0.79–0.82 guide and remaining work](docs/releases-079-082.md). Try “Show my campaign branches”, “Open backups” or “Open my workspace”.
+[Read the 0.83–0.86 guide](docs/releases-083-086.md). Try “Make music for that map”, “Extend this song by 30 seconds” or “Undo the last turn”. Open your project workspace and choose **Detach notes** for a separate writing window.
+
+[Read the 0.79–0.82 guide](docs/releases-079-082.md). Try “Show my campaign branches”, “Open backups” or “Open my workspace”.
 
 **0.81** · Try “Make a three floor house map”, “Extend this song” or “Make an adaptive score for a cavern”. In Edit image, try Character reference or Restore image. Extraction requires optional local ACE-Step Base weights.
 

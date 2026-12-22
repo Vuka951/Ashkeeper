@@ -1,3 +1,5 @@
+import { MediaTargets } from "../chat/MediaDrag";
+import { sceneLinks } from "../../lib/utils/mediaLinks";
 import { entryFields as fields } from "../../lib/utils/world";
 import { CampaignBranches } from "./CampaignBranches";
 import { useEntryLink } from "./Campaign";
@@ -634,7 +636,7 @@ function WorldEditor({
     </label>
   );
   const recordings = audio.map((t) => ({ id: t.id, name: t.prompt }));
-  return (
+  const editor = (
     <details
       ref={link.panel}
       open={expanded}
@@ -1149,5 +1151,27 @@ function WorldEditor({
         </p>
       )}
     </details>
+  );
+  return (
+    <>
+      {expanded &&
+        current &&
+        world.ready &&
+        !importArt.isPending &&
+        !switching &&
+        !present && (
+          <MediaTargets
+            position="top-32"
+            heading={current.name}
+            choices={(asset) =>
+              sceneLinks(asset, current, images, audio).map((option) => ({
+                label: option.label,
+                apply: () => update(option.change),
+              }))
+            }
+          />
+        )}
+      {editor}
+    </>
   );
 }

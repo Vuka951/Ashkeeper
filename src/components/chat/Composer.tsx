@@ -1,4 +1,10 @@
-import { takeDrag, shelfType } from "./shelfDrag";
+import {
+  takeDrag,
+  shelfType,
+  mergeMedia,
+  clearDrag,
+  dragAsset,
+} from "./shelfDrag";
 import ImageTools, { useVision } from "./ImageTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
@@ -112,13 +118,7 @@ export default function Composer({
   const [composing, setComposing] = useState(false);
   const read = useMutation({
     mutationFn: async (sources: File[] | (() => Promise<Attachment>)) => {
-      if (typeof sources === "function") {
-        if (file || !dropAllowed)
-          throw Error(
-            "Finish your current attachment or disconnect Library before adding media.",
-          );
-        return sources();
-      }
+      if (typeof sources === "function") return sources();
       const adding = sources.every(
         (f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name),
       );
@@ -207,8 +207,11 @@ export default function Composer({
         const load = takeDrag(e.dataTransfer);
         if (load) {
           e.preventDefault();
-          if (!during && !busy && !read.isPending && !listening)
-            loadAttachment(load);
+          e.stopPropagation();
+          const asset = dragAsset();
+          clearDrag();
+          if (!during && !lockDraft && !busy && !read.isPending && !listening)
+            loadAttachment(() => mergeMedia(file, load, dropAllowed, asset));
         }
       }}
       onSubmit={(e) => {

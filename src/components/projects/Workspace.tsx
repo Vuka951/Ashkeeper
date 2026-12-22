@@ -1,3 +1,4 @@
+import { DetachNotes, useDetached } from "./DetachNotes";
 import { mediaDrag, ToolDrop, type MediaTools } from "../chat/MediaDrag";
 import Workflow from "./Workflow";
 import World from "./World";
@@ -63,6 +64,7 @@ export default function Workspace({
   insert: (s: string) => void;
   close: () => void;
 }) {
+  const detached = useDetached(p.id);
   const [book, read] = useState<number>();
   const library = useQuery(bookOptions);
   const docs =
@@ -104,7 +106,17 @@ export default function Workspace({
         <button className={BUTTON} onClick={pin}>
           Beside chat
         </button>
-        <button className={BUTTON} onClick={() => open("edit-project")}>
+        <DetachNotes id={p.id} />
+        <button
+          className={BUTTON}
+          disabled={detached}
+          title={
+            detached
+              ? "Close the separate notes window to edit workspace settings"
+              : undefined
+          }
+          onClick={() => open("edit-project")}
+        >
           Edit workspace
         </button>
         <button className={BUTTON} onClick={() => open("projects")}>
@@ -138,89 +150,94 @@ export default function Workspace({
         )}
       />
       <Workflow key={"workflow:" + p.id} p={p} insert={insert} />
-      <Notebook
-        key={p.id}
-        p={p}
-        match={match}
-        images={(images.data ?? []).filter(
-          (i) =>
-            i.request.project === p.id ||
-            canvas.groups[i.id]?.includes(p.canvas),
-        )}
-        audio={(audio.data ?? []).filter(
-          (t) => t.project === p.id || studio.groups[t.id]?.includes(p.studio),
-        )}
-        insert={insert}
-      />
-      <Graph key={"graph:" + p.id} p={p} />
-      <Board
-        project={p}
-        cards={[
-          ...(p.notes ? [{ id: "notes", kind: "Notes", title: p.notes }] : []),
-          ...(p.prompts ?? "")
-            .split("\n")
-            .filter(Boolean)
-            .map((t) => ({
-              id: "prompt:" + t,
-              kind: "Prompt",
-              title: t,
+      <fieldset className="min-w-0" disabled={detached}>
+        <Notebook
+          key={p.id}
+          p={p}
+          match={match}
+          images={(images.data ?? []).filter(
+            (i) =>
+              i.request.project === p.id ||
+              canvas.groups[i.id]?.includes(p.canvas),
+          )}
+          audio={(audio.data ?? []).filter(
+            (t) =>
+              t.project === p.id || studio.groups[t.id]?.includes(p.studio),
+          )}
+          insert={insert}
+        />
+        <Graph key={"graph:" + p.id} p={p} />
+        <Board
+          project={p}
+          cards={[
+            ...(p.notes
+              ? [{ id: "notes", kind: "Notes", title: p.notes }]
+              : []),
+            ...(p.prompts ?? "")
+              .split("\n")
+              .filter(Boolean)
+              .map((t) => ({
+                id: "prompt:" + t,
+                kind: "Prompt",
+                title: t,
+                body: (
+                  <button className={BUTTON} onClick={() => insert(t)}>
+                    Insert
+                  </button>
+                ),
+              })),
+            ...docs.map((d) => ({
+              id: "doc:" + d.id,
+              title: d.name,
+              kind: "Document",
               body: (
-                <button className={BUTTON} onClick={() => insert(t)}>
-                  Insert
+                <button className={BUTTON} onClick={() => read(d.id)}>
+                  Read
                 </button>
               ),
             })),
-          ...docs.map((d) => ({
-            id: "doc:" + d.id,
-            title: d.name,
-            kind: "Document",
-            body: (
-              <button className={BUTTON} onClick={() => read(d.id)}>
-                Read
-              </button>
-            ),
-          })),
-          ...chats.map((c) => ({
-            id: "chat:" + c.id,
-            title: c.title,
-            kind: "Chat",
-            body: (
-              <button className={BUTTON} onClick={() => load(c)}>
-                Open chat
-              </button>
-            ),
-          })),
-          ...(images.data ?? [])
-            .filter(
-              (i) =>
-                i.request.project === p.id ||
-                canvas.groups[i.id]?.includes(p.canvas),
-            )
-            .map((i) => ({
-              id: "image:" + i.id,
-              kind: "Canvas",
-              title: i.request.description,
+            ...chats.map((c) => ({
+              id: "chat:" + c.id,
+              title: c.title,
+              kind: "Chat",
               body: (
-                <img
-                  className="w-full"
-                  src={"data:image/png;base64," + i.thumbnail}
-                  alt="Board image"
-                />
+                <button className={BUTTON} onClick={() => load(c)}>
+                  Open chat
+                </button>
               ),
             })),
-          ...(audio.data ?? [])
-            .filter(
-              (t) =>
-                t.project === p.id || studio.groups[t.id]?.includes(p.studio),
-            )
-            .map((t) => ({
-              id: "audio:" + t.id,
-              kind: "Studio",
-              title: t.prompt,
-              body: <Recording take={t} />,
-            })),
-        ]}
-      />
+            ...(images.data ?? [])
+              .filter(
+                (i) =>
+                  i.request.project === p.id ||
+                  canvas.groups[i.id]?.includes(p.canvas),
+              )
+              .map((i) => ({
+                id: "image:" + i.id,
+                kind: "Canvas",
+                title: i.request.description,
+                body: (
+                  <img
+                    className="w-full"
+                    src={"data:image/png;base64," + i.thumbnail}
+                    alt="Board image"
+                  />
+                ),
+              })),
+            ...(audio.data ?? [])
+              .filter(
+                (t) =>
+                  t.project === p.id || studio.groups[t.id]?.includes(p.studio),
+              )
+              .map((t) => ({
+                id: "audio:" + t.id,
+                kind: "Studio",
+                title: t.prompt,
+                body: <Recording take={t} />,
+              })),
+          ]}
+        />
+      </fieldset>
       {error && <p role="alert">{String(error)}</p>}
       <div className="mt-4 grid gap-5 text-sm wrap-anywhere sm:grid-cols-2 [&_h3]:mb-2 [&_h3]:font-semibold [&_section]:min-w-0 [&_section]:border-t [&_section]:border-line [&_section]:pt-3">
         <section>

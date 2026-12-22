@@ -9,7 +9,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
 import { beginDrag, clearDrag } from "./shelfDrag";
-import { Download, FolderOpen, RotateCcw, ImagePlus } from "lucide-react";
+import {
+  Brush,
+  Download,
+  FolderOpen,
+  RotateCcw,
+  ImagePlus,
+} from "lucide-react";
 
 export default function MediaCard({
   regenerate,
@@ -30,25 +36,35 @@ export default function MediaCard({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, show] = useState(false),
+    [editing, edit] = useState(false),
     [large, expand] = useState(false);
   const [url, set] = useState("");
   const m = message.media!,
     audio = m.kind === "audio",
     picture = message.images?.[0];
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        show(true);
-        observer.disconnect();
-      }
-    });
-    observer.observe(ref.current!);
-    return () => observer.disconnect();
-  }, []);
+    let release: number | undefined;
+    const node = ref.current!;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        window.clearTimeout(release);
+        if (entry.isIntersecting) show(true);
+        else if (!audio) release = window.setTimeout(() => show(false), 15000);
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => {
+      window.clearTimeout(release);
+      observer.disconnect();
+    };
+  }, [audio]);
+  // Moving to an empty query releases the full PNG when its last viewer leaves.
+  const active = visible || eager || editing || large;
   const data = useQuery({
-    enabled: visible || eager,
+    enabled: active,
     queryKey: [
-      "chat-result",
+      active ? "chat-result" : "unloaded-result",
       chat,
       m.kind,
       m.id,
@@ -155,15 +171,26 @@ export default function MediaCard({
             >
               <img
                 className={large ? "w-full rounded-lg" : "max-h-96 rounded-lg"}
+                decoding="async"
                 src={src}
                 draggable={false}
                 alt={m.prompt}
               />
             </button>
           )}
-      {typeof data.data === "string" && (
-        <Suspense fallback={null}>
+      {typeof data.data === "string" && !editing && (
+        <button
+          className={BUTTON + " min-h-control text-ember"}
+          title="Crop, restore, replace, or keep a character in a new scene"
+          onClick={() => edit(true)}
+        >
+          <Brush size={16} /> Edit image
+        </button>
+      )}
+      {typeof data.data === "string" && editing && (
+        <Suspense fallback={<span role="status">Opening editor…</span>}>
           <ImageEditor
+            close={() => edit(false)}
             key={picture?.id}
             temporary={temporary}
             src={src!}

@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/source-serif-4";
 import "./globals.css";
+const DetachedNotes = lazy(() => import("./components/projects/DetachedNotes"));
 const Desktop = lazy(() => import("./Desktop"));
 const Audience = lazy(() =>
   import("./components/projects/Audience").then(({ Audience }) => ({
@@ -40,7 +41,9 @@ matchMedia("(prefers-color-scheme: light)").addEventListener(
   appearance,
 );
 const audience = location.search.includes("audience");
-if (!audience) restoreDownloads(() => void client.invalidateQueries());
+const notepad = new URLSearchParams(location.search).has("notepad");
+if (!audience && !notepad)
+  restoreDownloads(() => void client.invalidateQueries());
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
@@ -54,7 +57,9 @@ createRoot(document.getElementById("root")!).render(
           </div>
         }
       >
-        {audience ? (
+        {notepad ? (
+          <DetachedNotes />
+        ) : audience ? (
           <Audience />
         ) : (
           <Vault>
@@ -66,7 +71,14 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-if (isTauri() && !location.search.includes("audience")) {
+if (isTauri() && !audience && !notepad) {
+  void listen("notepad-changed", () => {
+    void client.invalidateQueries({ queryKey: ["notepad-project"] });
+    void client.invalidateQueries({ queryKey: ["projects"] });
+  });
+  void listen("notepad-active", () =>
+    window.dispatchEvent(new Event("lock-time")),
+  );
   let closing = false;
   void listen("save-before-exit", async () => {
     if (closing) return;

@@ -64,7 +64,16 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
+            if w.label() == "notepad" && matches!(e, tauri::WindowEvent::Destroyed) {
+                store::notepad::closed(w.app_handle());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if matches!(w.label(), "notepad" | "main")
+                    && store::notepad::request_close(w.app_handle(), w.label() == "main")
+                {
+                    api.prevent_close();
+                    return;
+                }
                 if w.label() == "main"
                     && SAVING.load(Ordering::SeqCst)
                     && w.emit("save-before-exit", ()).is_ok()
@@ -73,7 +82,12 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(store::notepad::scoped(tauri::generate_handler![
+            store::notepad::open_notepad,
+            store::notepad::notepad_project,
+            store::notepad::notepad_data,
+            store::notepad::notepad_activity,
+            store::notepad::finish_notepad,
             exit_ready,
             privacy::lock_screen,
             privacy::unlock,
@@ -84,6 +98,7 @@ fn main() {
             data::storage_policy,
             data::backup_data,
             data::incremental::incremental_backup,
+            data::sharing::share_media,
             project_file::recover_project,
             data::export_chat,
             models::choose_folder,
@@ -202,7 +217,7 @@ fn main() {
             store::chat_image,
             store::save_chat,
             store::delete_chat
-        ])
+        ]))
         .build(tauri::generate_context!())
         .expect("Could not start Ashkeeper")
         .run(|app, event| {
@@ -210,6 +225,10 @@ fn main() {
                 api, code: None, ..
             } = &event
             {
+                if store::notepad::request_close(app, true) {
+                    api.prevent_exit();
+                    return;
+                }
                 if SAVING.load(Ordering::SeqCst)
                     && app.emit_to("main", "save-before-exit", ()).is_ok()
                 {

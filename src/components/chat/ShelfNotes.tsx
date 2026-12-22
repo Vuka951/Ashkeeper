@@ -1,3 +1,4 @@
+import { DetachNotes, useDetached } from "../projects/DetachNotes";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { FilePlus2, Pencil } from "lucide-react";
@@ -26,6 +27,7 @@ export default function ShelfNotes({
   add: (s: string) => void;
 }) {
   const client = useQueryClient();
+  const detached = useDetached(project.id);
   const {
     value: draft,
     set,
@@ -88,7 +90,7 @@ export default function ShelfNotes({
           aria-label={"Edit page " + page.title}
           title="Edit page"
           onClick={() => start(page)}
-          disabled={!!draft || !ready || busy}
+          disabled={detached || !!draft || !ready || busy}
         >
           <Pencil size={15} />
         </button>
@@ -100,7 +102,7 @@ export default function ShelfNotes({
       {error && <p role="alert">{error}</p>}
       {draft ? (
         <fieldset
-          disabled={busy || save.isPending}
+          disabled={detached || busy || save.isPending}
           className="rounded-xl bg-sidebar p-3 space-y-3"
         >
           {draft.page.id && (
@@ -161,16 +163,17 @@ export default function ShelfNotes({
         </fieldset>
       ) : (
         <div className="flex flex-wrap gap-3 text-ember">
+          <DetachNotes id={project.id} />
           <button
             className={BUTTON + " min-h-control"}
-            disabled={busy || !ready}
+            disabled={detached || busy || !ready}
             onClick={() => start(notes)}
           >
             <Pencil size={16} /> Edit project notes
           </button>
           <button
             className={BUTTON + " min-h-control"}
-            disabled={busy || !ready}
+            disabled={detached || busy || !ready}
             onClick={() => {
               save.reset();
               set({ page: { id: crypto.randomUUID(), title: "", text: "" } });

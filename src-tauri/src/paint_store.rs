@@ -68,7 +68,13 @@ pub fn pack(db: &Connection, kind: &str, raw: String) -> Result<String> {
         return Ok(raw);
     }
     // Older builds must refuse to edit a database containing encoded layers.
-    db.execute_batch("PRAGMA user_version=3").map_err(err)?;
+    if db
+        .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+        .map_err(err)?
+        < 3
+    {
+        db.execute_batch("PRAGMA user_version=3").map_err(err)?;
+    }
     Ok(format!("{HEADER}{data}}}"))
 }
 pub fn expand(db: &Connection, raw: String) -> Result<String> {
@@ -156,7 +162,7 @@ fn inspect(store: &Store, clean: bool) -> Result<Value> {
         )
         .map_err(err)?;
     }
-    let projects=tx.prepare("SELECT p.data->>'name',coalesce((SELECT sum(length(png)) FROM canvas_images WHERE settings->>'project'=p.id),0)+coalesce((SELECT sum(length(wav)) FROM takes WHERE settings->>'project'=p.id),0) FROM projects p ORDER BY 2 DESC").map_err(err)?.query_map([],|r|Ok(json!({"name":r.get::<_,String>(0)?,"bytes":r.get::<_,i64>(1)?}))).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?;
+    let projects=tx.prepare("SELECT p.data->>'name',coalesce((SELECT sum(length(png)) FROM resolved_canvas_images WHERE settings->>'project'=p.id),0)+coalesce((SELECT sum(length(wav)) FROM resolved_takes WHERE settings->>'project'=p.id),0) FROM projects p ORDER BY 2 DESC").map_err(err)?.query_map([],|r|Ok(json!({"name":r.get::<_,String>(0)?,"bytes":r.get::<_,i64>(1)?}))).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?;
     tx.commit().map_err(err)?;
     Ok(json!({"unused":bytes,"projects":projects}))
 }

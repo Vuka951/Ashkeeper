@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Cpu, MemoryStick, Pause, Play, RotateCw } from "lucide-react";
@@ -25,6 +25,22 @@ export default function Load({ detailed = false }: { detailed?: boolean }) {
     staleTime: 4500,
     refetchIntervalInBackground: false,
   });
+  const [history, record] = useState<
+    { cpu: number; ram: number; at: number }[]
+  >([]);
+  useEffect(() => {
+    if (!detailed || !data?.total || error) return;
+    const point = {
+      cpu: percent(data.cpu),
+      ram: percent((100 * data.used) / data.total),
+      at: dataUpdatedAt,
+    };
+    record((samples) =>
+      samples.at(-1)?.at === point.at
+        ? samples
+        : [...samples.slice(-23), point],
+    );
+  }, [data, dataUpdatedAt, detailed, error]);
   if (error || !data || !data.total)
     return detailed ? (
       <div className="text-sm text-muted">
@@ -133,6 +149,47 @@ export default function Load({ detailed = false }: { detailed?: boolean }) {
                 style={{ width: value + "%" }}
               />
             </div>
+            <svg
+              viewBox="0 0 120 24"
+              preserveAspectRatio="none"
+              className={
+                "w-full h-8 " +
+                (name === "CPU"
+                  ? "text-lilac"
+                  : high
+                    ? "text-danger"
+                    : "text-success")
+              }
+              role="img"
+              aria-label={name + " history"}
+            >
+              <title>
+                {name} · Last {history.length} readings · peak{" "}
+                {Math.max(
+                  value,
+                  ...history.map((p) => (name === "CPU" ? p.cpu : p.ram)),
+                )}
+                %
+              </title>
+              {history.map((point, i) => {
+                const h = Math.max(
+                  1,
+                  (name === "CPU" ? point.cpu : point.ram) * 0.24,
+                );
+                return (
+                  <rect
+                    key={point.at}
+                    x={120 - (history.length - i) * 5}
+                    y={24 - h}
+                    width={4}
+                    height={h}
+                    rx={1}
+                    fill="currentColor"
+                    opacity={0.45 + ((i + 1) / history.length) * 0.55}
+                  />
+                );
+              })}
+            </svg>
             <div className="text-muted">{detail}</div>
           </div>
         ))}
@@ -151,6 +208,17 @@ export default function Load({ detailed = false }: { detailed?: boolean }) {
               title={engineLabels[i]}
             >
               <span className="truncate">{engine.name}</span>
+              <span
+                aria-hidden="true"
+                className="flex-1 self-center bg-edge rounded-full overflow-hidden h-1"
+              >
+                <span
+                  className="block h-full bg-ember"
+                  style={{
+                    width: percent((100 * engine.bytes) / data.total) + "%",
+                  }}
+                />
+              </span>
               <span className="shrink-0">
                 {Math.round(engine.bytes / 2 ** 20)} MiB
               </span>
