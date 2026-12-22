@@ -25,6 +25,13 @@ export function steps(text: string): Task[] | undefined {
   const parts = head.split(
     /(?:[.;,]\s*|\s+(?:and then|then|and|plus)\s+|\n+)(?=(?:generate|create|draw|compose|paint|render|make|write|build|produce|sing|play|start|set up)\b)/i,
   );
+  if (
+    parts.length === 1 &&
+    /^(?:create|make|build|start|set up) (?:me )?(?:an? |my )?(?:new )?(?:project|campaign)\b/i.test(
+      head,
+    )
+  )
+    return;
   if (lyrics.length)
     parts[parts.length - 1] += " Lyrics: " + lyrics.join(" Lyrics: ");
   const out: Task[] = [];

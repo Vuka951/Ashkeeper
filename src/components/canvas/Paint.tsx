@@ -51,6 +51,13 @@ const tools = [
   "Depth",
 ];
 type Layer = {
+  group?: string;
+  label?: string;
+  ink?: string;
+  fontSize?: number;
+  position?: number;
+  tone?: string;
+
   blend?: GlobalCompositeOperation;
   name: string;
   opacity: number;
@@ -146,6 +153,46 @@ export default function Paint({
   const [name, rename] = useState(""),
     albums = useRecord<Record<string, Draft>>(a.scope, "sketchbook", {});
   const current = () => layers.current[active]?.canvas ?? base.current!;
+  function renderLayer(l: Layer) {
+    if (!l.label && (!l.tone || l.tone === "Original")) return l.canvas;
+    const out = surface(w, h),
+      ctx = out.getContext("2d")!;
+    ctx.drawImage(l.canvas, 0, 0);
+    if (l.tone && l.tone !== "Original") {
+      const image = ctx.getImageData(0, 0, w, h);
+      ctx.putImageData(
+        adjust(
+          image,
+          0,
+          l.tone === "Vivid" ? 115 : 100,
+          l.tone === "Mono" ? 0 : l.tone === "Vivid" ? 140 : 100,
+          l.tone === "Warm" ? 24 : l.tone === "Cool" ? -24 : 0,
+          0,
+        ),
+        0,
+        0,
+      );
+    }
+    if (l.label) {
+      ctx.font = (l.fontSize ?? 24) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = l.ink ?? "#ffffff";
+      ctx.fillText(l.label, w / 2, (h * (l.position ?? 50)) / 100, w * 0.95);
+    }
+    return out;
+  }
+  function property(fields: Partial<Layer>, group = false) {
+    const l = layers.current[active];
+    if (!l) return;
+    const step = structure();
+    history((p) => [...p.slice(-23), step]);
+    redo([]);
+    for (const item of layers.current)
+      if (item === l || (group && l.group && item.group === l.group))
+        Object.assign(item, fields);
+    changed();
+  }
   function compose() {
     const target = base.current;
     if (!target || !layers.current.length) return;
@@ -155,7 +202,7 @@ export default function Paint({
       if (l.visible) {
         ctx.globalCompositeOperation = l.blend ?? "source-over";
         ctx.globalAlpha = l.opacity / 100;
-        ctx.drawImage(l.canvas, 0, 0);
+        ctx.drawImage(renderLayer(l), 0, 0);
       }
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
@@ -177,7 +224,13 @@ export default function Paint({
       const canvas = surface(w, h);
       if (op === "Duplicate")
         canvas.getContext("2d")!.drawImage(l.canvas, 0, 0);
-      list.splice(++index, 0, make("Layer " + (list.length + 1), canvas));
+      list.splice(
+        ++index,
+        0,
+        op === "Duplicate"
+          ? { ...l, canvas, name: l.name + " copy" }
+          : make("Layer " + (list.length + 1), canvas),
+      );
     } else if (op === "Remove" && list.length > 1) {
       list.splice(active, 1);
       index = Math.max(0, active - 1);
@@ -189,7 +242,7 @@ export default function Paint({
         if (part.visible) {
           ctx.globalCompositeOperation = part.blend ?? "source-over";
           ctx.globalAlpha = part.opacity / 100;
-          ctx.drawImage(part.canvas, 0, 0);
+          ctx.drawImage(renderLayer(part), 0, 0);
         }
       list.splice(active - 1, 2, make(dest.name, out));
       index--;
@@ -1110,6 +1163,71 @@ export default function Paint({
                 </button>
               ))}
             </div>
+            {(["label", "group"] as const).map((key) => (
+              <label key={key} className="block">
+                {key === "label" ? "Editable caption" : "Layer group"}
+                <input
+                  className={LABELED_FIELD}
+                  key={JSON.stringify([active, layers.current[active]?.[key]])}
+                  defaultValue={layers.current[active]?.[key] ?? ""}
+                  maxLength={100}
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.trim();
+                    if (v !== (layers.current[active]?.[key] ?? ""))
+                      property(
+                        key === "label"
+                          ? { label: v, ink: color, fontSize: size }
+                          : { group: v },
+                      );
+                  }}
+                />
+              </label>
+            ))}
+            {layers.current[active]?.label && (
+              <>
+                <N
+                  label="Caption height %"
+                  value={layers.current[active].position ?? 50}
+                  options={[10, 25, 50, 75, 90]}
+                  onChange={(position) => property({ position })}
+                />
+                <button
+                  className={ROW}
+                  onClick={() => property({ ink: color, fontSize: size })}
+                >
+                  Use brush colour and size
+                </button>
+              </>
+            )}
+            {layers.current[active]?.group && (
+              <button
+                className={ROW}
+                onClick={() =>
+                  property({ visible: !layers.current[active].visible }, true)
+                }
+              >
+                {layers.current[active].visible ? "Hide group" : "Show group"}
+              </button>
+            )}
+            <Choice
+              label="Layer colour"
+              value={layers.current[active]?.tone ?? "Original"}
+              options={["Original", "Warm", "Cool", "Mono", "Vivid"]}
+              onChange={(tone) => property({ tone })}
+            />
+            <button
+              className={ROW}
+              onClick={() => {
+                const layer = current();
+                save(layer);
+                const c = layer.getContext("2d")!;
+                for (const x of [0, w - 1])
+                  for (const y of [0, h - 1]) flood(c, x, y, "transparent");
+                changed();
+              }}
+            >
+              Clear solid backgrounds from corners
+            </button>
             <Choice
               label="Layer blend"
               value={layers.current[active]?.blend ?? "source-over"}
@@ -1136,8 +1254,7 @@ export default function Paint({
               value={layers.current[active]?.opacity ?? 100}
               options={[10, 25, 50, 75, 100]}
               onChange={(v) => {
-                layers.current[active].opacity = v;
-                changed();
+                property({ opacity: v });
               }}
             />
             <N

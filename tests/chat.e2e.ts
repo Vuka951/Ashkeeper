@@ -4417,6 +4417,13 @@ for (const width of [580, 1440])
           .selectOption("One point");
       if (title === "Layers and selection") {
         await d.getByRole("button", { name: "Add", exact: true }).click();
+        await d.getByLabel("Editable caption").fill("River");
+        await d.getByLabel("Layer group").fill("Terrain");
+        await checkFormControls(d);
+        await d.getByLabel("Layer group").blur();
+        await d.getByLabel("Layer colour").selectOption("Warm");
+        await d.getByText("Hide group", { exact: true }).click();
+        await d.getByText("Show group", { exact: true }).click();
         await d.getByLabel("Layer opacity %").selectOption("75");
         await d.getByText("Undo", { exact: true }).click();
         await d.getByText("Redo", { exact: true }).click();
@@ -4691,6 +4698,8 @@ for (const width of [580, 1440]) {
     await expect(
       shelf.getByRole("button", { name: "Full workspace" }),
     ).toBeVisible();
+    for (const name of ["Audio", "Images", "Notes"])
+      await shelf.getByRole("button", { name, exact: true }).click();
     await shelf.getByRole("button", { name: "Close" }).click();
     await page.evaluate(() =>
       localStorage.setItem("sampleReply", "Create a project called Citadel"),

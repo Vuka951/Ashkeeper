@@ -35,8 +35,27 @@ export default function ChatShelf({
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-  const canvas = search.media !== "studio",
-    studio = search.media !== "canvas";
+  const [tab, filter] = useState("All"),
+    [width, setWidth] = useState(320),
+    [pin, compare] = useState<Artwork>();
+  const reference = useQuery({
+    queryKey: ["shelf-picture", pin?.id],
+    enabled: !!pin,
+    gcTime: 0,
+    queryFn: () => toPicture(pin!),
+  });
+  const clamp = (n: number) =>
+    Math.round(Math.max(280, Math.min(560, n, innerWidth * 0.45)));
+  const drag = (value: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData("text/plain", value);
+      e.dataTransfer.effectAllowed = "copy";
+    },
+  });
+  const canvas =
+      tab !== "Notes" && tab !== "Audio" && search.media !== "studio",
+    studio = tab !== "Notes" && tab !== "Images" && search.media !== "canvas";
   const art = useHistorySettings("canvas", canvas),
     sound = useHistorySettings("studio", studio);
   const images = useQuery({
@@ -103,6 +122,7 @@ export default function ChatShelf({
     tracks.error ||
     art.error ||
     sound.error ||
+    reference.error ||
     picture.error ||
     download.error;
   function add(value: string) {
@@ -111,7 +131,25 @@ export default function ChatShelf({
   }
   const body = (
     <div className="space-y-3 text-sm wrap-anywhere">
-      {search.workspace && project && (
+      {search.workspace && (
+        <nav aria-label="Workspace filters" className="flex flex-wrap gap-3">
+          {["All", "Notes", "Images", "Audio"].map((t) => (
+            <button
+              key={t}
+              className={BUTTON + " min-h-control aria-pressed:text-ember"}
+              aria-pressed={tab === t}
+              onClick={() => {
+                filter(t);
+                select(undefined);
+                more(12);
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      )}
+      {search.workspace && project && (tab === "Notes" || tab === "All") && (
         <>
           <button
             className={BUTTON + " text-ember min-h-control"}
@@ -126,6 +164,7 @@ export default function ChatShelf({
               s?.trim() ? (
                 <button
                   key={i}
+                  {...drag(s)}
                   className={ROW + " text-left"}
                   onClick={() => add(s)}
                 >
@@ -134,7 +173,12 @@ export default function ChatShelf({
               ) : null,
           )}
           {project.workspace?.pages?.map((p) => (
-            <button key={p.id} className={ROW} onClick={() => add(p.text)}>
+            <button
+              key={p.id}
+              {...drag(p.text)}
+              className={ROW}
+              onClick={() => add(p.text)}
+            >
               {p.title}
             </button>
           ))}
@@ -166,13 +210,34 @@ export default function ChatShelf({
           >
             Back to results
           </button>
-          {picture.data && (
-            <img
-              alt={selected.request.description}
-              className="w-full rounded-lg"
-              src={"data:image/png;base64," + picture.data.png}
-            />
-          )}
+          <div className="flex items-center gap-1 [&>img]:min-w-0">
+            {pin && pin.id !== selected.id && reference.data && (
+              <img
+                className="w-full rounded-lg"
+                alt={"Pinned " + pin.request.prompt}
+                src={"data:image/png;base64," + reference.data.png}
+              />
+            )}
+            {picture.data && (
+              <img
+                alt={selected.request.description}
+                className="w-full rounded-lg"
+                src={"data:image/png;base64," + picture.data.png}
+              />
+            )}
+          </div>
+          <button
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={() => {
+              if (pin) compare(undefined);
+              else {
+                compare(selected);
+                select(undefined);
+              }
+            }}
+          >
+            {pin ? "Stop comparing" : "Compare with another image"}
+          </button>
           <p>{selected.request.description || selected.request.prompt}</p>
           <div className="flex flex-wrap gap-3 text-ember">
             <button
@@ -205,10 +270,14 @@ export default function ChatShelf({
       )}
       {!selected && (
         <>
+          {pin && canvas && (
+            <p>Choose an image to compare with {pin.request.prompt}</p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             {cards.slice(0, limit).map((a) => (
               <button
                 key={a.id}
+                {...drag(a.request.prompt)}
                 className="cursor-pointer text-left"
                 onClick={() => select(a)}
               >
@@ -225,7 +294,7 @@ export default function ChatShelf({
             ))}
           </div>
           {takes.slice(0, limit).map((t) => (
-            <div key={t.id}>
+            <div key={t.id} {...drag(t.prompt)}>
               <Recording take={t} />
               <button
                 className={BUTTON + " text-ember min-h-control"}
@@ -245,21 +314,45 @@ export default function ChatShelf({
     </div>
   );
   return wide ? (
-    <aside
-      aria-label={title}
-      className="w-80 shrink-0 border-l border-line bg-raised p-4 overflow-auto"
-    >
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-medium truncate">{title}</h2>
-        <button
-          className={BUTTON + " text-ember min-h-control"}
-          onClick={close}
-        >
-          Close
-        </button>
-      </div>
-      {body}
-    </aside>
+    <>
+      <div
+        role="separator"
+        aria-label="Workspace width"
+        aria-orientation="vertical"
+        aria-valuenow={width}
+        aria-valuemin={280}
+        aria-valuemax={560}
+        tabIndex={0}
+        className="w-2 shrink-0 touch-none cursor-col-resize hover:bg-ember focus:bg-ember"
+        onKeyDown={(e) => {
+          if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+            e.preventDefault();
+            setWidth(clamp(width + (e.key === "ArrowLeft" ? 24 : -24)));
+          }
+        }}
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId))
+            setWidth(clamp(innerWidth - e.clientX));
+        }}
+      />
+      <aside
+        style={{ width, maxWidth: "45vw" }}
+        aria-label={title}
+        className="w-80 shrink-0 border-l border-line bg-raised p-4 overflow-auto"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-medium truncate">{title}</h2>
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            onClick={close}
+          >
+            Close
+          </button>
+        </div>
+        {body}
+      </aside>
+    </>
   ) : (
     <Sheet title={title} description="Use a result in your chat." close={close}>
       {body}

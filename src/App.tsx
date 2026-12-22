@@ -1005,6 +1005,20 @@ export default function App() {
               finish={(results) => {
                 if (results[0]?.projectId) activate(results[0].projectId);
                 chat.recordPlan(chat.text, results);
+                if (
+                  project &&
+                  !results[0]?.projectId &&
+                  !chat.temporary &&
+                  innerWidth >= 1200
+                )
+                  showShelf({
+                    kind: "search",
+                    workspace: true,
+                    scope: true,
+                    media: "both",
+                    terms: [],
+                    favourites: false,
+                  });
                 close();
               }}
             />
