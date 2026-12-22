@@ -14,6 +14,9 @@ extendSong = extend an existing recording by 15 seconds, args is only the new ly
 "Isolate the vocals" => {"steps":[{"tool":"extractStem","args":"vocals","seconds":0}]}
 "Show my campaign branches" => {"steps":[{"tool":"branches","args":"","seconds":0}]}
 "Open backups" => {"steps":[{"tool":"open","args":"data","seconds":0}]}
+undo = go back one chat turn, redo = return to the original after undo. Neither changes project records. For new media that should match an earlier result, set reference to image, audio or map. Set source to the result number if specified. Only use reference when explicitly linked to prior work. For a variation use editImage, editMap or editAudio instead.
+"Make music for that map" => {"steps":[{"tool":"music","args":"scene soundtrack","reference":"map","seconds":0}]}
+"Why does this Rust borrow fail?" => {"steps":[{"tool":"chat","args":"Developer","seconds":0}]}
 Use exactly the JSON format in these examples:
 "Design a multi-level keep with a west gate and hidden sanctuary" => {"steps":[{"tool":"designMap","args":"multi-level keep with a west gate and hidden sanctuary","seconds":0}]}
 "Create a full tavern encounter with a map and soundtrack" => {"steps":[{"tool":"encounter","args":"tavern encounter","seconds":0}]}
@@ -98,6 +101,8 @@ export function routingInput(
   });
 }
 export type Selection =
+  | { kind: "undo" }
+  | { kind: "redo" }
   | { kind: "branches" }
   | { kind: "recall"; subject: string }
   | ChatAction
@@ -154,6 +159,9 @@ export function decide(
     switch (tool) {
       case "branches":
         return { kind: "branches" };
+      case "undo":
+      case "redo":
+        return { kind: tool };
       case "adaptiveScore":
         return {
           kind: "plan",
@@ -433,7 +441,7 @@ export function decide(
       tool === "designMap" ? "map" : tool === "editImage" ? "image" : tool;
     const previous = pictures.find((m) => m.images?.[0]?.id === imageId)?.media
       ?.prompt;
-    const prompt = (
+    let prompt = (
       previous && tool === "editImage" && !sources?.length
         ? previous.slice(0, 550) + " · " + (args.trim() || input)
         : steps.length === 1 && tool !== "editImage" && tool !== "world"
@@ -442,6 +450,29 @@ export function decide(
     )
       .split(/\blyrics\s*:/i)[0]
       .trim();
+    if (
+      job.reference &&
+      ["image", "song", "music", "sfx", "map", "designMap"].includes(tool)
+    ) {
+      const matches = history.filter(
+        (m) =>
+          m.role === "assistant" &&
+          (m.map ? "map" : m.media?.kind) === job.reference,
+      );
+      const ref = matches.at(index ? index - 1 : -1);
+      if (!ref) throw Error("Choose an existing result to reference.");
+      const description = ref.map
+        ? [
+            ref.map.theme,
+            ref.map.layout,
+            ...(ref.map.network?.nodes ?? []).map((n) => n.label),
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : ref.media?.prompt;
+      if (description)
+        prompt = (args.trim() || input) + " · " + description.slice(0, 600);
+    }
     return {
       type,
       prompt,

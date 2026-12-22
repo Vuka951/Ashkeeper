@@ -43,7 +43,7 @@ import type { Navigation } from "./components/shared/Home";
 import Reader from "./components/library/Reader";
 const Home = lazy(() => import("./components/shared/Home"));
 import { invoke } from "@tauri-apps/api/core";
-import { chooseRoleModel } from "./lib/utils/models";
+import { chooseRoleModel, specialistModel } from "./lib/utils/models";
 import { readProfile } from "./lib/utils/inference";
 import { Search } from "lucide-react";
 const Explore = lazy(() => import("./components/chat/Explore"));
@@ -210,6 +210,9 @@ export default function App() {
   }
   const voice = useVoice(input, chat.setText, project?.id);
   const [branches, showBranches] = useState(false);
+  const [forward, setForward] = useState<
+    { from?: string; draft: number; id: string; length: number }[]
+  >([]);
   const [picked, pickAction] = useState<ChatAction>();
   const [question, ask] = useState<{
     draft: number;
@@ -378,8 +381,13 @@ export default function App() {
       !ready.isSuccess
     )
       return;
-    checkedScope.current.add(scope);
     const record = pendingPlan.data;
+    if (
+      record?.interrupted &&
+      (blocked || home || panel || background.run.isPending)
+    )
+      return;
+    checkedScope.current.add(scope);
     if (
       mode === "Automatic" &&
       !home &&
@@ -391,7 +399,16 @@ export default function App() {
     ) {
       background.run.mutate({ groups: [{ scope, record }], model: model?.id });
     }
-  }, [scope, pendingPlan.isSuccess, ready.isSuccess, chat.temporary]);
+  }, [
+    scope,
+    pendingPlan.isSuccess,
+    ready.isSuccess,
+    chat.temporary,
+    blocked,
+    home,
+    panel,
+    background.run.isPending,
+  ]);
   const resume = useMutation({
     mutationFn: async (discard: boolean) => {
       if (discard) {
@@ -721,11 +738,87 @@ export default function App() {
       if (id === routeId.current) routeBusy(false);
     }
   }
+  const latestUser =
+    chat.active?.messages.findLastIndex(
+      (m) => m.role === "user" && !m.continuation,
+    ) ?? -1;
+  const canUndo =
+    !chat.temporary &&
+    latestUser >= 0 &&
+    chat.active?.messages.at(-1)?.role === "assistant" &&
+    chat.active?.messages
+      .slice(latestUser)
+      .every((m) => !m.undoEventId && !m.changesProject);
+  const ahead = forward.at(-1);
+  const canRedo =
+    !!ahead &&
+    ahead.from === chat.active?.id &&
+    ahead.draft === chat.draftId &&
+    ahead.length === (chat.active?.messages.length ?? 0) &&
+    !!chat.history.data?.some((item) => item.id === ahead.id);
+  function goBack(command = false) {
+    if (
+      !canUndo ||
+      !chat.active ||
+      queue.head ||
+      chat.file ||
+      (!command && chat.text.trim())
+    ) {
+      chat.setError(
+        "Finish your draft or queue first. Project changes have their own undo.",
+      );
+      return;
+    }
+    const id = chat.active.id;
+    if (command) chat.setText("");
+    const remember = (from?: string) =>
+      setForward((old) => [
+        ...(canRedo ? old : []),
+        { id, from, draft: chat.draftId + 1, length: latestUser },
+      ]);
+    if (latestUser === 0) {
+      chat.select();
+      remember();
+    } else
+      chat.fork.mutate(latestUser - 1, {
+        onSuccess: (branch) => remember(branch.id),
+      });
+  }
+  function goForward(command = false) {
+    const original = chat.history.data?.find((item) => item.id === ahead?.id);
+    if (
+      !canRedo ||
+      !original ||
+      queue.head ||
+      chat.file ||
+      (!command && chat.text.trim())
+    ) {
+      chat.setError("No previous chat turn to restore here.");
+      return;
+    }
+    if (command) chat.setText("");
+    chat.load.mutate(original, {
+      onSuccess: () =>
+        setForward((old) =>
+          old
+            .slice(0, -1)
+            .map((item) => ({ ...item, draft: chat.draftId + 1 })),
+        ),
+    });
+  }
   function dispatch(
     choice?: Selection,
     custom: Cinder[] = [],
     original = chat.text,
   ) {
+    if (choice?.kind === "undo") {
+      goBack(true);
+      return;
+    }
+    if (choice?.kind === "redo") {
+      goForward(true);
+      return;
+    }
     if (choice?.kind === "branches") {
       if (!project || chat.temporary) {
         chat.setError(
@@ -853,18 +946,25 @@ export default function App() {
             (e) => chat.setError(String(e)),
           )
         : undefined;
+    const assistant =
+      choice?.kind === "chat" && !chat.cinder
+        ? [...specialists, ...custom].find((c) => c.name === choice.specialist)
+        : undefined;
+    const autoModel =
+      modeForModels() && !chat.file && assistant
+        ? (models.data?.find(
+            (m) =>
+              m.id === ("model" in assistant ? assistant.model : undefined),
+          ) ??
+          specialistModel(models.data ?? [], assistant.name, machine.data?.ram))
+        : undefined;
     chat.send.mutate(
       {
-        model,
+        model: autoModel ?? model,
         thinking,
         queued: original === chat.text ? undefined : original,
         forcedHelp: choice?.kind === "help",
-        specialist:
-          choice?.kind === "chat" && !chat.cinder
-            ? [...specialists, ...custom].find(
-                (c) => c.name === choice.specialist,
-              )
-            : undefined,
+        specialist: assistant,
         subject: choice?.kind === "recall" ? choice.subject : undefined,
         onToken: auto?.push,
       },
@@ -1461,6 +1561,11 @@ export default function App() {
                 }
               >
                 <MessageList
+                  undoTurn={
+                    canUndo && !queue.head && !chat.file && !chat.text.trim()
+                      ? () => goBack()
+                      : undefined
+                  }
                   insertion={insertion}
                   regenerate={(prompt) => {
                     if (chat.text.trim() || chat.file) {
@@ -1871,6 +1976,18 @@ export default function App() {
                         </button>
                       )}
                   </>
+                )}
+                {canRedo && !inline && (
+                  <button
+                    className={
+                      BUTTON + " text-caption text-ember min-h-control"
+                    }
+                    title="Restore the original conversation"
+                    disabled={blocked || !!chat.file || !!chat.text.trim()}
+                    onClick={() => goForward()}
+                  >
+                    Redo last turn
+                  </button>
                 )}
                 <MessageQueue model={queue} />
                 {!chat.unsaved && (

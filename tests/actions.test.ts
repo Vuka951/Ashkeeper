@@ -562,3 +562,57 @@ test("Recording edits bind the chosen local recording and preserve its metadata"
     tasks: [{ score: "Explore" }, { score: "Danger" }],
   });
 });
+
+import { resolveNotes } from "../src/lib/queries/memory";
+test("Suppress conflicting global notes only for the matching project", () => {
+  const notes = [
+    { id: 1, project: null, text: "Colour: green" },
+    { id: 2, project: "camp", text: "Colour: blue" },
+    { id: 3, project: "camp", text: "Colour: amber" },
+  ];
+  const selection = resolveNotes(notes, "camp", "What colour?");
+  expect(selection.chosen.map((n) => n.id)).toEqual([2, 3]);
+  expect(selection.pairs).toEqual(["2 and 3"]);
+  expect(
+    resolveNotes(notes, "other", "colour").chosen.map((n) => n.id),
+  ).toEqual([1]);
+});
+test("Recover multi-step creations after completed steps but never replay writes", () => {
+  const t = { type: "image" as const, prompt: "Cabin", seconds: 1 };
+  const job = {
+    interrupted: true,
+    resumeSteps: true,
+    jobId: "x",
+    request: "A cabin",
+    tasks: [t, t],
+    done: [{ content: "Done" }],
+  };
+  expect(canRecover(job)).toBe(true);
+  expect(canRecover({ ...job, done: [...job.done, ...job.done] })).toBe(false);
+  expect(canRecover({ ...job, tasks: [t, { ...t, type: "world" }] })).toBe(
+    false,
+  );
+});
+test("Music follows an earlier image when the planner links them", () => {
+  const route = JSON.stringify({
+    steps: [
+      {
+        tool: "music",
+        args: "soft soundtrack",
+        reference: "image",
+        seconds: 10,
+      },
+    ],
+  });
+  const answer = decide(route, "Score this", [
+    {
+      role: "assistant",
+      content: "",
+      media: { id: 5, prompt: "Frozen valley", kind: "image", seed: 31 },
+    },
+  ]);
+  expect(answer).toMatchObject({
+    kind: "plan",
+    tasks: [{ prompt: "soft soundtrack · Frozen valley" }],
+  });
+});

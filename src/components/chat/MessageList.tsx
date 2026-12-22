@@ -94,6 +94,7 @@ function Recording({ id, chat }: { id: number; chat: string }) {
 }
 export default function MessageList({
   children,
+  undoTurn,
   insertion,
   regenerate,
   playAction,
@@ -116,6 +117,7 @@ export default function MessageList({
 }: {
   open: (panel: Panel) => void;
   children?: React.ReactNode;
+  undoTurn?: () => void;
   insertion?: number;
   regenerate: (prompt: string) => void;
   playAction: import("./AudioTools").PlayAction;
@@ -375,6 +377,16 @@ export default function MessageList({
           {m.undoEventId && project && !temporary && (
             <CampaignUndo id={m.undoEventId} scope={project} />
           )}
+          {!!m.memoryConflicts?.length && (
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              disabled={busy}
+              title={"Check notes " + m.memoryConflicts.join(", ")}
+              onClick={() => open("memories")}
+            >
+              Review conflicting memories
+            </button>
+          )}
           {!!m.worldSources?.length && (
             <details className="text-sm text-muted">
               <summary>Project sources · {m.worldSources.length}</summary>
@@ -497,8 +509,8 @@ export default function MessageList({
                   className={ICON}
                   aria-label="Undo creation"
                   title="Return to before this creation. The original stays in chat history."
-                  disabled={busy}
-                  onClick={() => fork(i - 2)}
+                  disabled={busy || !undoTurn}
+                  onClick={() => undoTurn?.()}
                 >
                   <RotateCcw size={16} />
                 </button>
@@ -599,6 +611,21 @@ export default function MessageList({
                 {copied === i ? <Check size={16} /> : <Copy size={16} />}
               </button>
             )}
+            {undoTurn &&
+              i === messages.length - 1 &&
+              (!m.tool ||
+                messages[i - 1]?.continuation ||
+                (!m.media && !m.map)) &&
+              (!simple || more === i) && (
+                <button
+                  className={BUTTON + " min-h-control"}
+                  title="Return to before this request. Keep the original in history."
+                  disabled={busy}
+                  onClick={undoTurn}
+                >
+                  Undo turn
+                </button>
+              )}
             {simple && m.content && (
               <button
                 className={ICON}

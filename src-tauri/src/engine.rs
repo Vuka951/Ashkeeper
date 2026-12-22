@@ -575,7 +575,15 @@ pub async fn reply(
     during: Option<bool>,
 ) -> Result<Option<Completion>, String> {
     request.settings.check()?;
-    let runtime = request.settings.runtime;
+    let mut runtime = request.settings.runtime;
+    // Keep an explicit idle preference. Release default models sooner on small machines.
+    if runtime.idle == Runtime::default().idle {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        if sys.total_memory() <= 8 * (1 << 30) {
+            runtime.idle = 60;
+        }
+    }
     let during = during.unwrap_or(false);
     let mut cancel = if during {
         engine.stop_during.subscribe()

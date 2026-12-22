@@ -6,6 +6,7 @@ export type Task = {
     next?: string;
   };
   days?: number;
+  conflict?: { prompt: string; existing: string };
   fromDay?: number;
   campaign?: {
     scope: string;

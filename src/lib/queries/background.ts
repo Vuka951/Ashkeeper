@@ -20,6 +20,7 @@ export function queueJobs(record: PlanRecord) {
           .some(
             (t) =>
               t.edit ||
+              !!t.recording ||
               !["song", "sfx", "image", "music", "text", "map"].includes(
                 t.type,
               ) ||
@@ -36,27 +37,38 @@ export function queueJobs(record: PlanRecord) {
   return jobs;
 }
 
-export function canRecover(job: PlanRecord) {
-  if (
-    !job?.interrupted ||
-    !job.jobId ||
-    job.waiting?.length ||
-    job.done?.length !== 0 ||
-    job.tasks?.length !== 1 ||
-    !job.tasks[0] ||
-    job.mix
-  )
-    return false;
-  const task = job.tasks[0];
+export function safeRestart(tasks: PlanRecord["tasks"], completed: number) {
   return (
-    !task.edit &&
-    !task.after &&
-    ["image", "music", "sfx"].includes(task.type) &&
-    typeof task.prompt === "string" &&
-    !!task.prompt.trim() &&
-    Number.isInteger(task.seconds) &&
-    task.seconds >= 1 &&
-    task.seconds <= 120
+    Array.isArray(tasks) &&
+    tasks.length > 0 &&
+    tasks.length <= 12 &&
+    completed >= 0 &&
+    completed < tasks.length &&
+    tasks.every(
+      (t) =>
+        t &&
+        !t.edit &&
+        !t.recording &&
+        !t.after &&
+        !t.campaign &&
+        ["text", "map", "image", "music", "sfx", "song"].includes(t.type) &&
+        typeof t.prompt === "string" &&
+        !!t.prompt.trim() &&
+        Number.isInteger(t.seconds) &&
+        t.seconds >= 1 &&
+        t.seconds <= 120,
+    )
+  );
+}
+export function canRecover(job: PlanRecord) {
+  return !!(
+    job?.interrupted &&
+    job.jobId &&
+    !job.waiting?.length &&
+    !job.mix &&
+    Array.isArray(job.done) &&
+    (job.tasks?.length === 1 || job.resumeSteps === true) &&
+    safeRestart(job.tasks, job.done.length)
   );
 }
 export type QueueGroup = { scope: string; record: PlanRecord; name?: string };

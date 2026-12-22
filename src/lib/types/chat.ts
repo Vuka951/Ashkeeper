@@ -42,6 +42,7 @@ export type Message = {
   worldSources?: string[];
   worldEntryIds?: string[];
   undoEventId?: string;
+  changesProject?: boolean;
   map?: import("../utils/maps").MapRecipe;
   media?: MediaResult;
   preferences?: import("../queries/intelligence").Preferences;
@@ -50,6 +51,7 @@ export type Message = {
   branchAt?: number;
   bookmarked?: boolean;
   memoryIds?: number[];
+  memoryConflicts?: string[];
   ignoreMemory?: boolean;
   depth?: number;
   projectSources?: boolean;

@@ -71,6 +71,8 @@ test.beforeEach(async ({ page }) => {
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Show my campaign branches": [["branches"]],
               "Open backups": [["open", "data"]],
+              "Undo last turn": [["undo"]],
+              "Redo last turn": [["redo"]],
               "Open my workspace": [["open", "workspace"]],
               "Open projects": [["open", "projects"]],
               "Create a project for my D&D campaign": [
@@ -5208,6 +5210,31 @@ for (const width of [580, 1440]) {
     await page.getByText("Review finished plan").click();
     await page.getByText("Save completed steps").click();
     await expect(page.getByRole("img", { name: /Blue gate/ })).toBeVisible();
+  });
+  test("Undo and redo chat turns at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    async function send(text: string) {
+      await input.fill(text);
+      await input.press("Enter");
+    }
+    await send("First message");
+    const replies = page.getByText("Example reply", { exact: true });
+    await expect(replies).toHaveCount(1);
+    await send("Second message");
+    await expect(replies).toHaveCount(2);
+    await send("Undo last turn");
+    await expect(replies).toHaveCount(1);
+    await expect(
+      page.getByText("Redo last turn", { exact: true }),
+    ).toBeVisible();
+    await send("Redo last turn");
+    await expect(replies).toHaveCount(2);
   });
   test("Queue follows up with local tools at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });

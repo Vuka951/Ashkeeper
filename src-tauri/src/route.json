@@ -12,6 +12,8 @@
             "type": "string",
             "enum": [
               "chat",
+              "undo",
+              "redo",
               "world",
               "advance",
               "encounter",
@@ -47,6 +49,7 @@
           "seconds": {
             "type": "integer"
           },
+          "reference": {"type":"string","enum":["image","audio","map"]},
           "source": {
             "type": "integer"
           },

@@ -1,3 +1,4 @@
+import { safeRestart } from "../../lib/queries/background";
 import { CampaignReview } from "../projects/Campaign";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -128,10 +129,9 @@ export default function CreativePlan({
             !restored &&
             !cancel.current &&
             !backlog?.waiting?.length &&
-            list.length === 1 &&
-            !list[0].edit &&
-            ["image", "music", "sfx"].includes(list[0].type) &&
-            results.length === 0,
+            !mix &&
+            safeRestart(list, results.length),
+          resumeSteps: true,
           jobId,
           preferences,
           chatId,
@@ -443,11 +443,16 @@ export default function CreativePlan({
               />
             )}
             {task.type === "world" && !task.days && (
-              <p>
-                Save to Scene Builder in a regular project chat. Use Type | Name
-                | Fact. Existing details are retained. Earlier generated artwork
-                and sound are linked where available.
-              </p>
+              <>
+                <p title="Existing details are kept. Earlier artwork and sound are linked where available.">
+                  Scene Builder · Type | Name | Fact
+                </p>
+                {task.conflict?.prompt === task.prompt && (
+                  <p role="alert">
+                    Possible conflict with “{task.conflict.existing}”
+                  </p>
+                )}
+              </>
             )}
             <label className="block">
               Step {i + 1} prompt

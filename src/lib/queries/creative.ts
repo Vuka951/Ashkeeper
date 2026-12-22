@@ -1,3 +1,4 @@
+import { memoryReview } from "./memory";
 import { characterReference } from "./characterReference";
 import { specialists } from "../constants/cinders";
 import { readWork, writeWork, flushWork } from "./work";
@@ -38,6 +39,7 @@ export type Output = Pick<
   | "media"
   | "worldEntryIds"
   | "worldSources"
+  | "changesProject"
   | "undoEventId"
 > & { projectId?: string };
 export async function write(
@@ -110,11 +112,38 @@ export async function simulate(t: Task, scope: string, model: string) {
 }
 // App invokes this only for regular project chats with memory enabled.
 export async function groundTasks(tasks: Task[], scope: string) {
-  const targets = tasks.filter((t) => t.type === "image" && !t.edit);
+  const targets = tasks.filter(
+    (t) => (t.type === "image" && !t.edit) || (t.type === "world" && !t.days),
+  );
   if (!targets.length) return;
   const entries =
     (await readWork<{ value: Entry[] }>(scope, "world"))?.value ?? [];
   for (const t of targets) {
+    if (t.type === "world") {
+      let change;
+      try {
+        change = worldChange(t.prompt);
+      } catch {
+        continue;
+      }
+      const record = entries.find(
+        (e) =>
+          e.type === change.type &&
+          e.name.toLowerCase() === change.name.toLowerCase(),
+      );
+      if (record) {
+        const lines = [record.description, record.detail, record.state]
+          .join("\n")
+          .split("\n")
+          .filter(Boolean);
+        const match = memoryReview(
+          { id: -1, text: change.fact, project: scope },
+          lines.map((text, id) => ({ text, id, project: scope })),
+        ).find((m) => m.kind === "Possible conflict");
+        if (match) t.conflict = { prompt: t.prompt, existing: match.note.text };
+      }
+      continue;
+    }
     const refs = visualReferences(entries, t.prompt);
     if (refs.length) t.grounding = { scope, refs };
   }
@@ -310,7 +339,10 @@ export async function runTask(
       calendar ? dateName(calendar.value) : undefined,
     );
     await writeWork(project, "world", { value });
-    return { content: "Saved in Scene Builder · " + prompt };
+    return {
+      changesProject: true,
+      content: "Saved in Scene Builder · " + prompt,
+    };
   }
   if (t.type === "text")
     return {
@@ -492,6 +524,7 @@ export async function runTask(
 
 export type PlanRecord = {
   interrupted?: boolean;
+  resumeSteps?: boolean;
   jobId?: string;
   preferences?: {
     ac: boolean;

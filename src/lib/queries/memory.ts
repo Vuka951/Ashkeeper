@@ -186,3 +186,50 @@ export function memoryReview(
     (a, b) => Number(a.kind === "Similar") - Number(b.kind === "Similar"),
   );
 }
+
+// Surface relevant disagreements to the local model without changing notes.
+export function resolveNotes(
+  notes: Memory[],
+  project: string | undefined,
+  request: string,
+) {
+  const active = notes.filter((n) =>
+    visible(n, project ?? null, Date.now() / 1000),
+  );
+  const skip = new Set<number>(),
+    pairs: string[] = [];
+  const words = new Set(
+    request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
+  );
+  for (const item of active) {
+    for (const { note, kind } of memoryReview(item, active)) {
+      if (kind === "Similar") continue;
+      if (item.project !== null && note.project === null) {
+        skip.add(note.id);
+        continue;
+      }
+      if (
+        kind === "Possible conflict" &&
+        item.project === note.project &&
+        item.id < note.id &&
+        pairs.length < 3 &&
+        (item.text + " " + note.text)
+          .toLowerCase()
+          .match(/[\p{L}\p{N}]{3,}/gu)
+          ?.some((w) => words.has(w))
+      ) {
+        pairs.push(item.id + " and " + note.id);
+      }
+    }
+  }
+  const chosen = active.filter((n) => !skip.has(n.id));
+  return {
+    chosen,
+    pairs,
+    context:
+      memoryContext(chosen, project) +
+      (pairs.length
+        ? "\nPotentially conflicting saved preferences. Ask which version applies if the answer depends on them."
+        : ""),
+  };
+}

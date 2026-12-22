@@ -6,7 +6,7 @@ import { helpQuestion, guideMatches, helpPrompt } from "../utils/guide";
 import { draftStorage } from "./privateDrafts";
 import { recap, type Preferences } from "./intelligence";
 import { useDrafts, recover, recoveryKey, type Recovery } from "./drafts";
-import { memories, memoryContext, forAssistant } from "./memory";
+import { memories, resolveNotes, forAssistant } from "./memory";
 import type { Project } from "./projects";
 import { searchLibrary, type Passage } from "./library";
 import { invoke, Channel } from "@tauri-apps/api/core";
@@ -279,6 +279,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       const worldEntryIds: string[] = [];
       let worldSources: string[] = [];
       let memoryIds: number[] = [];
+      let memoryConflicts: string[] = [];
       const question: Message = {
         timestamp,
         ignoreMemory: !useMemory,
@@ -330,6 +331,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
             role: "assistant",
             timestamp,
             memoryIds,
+            memoryConflicts: memoryConflicts.length
+              ? memoryConflicts
+              : undefined,
             worldEntryIds: worldEntryIds.length ? worldEntryIds : undefined,
             worldSources: worldSources.length ? worldSources : undefined,
             passages,
@@ -380,11 +384,13 @@ export function useChat(project?: Project, defaults: number[] = []) {
             ? []
             : (await memories(project?.id)).filter(
                 (n) =>
-                  forAssistant(n, cinder?.name) &&
+                  forAssistant(n, (cinder ?? specialist)?.name) &&
                   !preferences?.excluded?.includes(n.id),
               );
-        memoryIds = notes.map((n) => n.id);
-        let context = memoryContext(notes, project?.id);
+        const resolution = resolveNotes(notes, project?.id, body);
+        memoryIds = resolution.chosen.map((n) => n.id);
+        memoryConflicts = resolution.pairs;
+        let context = resolution.context;
         if (
           project &&
           !sections &&
@@ -647,6 +653,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
           images,
           audio: result.audio,
           content: result.content,
+          changesProject: result.changesProject || !!result.projectId,
           undoEventId: result.undoEventId,
           worldSources: result.worldSources,
           worldEntryIds: result.worldEntryIds,
