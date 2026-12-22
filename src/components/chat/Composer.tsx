@@ -35,6 +35,7 @@ interface Props {
   attach: (f: Attachment | null) => void;
   cinder: Cinder | null;
   clear: () => void;
+  localAction: boolean;
   manage: () => void;
   ready: boolean;
 }
@@ -56,6 +57,7 @@ export default function Composer({
   attach,
   cinder,
   clear,
+  localAction,
   manage,
   ready,
 }: Props) {
@@ -119,7 +121,7 @@ export default function Composer({
     busy;
   function submit() {
     if (!disabled) {
-      if (!model || !ready) manage();
+      if (!localAction && (!model || !ready)) manage();
       else send();
     }
   }
@@ -257,7 +259,7 @@ export default function Composer({
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder="Message Ashkeeper… Try “Where are the assistants?” or /help"
+        placeholder="Ask Ashkeeper… Try “Create a project for my campaign” or /help"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onPaste={(e) => {
@@ -352,7 +354,7 @@ export default function Composer({
           >
             <Square size={16} fill="currentColor" />
           </button>
-        ) : model && ready ? (
+        ) : localAction || (model && ready) ? (
           <button
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}

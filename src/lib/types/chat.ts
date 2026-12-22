@@ -87,6 +87,7 @@ export type Cinder = {
   id?: string;
 };
 export type Panel =
+  | "action"
   | "home"
   | "appearance"
   | "palette"

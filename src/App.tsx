@@ -1,3 +1,5 @@
+import ProjectAction from "./components/chat/ProjectAction";
+import { chatAction } from "./lib/utils/actions";
 import { openRequest, helpQuestion } from "./lib/utils/guide";
 import Appearance, { preference } from "./components/shared/Appearance";
 import type { Navigation } from "./components/shared/Home";
@@ -213,9 +215,15 @@ export default function App() {
       window.removeEventListener("blur", blur);
     };
   }, [panel, blocked, voice]);
+  const action = !chat.file ? chatAction(chat.text) : undefined;
+  const destination = !chat.file && openRequest(chat.text);
   function send() {
     if (blocked) return;
-    const destination = !chat.file && openRequest(chat.text);
+    if (action) {
+      if (voice.speak.isPending) voice.cancel();
+      setPanel("action");
+      return;
+    }
     if (destination) {
       chat.setText("");
       chat.setError("");
@@ -850,6 +858,7 @@ export default function App() {
                 )}
                 {!chat.unsaved && (
                   <Composer
+                    localAction={!!action || !!destination}
                     key={chat.draftId}
                     voice={voice}
                     talk={() => setPanel("conversation")}
@@ -897,6 +906,18 @@ export default function App() {
             <ModelControls model={model} manage={manage} close={close} />
           )}
           {panel === "settings" && <Settings close={close} open={setPanel} />}
+          {panel === "action" && action?.kind === "project" && (
+            <ProjectAction
+              initial={action.name}
+              close={close}
+              created={(id) => {
+                chat.setText("");
+                activate(id);
+                chat.select(undefined, id);
+                close();
+              }}
+            />
+          )}
           {panel === "guide" && <Guide close={close} />}
           {panel === "conversation" && model && (
             <Conversation

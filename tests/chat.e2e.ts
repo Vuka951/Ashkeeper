@@ -4559,3 +4559,39 @@ for (const width of [580, 1440]) {
     await expect(d.getByText(/Knowledge graph ·/)).toBeVisible();
   });
 }
+for (const width of [580, 1440]) {
+  test("Chat actions at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    const click = async (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const send = async (q: string) => {
+      await input.fill(q);
+      await input.press("Enter");
+    };
+    const d = page.getByRole("dialog");
+    const request = "Create a project for my D&D campaign";
+    await send(request);
+    await checkFormControls(d);
+    await d.getByLabel("Project name").focus();
+    await checkFormControls(d);
+    await expect(d.getByLabel("Project name")).toHaveValue("D&D campaign");
+    await click("Cancel");
+    await expect(input).toHaveValue(request);
+    await send(request);
+    await click("Create project");
+    await expect(page.getByTitle("Project workspace")).toContainText(
+      "D&D campaign",
+    );
+    await expect(input).toHaveValue("");
+    await send(request);
+    await click("Create project");
+    await expect(d.getByRole("alert")).toContainText("different project name");
+    await click("Cancel");
+    expect(
+      await page.evaluate(() => localStorage.getItem("lastRequest")),
+    ).toBeNull();
+  });
+}
