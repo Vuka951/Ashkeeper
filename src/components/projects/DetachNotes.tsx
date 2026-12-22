@@ -22,12 +22,12 @@ export function DetachNotes({ id }: { id: string }) {
     <>
       <button
         className={BUTTON + " min-h-control text-ember"}
-        title="Edit project notes and pages in a separate window"
+        title="Edit notes, prompts and the creative board in a separate window"
         disabled={open.isPending}
         onClick={() => open.mutate()}
       >
         <AppWindow size={16} />
-        {active ? "Show notes window" : "Detach notes"}
+        {active ? "Show workspace window" : "Detach workspace"}
       </button>
       {open.error && <p role="alert">{String(open.error)}</p>}
     </>

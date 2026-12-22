@@ -1,6 +1,6 @@
 {
   "identifier": "notepad",
-  "description": "Receive close and lock notifications in the project notes window",
+  "description": "Receive close and lock notifications in the workspace window",
   "windows": ["notepad"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

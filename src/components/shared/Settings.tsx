@@ -62,6 +62,19 @@ export default function Settings({
     queryKey: ["latest-release"],
     queryFn: () => invoke<string>("latest_release"),
   });
+  const trusted = useQuery({
+    enabled: !!release.data,
+    queryKey: ["trusted-installer"],
+    queryFn: () => invoke<boolean>("signed_updates"),
+    retry: false,
+  });
+  const download = useMutation({
+    mutationFn: (release: string) =>
+      invoke<boolean>("download_update", { release }),
+  });
+  const newer =
+    release.data &&
+    release.data.localeCompare(version, undefined, { numeric: true }) > 0;
   const device = useQuery({
     enabled: about,
     queryKey: ["about-device"],
@@ -80,12 +93,16 @@ export default function Settings({
       {news && (
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
-          <p>0.86 · Open notes in another window and verify backups.</p>
-          <p>0.85 · Pin portraits, furnish maps and extend music.</p>
-          <p>0.84 · Undo chat turns and build on earlier results.</p>
-          <p>0.83 · Edit and reorder follow-ups in chat.</p>
+          <p>0.90 · Open your workspace in a second window.</p>
+          <p>0.89 · Play an adventure offline with its own soundtrack.</p>
+          <p>0.88 · Choose which memory to use right in chat.</p>
+          <p>0.87 · Meet the Keeper by the fire. Try “What can you do?”</p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.83–0.86 · Queue replies, undo turns, pin portraits and verify
+              backups.
+            </p>
             <p>
               0.79–0.82 · Chat during renders, float the workspace and save
               campaign branches.
@@ -243,21 +260,52 @@ export default function Settings({
         <button
           className={ROW}
           title="Check for an update online"
-          disabled={release.isFetching}
-          onClick={() => void release.refetch()}
+          disabled={release.isFetching || download.isPending}
+          onClick={() => {
+            download.reset();
+            void release.refetch();
+          }}
         >
           <Download size={16} />{" "}
           {release.isFetching ? "Checking…" : "Check GitHub Releases"}
         </button>
         {release.data && (
-          <p role="status">
-            {release.data.localeCompare(version, undefined, { numeric: true }) >
-            0
-              ? "Update available"
-              : "No newer release"}{" "}
-            · v{release.data}. Visit github.com/Vuka951/Ashkeeper/releases for
-            installers. Back up your data before upgrading.
-          </p>
+          <div className="my-2 space-y-2">
+            <p role="status">
+              {newer ? "Update available" : "No newer release"} · v
+              {release.data}
+            </p>
+            {newer &&
+              (trusted.data ? (
+                <>
+                  <button
+                    type="button"
+                    className={ROW + " text-ember"}
+                    disabled={download.isPending}
+                    onClick={() => download.mutate(release.data!)}
+                  >
+                    <Download size={16} />
+                    {download.isPending
+                      ? "Downloading and verifying…"
+                      : "Save verified installer"}
+                  </button>
+                  {download.variables === release.data && download.data && (
+                    <p role="status">
+                      Signature verified. Back up your data and open the saved
+                      installer to update.
+                    </p>
+                  )}
+                  {download.variables === release.data && download.error && (
+                    <p role="alert">{String(download.error)}</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted">
+                  See github.com/Vuka951/Ashkeeper/releases for installers. Back
+                  up before upgrading.
+                </p>
+              ))}
+          </div>
         )}
         <label className="block my-3">
           <input

@@ -553,7 +553,7 @@ pub fn save_project(
     project: Project,
     expected: Option<Project>,
 ) -> Result<(), String> {
-    notepad::available(&project.id)?;
+    let _lease = notepad::available(&project.id)?;
     put_checked(&store, project, expected)
 }
 fn ungroup(s: &Store, id: &str) -> Result<(), String> {
@@ -568,7 +568,7 @@ fn ungroup(s: &Store, id: &str) -> Result<(), String> {
 }
 #[tauri::command]
 pub fn delete_project(store: State<Store>, id: String) -> Result<(), String> {
-    notepad::available(&id)?;
+    let _lease = notepad::available(&id)?;
     ungroup(&store, &id)
 }
 pub(crate) fn markdown(chat: &Chat) -> String {

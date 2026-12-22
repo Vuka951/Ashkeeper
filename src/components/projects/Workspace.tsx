@@ -115,7 +115,7 @@ export default function Workspace({
           disabled={detached}
           title={
             detached
-              ? "Close the separate notes window to edit workspace settings"
+              ? "Close the separate workspace window to edit workspace settings"
               : undefined
           }
           onClick={() => open("edit-project")}
@@ -155,6 +155,7 @@ export default function Workspace({
       <Workflow key={"workflow:" + p.id} p={p} insert={insert} />
       <fieldset className="min-w-0" disabled={detached}>
         <Notebook
+          locked={detached || !tools}
           onEditing={onEditing}
           key={p.id}
           p={p}

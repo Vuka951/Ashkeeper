@@ -83,6 +83,8 @@ jobs:
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
       - name: Build installer
+        env:
+          ASHKEEPER_UPDATE_PUBLIC_KEY: ${{ vars.ASHKEEPER_UPDATE_PUBLIC_KEY }}
         run: npm run package -- --bundles ${{ matrix.format }} --ci
       - name: Sign preview installer when configured
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

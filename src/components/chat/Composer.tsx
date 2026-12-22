@@ -1,4 +1,5 @@
 import {
+  checkFileDrop,
   takeDrag,
   shelfType,
   mergeMedia,
@@ -116,6 +117,8 @@ export default function Composer({
   const upload = useRef<HTMLInputElement>(null);
   const [preview, expand] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [over, setOver] = useState(false);
+  const [dropError, rejectDrop] = useState("");
   const read = useMutation({
     mutationFn: async (sources: File[] | (() => Promise<Attachment>)) => {
       if (typeof sources === "function") return sources();
@@ -156,6 +159,7 @@ export default function Composer({
     },
   });
   function loadAttachment(source: File[] | (() => Promise<Attachment>)) {
+    rejectDrop("");
     read.mutate(source, {
       onSuccess: (f) => {
         attach(f);
@@ -191,6 +195,7 @@ export default function Composer({
       else send();
     }
   }
+  const dropLocked = during || lockDraft || busy || read.isPending || listening;
   return (
     <form
       onKeyDown={(e) => {
@@ -201,24 +206,58 @@ export default function Composer({
         }
       }}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(shelfType)) e.preventDefault();
+        if (
+          !e.dataTransfer.types.includes(shelfType) &&
+          !e.dataTransfer.types.includes("Files")
+        )
+          return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = dropLocked ? "none" : "copy";
+        setOver(!dropLocked);
+      }}
+      onDragLeave={(e) => {
+        if (!(
+          e.relatedTarget instanceof Node &&
+          e.currentTarget.contains(e.relatedTarget)
+        ))
+          setOver(false);
       }}
       onDrop={(e) => {
+        setOver(false);
         const load = takeDrag(e.dataTransfer);
-        if (load) {
-          e.preventDefault();
-          e.stopPropagation();
-          const asset = dragAsset();
-          clearDrag();
-          if (!during && !lockDraft && !busy && !read.isPending && !listening)
-            loadAttachment(() => mergeMedia(file, load, dropAllowed, asset));
+        if (
+          !load &&
+          !e.dataTransfer.types.includes("Files") &&
+          !e.dataTransfer.types.includes(shelfType)
+        )
+          return;
+        e.preventDefault();
+        e.stopPropagation();
+        const asset = dragAsset();
+        clearDrag();
+        if (dropLocked) return;
+        if (load)
+          return loadAttachment(() =>
+            mergeMedia(file, load, dropAllowed, asset),
+          );
+        if (e.dataTransfer.types.includes(shelfType)) {
+          rejectDrop("Drag from this window to attach media.");
+          return;
+        }
+        const files = Array.from(e.dataTransfer.files);
+        try {
+          checkFileDrop(files, file, dropAllowed);
+          loadAttachment(files);
+        } catch (error) {
+          rejectDrop(error instanceof Error ? error.message : String(error));
         }
       }}
+      data-over={over || undefined}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
-      className="rounded-3xl border border-edge bg-raised p-3 focus-within:border-muted"
+      className="rounded-3xl border border-edge bg-raised p-3 focus-within:border-muted data-[over]:ring-2 data-[over]:ring-ember"
     >
       {(file || cinder || read.isPending) && (
         <div className="mb-2 flex flex-wrap gap-2">
@@ -306,16 +345,19 @@ export default function Composer({
           )}
         </details>
       )}
-      {read.isError && (
+      {(dropError || read.isError) && (
         <p
           role="alert"
           className="mb-2 flex items-center justify-between pl-2 text-sm text-danger"
         >
-          {String(read.error)}
+          {dropError || String(read.error)}
           <button
             type="button"
             className={ICON}
-            onClick={() => read.reset()}
+            onClick={() => {
+              rejectDrop("");
+              read.reset();
+            }}
             title="Dismiss"
             aria-label="Dismiss"
           >
@@ -421,7 +463,7 @@ export default function Composer({
               className={ICON}
               disabled={busy || read.isPending}
               onClick={() => upload.current?.click()}
-              title="Attach up to four images or four documents"
+              title="Attach or drop up to four images or four documents"
               aria-label="Attach file"
             >
               <Paperclip size={19} />

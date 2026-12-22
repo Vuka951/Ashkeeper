@@ -1,3 +1,4 @@
+import { boardLink } from "../chat/shelfDrag";
 import { editProject } from "./EditHistory";
 import { MediaTargets, mediaDrag } from "../chat/MediaDrag";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ import type { RecordTake } from "../../lib/queries/useStudio";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 
 export default function Notebook({
+  locked = false,
   onEditing,
   p,
   images,
@@ -21,6 +23,7 @@ export default function Notebook({
   insert,
   match,
 }: {
+  locked?: boolean;
   onEditing: (value: boolean) => void;
   match: (s: string) => boolean;
   p: Project;
@@ -50,6 +53,10 @@ export default function Notebook({
     onEditing(editing);
     return () => onEditing(false);
   }, [editing, onEditing]);
+  const pin = useMutation({
+    mutationFn: async (link: string) =>
+      editProject(client, p, { ...p, board: [...(p.board ?? []), link] }),
+  });
   const transfer = useMutation({
     mutationFn: (duplicate: boolean) =>
       invoke<string | null>("project_file", { id: p.id, duplicate }),
@@ -240,25 +247,38 @@ export default function Notebook({
   );
   return (
     <>
-      {!draft && !save.isPending && !transfer.isPending && (
-        <MediaTargets
-          position="top-48"
-          choices={(asset) =>
-            "request" in asset &&
-            asset.id !== cover?.id &&
-            images.some((i) => i.id === asset.id)
-              ? [
-                  {
-                    label: cover
-                      ? "Replace project cover"
-                      : "Set project cover",
-                    apply: () => save.mutate({ cover: asset.id }),
-                  },
-                ]
-              : []
-          }
-        />
-      )}
+      {pin.error && <p role="alert">{String(pin.error)}</p>}
+      {!locked &&
+        !draft &&
+        !pin.isPending &&
+        !save.isPending &&
+        !transfer.isPending && (
+          <MediaTargets
+            position="top-48"
+            choices={(asset) => {
+              const id = boardLink(asset, images, audio, p.board ?? []);
+              const links = id
+                ? [{ label: "Pin to board", apply: () => pin.mutate(id) }]
+                : [];
+              return "request" in asset &&
+                asset.id !== cover?.id &&
+                images.some(
+                  (i) =>
+                    i.id === asset.id && i.request.seed === asset.request.seed,
+                )
+                ? [
+                    {
+                      label: cover
+                        ? "Replace project cover"
+                        : "Set project cover",
+                      apply: () => save.mutate({ cover: asset.id }),
+                    },
+                    ...links,
+                  ]
+                : links;
+            }}
+          />
+        )}
       {notebook}
     </>
   );

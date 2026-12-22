@@ -8,8 +8,10 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
+import { mediaDrag } from "./MediaDrag";
 import { beginDrag, clearDrag } from "./shelfDrag";
 import {
+  GripVertical,
   Brush,
   Download,
   FolderOpen,
@@ -99,6 +101,18 @@ export default function MediaCard({
     set(src);
     return () => URL.revokeObjectURL(src);
   }, [data.data]);
+  const takes = useQuery({
+    queryKey: ["studio-history"],
+    enabled: !!url && audio && !temporary && !m.transient && m.id > 0,
+    staleTime: 10000,
+    queryFn: () =>
+      invoke<import("../../lib/queries/useStudio").RecordTake[]>(
+        "studio_history",
+      ),
+  });
+  const take = takes.data?.find(
+    (t) => t.id === m.id && t.seed === message.audio?.[0]?.seed,
+  );
   const lyrics = message.media?.lyrics;
   const subtitles = useMutation({
     mutationFn: () =>
@@ -158,12 +172,25 @@ export default function MediaCard({
                   return;
                 }
                 const png = data.data;
+                e.dataTransfer.clearData();
                 e.dataTransfer.effectAllowed = "copy";
-                beginDrag(e.dataTransfer, async () => ({
-                  name: picture.name,
-                  text: "",
-                  images: [{ ...picture, png }],
-                }));
+                beginDrag(
+                  e.dataTransfer,
+                  async () => ({
+                    name: picture.name,
+                    text: "",
+                    images: [{ ...picture, png }],
+                  }),
+                  !temporary && m.id > 0 && picture.canvas?.scene
+                    ? {
+                        id: m.id,
+                        request: picture.canvas.scene,
+                        seconds: 0,
+                        created: message.timestamp ?? 0,
+                        thumbnail: picture.thumb.split(",")[1] ?? "",
+                      }
+                    : undefined,
+                );
               }}
               aria-expanded={large}
               title={large ? "Reduce image" : "Enlarge image in chat"}
@@ -200,6 +227,24 @@ export default function MediaCard({
         </Suspense>
       )}
       <div className="flex flex-wrap gap-4 text-ember">
+        {audio &&
+          !temporary &&
+          !m.transient &&
+          m.id > 0 &&
+          message.audio?.[0]?.id === m.id &&
+          take &&
+          url && (
+            <span
+              className="inline-flex cursor-grab items-center gap-1 text-caption text-muted"
+              {...mediaDrag(
+                take,
+                "Drag this take to chat, Studio or its project board",
+              )}
+            >
+              <GripVertical size={15} />
+              Drag take
+            </span>
+          )}
         {!audio && picture && (
           <>
             <button

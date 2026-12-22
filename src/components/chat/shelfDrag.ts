@@ -82,3 +82,63 @@ export async function mergeMedia(
   }
   throw Error(mismatch);
 }
+
+// External files are only accepted on the composer. Validate the entire batch
+// before reading any document or decoding an image.
+export function checkFileDrop(
+  files: File[],
+  current: Attachment | null,
+  allowed: boolean,
+) {
+  if (!allowed) throw Error("Disconnect Library before adding files.");
+  if (!files.length || files.some((f) => !f.size))
+    throw Error("Drop individual, non-empty files.");
+  if (files.some((f) => f.size > 20_000_000))
+    throw Error("Choose a file smaller than 20 MB.");
+  if (
+    files.some(
+      (f) =>
+        /^(audio|video)\//i.test(f.type) ||
+        /\.(wav|mp3|mov|mp4|ogg|flac|m4a|webm)$/i.test(f.name),
+    )
+  )
+    throw Error("For audio, drag a saved take from Studio.");
+  const images = files.filter(
+    (f) =>
+      /^image\/(png|jpeg|webp)$/i.test(f.type) ||
+      /\.(png|jpe?g|webp)$/i.test(f.name),
+  );
+  if (files.some((f) => /^image\//i.test(f.type) && !images.includes(f)))
+    throw Error("Use PNG, JPEG or WebP images.");
+  if (images.length && images.length !== files.length)
+    throw Error("Drop images and documents separately.");
+  if (current && (!images.length || !current.images || current.asText))
+    throw Error("Remove the current attachment before dropping these files.");
+  if (files.length + (current?.images?.length ?? 0) > 4)
+    throw Error("Chat holds four images or four documents.");
+}
+
+// Project links only reference entries already in this project's collection.
+// Canvas and Studio share numeric IDs, so include the asset kind.
+export function boardLink(
+  asset: Asset,
+  images: Artwork[],
+  audio: RecordTake[],
+  board: string[],
+) {
+  const id = ("request" in asset ? "image:" : "audio:") + asset.id;
+  if (board.includes(id)) return;
+  if ("request" in asset) {
+    if (
+      !images.some(
+        (i) => i.id === asset.id && i.request.seed === asset.request.seed,
+      )
+    )
+      return;
+  } else if (
+    asset.transient ||
+    !audio.some((t) => t.id === asset.id && t.seed === asset.seed)
+  )
+    return;
+  return id;
+}

@@ -764,7 +764,7 @@ function Progress({
       <div
         role="status"
         className={
-          "grid place-content-center rounded-2xl border border-line bg-gradient-to-br from-raised to-sidebar text-center " +
+          "creation-stage grid place-content-center rounded-2xl border border-line bg-gradient-to-br from-raised to-sidebar text-center " +
           (image
             ? task.image?.frame === "wide"
               ? "aspect-[3/2] w-full max-w-[min(32rem,65vh)]"

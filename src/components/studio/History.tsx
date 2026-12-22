@@ -1,3 +1,5 @@
+import Playlist from "./Playlist";
+import { playlist, writePlaylist } from "../../lib/utils/playlist";
 import { mediaDrag, MediaTargets } from "../chat/MediaDrag";
 import {
   HistorySearch,
@@ -21,6 +23,7 @@ export default function History({
   studio: StudioState;
   close: () => void;
 }) {
+  const [notice, announce] = useState("");
   const [pending, setPending] = useState<number>();
   const { history, restore, remove } = s;
   const [only, setOnly] = useState(false);
@@ -45,19 +48,45 @@ export default function History({
       {!s.busy && !listening && (
         <MediaTargets
           position="top-16"
-          choices={(asset) =>
-            "request" in asset || !history.data?.includes(asset)
-              ? []
-              : [
-                  { label: "Add to chat", apply: () => send(asset) },
-                  {
-                    label: "Open in player",
-                    apply: () => restore.mutate(asset, { onSuccess: close }),
-                  },
-                ]
-          }
+          choices={(item) => {
+            if ("request" in item || item.transient) return [];
+            const asset = history.data?.find(
+              (t) => t.id === item.id && t.seed === item.seed,
+            );
+            if (!asset) return [];
+            return [
+              { label: "Add to chat", apply: () => send(asset) },
+              {
+                label: "Playlist",
+                apply: () => {
+                  try {
+                    const ids = playlist();
+                    if (ids.includes(asset.id)) {
+                      announce("Already in your playlist.");
+                      return;
+                    }
+                    writePlaylist([...ids, asset.id]);
+                    announce("Added to playlist.");
+                    window.dispatchEvent(new Event("playlist-added"));
+                  } catch {
+                    announce("Could not save your playlist.");
+                  }
+                },
+              },
+              {
+                label: "Player",
+                apply: () => restore.mutate(asset, { onSuccess: close }),
+              },
+            ];
+          }}
         />
       )}
+      {notice && (
+        <p role="status" className="mb-2 text-caption text-muted">
+          {notice}
+        </p>
+      )}
+      <Playlist s={s} />
       <HistoryControls
         settings={s.settings}
         only={only}

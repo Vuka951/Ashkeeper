@@ -1,12 +1,17 @@
+import { playlist, writePlaylist } from "../../lib/utils/playlist";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import type { StudioState } from "../../lib/queries/useStudio";
 export default function Playlist({ s }: { s: StudioState }) {
-  const [ids, set] = useState<number[]>(() =>
-    JSON.parse(localStorage.getItem("studio.playlist") ?? "[]"),
-  );
+  const [ids, set] = useState<number[]>(() => playlist());
+  useEffect(() => {
+    const sync = () => set(playlist());
+    window.addEventListener("playlist-added", sync);
+    return () => window.removeEventListener("playlist-added", sync);
+  }, []);
+  const [error, fail] = useState(false);
   const [pos, at] = useState(-1),
     [url, play] = useState("");
   const items = ids.flatMap(
@@ -31,9 +36,14 @@ export default function Playlist({ s }: { s: StudioState }) {
     return () => URL.revokeObjectURL(src);
   }, [data.data, id]);
   function update(list: number[]) {
-    at(-1);
-    set(list);
-    localStorage.setItem("studio.playlist", JSON.stringify(list));
+    try {
+      writePlaylist(list);
+      fail(false);
+      at(-1);
+      set(list);
+    } catch {
+      fail(true);
+    }
   }
   return (
     <details className="text-sm">
@@ -74,6 +84,7 @@ export default function Playlist({ s }: { s: StudioState }) {
           </button>
         </div>
       ))}
+      {error && <p role="alert">Could not save your playlist.</p>}
       {data.error && <p role="alert">{String(data.error)}</p>}
       {url && (
         <audio

@@ -9,6 +9,7 @@ mod engine;
 mod examples;
 mod folders;
 mod hub;
+mod installer;
 mod library;
 mod memory;
 mod models;
@@ -86,6 +87,7 @@ fn main() {
             store::notepad::open_notepad,
             store::notepad::notepad_project,
             store::notepad::notepad_data,
+            store::notepad::notepad_cards,
             store::notepad::notepad_activity,
             store::notepad::finish_notepad,
             exit_ready,
@@ -113,6 +115,8 @@ fn main() {
             transfer::transfer_finish,
             diagnostics::offline_example,
             diagnostics::latest_release,
+            installer::signed_updates,
+            installer::download_update,
             diagnostics::resources,
             diagnostics::job_attention,
             diagnostics::check_budget,

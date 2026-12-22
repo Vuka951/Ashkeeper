@@ -94,7 +94,7 @@ export function MediaTargets({
           <div
             key={label}
             title={label}
-            className="flex-1 min-w-0 truncate rounded-lg border border-dashed border-ember bg-raised p-3 text-center text-sm text-ember data-[over]:bg-ember data-[over]:text-coal"
+            className="flex-1 min-w-0 wrap-anywhere rounded-lg border border-dashed border-ember bg-raised p-3 text-center text-sm text-ember data-[over]:bg-ember data-[over]:text-coal"
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(shelfType)) return;
               e.preventDefault();
@@ -109,6 +109,10 @@ export function MediaTargets({
               if (dragAsset() !== asset || !takeDrag(e.dataTransfer)) return;
               e.preventDefault();
               e.stopPropagation();
+              if (e.currentTarget.closest("fieldset:disabled")) {
+                clearDrag();
+                return;
+              }
               clearDrag();
               apply();
             }}

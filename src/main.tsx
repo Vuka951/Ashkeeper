@@ -35,6 +35,13 @@ const client = new QueryClient({
     },
   },
 });
+// Tauri's native file-drop handler is disabled to keep HTML drags working.
+// Don't let a missed drop navigate the app away from an unsaved conversation.
+for (const event of ["dragover", "drop"] as const) {
+  window.addEventListener(event, (e) => {
+    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+  });
+}
 appearance();
 matchMedia("(prefers-color-scheme: light)").addEventListener(
   "change",

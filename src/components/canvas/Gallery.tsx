@@ -111,9 +111,12 @@ export default function Gallery({
     >
       {!send.isPending && !remove.isPending && (
         <MediaTargets
-          choices={(asset) => {
-            if (!("request" in asset) || !history.data?.includes(asset))
-              return [];
+          choices={(item) => {
+            if (!("request" in item)) return [];
+            const asset = history.data?.find(
+              (t) => t.id === item.id && t.request.seed === item.request.seed,
+            );
+            if (!asset) return [];
             const batch = chosen.includes(asset.id) ? picks : [asset];
             const actions = [
               {

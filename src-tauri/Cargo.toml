@@ -1,6 +1,6 @@
 [package]
 name = "ashkeeper"
-version = "0.89.0"
+version = "0.90.0"
 edition = "2021"
 publish = false
 license = "MIT"
@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 memchr = "2"
+minisign-verify = "0.2"
 base64 = "0.22"
 tempfile = "3"
 png = "0.18"

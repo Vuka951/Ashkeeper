@@ -427,3 +427,23 @@
   height: clamp(4rem, 16dvh, 9rem);
   max-height: none;
 }
+
+@media (max-height: 600px) {
+  .creation-stage {
+    aspect-ratio: auto;
+    width: 100%;
+    max-width: 32rem;
+    min-height: 7rem;
+    text-align: left;
+    column-gap: 1rem;
+    grid-template-columns: minmax(4rem, 8rem) minmax(0, 1fr);
+    padding-inline: 1rem;
+  }
+  .creation-stage .work-scene {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .creation-stage .work-scene + span {
+    align-self: end;
+  }
+}

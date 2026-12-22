@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Save, FilePlus2, RefreshCcw } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Hearth from "../shared/Hearth";
+import { BoardItems, type Card } from "./Board";
+import {
+  Save,
+  FilePlus2,
+  RefreshCcw,
+  BookOpen,
+  PanelsTopLeft,
+  MessageSquareText,
+} from "lucide-react";
 import {
   ACTION,
   BUTTON,
@@ -15,36 +25,109 @@ export type Notes = {
   revision: string | null;
   notes: string;
   pages: Page[];
+  prompts: string;
+  board: string[];
 };
 export function noteFor(book: Notes, id: string) {
   return id
     ? book.pages.find((p) => p.id === id)
     : { id: "", title: "Project notes", text: book.notes };
 }
-export function changed(book: Notes, page: Page) {
+type Draft = { page: Page } | { prompts: string } | { board: string[] };
+export function changeFor(book: Notes, draft: Draft) {
+  const revision = book.revision;
+  if ("board" in draft)
+    return draft.board.length !== book.board.length ||
+      draft.board.some((id, i) => book.board[i] !== id)
+      ? { revision, board: draft.board }
+      : undefined;
+  if ("prompts" in draft)
+    return draft.prompts !== book.prompts
+      ? { revision, prompts: draft.prompts }
+      : undefined;
+  const { page } = draft;
   const original = noteFor(book, page.id);
+  return !original ||
+    original.text !== page.text ||
+    original.title !== page.title
+    ? { revision, page, new: !original }
+    : undefined;
+}
+function reset(book: Notes, draft?: Draft): Draft {
+  if (draft && "prompts" in draft) return { prompts: book.prompts };
+  if (draft && "board" in draft) return { board: book.board };
+  return { page: noteFor(book, draft?.page.id ?? "") ?? noteFor(book, "")! };
+}
+
+function DetachedBoard({
+  book,
+  board,
+  busy,
+  update,
+}: {
+  book: Notes;
+  board: string[];
+  busy: boolean;
+  update: (ids: string[]) => void;
+}) {
+  const assets = useQuery({
+    queryKey: ["notepad-cards"],
+    refetchOnWindowFocus: true,
+    queryFn: () => invoke<Card[]>("notepad_cards"),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const prompts = [
+    ...new Set(book.prompts.split("\n").filter((t) => t.trim())),
+  ];
+  if (assets.error) return <p role="alert">{String(assets.error)}</p>;
+  if (!assets.data) return <p>Loading cards…</p>;
+  const cards: Card[] = [
+    ...(book.notes ? [{ id: "notes", kind: "Notes", title: book.notes }] : []),
+    ...prompts.map((title) => ({
+      id: "prompt:" + title,
+      kind: "Prompt",
+      title,
+    })),
+    ...assets.data,
+  ];
   return (
-    !original || original.text !== page.text || original.title !== page.title
+    <div className="space-y-2 text-sm">
+      {!board.length && (
+        <p className="text-muted">
+          {cards.length
+            ? "Pin a project item to start your board."
+            : "Save notes or prompts to start your board."}
+        </p>
+      )}
+      <BoardItems ids={board} cards={cards} busy={busy} update={update} />
+    </div>
   );
 }
 
 export default function DetachedNotes() {
+  const client = useQueryClient();
+  const [copyStatus, notifyCopy] = useState("");
   const [book, setBook] = useState<Notes>();
-  const [page, setPage] = useState<Page>();
+  const [current, setDraft] = useState<Draft>();
+  const page = current && "page" in current ? current.page : undefined;
   const [locked, lock] = useState(false),
     [busy, wait] = useState(false),
     [leaving, closing] = useState(false);
   const [error, warn] = useState("");
   const [refreshing, reload] = useState(false);
   const [attempt, retry] = useState(0);
-  const draft = useRef<Page | undefined>(undefined),
+  const draft = useRef<Draft | undefined>(undefined),
     saved = useRef<Notes | undefined>(undefined);
   const saving = useRef<Promise<void> | undefined>(undefined),
     exit = useRef(false);
-  function edit(value: Page) {
+  function select(value: Draft) {
     draft.current = value;
-    setPage(value);
+    setDraft(value);
     warn("");
+  }
+  function edit(value: Page) {
+    select({ page: value });
   }
   function show(value: Notes) {
     saved.current = value;
@@ -57,7 +140,8 @@ export default function DetachedNotes() {
     try {
       const latest = await invoke<Notes>("notepad_data", { change: null });
       show(latest);
-      edit(noteFor(latest, draft.current?.id ?? "") ?? noteFor(latest, "")!);
+      void client.invalidateQueries({ queryKey: ["notepad-cards"] });
+      select(reset(latest, draft.current));
     } catch (e) {
       warn(String(e));
     } finally {
@@ -68,16 +152,15 @@ export default function DetachedNotes() {
     if (saving.current) await saving.current;
     const value = draft.current,
       initial = saved.current;
-    if (!value || !initial || !changed(initial, value)) return;
-    if (!value.title.trim()) throw Error("Name your page before saving.");
+    if (!value || !initial) return;
+    const change = changeFor(initial, value);
+    if (!change) return;
+    if ("page" in value && !value.page.title.trim())
+      throw Error("Name your page before saving.");
     wait(true);
     warn("");
     const task = invoke<Notes>("notepad_data", {
-      change: {
-        revision: initial.revision,
-        page: value,
-        new: !noteFor(initial, value.id),
-      },
+      change,
     }).then(show);
     saving.current = task;
     try {
@@ -134,16 +217,16 @@ export default function DetachedNotes() {
       );
     };
   }, [attempt]);
-  const dirty = !!book && !!page && changed(book, page);
+  const dirty = !!book && !!current && !!changeFor(book, current);
+  const needsTitle = !!page && !page.title.trim();
   useEffect(() => {
-    if (!dirty || busy || locked || error || leaving || !page?.title.trim())
-      return;
+    if (!dirty || busy || locked || error || leaving || needsTitle) return;
     const timer = setTimeout(
       () => void save().catch((e) => warn(String(e))),
       900,
     );
     return () => clearTimeout(timer);
-  }, [dirty, busy, locked, page, error, leaving]);
+  }, [dirty, busy, locked, current, error, leaving, needsTitle]);
   useEffect(() => {
     if (!dirty || leaving) return;
     const prevent = (e: BeforeUnloadEvent) => {
@@ -160,10 +243,10 @@ export default function DetachedNotes() {
       </p>
     );
   const message = error && <p role="alert">{error}</p>;
-  if (!book || !page)
+  if (!book || !current)
     return (
       <main className="p-5">
-        {message || "Opening notes…"}
+        {message || "Opening workspace…"}
         {error && (
           <button
             className={BUTTON + " min-h-control"}
@@ -177,72 +260,178 @@ export default function DetachedNotes() {
   return (
     <main className="h-dvh overflow-auto p-5 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="font-display text-xl truncate" title={book.name}>
+        <Hearth
+          compact
+          activity={busy || (dirty && !error && !needsTitle) ? "write" : "rest"}
+        />
+        <h1 className="flex-1 font-display text-xl truncate" title={book.name}>
           {book.name}
         </h1>
         <button
           className={ICON}
           disabled={dirty || busy || leaving || refreshing}
-          title="Reload project notes and pages"
-          aria-label="Refresh notes"
+          title="Reload workspace"
+          aria-label="Refresh workspace"
           onClick={refresh}
         >
           <RefreshCcw size={16} />
         </button>
-        <button
-          className={BUTTON + " text-ember min-h-control shrink-0"}
-          disabled={dirty || busy || leaving || refreshing}
-          onClick={() => edit({ id: crypto.randomUUID(), title: "", text: "" })}
-        >
-          <FilePlus2 size={16} />
-          New page
-        </button>
-      </div>
-      <fieldset className="min-w-0 space-y-3" disabled={leaving || refreshing}>
-        <label className="block">
-          Notebook
-          <select
-            className={LABELED_FIELD}
-            value={page.id}
-            disabled={dirty || busy}
-            onChange={(e) => edit(noteFor(book, e.target.value)!)}
+        {page && (
+          <button
+            className={BUTTON + " text-ember min-h-control shrink-0"}
+            disabled={dirty || busy || leaving || refreshing}
+            onClick={() =>
+              edit({ id: crypto.randomUUID(), title: "", text: "" })
+            }
           >
-            <option value="">Project notes</option>
-            {book.pages.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-            {!noteFor(book, page.id) && (
-              <option value={page.id}>New page</option>
-            )}
-          </select>
-        </label>
-        {page.id && (
-          <label className="block">
-            Page title
-            <input
-              className={LABELED_FIELD}
-              value={page.title}
-              maxLength={100}
-              onChange={(e) => edit({ ...page, title: e.target.value })}
-            />
-          </label>
+            <FilePlus2 size={16} />
+            New page
+          </button>
         )}
-        <label className="block">
-          {page.id ? "Page text" : "Project notes"}
-          <textarea
-            className={LABELED_FIELD}
-            maxLength={20000}
-            value={page.text}
-            onChange={(e) => edit({ ...page, text: e.target.value })}
+      </div>
+      <nav
+        aria-label="Workspace views"
+        className="grid grid-cols-3 gap-1 rounded-xl bg-sidebar p-1"
+      >
+        {(
+          [
+            ["Notes", BookOpen, { page: noteFor(book, "")! }, !!page],
+            [
+              "Prompts",
+              MessageSquareText,
+              { prompts: book.prompts },
+              "prompts" in current,
+            ],
+            ["Board", PanelsTopLeft, { board: book.board }, "board" in current],
+          ] as const
+        ).map(([label, Icon, next, active]) => (
+          <button
+            key={label}
+            aria-pressed={active}
+            className={
+              BUTTON +
+              " min-h-control aria-pressed:bg-raised aria-pressed:text-ember"
+            }
+            disabled={dirty || busy || leaving || refreshing}
+            onClick={() => {
+              if (!active) select(next);
+            }}
+          >
+            <Icon size={16} /> {label}
+          </button>
+        ))}
+      </nav>
+      <fieldset className="min-w-0 space-y-3" disabled={leaving || refreshing}>
+        {page && (
+          <>
+            <label className="block">
+              Notebook
+              <select
+                className={LABELED_FIELD}
+                value={page.id}
+                disabled={dirty || busy}
+                onChange={(e) => edit(noteFor(book, e.target.value)!)}
+              >
+                <option value="">Project notes</option>
+                {book.pages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+                {!noteFor(book, page.id) && (
+                  <option value={page.id}>New page</option>
+                )}
+              </select>
+            </label>
+            {page.id && (
+              <label className="block">
+                Page title
+                <input
+                  className={LABELED_FIELD}
+                  value={page.title}
+                  maxLength={100}
+                  onChange={(e) => edit({ ...page, title: e.target.value })}
+                />
+              </label>
+            )}
+            <label className="block">
+              {page.id ? "Page text" : "Project notes"}
+              <textarea
+                className={LABELED_FIELD}
+                maxLength={20000}
+                value={page.text}
+                onChange={(e) => edit({ ...page, text: e.target.value })}
+              />
+            </label>
+          </>
+        )}
+        {"prompts" in current && (
+          <>
+            <label className="block">
+              Saved prompts (one per line)
+              <textarea
+                className={LABELED_FIELD}
+                maxLength={6000}
+                value={current.prompts}
+                onChange={(e) => select({ prompts: e.target.value })}
+              />
+            </label>
+            {current.prompts.trim() && (
+              <section className="space-y-1">
+                <h2 className="text-caption text-muted">
+                  Drag into chat or copy
+                </h2>
+                <span role="status" className="text-caption text-muted">
+                  {copyStatus}
+                </span>
+                {[
+                  ...new Set(
+                    current.prompts.split("\n").filter((t) => t.trim()),
+                  ),
+                ].map((t) => (
+                  <div key={t} className="flex items-center gap-2">
+                    <p
+                      draggable
+                      className="flex-1 min-w-0 cursor-grab rounded-lg bg-sidebar p-2 text-sm wrap-anywhere"
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData("text/plain", t)
+                      }
+                    >
+                      {t}
+                    </p>
+                    <button
+                      className={BUTTON + " text-ember min-h-control"}
+                      title="Copy prompt"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(t);
+                          notifyCopy("Copied");
+                        } catch {
+                          notifyCopy("Select the text to copy it manually.");
+                        }
+                      }}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+        {"board" in current && (
+          <DetachedBoard
+            book={book}
+            board={current.board}
+            busy={busy || leaving || refreshing}
+            update={(board) => select({ board })}
           />
-        </label>
+        )}
         {message}
         <div className="flex flex-wrap gap-3 items-center">
           <button
             className={ACTION}
-            disabled={!dirty || busy || !page.title.trim()}
+            disabled={!dirty || busy || needsTitle}
             onClick={() => void save().catch((e) => warn(String(e)))}
           >
             <Save size={16} />
@@ -252,7 +441,7 @@ export default function DetachedNotes() {
             <button
               className={BUTTON + " min-h-control"}
               disabled={busy}
-              onClick={() => edit(noteFor(book, page.id) ?? noteFor(book, "")!)}
+              onClick={() => select(reset(book, current))}
             >
               Discard edits
             </button>

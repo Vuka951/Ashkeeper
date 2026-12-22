@@ -172,7 +172,7 @@ export default function MessageList({
     const pending = el.querySelector("[data-inline]");
     if (pending && !nearBottom.current) return;
     if (pending && insertion === undefined)
-      pending.scrollIntoView({ block: "start" });
+      pending.scrollIntoView({ block: "nearest" });
     else if (nearBottom.current) el.scrollTop = el.scrollHeight;
   }, [messages, !!children, insertion]);
   useLayoutEffect(() => {

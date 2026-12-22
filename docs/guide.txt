@@ -239,7 +239,7 @@ Recovery and memory
 Automatic can retry an interrupted regular creation once, skipping completed steps. Review paused plans, edits, mixes and world changes manually. Check possible conflicts in Memories. Project notes take precedence over global notes. Memory matching can miss contradictions. For a follow-up try “Make music for that map” or “Draw a scene for that song”.
 
 Keep a character consistent
-In a regular project chat open Edit image below a picture and expand Character reference. Choose a Project character from Scene Builder. Brush over the subject before pinning to protect those pixels. Mention one character by name with memory enabled in a new request. Results can vary. Clone stamp copies pixels. Restore selection redraws detail.
+In a regular project chat open Edit image below a picture and expand Character reference. Choose a Project character from Scene Builder. Brush over the subject before pinning to protect those pixels. Name up to three characters in a new request with memory enabled. Pin a portrait for everyone in a group. Missing or ambiguous pins can leave only written descriptions. Results vary. Clone stamp copies pixels. Restore selection redraws detail.
 
 Multi-floor maps
 Try “Make a three floor house map with a garden and paths”. Expand Manage floors on a connected map. Choose a floor, move rooms and stairs, and furnish rooms. Add floor copies the highest floor. Export floors saves PNG and Universal VTT files. Check stairs and routes before play.
@@ -250,8 +250,23 @@ Ask “Extend this song by 30 seconds”. ACE-Step Turbo adds 5–60 seconds to 
 Adaptive music
 Ask “Make an adaptive score for a dangerous cave”. Play scene and choose Explore or Danger to crossfade between loops. Cycle switches automatically every eight bars. Use Mix to adjust levels and Save mix WAV for a single recording. Rhythm and melody may differ between tracks.
 
-Detach notes
-Choose a project and ask “Open my workspace”. Use Detach notes to write project notes or pages in a separate window. Close it to edit in the main window again. Drag Canvas or Studio history into chat. Drag project artwork onto a cover or into an open Scene Builder entry. Use existing pickers for keyboard access.
+Detach workspace
+Choose a project and ask “Open my workspace”. Use Detach workspace to edit notes, pages, prompts or the board in a separate window. Close it to edit in the main window again. Drag Canvas or Studio history into chat. Drag project artwork onto a cover or into an open Scene Builder entry. Use existing pickers for keyboard access.
 
 Share duplicate media and verify backups
 Open backups and choose Check duplicate and detached media. Share duplicate media reuses matching bytes locally. Each item stays independent. Choose Unpack media before using an older version. Keep a full backup first. In Incremental backups open a history and click Verify on a snapshot to check it without restoring.
+
+Chat by the fire
+Choose Just chat, Study or Create during setup. Start typing beside the fire or enter /help for a list of tools and what is installed. The Keeper thinks when choosing a tool, writes while replying and sketches while drawing. Ask a follow-up while a picture is rendering. To keep the fire still, set Motion to Reduced in Appearance and shortcuts.
+
+Resize tools and find models
+Open Settings → Model library. Use Filters to narrow the results. Drag the divider between tools and chat to resize the panel when there is room. Use the arrow keys for fine control or double-click to reset. Dismiss notices with the close button. Undo and Redo appear after supported edits in Appearance or the project workspace.
+
+Choose a memory in chat
+Select Review conflicting memories under a reply, then choose which note to use for future answers in that chat. Both notes stay saved. Manage memories opens the editor. Project notes take precedence. Check memory sources and exclusions in Context.
+
+Add paths and doors
+Try “Generate a cave map with two T junctions and a large chamber. Put a key at the first T junction and put a locked door between the second T junction and the chamber.” Then ask “Place a chest in the chamber”. Check the route before exporting.
+
+Play a story offline
+In Scene Builder open Play a story. Use Play soundtrack for music that reacts to travel and dice. Export an adventure with media and extract the ZIP. Open index.html in your browser and keep checkpoints next to it. Only included locations are playable. The offline player uses authored material. The optional GM copy includes unencrypted private notes. Keep it private.

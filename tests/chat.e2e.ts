@@ -133,15 +133,19 @@ test.beforeEach(async ({ page }) => {
             case "notepad_project":
             case "plugin:event|unlisten":
               return null;
+            case "notepad_cards":
+              return [{ id: "doc:1", kind: "Document", title: "Harbour map" }];
             case "notepad_data": {
               type Note = { id: string; title: string; text: string };
               const change = (
                 args as unknown as {
-                  change: {
-                    revision: string | null;
-                    page: Note;
-                    new: boolean;
-                  } | null;
+                  change:
+                    | ({ revision: string | null } & (
+                        | { page: Note; new: boolean }
+                        | { board: string[] }
+                        | { prompts: string }
+                      ))
+                    | null;
                 }
               ).change;
               const book: {
@@ -149,14 +153,18 @@ test.beforeEach(async ({ page }) => {
                 notes: string;
                 revision: string | null;
                 pages: Note[];
+                prompts: string;
+                board: string[];
               } = JSON.parse(
                 sessionStorage.getItem("test-notes") ??
-                  '{"name":"Coast","notes":"Quay","revision":null,"pages":[]}',
+                  '{"name":"Coast","notes":"Quay","revision":null,"pages":[],"prompts":"","board":[]}',
               );
               if (change) {
                 if (change.revision !== book.revision)
                   throw Error("Stale note");
-                if (!change.page.id) book.notes = change.page.text;
+                if ("prompts" in change) book.prompts = change.prompts;
+                else if ("board" in change) book.board = change.board;
+                else if (!change.page.id) book.notes = change.page.text;
                 else if (change.new) book.pages.push(change.page);
                 else
                   book.pages = book.pages.map((p) =>
@@ -970,6 +978,36 @@ test.beforeEach(async ({ page }) => {
     page.getByRole("heading", { name: "What’s on your mind?" }),
   ).toBeVisible({ timeout: 15000 });
 });
+for (const width of [580, 1440]) {
+  test("Drop files into the composer at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    const entry = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await entry.fill("Check this file.");
+    async function drop(name: string) {
+      await entry.evaluate((target, name) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(
+          new File(["hello"], name, { type: "text/plain" }),
+        );
+        for (const event of ["dragover", "drop"])
+          target.dispatchEvent(
+            new DragEvent(event, {
+              dataTransfer,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+      }, name);
+    }
+    await drop("first.txt");
+    await expect(page.getByText("first.txt")).toBeVisible();
+    await drop("second.txt");
+    await expect(page.getByText(/Remove the current attachment/)).toBeVisible();
+    await expect(page.getByText("first.txt")).toBeVisible();
+    await expect(entry).toHaveValue("Check this file.");
+  });
+}
+
 test("model picker, attached code, saved chat and deletion", async ({
   page,
 }) => {
@@ -1297,6 +1335,48 @@ for (const width of [1440, 580]) {
     await expect(notes).toHaveValue("Old harbour");
     await select.selectOption({ label: "Harbour" });
     await expect(body).toHaveValue("Dockside tavern");
+    const prompts = editor.getByRole("button", { name: "Prompts" });
+    await prompts.click();
+    const text = editor.getByRole("textbox", { name: /Saved prompts/ });
+    await checkFormControls(editor);
+    await text.focus();
+    await checkFormControls(editor);
+    await text.fill("Map a coast");
+    const board = editor.getByRole("button", { name: "Board" });
+    await board.click();
+    await editor.getByText("Add to board").click();
+    await editor.getByRole("button", { name: /Prompt .*Map a coast/ }).click();
+    await editor
+      .getByRole("button", { name: /Document .*Harbour map/ })
+      .click();
+    await editor.getByRole("button", { name: "Move earlier" }).last().click();
+    await expect(editor.getByRole("status")).toHaveText("Saved locally");
+    await page.reload();
+    await board.click();
+    await expect(editor.getByRole("article").first()).toContainText(
+      "Harbour map",
+    );
+    await prompts.click();
+    await expect(text).toHaveValue("Map a coast");
+    await page.evaluate(() => {
+      const latest = JSON.parse(sessionStorage.getItem("test-notes")!);
+      sessionStorage.setItem(
+        "test-notes",
+        JSON.stringify({
+          ...latest,
+          revision: "newer",
+          prompts: "Night harbour",
+        }),
+      );
+    });
+    await text.fill("Keep my unsaved draft");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor.getByRole("alert")).toContainText("Stale note");
+    await expect(text).toHaveValue("Keep my unsaved draft");
+    await expect(board).toBeDisabled();
+    await editor.getByRole("button", { name: "Discard edits" }).click();
+    await editor.getByRole("button", { name: "Refresh workspace" }).click();
+    await expect(text).toHaveValue("Night harbour");
   });
   test("shared form controls at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -2243,10 +2323,8 @@ test("Studio restores audio after reload without regenerating and removes a take
   await page.reload();
   await open();
   await d.getByRole("button", { name: /^history$/i }).click();
-  await d
-    .getByText(/A magical inventory/)
-    .first()
-    .click();
+  // The playlist picker and the restore button share the recording title.
+  await d.getByRole("button", { name: /^A magical inventory/ }).click();
   await expect(d.getByText("Save WAV")).toBeVisible();
   await expect(d.getByLabel("Seed", { exact: true })).toHaveValue("2718");
   expect(
