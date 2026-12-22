@@ -5165,7 +5165,7 @@ for (const width of [580, 1440]) {
     await expect(
       page
         .locator("main form:visible")
-        .getByRole("button", { name: "Send", exact: true }),
+        .getByRole("button", { name: "Send message", exact: true }),
     ).toBeVisible();
     await input.fill("What is a roof?");
     await input.press("Enter");
@@ -5209,6 +5209,50 @@ for (const width of [580, 1440]) {
     await page.getByText("Save completed steps").click();
     await expect(page.getByRole("img", { name: /Blue gate/ })).toBeVisible();
   });
+  test("Queue follows up with local tools at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+      localStorage.setItem("art", '["dreamshaper"]');
+      localStorage.setItem("waitRender", "yes");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    async function send(text: string) {
+      await input.fill(text);
+      await input.press("Enter");
+    }
+    await send("Top down house");
+    await expect(page.getByText("Creating image…")).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("render")))
+      .toBeTruthy();
+    await send("Generate a cave corridor with a T-junction");
+    await send("Hello there");
+    await page.getByLabel("Pause messages").click();
+    await page.getByRole("button", { name: "Stop generation" }).click();
+    await page.evaluate(() => localStorage.removeItem("waitRender"));
+    await page.getByText("Retry remaining").click();
+    await expect(
+      page.getByRole("img", { name: /Top down house/ }),
+    ).toBeVisible();
+    await page.getByLabel("Resume messages").click();
+    await expect(page.getByText("Draw on map", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Queued messages" }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "More reply actions" })
+      .last()
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Read aloud" }),
+    ).toBeVisible();
+  });
   test("Inline creation at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
     await page.evaluate(() => {
@@ -5229,13 +5273,25 @@ for (const width of [580, 1440]) {
     await expect(page.getByText("Creating image…")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText(/Another plan is paused/)).toHaveCount(0);
-    const form = page.locator("main form:visible").last();
-    await checkFormControls(form);
+    await expect(input).toHaveJSProperty("tagName", "TEXTAREA");
+    await input.fill("Draft one");
+    await input.press("Enter");
+    await input.fill("Draft two");
+    await input.press("Enter");
+    const queue = page.getByRole("region", { name: "Queued messages" });
+    await queue.getByLabel("Move queued message 2 to front").click();
+    await queue.getByLabel("Edit queued message 1").click();
+    const editor = queue.getByRole("textbox", { name: "Queued message" });
+    await editor.blur();
+    await checkFormControls(queue);
+    await expect(editor).toHaveValue("Draft two");
+    await editor.fill("Changed draft");
+    await checkFormControls(queue);
+    await queue.getByLabel("Save queued edit").click();
+    await queue.getByLabel("Cancel queued message 2").click();
+    await expect(queue.getByText("Changed draft")).toBeVisible();
+    await queue.getByLabel("Cancel queued message 1").click();
     await input.fill("My next idea");
-    await checkFormControls(form);
-    await form.getByText("Send next", { exact: true }).click();
-    await expect(input).toHaveAttribute("readonly", "");
-    await form.getByText("Edit queued", { exact: true }).click();
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("render")))
       .toBeTruthy();

@@ -14,7 +14,13 @@ import { useRef, useLayoutEffect, useState } from "react";
 import highlight from "rehype-highlight";
 import CodeBlock from "./CodeBlock";
 import Sheet, { InlineSheet } from "../shared/Sheet";
-import { Pencil, RotateCcw, GitBranch, StepForward } from "lucide-react";
+import {
+  Ellipsis,
+  Pencil,
+  RotateCcw,
+  GitBranch,
+  StepForward,
+} from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -149,6 +155,8 @@ export default function MessageList({
   const [playing, setPlaying] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const simple = localStorage.getItem("creation.mode") !== "Manual";
+  const [more, expand] = useState<number>();
   const [copied, setCopied] = useState(-1);
   useLayoutEffect(() => {
     const el = region.current;
@@ -341,7 +349,7 @@ export default function MessageList({
           {m.map && (
             <MapPreview recipe={m.map} project={project} save={saveMap} />
           )}
-          {m.content.length > 1000 && (
+          {!m.media && m.content.length > 1000 && (
             <button
               className={BUTTON + " text-caption text-muted"}
               onClick={() =>
@@ -422,7 +430,7 @@ export default function MessageList({
             </section>
           )}
         </div>
-        {m.stats && (
+        {m.stats && (!simple || more === i || m.stats.dropped > 0) && (
           <details className="mt-2 text-caption text-muted">
             <summary className="cursor-pointer">
               {m.stats.completion_tokens != null &&
@@ -510,29 +518,30 @@ export default function MessageList({
                 <button
                   className={ICON}
                   disabled={busy}
-                  hidden={temporary}
+                  hidden={temporary || (simple && more !== i)}
                   title="Branch from here"
                   aria-label="Branch from here"
                   onClick={() => fork(i)}
                 >
                   <GitBranch size={16} />
                 </button>
-                {i === messages.length - 1 && (
-                  <button
-                    className={
-                      m.truncated || m.stopped
-                        ? BUTTON + " min-h-control text-ember"
-                        : ICON
-                    }
-                    title="Continue generating"
-                    aria-label="Continue generating"
-                    disabled={busy}
-                    onClick={() => rerun({ index: i - 1, extend: true })}
-                  >
-                    <StepForward size={16} />
-                    {(m.truncated || m.stopped) && "Continue"}
-                  </button>
-                )}
+                {i === messages.length - 1 &&
+                  (!simple || more === i || m.truncated || m.stopped) && (
+                    <button
+                      className={
+                        m.truncated || m.stopped
+                          ? BUTTON + " min-h-control text-ember"
+                          : ICON
+                      }
+                      title="Continue generating"
+                      aria-label="Continue generating"
+                      disabled={busy}
+                      onClick={() => rerun({ index: i - 1, extend: true })}
+                    >
+                      <StepForward size={16} />
+                      {(m.truncated || m.stopped) && "Continue"}
+                    </button>
+                  )}
               </>
             )}
             <span>
@@ -542,7 +551,7 @@ export default function MessageList({
                   ? "Interrupted"
                   : m.stopped && "Stopped"}
             </span>
-            {m.content && (
+            {m.content && (!simple || more === i || voice.playing === i) && (
               <button
                 className={ICON}
                 disabled={
@@ -565,15 +574,17 @@ export default function MessageList({
                 )}
               </button>
             )}
-            {m.content && voice.speaker.startsWith("kokoro:") && (
-              <button
-                className={BUTTON}
-                disabled={busy || voice.exportSpeech.isPending}
-                onClick={() => voice.exportSpeech.mutate(m.content)}
-              >
-                Save speech WAV
-              </button>
-            )}
+            {m.content &&
+              (!simple || more === i) &&
+              voice.speaker.startsWith("kokoro:") && (
+                <button
+                  className={BUTTON}
+                  disabled={busy || voice.exportSpeech.isPending}
+                  onClick={() => voice.exportSpeech.mutate(m.content)}
+                >
+                  Save speech WAV
+                </button>
+              )}
             {m.content && (
               <button
                 className={ICON}
@@ -586,6 +597,17 @@ export default function MessageList({
                 }}
               >
                 {copied === i ? <Check size={16} /> : <Copy size={16} />}
+              </button>
+            )}
+            {simple && m.content && (
+              <button
+                className={ICON}
+                title="Read aloud, branch and show details"
+                aria-label="More reply actions"
+                aria-expanded={more === i}
+                onClick={() => expand(more === i ? undefined : i)}
+              >
+                <Ellipsis size={17} />
               </button>
             )}
             {!!m.content && !m.tool && sources[i].some((p) => p.canvas) && (

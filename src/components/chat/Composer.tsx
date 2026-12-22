@@ -44,6 +44,9 @@ const tools = [
   ["cinders", UsersRound, "Assistants", "Choose or create an assistant"],
 ] as const;
 interface Props {
+  during?: boolean;
+  next?: boolean;
+  lockDraft?: boolean;
   textOnly?: () => void;
   dropAllowed?: boolean;
   open?: (panel: Panel) => void;
@@ -70,6 +73,9 @@ interface Props {
 }
 export default function Composer({
   textOnly,
+  during = false,
+  next = false,
+  lockDraft = false,
   dropAllowed = true,
   open,
   voice,
@@ -170,7 +176,8 @@ export default function Composer({
     listening ||
     !text.trim() ||
     read.isPending ||
-    busy;
+    lockDraft ||
+    (busy && !next);
   function begin(starter: string) {
     const draft = ideas.find(([, , prompt]) => text.startsWith(prompt));
     change(starter + (draft ? text.slice(draft[2].length) : text));
@@ -180,7 +187,7 @@ export default function Composer({
   function submit() {
     if (!disabled) {
       create(false);
-      if (!localAction && (!model || !ready)) manage();
+      if (!during && !next && !localAction && (!model || !ready)) manage();
       else send();
     }
   }
@@ -200,7 +207,8 @@ export default function Composer({
         const load = takeDrag(e.dataTransfer);
         if (load) {
           e.preventDefault();
-          if (!busy && !read.isPending && !listening) loadAttachment(load);
+          if (!during && !busy && !read.isPending && !listening)
+            loadAttachment(load);
         }
       }}
       onSubmit={(e) => {
@@ -331,17 +339,26 @@ export default function Composer({
       )}
       <textarea
         ref={input}
-        readOnly={listening}
+        readOnly={listening || lockDraft}
         rows={2}
         className="block max-h-40 min-h-16 w-full resize-none px-2 py-1 leading-6 outline-none placeholder:text-muted [field-sizing:content]"
         value={text}
-        placeholder="Ask anything, create an image or compose music…"
+        placeholder={
+          during
+            ? "Ask a follow-up…"
+            : "Ask anything, create an image or compose music…"
+        }
         title="Enter to send · Shift + Enter for a new line · /help for local guidance"
         aria-label="Message Ashkeeper"
         onChange={(e) => change(e.target.value)}
         onPaste={(e) => {
           const f = Array.from(e.clipboardData.files);
-          if (f[0]?.type.startsWith("image/") && !busy && !read.isPending) {
+          if (
+            f[0]?.type.startsWith("image/") &&
+            !during &&
+            !busy &&
+            !read.isPending
+          ) {
             e.preventDefault();
             loadAttachment(f);
           }
@@ -362,87 +379,100 @@ export default function Composer({
         }}
       />
       <div className="flex flex-wrap items-center gap-1">
-        {!listening && (
-          <button
-            type="button"
-            className={
-              ICON + " aria-expanded:bg-hover aria-expanded:text-ember"
-            }
-            disabled={busy || read.isPending}
-            onClick={() => create(!creating)}
-            title={
-              creating
-                ? "Hide creation tools"
-                : "Create images, maps or audio and open editors"
-            }
-            aria-label="Create and explore"
-            aria-expanded={creating}
-            aria-controls={creating ? tray : undefined}
-          >
-            {creating ? <X size={19} /> : <Plus size={20} />}
-          </button>
-        )}
-        <input
-          type="file"
-          multiple
-          className="hidden"
-          ref={upload}
-          onChange={(e) => {
-            const f = Array.from(e.target.files ?? []);
-            if (f.length) loadAttachment(f);
-            e.target.value = "";
-          }}
-        />
-        <button
-          type="button"
-          hidden={listening}
-          className={ICON}
-          disabled={busy || read.isPending}
-          onClick={() => upload.current?.click()}
-          title="Attach up to four images or four documents"
-          aria-label="Attach file"
-        >
-          <Paperclip size={19} />
-        </button>
-        {!listening && model?.thinking && (
-          <Switch.Root
-            disabled={busy}
-            className={
-              BUTTON +
-              " h-9 px-2 text-muted hover:bg-hover data-[state=checked]:bg-hover data-[state=checked]:text-ember"
-            }
-            title="Allow more time for reasoning"
-            aria-label="Reasoning"
-            checked={thinking}
-            onCheckedChange={think}
-          >
-            <Brain size={17} />
-            <span className="hidden lg:inline">Reasoning</span>
-            <Switch.Thumb className="flex h-4 w-7 items-center rounded-full bg-edge p-0.5 data-[state=checked]:justify-end data-[state=checked]:bg-ember">
-              <span className="size-3 rounded-full bg-ink in-data-[state=checked]:bg-coal" />
-            </Switch.Thumb>
-          </Switch.Root>
-        )}
-        <div className={listening ? "flex flex-1" : "ml-auto flex"}>
-          {!listening && !busy && model && ready && !text.trim() && (
+        {!during && (
+          <>
+            {!listening && (
+              <button
+                type="button"
+                className={
+                  ICON + " aria-expanded:bg-hover aria-expanded:text-ember"
+                }
+                disabled={busy || read.isPending}
+                onClick={() => create(!creating)}
+                title={
+                  creating
+                    ? "Hide creation tools"
+                    : "Create images, maps or audio and open editors"
+                }
+                aria-label="Create and explore"
+                aria-expanded={creating}
+                aria-controls={creating ? tray : undefined}
+              >
+                {creating ? <X size={19} /> : <Plus size={20} />}
+              </button>
+            )}
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              ref={upload}
+              onChange={(e) => {
+                const f = Array.from(e.target.files ?? []);
+                if (f.length) loadAttachment(f);
+                e.target.value = "";
+              }}
+            />
             <button
               type="button"
+              hidden={listening}
               className={ICON}
-              title="Voice chat"
-              aria-label="Voice chat"
-              disabled={read.isPending || voice.speak.isPending}
-              onClick={talk}
+              disabled={busy || read.isPending}
+              onClick={() => upload.current?.click()}
+              title="Attach up to four images or four documents"
+              aria-label="Attach file"
             >
-              <AudioLines size={19} />
+              <Paperclip size={19} />
             </button>
-          )}
-          <Dictation
-            busy={busy || read.isPending}
-            setup={setup}
-            voice={voice}
-          />
-        </div>
-        {listening ? null : busy ? (
+            {!listening && model?.thinking && (
+              <Switch.Root
+                disabled={busy}
+                className={
+                  BUTTON +
+                  " h-9 px-2 text-muted hover:bg-hover data-[state=checked]:bg-hover data-[state=checked]:text-ember"
+                }
+                title="Allow more time for reasoning"
+                aria-label="Reasoning"
+                checked={thinking}
+                onCheckedChange={think}
+              >
+                <Brain size={17} />
+                <span className="hidden lg:inline">Reasoning</span>
+                <Switch.Thumb className="flex h-4 w-7 items-center rounded-full bg-edge p-0.5 data-[state=checked]:justify-end data-[state=checked]:bg-ember">
+                  <span className="size-3 rounded-full bg-ink in-data-[state=checked]:bg-coal" />
+                </Switch.Thumb>
+              </Switch.Root>
+            )}
+            <div className={listening ? "flex flex-1" : "ml-auto flex"}>
+              {!listening && !busy && model && ready && !text.trim() && (
+                <button
+                  type="button"
+                  className={ICON}
+                  title="Voice chat"
+                  aria-label="Voice chat"
+                  disabled={read.isPending || voice.speak.isPending}
+                  onClick={talk}
+                >
+                  <AudioLines size={19} />
+                </button>
+              )}
+              <Dictation
+                busy={busy || read.isPending}
+                setup={setup}
+                voice={voice}
+              />
+            </div>
+          </>
+        )}
+        {during && (
+          <span className="text-caption text-muted mr-auto" role="status">
+            {lockDraft
+              ? "Replying…"
+              : next
+                ? "After generation"
+                : "Chat while creating"}
+          </span>
+        )}
+        {!listening && busy && (
           <button
             type="button"
             onClick={stop}
@@ -452,13 +482,17 @@ export default function Composer({
           >
             <Square size={16} fill="currentColor" />
           </button>
-        ) : localAction || (model && ready) ? (
+        )}
+        {listening || (busy && (!next || !text.trim())) ? null : during ||
+          next ||
+          localAction ||
+          (model && ready) ? (
           <button
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}
             disabled={disabled}
-            title="Send message · Enter"
-            aria-label="Send message"
+            title={next ? "Queue message · Enter" : "Send message · Enter"}
+            aria-label={next ? "Queue message" : "Send message"}
           >
             <ArrowUp size={21} />
           </button>
@@ -468,7 +502,7 @@ export default function Composer({
           </button>
         )}
       </div>
-      {creating && !listening && !busy && (
+      {!during && creating && !listening && !busy && (
         <div id={tray}>
           <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
             {textOnly && (

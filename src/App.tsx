@@ -1,3 +1,4 @@
+import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
 import WorkspaceDock from "./components/chat/WorkspaceDock";
 import QueueControls from "./components/chat/QueueControls";
 import { canRecover, useBackground } from "./lib/queries/background";
@@ -75,7 +76,7 @@ import { BookOpen, X, PanelLeft, SquarePen } from "lucide-react";
 import { modelOptions, readyOptions } from "./lib/queries/desktop";
 import { useChat } from "./lib/queries/useChat";
 import type { ChatSummary, Panel } from "./lib/types/chat";
-import { ACTION, BUTTON, ICON, FIELD } from "./lib/constants/styles";
+import { ACTION, BUTTON, ICON } from "./lib/constants/styles";
 import Sidebar from "./components/chat/Sidebar";
 import Composer from "./components/chat/Composer";
 import Welcome from "./components/chat/Welcome";
@@ -250,7 +251,12 @@ export default function App() {
   const [sideBusy, setSideBusy] = useState(false);
   const [insertion, setInsertion] = useState<number>();
   const [follow, setFollow] = useState("");
-  const [queuedFollow, setQueuedFollow] = useState(false);
+  const queue = useMessageQueue(
+    chat.draftId,
+    chat.active?.id,
+    project?.id ?? "",
+    chat.temporary,
+  );
   const blocked =
     inline ||
     chat.retrying ||
@@ -265,30 +271,47 @@ export default function App() {
     studio.improve.isPending ||
     canvas.generate.isPending ||
     canvas.improve.isPending;
-  const readyFollow = useRef("");
+  // Drain one message through the same planner as a manual submit.
   useEffect(() => {
-    if (!readyFollow.current || inline || blocked || panel) return;
-    const queued = readyFollow.current;
-    readyFollow.current = "";
-    if (chat.text === queued) void send();
-  }, [inline, blocked, chat.text, panel]);
-  const [queue, queueText] = useState<string[]>([]);
-  useEffect(() => {
-    if (!queue.length || blocked || !chat.active || !model) return;
-    if (chat.text) {
-      chat.setText([...queue, chat.text].join("\n"));
-      queueText([]);
+    if (
+      !queue.head ||
+      queue.paused ||
+      queue.edit ||
+      blocked ||
+      panel ||
+      home ||
+      clarification ||
+      chat.file ||
+      chat.error ||
+      chat.unsaved ||
+      (chat.temporary && !chat.active)
+    )
       return;
+    const { key, text } = queue.head;
+    if (queue.sending.current === key) {
+      queue.sending.current = undefined;
+      if (chat.text !== text) return;
+      queue.remove(key);
+      void send();
+    } else if (!chat.text) {
+      queue.sending.current = key;
+      chat.setText(text);
     }
-    const [next, ...rest] = queue;
-    if (chat.active.messages.at(-1)?.stopped || chat.error) {
-      chat.setText(queue.join("\n"));
-      queueText([]);
-      return;
-    }
-    queueText(rest);
-    chat.send.mutate({ model: model!, thinking, queued: next });
-  }, [blocked, chat.active, queue, chat.text]);
+  }, [
+    queue.head,
+    queue.paused,
+    queue.edit,
+    blocked,
+    panel,
+    home,
+    clarification,
+    chat.text,
+    chat.file,
+    chat.error,
+    chat.unsaved,
+    chat.active,
+    chat.temporary,
+  ]);
   const holding = useRef(false);
   useEffect(() => {
     function down(e: KeyboardEvent) {
@@ -438,9 +461,16 @@ export default function App() {
     action?.kind === "plan" &&
     action.tasks.length === 1 &&
     ["image", "sfx", "music"].includes(action.tasks[0].type);
+  const composingDuring =
+    inline && panel === "action" && action?.kind === "plan";
+  function queueFollow() {
+    queue.enqueue(follow);
+    setFollow("");
+  }
   async function sendDuring() {
-    if (!liveChat || !model || queuedFollow) {
-      setQueuedFollow(!queuedFollow);
+    if (sideBusy) return;
+    if (!liveChat || !model || queue.head) {
+      queueFollow();
       return;
     }
     const question = follow.trim();
@@ -480,7 +510,7 @@ export default function App() {
       if (!routed) return;
       const choice = decide(plan, question, history);
       if (choice?.kind !== "chat") {
-        setQueuedFollow(true);
+        queueFollow();
         return;
       }
       setInsertion((n) => n ?? history.length);
@@ -495,7 +525,7 @@ export default function App() {
       });
       if (result) setFollow("");
     } catch {
-      setQueuedFollow(true);
+      queueFollow();
     } finally {
       setSideBusy(false);
     }
@@ -876,7 +906,6 @@ export default function App() {
     if (inline && follow) {
       chat.setText(follow);
       setFollow("");
-      setQueuedFollow(false);
     }
     showBranches(false);
     pickAction(undefined);
@@ -1080,8 +1109,6 @@ export default function App() {
               results,
               insertion,
             );
-            if (queuedFollow && !after && !results[0]?.projectId)
-              readyFollow.current = follow;
             if (chat.file) chat.setFile(null);
             close();
             if (after) setPanel(after);
@@ -1600,56 +1627,18 @@ export default function App() {
                 </MessageList>
               </Suspense>
             )}
-            {inline && panel === "action" && action?.kind === "plan" && (
-              <form
-                className="flex items-center gap-2 w-full max-w-3xl mx-auto p-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!sideBusy && follow.trim()) void sendDuring();
-                }}
-              >
-                <input
-                  aria-label="Message Ashkeeper"
-                  placeholder="Ask a follow-up…"
-                  className={FIELD}
-                  value={follow}
-                  title={
-                    queuedFollow
-                      ? "Queued until generation finishes"
-                      : undefined
-                  }
-                  readOnly={queuedFollow || sideBusy}
-                  onChange={(e) => setFollow(e.target.value)}
-                />
-                <button
-                  className={ACTION + " shrink-0"}
-                  disabled={!follow.trim() || sideBusy}
-                  title={
-                    liveChat
-                      ? "Chat now. Tool requests wait for this result."
-                      : "Send after this task finishes"
-                  }
-                >
-                  {sideBusy
-                    ? "Replying…"
-                    : queuedFollow
-                      ? "Edit queued"
-                      : liveChat
-                        ? "Send"
-                        : "Send next"}
-                </button>
-              </form>
-            )}
             <div
-              hidden={inline}
+              hidden={inline && !composingDuring}
               className={
                 inline
-                  ? "hidden"
+                  ? composingDuring
+                    ? "max-h-[48%] overflow-auto px-6 py-3"
+                    : "hidden"
                   : visual
                     ? chat.active || clarification
                       ? "max-h-[85%] overflow-auto px-6 py-3"
                       : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
-                    : chat.active
+                    : chat.active || clarification
                       ? "max-h-[55%] overflow-auto px-6 pt-3 pb-6"
                       : "flex min-h-0 flex-1 flex-col overflow-auto px-6 pb-16"
               }
@@ -1659,242 +1648,241 @@ export default function App() {
                   "mx-auto w-full max-w-3xl " + (!chat.active ? "my-auto" : "")
                 }
               >
-                {!chat.active && !clarification && !visual && <Welcome />}
-                {chat.unsaved && (
-                  <div role="alert" className="mb-3 text-sm text-danger">
-                    {chat.saveError ||
-                      "An unsaved chat is waiting for recovery. Retry to restore it to history."}
-                    <button
-                      className={BUTTON + " ml-2 text-ember"}
-                      disabled={chat.retrying}
-                      onClick={chat.retrySave}
-                    >
-                      Retry save
-                    </button>
-                    <details>
-                      <summary className="cursor-pointer">
-                        Review unsaved messages
-                      </summary>
-                      {chat.unsaved.chat.messages.slice(-2).map((m, i) => (
-                        <p key={i} className="whitespace-pre-wrap break-words">
-                          {m.content}
-                        </p>
-                      ))}
-                      <button
-                        className={BUTTON}
-                        disabled={chat.retrying}
-                        onClick={chat.discard}
-                      >
-                        Discard unsaved changes
-                      </button>
-                    </details>
-                  </div>
-                )}
-                {chat.warning && <p role="alert">{chat.warning}</p>}
-                {chat.failedQuestion &&
-                  chat.failedQuestion !== chat.text.trim() && (
-                    <details className="mb-2 text-sm">
-                      <summary>Unanswered question</summary>
-                      <p className="whitespace-pre-wrap">
-                        {chat.failedQuestion}
-                      </p>
-                    </details>
-                  )}
-                {chat.error && (
-                  <p role="alert" className="mb-3 text-sm text-danger">
-                    {chat.error}
-                  </p>
-                )}
-                {!!project?.shelves.length && !chat.inherit && !chat.file && (
-                  <button
-                    className={BUTTON + " mb-2 text-muted"}
-                    disabled={busy}
-                    onClick={chat.useDefaults}
-                  >
-                    Use project documents
-                  </button>
-                )}
-                {(!!chat.books.length ||
-                  (!!project?.shelves.length &&
-                    chat.inherit &&
-                    !chat.file)) && (
-                  <div className="mb-2 flex items-center gap-1">
-                    <button
-                      disabled={busy}
-                      className={BUTTON + " text-ember"}
-                      onClick={() => setPanel("library")}
-                    >
-                      <BookOpen size={16} />
-                      Library · {chat.books.length}{" "}
-                      {chat.books.length === 1 ? "document" : "documents"}
-                    </button>
-                    <button
-                      disabled={busy}
-                      className={ICON}
-                      aria-label="Disconnect Library"
-                      onClick={() => chat.setBooks([])}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                )}
-                {model &&
-                  chat.active &&
-                  (mode === "Manual" || busy || queue.length > 0) && (
-                    <div className="flex items-center justify-between gap-2 text-caption text-muted">
-                      <span title="Approximate text tokens before trimming, excluding sources">
-                        ~
-                        {Math.ceil(
-                          (chat.active.messages.reduce(
-                            (n, m) => n + m.content.length,
-                            0,
-                          ) +
-                            chat.text.length) /
-                            3.25,
-                        )}{" "}
-                        / {readProfile(model.id).runtime.context} context
-                      </span>
-                      {busy && chat.text.trim() && !chat.file && (
+                {!composingDuring && (
+                  <>
+                    {!chat.active && !clarification && !visual && <Welcome />}
+                    {chat.unsaved && (
+                      <div role="alert" className="mb-3 text-sm text-danger">
+                        {chat.saveError ||
+                          "An unsaved chat is waiting for recovery. Retry to restore it to history."}
                         <button
-                          className={BUTTON}
-                          onClick={() => {
-                            queueText([...queue, chat.text]);
-                            chat.setText("");
-                          }}
+                          className={BUTTON + " ml-2 text-ember"}
+                          disabled={chat.retrying}
+                          onClick={chat.retrySave}
                         >
-                          Queue message
+                          Retry save
                         </button>
-                      )}
-                      {!!queue.length && (
-                        <button
-                          className={BUTTON}
-                          onClick={() => {
-                            chat.setText([...queue, chat.text].join("\n"));
-                            queueText([]);
-                          }}
-                        >
-                          Edit queued · {queue.length}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                {background.run.isPending && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <span role="status">
-                      {background.progress || "Starting queue…"}
-                    </span>
-                    <button className={BUTTON} onClick={background.pause}>
-                      Pause after step
-                    </button>
-                  </div>
-                )}
-                {background.run.error && (
-                  <p role="alert">{String(background.run.error)}</p>
-                )}
-                {!background.run.isPending &&
-                  !chat.temporary &&
-                  !!pendingPlan.data &&
-                  !chat.unsaved && (
-                    <div className="flex flex-wrap gap-3 text-sm text-ember">
-                      <button
-                        className={BUTTON + " min-h-control"}
-                        disabled={blocked || resume.isPending || !!chat.file}
-                        onClick={() => resume.mutate(false)}
-                      >
-                        {pendingPlan.data.tasks.length ===
-                        pendingPlan.data.done.length
-                          ? "Review finished plan"
-                          : "Review paused plan"}
-                      </button>
-                      <QueueControls
-                        key={scope}
-                        scope={scope}
-                        record={pendingPlan.data}
-                        projects={projects.data}
-                        disabled={blocked || resume.isPending}
-                        discard={() => resume.mutate(true)}
-                        start={(groups) =>
-                          background.run.mutate({
-                            groups,
-                            model: roleModel("writer")?.id,
-                          })
-                        }
-                      />
-                      {pendingPlan.data.waiting?.length ? (
-                        <details className="self-center">
+                        <details>
                           <summary className="cursor-pointer">
-                            Waiting · {pendingPlan.data.waiting.length}
+                            Review unsaved messages
                           </summary>
-                          {pendingPlan.data.waiting.map((job, i) => (
-                            <div className="flex items-center gap-3" key={i}>
-                              <span className="truncate max-w-48">
-                                {job.request}
-                              </span>
-                              <button
-                                className={BUTTON + " min-h-control"}
-                                disabled={blocked || i === 0}
-                                onClick={async () => {
-                                  const waiting = [
-                                    ...pendingPlan.data!.waiting!,
-                                  ];
-                                  waiting.splice(i, 1);
-                                  waiting.unshift(job);
-                                  try {
-                                    await writeWork(scope, "pending-plan", {
-                                      ...pendingPlan.data,
-                                      waiting,
-                                    });
-                                    await pendingPlan.refetch();
-                                  } catch (e) {
-                                    chat.setError(String(e));
-                                  }
-                                }}
-                              >
-                                Move up to first
-                              </button>
-                            </div>
+                          {chat.unsaved.chat.messages.slice(-2).map((m, i) => (
+                            <p
+                              key={i}
+                              className="whitespace-pre-wrap break-words"
+                            >
+                              {m.content}
+                            </p>
                           ))}
+                          <button
+                            className={BUTTON}
+                            disabled={chat.retrying}
+                            onClick={chat.discard}
+                          >
+                            Discard unsaved changes
+                          </button>
                         </details>
-                      ) : null}
-                    </div>
-                  )}
-                {routing && (
-                  <p role="status" className="text-caption text-muted">
-                    Choosing tools locally…
-                  </p>
+                      </div>
+                    )}
+                    {chat.warning && <p role="alert">{chat.warning}</p>}
+                    {chat.failedQuestion &&
+                      chat.failedQuestion !== chat.text.trim() && (
+                        <details className="mb-2 text-sm">
+                          <summary>Unanswered question</summary>
+                          <p className="whitespace-pre-wrap">
+                            {chat.failedQuestion}
+                          </p>
+                        </details>
+                      )}
+                    {chat.error && (
+                      <p role="alert" className="mb-3 text-sm text-danger">
+                        {chat.error}
+                      </p>
+                    )}
+                    {!!project?.shelves.length &&
+                      !chat.inherit &&
+                      !chat.file && (
+                        <button
+                          className={BUTTON + " mb-2 text-muted"}
+                          disabled={busy}
+                          onClick={chat.useDefaults}
+                        >
+                          Use project documents
+                        </button>
+                      )}
+                    {(!!chat.books.length ||
+                      (!!project?.shelves.length &&
+                        chat.inherit &&
+                        !chat.file)) && (
+                      <div className="mb-2 flex items-center gap-1">
+                        <button
+                          disabled={busy}
+                          className={BUTTON + " text-ember"}
+                          onClick={() => setPanel("library")}
+                        >
+                          <BookOpen size={16} />
+                          Library · {chat.books.length}{" "}
+                          {chat.books.length === 1 ? "document" : "documents"}
+                        </button>
+                        <button
+                          disabled={busy}
+                          className={ICON}
+                          aria-label="Disconnect Library"
+                          onClick={() => chat.setBooks([])}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    )}
+                    {model && chat.active && mode === "Manual" && (
+                      <div className="flex items-center justify-between gap-2 text-caption text-muted">
+                        <span title="Approximate text tokens before trimming, excluding sources">
+                          ~
+                          {Math.ceil(
+                            (chat.active.messages.reduce(
+                              (n, m) => n + m.content.length,
+                              0,
+                            ) +
+                              chat.text.length) /
+                              3.25,
+                          )}{" "}
+                          / {readProfile(model.id).runtime.context} context
+                        </span>
+                      </div>
+                    )}
+                    {background.run.isPending && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span role="status">
+                          {background.progress || "Starting queue…"}
+                        </span>
+                        <button className={BUTTON} onClick={background.pause}>
+                          Pause after step
+                        </button>
+                      </div>
+                    )}
+                    {background.run.error && (
+                      <p role="alert">{String(background.run.error)}</p>
+                    )}
+                    {!background.run.isPending &&
+                      !chat.temporary &&
+                      !!pendingPlan.data &&
+                      !chat.unsaved && (
+                        <div className="flex flex-wrap gap-3 text-sm text-ember">
+                          <button
+                            className={BUTTON + " min-h-control"}
+                            disabled={
+                              blocked || resume.isPending || !!chat.file
+                            }
+                            onClick={() => resume.mutate(false)}
+                          >
+                            {pendingPlan.data.tasks.length ===
+                            pendingPlan.data.done.length
+                              ? "Review finished plan"
+                              : "Review paused plan"}
+                          </button>
+                          <QueueControls
+                            key={scope}
+                            scope={scope}
+                            record={pendingPlan.data}
+                            projects={projects.data}
+                            disabled={blocked || resume.isPending}
+                            discard={() => resume.mutate(true)}
+                            start={(groups) =>
+                              background.run.mutate({
+                                groups,
+                                model: roleModel("writer")?.id,
+                              })
+                            }
+                          />
+                          {pendingPlan.data.waiting?.length ? (
+                            <details className="self-center">
+                              <summary className="cursor-pointer">
+                                Waiting · {pendingPlan.data.waiting.length}
+                              </summary>
+                              {pendingPlan.data.waiting.map((job, i) => (
+                                <div
+                                  className="flex items-center gap-3"
+                                  key={i}
+                                >
+                                  <span className="truncate max-w-48">
+                                    {job.request}
+                                  </span>
+                                  <button
+                                    className={BUTTON + " min-h-control"}
+                                    disabled={blocked || i === 0}
+                                    onClick={async () => {
+                                      const waiting = [
+                                        ...pendingPlan.data!.waiting!,
+                                      ];
+                                      waiting.splice(i, 1);
+                                      waiting.unshift(job);
+                                      try {
+                                        await writeWork(scope, "pending-plan", {
+                                          ...pendingPlan.data,
+                                          waiting,
+                                        });
+                                        await pendingPlan.refetch();
+                                      } catch (e) {
+                                        chat.setError(String(e));
+                                      }
+                                    }}
+                                  >
+                                    Move up to first
+                                  </button>
+                                </div>
+                              ))}
+                            </details>
+                          ) : null}
+                        </div>
+                      )}
+                    {routing && (
+                      <p role="status" className="text-caption text-muted">
+                        Choosing tools locally…
+                      </p>
+                    )}
+                    {!offline &&
+                      !blocked &&
+                      chat.text.trim() &&
+                      chat.file &&
+                      !chat.file.audio?.length && (
+                        <button
+                          className={
+                            BUTTON + " text-caption text-muted min-h-control"
+                          }
+                          onClick={() => void send(true)}
+                        >
+                          {chat.file.images?.length
+                            ? "Use first image in creative plan"
+                            : "Use document excerpt in creative plan"}
+                        </button>
+                      )}
+                    {mode === "Manual" &&
+                      !offline &&
+                      !blocked &&
+                      chat.text.trim() &&
+                      !chat.file && (
+                        <button
+                          className={
+                            BUTTON + " text-caption text-muted min-h-control"
+                          }
+                          onClick={() => dispatch({ kind: "chat" })}
+                        >
+                          Send as text only
+                        </button>
+                      )}
+                  </>
                 )}
-                {!offline &&
-                  !blocked &&
-                  chat.text.trim() &&
-                  chat.file &&
-                  !chat.file.audio?.length && (
-                    <button
-                      className={
-                        BUTTON + " text-caption text-muted min-h-control"
-                      }
-                      onClick={() => void send(true)}
-                    >
-                      {chat.file.images?.length
-                        ? "Use first image in creative plan"
-                        : "Use document excerpt in creative plan"}
-                    </button>
-                  )}
-                {mode === "Manual" &&
-                  !offline &&
-                  !blocked &&
-                  chat.text.trim() &&
-                  !chat.file && (
-                    <button
-                      className={
-                        BUTTON + " text-caption text-muted min-h-control"
-                      }
-                      onClick={() => dispatch({ kind: "chat" })}
-                    >
-                      Send as text only
-                    </button>
-                  )}
+                <MessageQueue model={queue} />
                 {!chat.unsaved && (
                   <Composer
+                    during={composingDuring}
+                    lockDraft={sideBusy || routing}
+                    next={
+                      composingDuring
+                        ? !liveChat || !!queue.head
+                        : chat.send.isPending && !chat.file
+                    }
+
                     textOnly={
                       mode !== "Manual" &&
                       !offline &&
@@ -1912,14 +1900,14 @@ export default function App() {
                     voice={voice}
                     talk={() => setPanel("conversation")}
                     setup={() => setPanel("voice")}
-                    text={chat.text}
-                    change={chat.setText}
+                    text={composingDuring ? follow : chat.text}
+                    change={composingDuring ? setFollow : chat.setText}
                     input={input}
-                    busy={busy}
+                    busy={busy && !composingDuring}
                     chatId={chat.active?.id ?? ""}
-                    file={chat.file}
+                    file={composingDuring ? null : chat.file}
                     attach={chat.setFile}
-                    cinder={chat.cinder}
+                    cinder={composingDuring ? null : chat.cinder}
                     clear={() => chat.setCinder(null)}
                     model={model}
                     ready={ready.data}
@@ -1927,7 +1915,13 @@ export default function App() {
                     thinking={thinking}
                     think={setThinking}
                     stop={routing ? stopPlan : chat.stop}
-                    send={send}
+                    send={() => {
+                      if (composingDuring) void sendDuring();
+                      else if (chat.send.isPending && !chat.file) {
+                        queue.enqueue(chat.text);
+                        chat.setText("");
+                      } else void send();
+                    }}
                   />
                 )}
                 {!chat.active &&
