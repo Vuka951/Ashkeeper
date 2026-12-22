@@ -1,8 +1,9 @@
-import { createContext, useContext } from "react";
+import { useEffect, createContext, useContext, useState } from "react";
+export const ToolDock = createContext(false);
 export const InlineSheet = createContext(false);
 import Downloads from "../models/Downloads";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { CircleHelp, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { ICON } from "../../lib/constants/styles";
@@ -23,6 +24,70 @@ export default function Sheet({
 }) {
   const reduced = useReducedMotion();
   const inline = useContext(InlineSheet);
+  const docked = useContext(ToolDock);
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    if (!docked || inline) return;
+    function closeFromPage(e: KeyboardEvent) {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        e.target === document.body &&
+        !document.querySelector('[aria-modal="true"],[role="menu"]')
+      )
+        close();
+    }
+    window.addEventListener("keydown", closeFromPage);
+    return () => window.removeEventListener("keydown", closeFromPage);
+  }, [close, docked, inline]);
+  if (docked && !inline)
+    return (
+      <ToolDock.Provider value={false}>
+        <aside
+          role="dialog"
+          aria-modal={false}
+          aria-label={title}
+          className="tool-dock min-w-0 flex-1 border-l border-line bg-raised px-5 pb-6 text-ink overflow-y-auto xl:flex-none xl:w-[min(42vw,36rem)]"
+          onKeyDown={(e) => {
+            if (
+              e.key === "Escape" &&
+              !e.defaultPrevented &&
+              e.currentTarget.contains(e.target as Node)
+            ) {
+              e.stopPropagation();
+              close();
+            }
+          }}
+        >
+          <header className="sticky top-0 z-10 flex items-center justify-between bg-raised py-3 mb-2">
+            <h2 className="font-display text-xl font-semibold">{title}</h2>
+            <div className="flex items-center gap-1">
+              {title !== "Downloads" && <Downloads />}
+              <button
+                className={ICON}
+                title={description}
+                aria-label="About this panel"
+                aria-expanded={help}
+                onClick={() => setHelp(!help)}
+              >
+                <CircleHelp size={17} />
+              </button>
+              <button
+                autoFocus
+                className={ICON}
+                title="Close"
+                aria-label="Close"
+                onClick={close}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </header>
+          {help && <p className="mb-4 text-sm text-muted">{description}</p>}
+          {children}
+        </aside>
+      </ToolDock.Provider>
+    );
   if (inline)
     return (
       <InlineSheet.Provider value={false}>

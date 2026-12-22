@@ -58,6 +58,10 @@ test.beforeEach(async ({ page }) => {
           ) {
             const q = JSON.parse(args.request.messages.at(-1)!.content).request;
             const canned: Record<string, string[][]> = {
+              "Make something": [["clarify", "Which medium?"]],
+              "Make something\nWhich medium?\nUse your best judgment": [
+                ["map", "A cave"],
+              ],
               "Top down house": [["image", "Top down house"]],
               "Relight this picture": [["editImage", "Relight this picture"]],
               "Open my workspace": [["open", "workspace"]],
@@ -907,11 +911,15 @@ for (const width of [1440, 580]) {
     const label = page.getByTitle("Ashkeeper version");
     await expect(label).toHaveText("v" + app.version);
     await expect(label).toBeInViewport({ ratio: 1 });
-    await page.getByText("Simplify sidebar", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "Simplify sidebar", exact: true })
+      .click();
     await expect(page.getByTitle("Open Canvas", { exact: true })).toHaveCount(
       0,
     );
-    await page.getByText("Show creative tools", { exact: true }).click();
+    await page
+      .getByRole("button", { name: "Show creative tools", exact: true })
+      .click();
     await label.click();
     await expect(
       page.getByRole("dialog").getByText("What’s new · " + app.version),
@@ -4923,6 +4931,33 @@ for (const width of [580, 1440]) {
       page.getByText("Example reply", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Review finished plan")).toBeVisible();
+  });
+  test("Chat questions and settings at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      sessionStorage.setItem("useDefaults", "yes");
+      localStorage.removeItem("creation.mode");
+    });
+    await page.reload();
+    const input = page.getByRole("textbox", { name: "Message Ashkeeper" });
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await expect(input).toHaveValue("Generate a top-down map of ");
+    await input.fill("Make something");
+    await input.press("Enter");
+    await expect(page.getByText("Which medium?")).toBeVisible();
+    await page.getByText("You choose", { exact: true }).click();
+    await expect(page.getByText("Draw on map", { exact: true })).toBeVisible();
+    if (width === 580)
+      await page.getByRole("button", { name: "Show sidebar" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const dock = page.getByRole("dialog", { name: "Settings" });
+    await expect(dock).toHaveAttribute("aria-modal", "false");
+    if (width > 580) await expect(input).toBeVisible();
+    await dock.getByText("More settings").click();
+    await expect(dock.getByText("Model controls")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dock).toHaveCount(0);
+    await expect(input).toBeVisible();
   });
   test("Guidance and local queues at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });

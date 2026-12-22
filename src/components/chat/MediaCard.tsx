@@ -184,7 +184,15 @@ export default function MediaCard({
           onClick={() => save.mutate(false)}
         >
           <Download size={15} />
-          Save {audio ? "WAV" : "PNG"}
+          <span
+            className={
+              localStorage.getItem("creation.mode") === "Manual"
+                ? ""
+                : "sr-only"
+            }
+          >
+            Save {audio ? "WAV" : "PNG"}
+          </span>
         </button>
         <button
           className={BUTTON + " min-h-control"}
@@ -193,7 +201,15 @@ export default function MediaCard({
           onClick={() => save.mutate(true)}
         >
           <FolderOpen size={15} />
-          Save and open locally
+          <span
+            className={
+              localStorage.getItem("creation.mode") === "Manual"
+                ? ""
+                : "sr-only"
+            }
+          >
+            Save and open locally
+          </span>
         </button>
         {lyrics && message.audio?.[0] && (
           <button

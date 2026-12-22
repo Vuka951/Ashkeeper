@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+**0.79** · Choose Image, Map or Music in an empty chat. Answer a question inline or select **You choose**. Settings opens beside chat on wide screens. Find setup and model controls under **More settings**.
+
 [Read the 0.75–0.78 guide and remaining work](docs/releases-075-078.md). Start in chat. Ask for an image, song or map and watch the result appear in the conversation. **Settings → Creating in chat** switches between Automatic, Guided and Manual. Use **+** beside the message field for creative shortcuts.
 
 [Read the 0.71–0.74 guide and remaining work](docs/releases-071-074.md). **Before using Paint**, keep a backup if you need to return to an earlier release. Saving shared Paint layers upgrades the local library to require Ashkeeper 0.74 or newer.

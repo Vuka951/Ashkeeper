@@ -86,7 +86,7 @@ import {
   bookOptions,
   linkedBooks,
 } from "./lib/queries/projects";
-import Sheet, { InlineSheet } from "./components/shared/Sheet";
+import Sheet, { InlineSheet, ToolDock } from "./components/shared/Sheet";
 import Cinders from "./components/chat/Cinders";
 
 export default function App() {
@@ -205,6 +205,23 @@ export default function App() {
       (panel === "memories" && memoryDraft !== undefined) ||
       panel === "cinders") &&
     mode !== "Manual";
+  const clarification = question?.draft === chat.draftId ? question : undefined;
+  const dock =
+    !home &&
+    mode !== "Manual" &&
+    [
+      "settings",
+      "news",
+      "data",
+      "controls",
+      "library",
+      "guide",
+      "voice",
+      "models",
+      "appearance",
+      "memories",
+      "offline",
+    ].includes(panel ?? "");
   const [follow, setFollow] = useState("");
   const [queuedFollow, setQueuedFollow] = useState(false);
   const blocked =
@@ -370,7 +387,7 @@ export default function App() {
     !!chat.file,
   ]);
   latest.current = stamp;
-  async function send(useAttachment = false) {
+  async function send(useAttachment = false, answer = chat.text) {
     if (blocked) return;
     const autoReference =
       !useAttachment &&
@@ -387,10 +404,10 @@ export default function App() {
       dispatch(action);
       return;
     }
-    const routingText =
-      question?.draft === chat.draftId
-        ? question.prefix + question.question + "\n" + chat.text
-        : chat.text;
+    const request = clarification ? clarification.prefix + answer : chat.text;
+    const routingText = clarification
+      ? clarification.prefix + clarification.question + "\n" + answer
+      : request;
     const id = ++routeId.current;
     routeBusy(true);
     chat.setError("");
@@ -533,9 +550,9 @@ export default function App() {
           if (id !== routeId.current || stamp !== latest.current) return;
         }
         if (question?.draft === chat.draftId && choice?.kind !== "clarify")
-          chat.setText(question.prefix + chat.text);
+          chat.setText(request);
         ask(undefined);
-        dispatch(choice, custom, routingText);
+        dispatch(choice, custom, request);
         return;
       }
     } catch (e) {
@@ -988,7 +1005,7 @@ export default function App() {
   return (
     <ProjectContext.Provider value={project}>
       <Suspense fallback={<p role="status">Opening…</p>}>
-        <div className="flex h-dvh overflow-hidden">
+        <div className="ash-shell flex h-dvh overflow-hidden">
           <div className="contents" inert={inline}>
             <Sidebar
               open={open && !focus}
@@ -1086,7 +1103,9 @@ export default function App() {
             </main>
           )}
           {panel === "palette" && <Home nav={nav} palette />}
-          {panel === "appearance" && <Appearance close={close} />}
+          <ToolDock.Provider value={dock}>
+            {panel === "appearance" && <Appearance close={close} />}
+          </ToolDock.Provider>
           {reader != null && (
             <Reader
               book={reader}
@@ -1247,7 +1266,7 @@ export default function App() {
               </div>
             )}
             <div id="shelf-dock" />
-            {(chat.active || inline) && (
+            {(chat.active || inline || clarification) && (
               <Suspense
                 fallback={
                   <div role="status" className="flex-1 p-6 text-muted">
@@ -1366,6 +1385,40 @@ export default function App() {
                   streaming={busy}
                   busy={blocked}
                 >
+                  {clarification && (
+                    <section aria-label="Clarification" className="space-y-3">
+                      <div className="ml-auto w-fit max-w-[90%] rounded-2xl bg-raised px-4 py-3 whitespace-pre-wrap">
+                        {clarification.prefix.trim()}
+                      </div>
+                      <p role="status">{clarification.question}</p>
+                      <div className="flex gap-3">
+                        <button
+                          className={BUTTON + " min-h-control text-ember"}
+                          disabled={blocked || !!chat.text.trim()}
+                          title="Let the local model decide"
+                          onClick={() =>
+                            void send(false, "Use your best judgment")
+                          }
+                        >
+                          You choose
+                        </button>
+                        <button
+                          className={BUTTON + " min-h-control text-muted"}
+                          disabled={blocked}
+                          onClick={() => {
+                            chat.setText(
+                              clarification.prefix.trim() +
+                                (chat.text ? "\n" + chat.text : ""),
+                            );
+                            ask(undefined);
+                            input.current?.focus();
+                          }}
+                        >
+                          Edit request
+                        </button>
+                      </div>
+                    </section>
+                  )}
                   {inline && (
                     <>
                       {panel === "action" && (
@@ -1412,7 +1465,7 @@ export default function App() {
                 inline
                   ? "hidden"
                   : visual
-                    ? chat.active
+                    ? chat.active || clarification
                       ? "max-h-[85%] overflow-auto px-6 py-3"
                       : "flex min-h-0 flex-1 flex-col overflow-auto px-6 py-3"
                     : chat.active
@@ -1425,7 +1478,7 @@ export default function App() {
                   "mx-auto w-full max-w-3xl " + (!chat.active ? "my-auto" : "")
                 }
               >
-                {!chat.active && !visual && <Welcome />}
+                {!chat.active && !clarification && !visual && <Welcome />}
                 {chat.unsaved && (
                   <div role="alert" className="mb-3 text-sm text-danger">
                     {chat.saveError ||
@@ -1504,44 +1557,46 @@ export default function App() {
                     </button>
                   </div>
                 )}
-                {model && chat.active && (
-                  <div className="flex items-center justify-between gap-2 text-caption text-muted">
-                    <span title="Approximate text tokens before trimming, excluding sources">
-                      ~
-                      {Math.ceil(
-                        (chat.active.messages.reduce(
-                          (n, m) => n + m.content.length,
-                          0,
-                        ) +
-                          chat.text.length) /
-                          3.25,
-                      )}{" "}
-                      / {readProfile(model.id).runtime.context} context
-                    </span>
-                    {busy && chat.text.trim() && !chat.file && (
-                      <button
-                        className={BUTTON}
-                        onClick={() => {
-                          queueText([...queue, chat.text]);
-                          chat.setText("");
-                        }}
-                      >
-                        Queue message
-                      </button>
-                    )}
-                    {!!queue.length && (
-                      <button
-                        className={BUTTON}
-                        onClick={() => {
-                          chat.setText([...queue, chat.text].join("\n"));
-                          queueText([]);
-                        }}
-                      >
-                        Edit queued · {queue.length}
-                      </button>
-                    )}
-                  </div>
-                )}
+                {model &&
+                  chat.active &&
+                  (mode === "Manual" || busy || queue.length > 0) && (
+                    <div className="flex items-center justify-between gap-2 text-caption text-muted">
+                      <span title="Approximate text tokens before trimming, excluding sources">
+                        ~
+                        {Math.ceil(
+                          (chat.active.messages.reduce(
+                            (n, m) => n + m.content.length,
+                            0,
+                          ) +
+                            chat.text.length) /
+                            3.25,
+                        )}{" "}
+                        / {readProfile(model.id).runtime.context} context
+                      </span>
+                      {busy && chat.text.trim() && !chat.file && (
+                        <button
+                          className={BUTTON}
+                          onClick={() => {
+                            queueText([...queue, chat.text]);
+                            chat.setText("");
+                          }}
+                        >
+                          Queue message
+                        </button>
+                      )}
+                      {!!queue.length && (
+                        <button
+                          className={BUTTON}
+                          onClick={() => {
+                            chat.setText([...queue, chat.text].join("\n"));
+                            queueText([]);
+                          }}
+                        >
+                          Edit queued · {queue.length}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 {background.run.isPending && (
                   <div className="flex items-center gap-2 text-sm">
                     <span role="status">
@@ -1622,34 +1677,6 @@ export default function App() {
                       ) : null}
                     </div>
                   )}
-                {question && question.draft === chat.draftId && (
-                  <p role="status" className="text-sm text-ember">
-                    <span className="block text-muted">{question.prefix}</span>
-                    {question.question}{" "}
-                    <button
-                      className={BUTTON + " min-h-control mr-3"}
-                      onClick={() => {
-                        chat.setText("Use your best judgment");
-                        input.current?.focus();
-                      }}
-                    >
-                      You choose
-                    </button>
-                    <button
-                      className={BUTTON}
-                      onClick={() => {
-                        chat.setText(
-                          [question.prefix.trim(), chat.text]
-                            .filter(Boolean)
-                            .join("\n"),
-                        );
-                        ask(undefined);
-                      }}
-                    >
-                      Dismiss
-                    </button>
-                  </p>
-                )}
                 {routing && (
                   <p role="status" className="text-caption text-muted">
                     Choosing tools locally…
@@ -1671,18 +1698,32 @@ export default function App() {
                         : "Use document excerpt in creative plan"}
                     </button>
                   )}
-                {!offline && !blocked && chat.text.trim() && !chat.file && (
-                  <button
-                    className={
-                      BUTTON + " text-caption text-muted min-h-control"
-                    }
-                    onClick={() => dispatch({ kind: "chat" })}
-                  >
-                    Send as text only
-                  </button>
-                )}
+                {mode === "Manual" &&
+                  !offline &&
+                  !blocked &&
+                  chat.text.trim() &&
+                  !chat.file && (
+                    <button
+                      className={
+                        BUTTON + " text-caption text-muted min-h-control"
+                      }
+                      onClick={() => dispatch({ kind: "chat" })}
+                    >
+                      Send as text only
+                    </button>
+                  )}
                 {!chat.unsaved && (
                   <Composer
+                    textOnly={
+                      mode !== "Manual" &&
+                      !offline &&
+                      !blocked &&
+                      chat.text.trim() &&
+                      !chat.file &&
+                      !clarification
+                        ? () => dispatch({ kind: "chat" })
+                        : undefined
+                    }
                     dropAllowed={!chat.books.length}
                     open={nav.open}
                     localAction={!!action || !!destination}
@@ -1708,16 +1749,28 @@ export default function App() {
                     send={send}
                   />
                 )}
-                {!chat.active && !visual && !blocked && (
-                  <Starters
-                    assistants={() => nav.open("cinders")}
-                    select={(c) => {
-                      chat.setCinder(c);
-                      if (!chat.text.trim()) chat.setText(c.starter);
-                      input.current?.focus();
-                    }}
-                  />
-                )}
+                {!chat.active &&
+                  !clarification &&
+                  !visual &&
+                  !blocked &&
+                  (mode === "Manual" || !chat.text) && (
+                    <Starters
+                      start={
+                        mode === "Manual"
+                          ? undefined
+                          : (prompt) => {
+                              chat.setText(prompt);
+                              input.current?.focus();
+                            }
+                      }
+                      assistants={() => nav.open("cinders")}
+                      select={(c) => {
+                        chat.setCinder(c);
+                        if (!chat.text.trim()) chat.setText(c.starter);
+                        input.current?.focus();
+                      }}
+                    />
+                  )}
               </div>
             </div>
           </main>
@@ -1753,179 +1806,183 @@ export default function App() {
               }
             />
           )}
-          {!inline && actions}
-          {(panel === "setup" || panel === "offline") && (
-            <Setup
-              offline={panel === "offline"}
-              select={select}
-              close={close}
-            />
-          )}
-          {panel === "data" && <DataSettings close={close} />}
-          {panel === "controls" && (
-            <ModelControls model={model} manage={manage} close={close} />
-          )}
-          {(panel === "settings" || panel === "news") && (
-            <Settings news={panel === "news"} close={close} open={setPanel} />
-          )}
-          {panel === "guide" && <Guide close={close} />}
-          {panel === "conversation" && model && (
-            <Conversation
-              voice={voice}
-              close={close}
-              setup={() => setPanel("voice")}
-              stop={chat.stop}
-              problem={chat.error}
-              ask={(spoken, onToken) => {
-                if (
-                  project?.shelves.length &&
-                  chat.inherit &&
-                  !chat.file &&
-                  (sources.isPending || sources.error || !defaults.length)
-                )
-                  throw Error("Check your project documents in Library first.");
-                return chat.send.mutateAsync({
-                  model,
-                  thinking,
-                  spoken,
-                  onToken,
-                });
-              }}
-            />
-          )}
-          {panel === "workspace" && project && (
-            <WorkspaceDock>
-              <Workspace
-                pin={() => pin(workspaceSearch())}
-                project={project}
-                chats={chat.history.data.filter(
-                  (c) => c.project === project.id,
-                )}
+          <ToolDock.Provider value={dock}>
+            {!inline && actions}
+            {(panel === "setup" || panel === "offline") && (
+              <Setup
+                offline={panel === "offline"}
+                select={select}
                 close={close}
-                open={setPanel}
-                load={(c) => {
-                  close();
-                  choose(c);
+              />
+            )}
+            {panel === "data" && <DataSettings close={close} />}
+            {panel === "controls" && (
+              <ModelControls model={model} manage={manage} close={close} />
+            )}
+            {(panel === "settings" || panel === "news") && (
+              <Settings news={panel === "news"} close={close} open={setPanel} />
+            )}
+            {panel === "guide" && <Guide close={close} />}
+            {panel === "conversation" && model && (
+              <Conversation
+                voice={voice}
+                close={close}
+                setup={() => setPanel("voice")}
+                stop={chat.stop}
+                problem={chat.error}
+                ask={(spoken, onToken) => {
+                  if (
+                    project?.shelves.length &&
+                    chat.inherit &&
+                    !chat.file &&
+                    (sources.isPending || sources.error || !defaults.length)
+                  )
+                    throw Error(
+                      "Check your project documents in Library first.",
+                    );
+                  return chat.send.mutateAsync({
+                    model,
+                    thinking,
+                    spoken,
+                    onToken,
+                  });
                 }}
-                insert={(value) => {
-                  chat.setText([chat.text, value].filter(Boolean).join("\n"));
+              />
+            )}
+            {panel === "workspace" && project && (
+              <WorkspaceDock>
+                <Workspace
+                  pin={() => pin(workspaceSearch())}
+                  project={project}
+                  chats={chat.history.data.filter(
+                    (c) => c.project === project.id,
+                  )}
+                  close={close}
+                  open={setPanel}
+                  load={(c) => {
+                    close();
+                    choose(c);
+                  }}
+                  insert={(value) => {
+                    chat.setText([chat.text, value].filter(Boolean).join("\n"));
+                    close();
+                  }}
+                />
+              </WorkspaceDock>
+            )}
+            {(panel === "projects" || panel === "edit-project") && (
+              <Projects
+                workspace={(id) =>
+                  id === project?.id ? nav.open("workspace") : nav.project(id)
+                }
+                edit={panel === "edit-project"}
+                all={projects.data}
+                current={project}
+                chats={chat.history.data}
+                chat={chat.temporary ? undefined : chat.active}
+                draft={!!(chat.text.trim() || chat.file)}
+                close={close}
+                open={(id) => {
+                  activate(id);
+                  chat.select(undefined, id ?? "general");
+                  close();
+                }}
+                move={async (id) => {
+                  await chat.move(id);
+                  activate(id);
+                  chat.useDefaults();
                   close();
                 }}
               />
-            </WorkspaceDock>
-          )}
-          {(panel === "projects" || panel === "edit-project") && (
-            <Projects
-              workspace={(id) =>
-                id === project?.id ? nav.open("workspace") : nav.project(id)
-              }
-              edit={panel === "edit-project"}
-              all={projects.data}
-              current={project}
-              chats={chat.history.data}
-              chat={chat.temporary ? undefined : chat.active}
-              draft={!!(chat.text.trim() || chat.file)}
-              close={close}
-              open={(id) => {
-                activate(id);
-                chat.select(undefined, id ?? "general");
-                close();
-              }}
-              move={async (id) => {
-                await chat.move(id);
-                activate(id);
-                chat.useDefaults();
-                close();
-              }}
-            />
-          )}
-          {panel === "library" && (
-            <Documents
-              initial={chat.books}
-              close={close}
-              removed={(id) => {
-                if (!chat.inherit)
-                  chat.setBooks(chat.books.filter((i) => i !== id));
-              }}
-              apply={(ids, q) => {
-                chat.setBooks(ids);
-                if (q && !chat.text.trim()) chat.setText(q);
-                close();
-              }}
-            />
-          )}
-          {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
-          {panel === "audio-revision" && review && (
-            <AudioRevision input={review} studio={studio} close={close} />
-          )}
-          {panel === "studio" && (
-            <Studio
-              file={chat.file}
-              attach={(audio) => {
-                chat.setFile({ name: "Studio", audio, text: "" });
-                const single =
-                  "What could improve this take? Suggest a revised Studio prompt.";
-                if (!chat.text.trim() || chat.text === single)
-                  chat.setText(
-                    audio.length > 1
-                      ? "Compare these takes and suggest a revised Studio prompt for each."
-                      : single,
-                  );
-                close();
-                requestAnimationFrame(() => input.current?.focus());
-              }}
-              writers={ready.data ? (models.data ?? []) : []}
-              studio={studio}
-              close={close}
-            />
-          )}
-          {panel === "revision" && revision && (
-            <Revision input={revision} canvas={canvas} close={close} />
-          )}
-          {panel === "canvas" && (
-            <Canvas
-              transfer={{
-                file: chat.file,
-                attach: (images) => {
-                  chat.setFile({ name: "Canvas", text: "", images });
-                  if (!chat.text.trim())
+            )}
+            {panel === "library" && (
+              <Documents
+                initial={chat.books}
+                close={close}
+                removed={(id) => {
+                  if (!chat.inherit)
+                    chat.setBooks(chat.books.filter((i) => i !== id));
+                }}
+                apply={(ids, q) => {
+                  chat.setBooks(ids);
+                  if (q && !chat.text.trim()) chat.setText(q);
+                  close();
+                }}
+              />
+            )}
+            {panel === "voice" && <VoiceSettings voice={voice} close={close} />}
+            {panel === "audio-revision" && review && (
+              <AudioRevision input={review} studio={studio} close={close} />
+            )}
+            {panel === "studio" && (
+              <Studio
+                file={chat.file}
+                attach={(audio) => {
+                  chat.setFile({ name: "Studio", audio, text: "" });
+                  const single =
+                    "What could improve this take? Suggest a revised Studio prompt.";
+                  if (!chat.text.trim() || chat.text === single)
                     chat.setText(
-                      images.length > 1
-                        ? "Compare these images. For each, briefly say what worked and give one improved prompt."
-                        : "How could I improve this image? Suggest a revised prompt.",
+                      audio.length > 1
+                        ? "Compare these takes and suggest a revised Studio prompt for each."
+                        : single,
                     );
                   close();
                   requestAnimationFrame(() => input.current?.focus());
-                },
-              }}
-              writer={ready.data ? model : undefined}
-              openLibrary={manage}
-              canvas={canvas}
-              close={close}
-              busy={!!install.active}
-            />
-          )}
-          {panel === "models" && (
-            <Library
-              openDocuments={() => {
-                install.dismiss();
-                setPanel("library");
-              }}
-              canvas={canvas}
-              openCanvas={(id) => {
-                install.dismiss();
-                canvas.selectAsset(id);
-                if (voice.speak.isPending) voice.cancel();
-                setPanel("canvas");
-              }}
-              install={install}
-              models={models.data}
-              selected={model}
-              select={select}
-              ready={ready.data}
-              close={close}
-            />
-          )}
+                }}
+                writers={ready.data ? (models.data ?? []) : []}
+                studio={studio}
+                close={close}
+              />
+            )}
+            {panel === "revision" && revision && (
+              <Revision input={revision} canvas={canvas} close={close} />
+            )}
+            {panel === "canvas" && (
+              <Canvas
+                transfer={{
+                  file: chat.file,
+                  attach: (images) => {
+                    chat.setFile({ name: "Canvas", text: "", images });
+                    if (!chat.text.trim())
+                      chat.setText(
+                        images.length > 1
+                          ? "Compare these images. For each, briefly say what worked and give one improved prompt."
+                          : "How could I improve this image? Suggest a revised prompt.",
+                      );
+                    close();
+                    requestAnimationFrame(() => input.current?.focus());
+                  },
+                }}
+                writer={ready.data ? model : undefined}
+                openLibrary={manage}
+                canvas={canvas}
+                close={close}
+                busy={!!install.active}
+              />
+            )}
+            {panel === "models" && (
+              <Library
+                openDocuments={() => {
+                  install.dismiss();
+                  setPanel("library");
+                }}
+                canvas={canvas}
+                openCanvas={(id) => {
+                  install.dismiss();
+                  canvas.selectAsset(id);
+                  if (voice.speak.isPending) voice.cancel();
+                  setPanel("canvas");
+                }}
+                install={install}
+                models={models.data}
+                selected={model}
+                select={select}
+                ready={ready.data}
+                close={close}
+              />
+            )}
+          </ToolDock.Provider>
           {chat.deleted.length > 0 && (
             <div
               role="status"

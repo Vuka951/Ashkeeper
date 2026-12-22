@@ -34,6 +34,9 @@ export default function Settings({
   open: (p: Panel) => void;
   close: () => void;
 }) {
+  const [more, setMore] = useState(
+    localStorage.getItem("creation.mode") === "Manual",
+  );
   const [monitor, showMonitor] = useState(false);
   const [about, showAbout] = useState(false);
   const report = useMutation({
@@ -172,20 +175,44 @@ export default function Settings({
             ],
             ["guide", BookOpen, "Ashkeeper guide", "Read the offline handbook"],
           ] as const
-        ).map(([id, Icon, name, detail]) => (
-          <button
-            key={id}
-            title={detail}
-            aria-description={detail}
-            className={ROW + " border border-line text-left hover:border-edge"}
-            aria-label={name}
-            onClick={() => open(id)}
-          >
-            <Icon size={18} className="shrink-0 text-ember" />
-            <span className="text-balance">{name}</span>
-          </button>
-        ))}
+        )
+          .filter(
+            ([id]) =>
+              more ||
+              [
+                "models",
+                "voice",
+                "data",
+                "appearance",
+                "guide",
+                "memories",
+              ].includes(id),
+          )
+          .map(([id, Icon, name, detail]) => (
+            <button
+              key={id}
+              title={detail}
+              aria-description={detail}
+              className={
+                ROW + " border border-line text-left hover:border-edge"
+              }
+              aria-label={name}
+              onClick={() => open(id)}
+            >
+              <Icon size={18} className="shrink-0 text-ember" />
+              <span className="text-balance">{name}</span>
+            </button>
+          ))}
       </div>
+      <button
+        className={ROW + " mt-2 text-muted"}
+        aria-expanded={more}
+        onClick={() => setMore(!more)}
+        title="Setup, offline readiness, assistants and model controls"
+      >
+        <ChevronDown size={16} />
+        {more ? "Fewer settings" : "More settings"}
+      </button>
       <details
         className="mt-4 text-sm"
         onToggle={(e) => showAbout(e.currentTarget.open)}

@@ -228,3 +228,9 @@
 [data-light="true"][data-accent="Gold"] {
   --color-ember: #744c00;
 }
+
+@media (width < 80rem) {
+  .ash-shell:has(> .tool-dock) > main {
+    display: none;
+  }
+}

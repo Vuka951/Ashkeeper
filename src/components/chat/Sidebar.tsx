@@ -446,23 +446,26 @@ export default function Sidebar({
               Update available · v{update.data}
             </button>
           )}
-        <button
-          className={ROW + " text-caption text-muted"}
-          aria-expanded={!simple}
-          title={
-            simple
-              ? "Show Canvas and Studio here"
-              : "Keep Canvas and Studio under + in chat"
-          }
-          onClick={() => {
-            localStorage.setItem("compact.navigation", simple ? "no" : "yes");
-            simplify(!simple);
-          }}
-        >
-          {simple ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-          {simple ? "Show creative tools" : "Simplify sidebar"}
-        </button>
         <div className="mt-1 flex items-center gap-1 border-t border-line pt-1">
+          <button
+            className={ICON + " text-muted"}
+            aria-expanded={!simple}
+            title={
+              simple
+                ? "Show Canvas and Studio here"
+                : "Keep Canvas and Studio under + in chat"
+            }
+            onClick={() => {
+              localStorage.setItem("compact.navigation", simple ? "no" : "yes");
+              simplify(!simple);
+            }}
+          >
+            {simple ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            <span className="sr-only">
+              {simple ? "Show creative tools" : "Simplify sidebar"}
+            </span>
+          </button>
+
           <button
             className={ROW}
             disabled={busy}

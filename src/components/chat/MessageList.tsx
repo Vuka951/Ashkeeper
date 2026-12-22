@@ -13,7 +13,7 @@ import type { Voice } from "../../lib/queries/useVoice";
 import { useRef, useLayoutEffect, useState } from "react";
 import highlight from "rehype-highlight";
 import CodeBlock from "./CodeBlock";
-import Sheet from "../shared/Sheet";
+import Sheet, { InlineSheet } from "../shared/Sheet";
 import { Pencil, RotateCcw, GitBranch, StepForward } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -186,42 +186,49 @@ export default function MessageList({
           close={() => read(undefined)}
         />
       )}
-      {editing && (
-        <Sheet
-          title="Edit message"
-          description="Send your edit in a new branch. The original conversation stays intact."
-          close={() => edit(undefined)}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!editing.text.trim()) return;
-              rerun(editing);
-              edit(undefined);
-            }}
-          >
-            <label className="block text-sm">
-              Your message
-              <textarea
-                className={LABELED_FIELD}
-                value={editing.text}
-                onChange={(e) => edit({ ...editing, text: e.target.value })}
-              />
-            </label>
-            <button
-              className={ACTION + " mt-4"}
-              disabled={busy || !editing.text.trim()}
-            >
-              Send edit
-            </button>
-          </form>
-        </Sheet>
-      )}
       <div className="mx-auto max-w-3xl space-y-6 py-6 wrap-anywhere">
         {messages.map((m, i) =>
           m.role === "user" &&
           m.continuation &&
-          messages[i + 1]?.tool ? null : m.role === "user" ? (
+          messages[i + 1]?.tool ? null : editing?.index === i ? (
+            <InlineSheet.Provider
+              key={i}
+              value={localStorage.getItem("creation.mode") !== "Manual"}
+            >
+              <Sheet
+                title="Edit message"
+                description="Send your edit in a new branch. The original conversation stays intact."
+                close={() => edit(undefined)}
+              >
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!editing.text.trim()) return;
+                    rerun(editing);
+                    edit(undefined);
+                  }}
+                >
+                  <label className="block text-sm">
+                    Your message
+                    <textarea
+                      autoFocus
+                      className={LABELED_FIELD}
+                      value={editing.text}
+                      onChange={(e) =>
+                        edit({ ...editing, text: e.target.value })
+                      }
+                    />
+                  </label>
+                  <button
+                    className={ACTION + " mt-4"}
+                    disabled={busy || !editing.text.trim()}
+                  >
+                    Send edit
+                  </button>
+                </form>
+              </Sheet>
+            </InlineSheet.Provider>
+          ) : m.role === "user" ? (
             <div
               data-message={i}
               key={i}

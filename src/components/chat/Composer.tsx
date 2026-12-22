@@ -44,6 +44,7 @@ const tools = [
   ["cinders", UsersRound, "Assistants", "Choose or create an assistant"],
 ] as const;
 interface Props {
+  textOnly?: () => void;
   dropAllowed?: boolean;
   open?: (panel: Panel) => void;
   voice: Voice;
@@ -68,6 +69,7 @@ interface Props {
   ready: boolean;
 }
 export default function Composer({
+  textOnly,
   dropAllowed = true,
   open,
   voice,
@@ -469,6 +471,20 @@ export default function Composer({
       {creating && !listening && !busy && (
         <div id={tray}>
           <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
+            {textOnly && (
+              <button
+                type="button"
+                className={BUTTON + " min-h-control px-2"}
+                onClick={() => {
+                  create(false);
+                  textOnly();
+                }}
+                title="Skip tool selection"
+              >
+                <FileText size={17} />
+                Send as text only
+              </button>
+            )}
             {ideas.map(([name, Glyph, prompt]) => (
               <button
                 type="button"
