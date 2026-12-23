@@ -560,12 +560,16 @@ export async function runTask(
           : 0.35
         : t.image?.denoise !== undefined
           ? t.image.denoise / 100
-          : t.additionalImageIds?.length
-            ? 0.65
-            : (portrait?.denoise ??
-              (t.edit && refs.length && t.grounding?.portraitIds?.length
-                ? 0.36
-                : 0.48));
+          : t.correction?.request === prompt
+            ? t.image?.style === "overhead"
+              ? 0.46
+              : 0.6
+            : t.additionalImageIds?.length
+              ? 0.65
+              : (portrait?.denoise ??
+                (t.edit && refs.length && t.grounding?.portraitIds?.length
+                  ? 0.36
+                  : 0.48));
     if (cancelled()) throw Error("Image cancelled.");
     const result = await renderImage(
       png

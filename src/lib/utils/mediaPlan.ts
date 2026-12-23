@@ -124,6 +124,40 @@ export function editSettings(source: Scene, overrides: Parameters): Parameters {
   );
   return { ...overrides, image: { ...defaults.image, ...overrides.image } };
 }
+// Bind single-image follow-ups to the selected picture. Preserve explicit
+// continuity constraints even when the planner guessed a conflicting preset.
+export function followupSettings(
+  source: Scene,
+  settings: Parameters,
+  request: string,
+) {
+  const prior = editSettings(source, {}).image!;
+  const image = { ...prior, ...settings.image };
+  const keepStyle =
+    /\b(?:same|original) (?:art )?(?:style|medium|look)\b|\bkeep (?:the |its )?(?:art )?style\b/i.test(
+      request,
+    );
+  const keepLayout =
+    /\b(?:same|original) (?:layout|composition|framing|perspective|view|angle)\b|\bkeep (?:the |its )?(?:layout|composition|framing|perspective|view|angle)\b/i.test(
+      request,
+    );
+  const keepCast =
+    /\b(?:same|original) (?:characters?|faces?|person|people|cast|hero|heroine)\b/i.test(
+      request,
+    );
+  if (keepStyle) {
+    image.style = prior.style;
+    image.model = prior.model;
+  }
+  if (keepLayout) {
+    image.frame = prior.frame;
+    if (prior.style === "overhead") image.style = prior.style;
+  }
+  if (image.denoise === undefined && (keepCast || keepLayout))
+    image.denoise = keepLayout ? 32 : 38;
+  return { ...settings, image };
+}
+
 export function imageScene(
   t: Task,
   description: string,

@@ -1,5 +1,6 @@
 import { canDrawLayout, overheadView } from "./visualIntent";
 export type Task = {
+  correction?: { request: string; note: string };
   retryPrompt?: { description: string; render: string };
   engine?:
     | import("./toolPreferences").ImageEngine

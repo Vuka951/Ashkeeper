@@ -7,7 +7,7 @@ import { exportFile } from "../../lib/utils/export";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { BUTTON } from "../../lib/constants/styles";
+import { ACTION, BUTTON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
 import { mediaDrag } from "./MediaDrag";
 import { beginDrag, clearDrag } from "./shelfDrag";
@@ -19,13 +19,16 @@ import {
   FolderOpen,
   RotateCcw,
   ImagePlus,
+  WandSparkles,
 } from "lucide-react";
 
+import { imageEngine } from "../../lib/utils/toolPreferences";
 import { TryImage, TryMusic } from "../models/MediaModelMenu";
 export type Regenerate = (
   prompt: string,
   source?: import("../../lib/queries/useCanvas").Scene,
   engine?: import("../../lib/utils/toolPreferences").ImageEngine,
+  correction?: { id: string; note: string },
 ) => void;
 export default function MediaCard({
   regenerate,
@@ -118,6 +121,7 @@ export default function MediaCard({
     return () => URL.revokeObjectURL(src);
   }, [data.data]);
   const scene = picture?.canvas?.scene;
+  const engine = scene?.checkpoint ?? scene?.variant;
   const music =
     audio &&
     !m.lyrics &&
@@ -254,6 +258,24 @@ export default function MediaCard({
               {m.check.match ? "Keeper’s image check" : "Possible mismatch"}
             </summary>
             <p>{m.check.note}</p>
+            {m.check.match === false && !audio && picture?.id && (
+              <button
+                type="button"
+                className={ACTION + " mt-2"}
+                disabled={!regenerate}
+                title="Use the local review to redraw once, keeping the original"
+                onClick={() =>
+                  regenerate?.(
+                    m.prompt,
+                    scene,
+                    imageEngine(engine) ? engine : undefined,
+                    { id: picture.id, note: m.check!.note },
+                  )
+                }
+              >
+                <WandSparkles size={16} aria-hidden /> Fix it
+              </button>
+            )}
           </details>
         )}
       {comparing && previousImage && src && !editing && (

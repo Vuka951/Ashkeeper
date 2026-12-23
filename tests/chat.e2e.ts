@@ -86,6 +86,9 @@ test.beforeEach(async ({ page }) => {
               ],
               "Make an adaptive score": [["adaptiveScore", "cave exploration"]],
               "Generate a top-down map of a city": [["map", "cave corridor"]],
+              "Generate a top-down map of a city with a river": [
+                ["image", "city with a river"],
+              ],
               "Make a playable walled city map with a river": [
                 ["map", "walled city"],
               ],
@@ -7353,4 +7356,46 @@ test("Fireside reasoning checks the actual render with an installed vision adapt
       ),
     )
     .toBe(false);
+});
+
+test("Fireside Fix it keeps the original and uses a single reviewed correction", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    sessionStorage.setItem("checkVision", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper","turbo"]');
+    localStorage.setItem("adapter", "yes");
+  });
+  await page.reload();
+  const reasoning = page.getByRole("switch", { name: "Reasoning" });
+  if (!(await reasoning.isChecked())) await reasoning.click();
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Generate a top-down map of a city with a river");
+  await field.press("Enter");
+  const fix = page.getByRole("button", { name: "Fix it", exact: true });
+  await expect(fix).toBeEnabled();
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "rewrite",
+      JSON.stringify({
+        subject: "city",
+        details: "visible blue river across the city center",
+      }),
+    );
+  });
+  await fix.click();
+  await expect(page.locator('[data-creation="image"]')).toHaveCount(2);
+  const gallery = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("gallery") ?? "[]"),
+  );
+  expect(gallery).toHaveLength(2);
+  expect(gallery[0].request.prompt).toContain("visible blue river");
+  expect(gallery[0].request.prompt).not.toContain("missing");
+  expect(gallery[0].request.variant).toBe(gallery[1].request.variant);
+  expect(gallery[0].request.controls.reference).toBeTruthy();
+  expect(gallery[0].request.seed).not.toBe(gallery[1].request.seed);
 });

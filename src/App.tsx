@@ -1920,12 +1920,14 @@ export default function App() {
                       : undefined
                   }
                   insertion={insertion}
-                  regenerate={(prompt, source, engine) => {
+                  regenerate={(prompt, source, engine, correction) => {
                     if (chat.text.trim() || chat.file) {
                       chat.setError("Finish your draft first.");
                       return;
                     }
-                    chat.setText("Regenerate · " + prompt);
+                    chat.setText(
+                      (correction ? "Fix image · " : "Regenerate · ") + prompt,
+                    );
                     dispatch({
                       kind: "plan",
                       tasks: [
@@ -1934,17 +1936,30 @@ export default function App() {
                           prompt,
                           seconds: 1,
                           engine,
+                          ...(correction
+                            ? {
+                                edit: true,
+                                imageId: correction.id,
+                                correction: {
+                                  request: prompt,
+                                  note: correction.note,
+                                },
+                              }
+                            : {}),
                           ...(source
                             ? {
                                 ...editSettings(source, {}),
                                 retryPrompt:
-                                  !engine || source.description !== prompt
+                                  correction ||
+                                  !engine ||
+                                  source.description !== prompt
                                     ? undefined
                                     : {
                                         description: prompt,
                                         render: source.prompt,
                                       },
                                 seed:
+                                  !correction &&
                                   engine &&
                                   Number.isInteger(source.seed) &&
                                   source.seed >= 0 &&

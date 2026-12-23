@@ -7,7 +7,7 @@ import {
 import { atlasOptions } from "./atlas";
 import { afterBranch } from "./mapFixtures";
 import { creationSummary, requestedAsset, replacesSubject } from "./companion";
-import { editSettings, mediaSettings, type Catalogue } from "./mediaPlan";
+import { followupSettings, mediaSettings, type Catalogue } from "./mediaPlan";
 import { mapRequest, workspaceSearch, type ChatAction } from "./actions";
 import { editMap } from "./maps";
 import type { Message, Panel } from "../types/chat";
@@ -302,6 +302,16 @@ export function decide(
       atlasOptions(subject)
     )
       step.tool = "map";
+    // When the planner explicitly links a picture to another picture,
+    // pass its pixels to the renderer rather than just copying its caption.
+    if (
+      !attachedImage &&
+      step.tool === "image" &&
+      step.reference === "image" &&
+      !replacesSubject(subject)
+    ) {
+      step.tool = "editImage";
+    }
     if (step.tool === "map" || step.tool === "designMap") {
       if (!canDrawLayout(subject) || attachedImage) {
         if (requiresLayout(subject) || steps.some((s) => s.tool === "editMap"))
@@ -785,7 +795,11 @@ export function decide(
       ...(job.layerRole ? { soundLayer: job.layerRole } : {}),
       prompt,
       ...(sourceScene && ids.length <= 1
-        ? editSettings(sourceScene, settings)
+        ? followupSettings(
+            sourceScene,
+            settings,
+            jobs.length === 1 ? input : args,
+          )
         : settings),
       seconds:
         seconds ||
