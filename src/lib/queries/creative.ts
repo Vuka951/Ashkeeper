@@ -22,7 +22,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { reply } from "./desktop";
 import { renderImage } from "./useCanvas";
 import { needsAce, type ImageInventory } from "../utils/toolPreferences";
-import { type Catalogue, imageScene } from "../utils/mediaPlan";
+import {
+  type Catalogue,
+  imageScene,
+  followupSettings,
+} from "../utils/mediaPlan";
 import { renderTake, type RecordTake } from "./useStudio";
 import { type Task } from "../utils/plan";
 import {
@@ -329,11 +333,14 @@ export function stepContext(task: Task, prior: Output[]) {
     throw Error(
       "The referenced step is missing. Review this plan before continuing.",
     );
-  if (task.edit && !previous.images?.[0]?.png)
+  const usePixels =
+    task.edit && !task.imageId && !task.additionalImageIds?.length;
+  if (usePixels && !previous.images?.[0]?.png)
     throw Error("The earlier image is no longer available. Choose it in chat.");
   return {
     subject: subject.replace(/[<>\0]/g, "").slice(0, 480),
-    png: previous.images?.[0]?.png,
+    png: usePixels ? previous.images?.[0]?.png : undefined,
+    scene: usePixels ? previous.images?.[0]?.canvas?.scene : undefined,
   };
 }
 
@@ -361,7 +368,14 @@ export async function runTask(
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
   const linked = stepContext(t, prior);
-  if (linked && t.edit) reference = async () => linked.png;
+  if (linked?.png) {
+    reference = async () => linked.png;
+    if (linked.scene)
+      t = {
+        ...t,
+        ...followupSettings(linked.scene, { image: t.image }, prompt),
+      };
+  }
   const brief = prior
     .filter((r) => !r.media && !r.map && !r.projectId)
     .map((r) => r.content)

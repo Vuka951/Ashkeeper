@@ -1,5 +1,5 @@
 use crate::{
-    models::{inventory, Model},
+    models::{selected_model, Model},
     store::Store,
 };
 use serde::Deserialize;
@@ -13,6 +13,7 @@ use tokio::{
 };
 
 struct Server {
+    revision: Option<crate::models::Revision>,
     runtime: Runtime,
     vision: bool,
     child: Child,
@@ -201,7 +202,9 @@ async fn launch(
         .read_timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
-    for _ in 0..600 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
+    let mut delay = 25;
+    while tokio::time::Instant::now() < deadline {
         if child.try_wait().map_err(|e| e.to_string())?.is_some() {
             return Err("llama-server stopped during startup. Check your model, available memory and llama.cpp version.".into());
         }
@@ -214,6 +217,7 @@ async fn launch(
             .is_ok_and(|r| r.status().is_success())
         {
             return Ok(Server {
+                revision: model.revision,
                 runtime,
                 vision: projector.is_some(),
                 child,
@@ -223,7 +227,8 @@ async fn launch(
                 client,
             });
         }
-        sleep(Duration::from_millis(150)).await;
+        sleep(Duration::from_millis(delay)).await;
+        delay = (delay * 2).min(150);
     }
     Err("Model startup timed out. Try a smaller model.".into())
 }
@@ -232,6 +237,7 @@ pub(crate) struct Encoder(Server);
 impl Encoder {
     pub async fn load(path: PathBuf, pool: &str) -> Result<Self, String> {
         let model = Model {
+            revision: None,
             id: "library".into(),
             path,
             name: String::new(),
@@ -616,16 +622,13 @@ pub async fn reply(
         &engine.server
     };
     let mut guard = server.try_lock().map_err(|_| "Already replying.")?;
-    let model = inventory(&store)?
-        .into_iter()
-        .find(|m| m.id == request.model)
-        .ok_or("Select a model in the library.")?;
+    let model = selected_model(&store, &request.model)?.ok_or("Select a model in the library.")?;
     if during {
         let mut sys = sysinfo::System::new();
         sys.refresh_memory();
-        let warm = guard
-            .as_ref()
-            .is_some_and(|s| s.id == model.id && s.runtime == runtime);
+        let warm = guard.as_ref().is_some_and(|s| {
+            s.id == model.id && s.revision == model.revision && s.runtime == runtime
+        });
         if !request.images.is_empty()
             || !room_for_chat(
                 sys.total_memory(),
@@ -653,7 +656,7 @@ pub async fn reply(
         _=cancel.changed()=>{guard.take();Ok(None)}
         res=async {
             let restart=match guard.as_mut(){
-                Some(s)=>s.runtime!=runtime||s.id!=model.id||s.vision!=projector.is_some()||!matches!(s.child.try_wait(),Ok(None)),
+                Some(s)=>s.runtime!=runtime||s.id!=model.id||s.revision!=model.revision||s.vision!=projector.is_some()||!matches!(s.child.try_wait(),Ok(None)),
                 None=>true
             };
             if restart{
@@ -745,10 +748,7 @@ pub async fn example(
     image: Option<String>,
     question: &str,
 ) -> Result<String, String> {
-    let model = inventory(store)?
-        .into_iter()
-        .find(|m| m.id == id)
-        .ok_or("Check the installed model again.")?;
+    let model = selected_model(store, id)?.ok_or("Check the installed model again.")?;
     let projector = image
         .as_ref()
         .map(|_| crate::vision::projector(store, &model))
@@ -829,6 +829,7 @@ mod tests {
             .unwrap();
         let mut active = engine.server.try_lock().unwrap();
         *active = Some(Server {
+            revision: None,
             runtime: Runtime::default(),
             vision: false,
             child,
@@ -934,7 +935,7 @@ mod tests {
         let ocr = crate::vision::extract_text(img.clone()).await.unwrap();
         assert!(ocr.contains("KJ-70429"));
         for size in ["2B", "4B"] {
-            let model = inventory(&store)
+            let model = crate::models::inventory(&store)
                 .unwrap()
                 .into_iter()
                 .find(|m| m.name == format!("Qwen3.5-{size}-Q4_K_M"))
@@ -1006,6 +1007,7 @@ mod tests {
     async fn local_inference() {
         let path = PathBuf::from(std::env::var("ASHKEEPER_TEST_MODEL").unwrap());
         let model = Model {
+            revision: None,
             id: "test".into(),
             path,
             name: "test".into(),

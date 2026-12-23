@@ -290,7 +290,7 @@ Add a named map branch
 After making a connected cave, ask “Add a room called Moon Vault south of the second junction and put a chest in Moon Vault”. Open the map to inspect the connections. If there is no space or the room is ambiguous, give another direction or a more specific name.
 
 Save power by the fire
-Choose Appearance and shortcuts → Fireside power. Automatic rests the scene on battery. Saver keeps the campsite still and Full keeps animations available. Reduced motion always takes precedence. A model change releases the previous idle chat engine without interrupting an active reply.
+Choose Appearance and shortcuts → Fireside power. Automatic pauses motion on battery and after 45 seconds of inactivity. Typing or moving the pointer wakes the scene when plugged in. Saver keeps the campsite still and Full keeps animations available. Reduced motion always takes precedence. A model change releases the previous idle chat engine without interrupting an active reply.
 
 Read a long conversation
 Scroll up to read older messages. Long chats display part of the transcript at a time. Use Earlier messages or Latest to move through a long thread. Search in the Journal to jump to a match.
@@ -321,3 +321,15 @@ Ask “Generate a top-down map of a city” for an illustration. Ask “Make a p
 
 Find earlier results in chat
 Refer to “image 2” or describe a previous picture by its subject. Ask “Make music for that map” or “Make the illustrated map darker”. When there are several maps, specify which one. Choose Compare under a second picture to switch between Earlier, Current and Both.
+
+Fix a possible mismatch
+When a local image check flags a possible mismatch, choose Fix it to redraw once using that picture, its original description and a new seed. Ashkeeper asks the chat model for a correction. The original stays in chat. Select Compare to inspect both. A review can be wrong, so you decide when to retry.
+
+View artwork fullscreen
+Use the expand icon below a picture or map. Zoom with plus and minus, drag to move around, and press 0 to fit. Escape returns to chat. The Keeper also reads the Journal and presents finished work by the fire.
+
+Connected creations
+Ask “Draw a misty port and compose music for it”. The local planner can pass a scene from one step to the next. To use an older result, specify its number. Try “Score the first image”. In a guided plan, remove dependent steps before removing their source.
+
+Resume queued messages
+Return to the saved chat and choose Resume messages after relaunch. You have ten seconds to undo a canceled follow-up. In Automatic, eligible interrupted background work can retry once. Completed steps stay saved. Review edits, mixes and project changes yourself. In a temporary chat, Undo last turn and Redo last turn stay in memory until you leave.

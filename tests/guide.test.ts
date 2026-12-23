@@ -67,3 +67,12 @@ test("City help and cave help lead to different tools", () => {
     "Illustrated and playable maps",
   );
 });
+
+test.each([
+  ["How can I fix a possible mismatch?", "Fix a possible mismatch"],
+  ["Where can I view artwork fullscreen?", "View artwork fullscreen"],
+  ["How do I resume queued messages?", "Resume queued messages"],
+  ["How do connected creations work?", "Connected creations"],
+])("Fireside help finds %s", (q, name) => {
+  expect(guideMatches(q)[0]?.name).toBe(name);
+});

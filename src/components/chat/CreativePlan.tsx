@@ -22,7 +22,7 @@ import {
   write,
   type Output,
 } from "../../lib/queries/creative";
-import type { Task } from "../../lib/utils/plan";
+import { type Task, insertBrief, removeStep } from "../../lib/utils/plan";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { Square } from "lucide-react";
 import Sheet, { InlineSheet } from "../shared/Sheet";
@@ -454,7 +454,7 @@ export default function CreativePlan({
                     expert: "Dungeon Master",
                     seconds: 1,
                   },
-                  ...list.map((t) => ({
+                  ...insertBrief(list).map((t) => ({
                     ...t,
                     expert:
                       (
@@ -688,7 +688,13 @@ export default function CreativePlan({
             {list.length > 1 && (
               <button
                 className={BUTTON}
-                onClick={() => set(list.filter((_, j) => i !== j))}
+                disabled={list.some((t) => t.fromStep === i)}
+                title={
+                  list.some((t) => t.fromStep === i)
+                    ? "Remove the steps that use this result first"
+                    : undefined
+                }
+                onClick={() => set(removeStep(list, i))}
               >
                 Remove step
               </button>

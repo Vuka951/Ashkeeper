@@ -31,7 +31,7 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
     }
     if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(1)", [])? == 0 {
         // Refresh only an untouched bundled guide. Preserve replacements and deletions.
-        if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(10600)", [])? == 1 {
+        if tx.execute("INSERT OR IGNORE INTO starter_data VALUES(11000)", [])? == 1 {
             use rusqlite::OptionalExtension;
             use sha2::{Digest, Sha256};
             let guide:Option<i64>=tx.query_row("SELECT id FROM books WHERE name='Ashkeeper guide' AND shelf='Getting started' AND id NOT IN(SELECT book FROM fingerprints)",[],|r|r.get(0)).optional()?;
@@ -39,6 +39,7 @@ pub fn install(store: &Store) -> rusqlite::Result<()> {
                 let text:String=tx.query_row("SELECT coalesce(group_concat(content,char(10)||char(10)),'') FROM (SELECT content FROM passages WHERE book=?1 ORDER BY part)",[book],|r|r.get(0))?;
                 // Each digest represents an unmodified guide bundled in a previous release.
                 const PRIOR_GUIDES: &[&str] = &[
+                    "3bd8c638a5ea63e16fc4e99123f27fd076edbbf6133bdc72eec4e8c27f950447",
                     "c829fcc9bc332250f9d114d80aee7375cedf3e6a85f8e39980b7eb1a55c7b3ff",
                     "da04eceefd862ae870a2a1d69171cc510cfde6fe7ebe60c5942e2a3e1c3556d3",
                     "e5018e75e9163aae6538625656cebb9ee2613e4f7311fd76915fc5f3214d19d6",
@@ -138,7 +139,7 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        db.execute_batch("DELETE FROM passages; INSERT OR IGNORE INTO starter_data VALUES(9000); DELETE FROM starter_data WHERE version=10600;").unwrap();
+        db.execute_batch("DELETE FROM passages; INSERT OR IGNORE INTO starter_data VALUES(9000); DELETE FROM starter_data WHERE version=11000;").unwrap();
         for (i, s) in include_str!("../examples/guide-030.txt")
             .replace("\r\n", "\n")
             .trim()
@@ -162,11 +163,11 @@ mod tests {
             .unwrap();
         install(&store).unwrap();
         assert_eq!(count(), 14);
-        db.execute_batch("DELETE FROM fingerprints; DELETE FROM starter_data WHERE version=10600;")
+        db.execute_batch("DELETE FROM fingerprints; DELETE FROM starter_data WHERE version=11000;")
             .unwrap();
         install(&store).unwrap();
         assert_eq!(count(), VECTORS.len() / DIM);
-        db.execute_batch("DELETE FROM starter_data WHERE version=10600; UPDATE passages SET content='edited' WHERE part=1;").unwrap();
+        db.execute_batch("DELETE FROM starter_data WHERE version=11000; UPDATE passages SET content='edited' WHERE part=1;").unwrap();
         install(&store).unwrap();
         assert_eq!(
             db.query_row(
@@ -178,7 +179,7 @@ mod tests {
             "edited"
         );
         db.execute_batch(
-            "DELETE FROM starter_data WHERE version=10600; DELETE FROM books;DELETE FROM passages;",
+            "DELETE FROM starter_data WHERE version=11000; DELETE FROM books;DELETE FROM passages;",
         )
         .unwrap();
         install(&store).unwrap();

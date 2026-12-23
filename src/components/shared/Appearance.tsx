@@ -77,7 +77,7 @@ export default function Appearance({ close }: { close: () => void }) {
                 <select
                   title={
                     k === "energy"
-                      ? "Automatic pauses decorative motion on battery. Saver always pauses it. Full respects your motion settings."
+                      ? "Automatic pauses decorative motion on battery or after 45 seconds of inactivity. Saver always pauses it. Full respects your motion settings."
                       : choices[k][0] + " · " + preference(k)
                   }
                   value={preference(k)}

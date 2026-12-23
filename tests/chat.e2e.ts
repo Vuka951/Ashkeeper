@@ -70,6 +70,10 @@ test.beforeEach(async ({ page }) => {
             }
             const canned: Record<string, string[][]> = {
               "what tools do you have access to": [["help", "overview"]],
+              "Draw a misty port and score it": [
+                ["image", "misty port"],
+                ["music", "soft instrumental", "image"],
+              ],
               "Make something": [["clarify", "Which medium?"]],
               "Make something\nWhich medium?\nUse your best judgment": [
                 ["map", "A cave"],
@@ -131,11 +135,14 @@ test.beforeEach(async ({ page }) => {
             };
             args.tokens.onmessage(
               JSON.stringify({
-                steps: (canned[q] ?? [["chat"]]).map(([tool, args = ""]) => ({
-                  tool,
-                  args,
-                  seconds: 0,
-                })),
+                steps: (canned[q] ?? [["chat"]]).map(
+                  ([tool, args = "", reference]) => ({
+                    tool,
+                    args,
+                    reference,
+                    seconds: 0,
+                  }),
+                ),
               }),
             );
             return { truncated: false };
@@ -6917,6 +6924,26 @@ test("Fireside automatically rests on battery and respects overrides", async ({
     )
     .toBeGreaterThan(0);
 });
+test("Fireside rests after inactivity and wakes on input", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("testBattery", "no");
+    localStorage.removeItem("chat.view");
+    localStorage.setItem("appearance.energy", "Automatic");
+  });
+  await page.clock.install();
+  await page.reload();
+  const main = page.getByRole("main");
+  await expect(page.locator(".camp-keeper")).toBeVisible();
+  await page.clock.fastForward(30000);
+  await page.mouse.move(350, 150);
+  await page.clock.fastForward(20000);
+  await expect(main).toHaveAttribute("data-economy", "false");
+  await page.clock.fastForward(30000);
+  await expect(main).toHaveAttribute("data-economy", "true");
+  await page.keyboard.press("Tab");
+  await expect(main).toHaveAttribute("data-economy", "false");
+});
 test("Fireside performance sample", async ({ page, browserName }) => {
   test.skip(
     !process.env.ASHKEEPER_BENCH || browserName !== "chromium",
@@ -6982,6 +7009,13 @@ test("Fireside performance sample", async ({ page, browserName }) => {
         m.value,
       ]),
     );
+  if (process.env.ASHKEEPER_REST === "yes") {
+    await expect(page.getByRole("main")).toHaveAttribute(
+      "data-economy",
+      "true",
+      { timeout: 49000 },
+    );
+  }
   const start = await metrics();
   const sample = await page.evaluate(async () => {
     const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
@@ -7296,7 +7330,8 @@ test("Streaming cost sample", async ({ page, browserName }) => {
     "Run with the production benchmark",
   );
   await page.setViewportSize({ width: 1440, height: 860 });
-  await page.evaluate(() => {
+  const length = process.env.ASHKEEPER_LONG === "yes" ? 2400 : 240;
+  await page.evaluate((length) => {
     sessionStorage.setItem("measure-stream", "1");
     sessionStorage.setItem("test-fireside", "1");
     sessionStorage.setItem("useDefaults", "yes");
@@ -7308,7 +7343,7 @@ test("Streaming cost sample", async ({ page, browserName }) => {
         {
           id: "long",
           title: "Long chat",
-          messages: Array.from({ length: 240 }, (_, i) => ({
+          messages: Array.from({ length }, (_, i) => ({
             role: i % 2 ? "assistant" : "user",
             content: "Entry " + i,
             timestamp: 1700000000000 + i,
@@ -7316,11 +7351,13 @@ test("Streaming cost sample", async ({ page, browserName }) => {
         },
       ]),
     );
-  });
+  }, length);
   await page.reload();
   await page.getByLabel("Journal", { exact: true }).click();
   await page.getByText("Long chat", { exact: true }).click();
-  await expect(page.locator('[data-message="239"]')).toBeVisible();
+  await expect(
+    page.locator('[data-message="' + (length - 1) + '"]'),
+  ).toBeVisible();
   const field = page.getByLabel("Message Ashkeeper");
   await field.fill("Explain the lighthouse");
   const cdp = await page.context().newCDPSession(page);
@@ -7334,13 +7371,15 @@ test("Streaming cost sample", async ({ page, browserName }) => {
     );
   const start = await stats();
   await field.press("Enter");
-  await expect(page.locator('[data-message="241"]')).toContainText(
-    "Firelight 99",
-  );
+  await expect(
+    page.locator('[data-message="' + (length + 1) + '"]'),
+  ).toContainText("Firelight 99");
   const end = await stats();
+  expect(await page.locator("[data-message]").count()).toBeLessThanOrEqual(60);
   console.log(
     "StreamSample",
     JSON.stringify({
+      length,
       mainMs: Math.round((end.TaskDuration - start.TaskDuration) * 1000),
       scriptMs: Math.round((end.ScriptDuration - start.ScriptDuration) * 1000),
       layoutMs: Math.round((end.LayoutDuration - start.LayoutDuration) * 1000),
@@ -7525,4 +7564,27 @@ test("Fireside recovery skips completed images in a multi-step plan", async ({
   );
   expect(gallery).toHaveLength(1);
   expect(gallery[0].request.prompt).toContain("Red door");
+});
+
+test("Fireside composes for the image made during the same request", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("chat.view");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper"]');
+  });
+  await page.reload();
+  const field = page.getByLabel("Message Ashkeeper");
+  await field.fill("Draw a misty port and score it");
+  await field.press("Enter");
+  await expect(page.getByLabel("Generated audio")).toBeVisible();
+  await expect(page.getByRole("img", { name: /misty port/i })).toBeVisible();
+  const take = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("take") ?? "null"),
+  );
+  expect(take.prompt).toContain("misty port");
+  expect(take.prompt).toContain("soft instrumental");
 });

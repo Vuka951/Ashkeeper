@@ -44,6 +44,22 @@ export type Task = {
   lyrics?: string;
   language?: string;
 };
+// Preserve references when the guided plan editor changes step positions.
+export function insertBrief(tasks: Task[]) {
+  return tasks.map((t) =>
+    t.fromStep === undefined ? t : { ...t, fromStep: t.fromStep + 1 },
+  );
+}
+export function removeStep(tasks: Task[], index: number) {
+  if (tasks.some((t) => t.fromStep === index)) return tasks;
+  return tasks
+    .filter((_, i) => i !== index)
+    .map((t) =>
+      t.fromStep !== undefined && t.fromStep > index
+        ? { ...t, fromStep: t.fromStep - 1 }
+        : t,
+    );
+}
 export function steps(text: string): Task[] | undefined {
   const input = text
     .trim()

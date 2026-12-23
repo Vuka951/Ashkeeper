@@ -723,7 +723,7 @@ export function decide(
     // Resolve links after expanding a soundscape so checkpoint indices stay
     // stable. Explicit chat numbers always take precedence over a new output.
     const refKind =
-      job.reference ?? (tool === "editImage" ? "image" : undefined);
+      job.reference || (tool === "editImage" ? "image" : undefined);
     const from =
       !index &&
       !sources?.length &&
@@ -738,9 +738,7 @@ export function decide(
             return (
               prior.tool === "map" ||
               prior.tool === "designMap" ||
-              (prior.tool === "image" &&
-                prior.image?.style === "overhead" &&
-                /\bmaps?\b/i.test(prior.args))
+              (prior.tool === "image" && prior.image?.style === "overhead")
             );
           })
         : -1;
@@ -764,7 +762,7 @@ export function decide(
           })
         : [];
     const imageId =
-      attachedImage || from >= 0
+      attachedImage || (from >= 0 && refKind === "image")
         ? undefined
         : (ids[0] ?? pictures.at(-1)?.images?.[0]?.id);
     const type =

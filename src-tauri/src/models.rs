@@ -12,6 +12,28 @@ const SHA: &str = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699
 const URL: &str =
     "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf";
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Revision {
+    size: u64,
+    modified: std::time::SystemTime,
+    created: Option<std::time::SystemTime>,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+impl Revision {
+    fn of(meta: &std::fs::Metadata) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Some(Self {
+            size: meta.len(),
+            modified: meta.modified().ok()?,
+            created: meta.created().ok(),
+            #[cfg(unix)]
+            identity: (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+}
+
 #[derive(Serialize)]
 pub struct Model {
     pub id: String,
@@ -20,9 +42,45 @@ pub struct Model {
     pub thinking: bool,
     #[serde(skip)]
     pub path: PathBuf,
+    #[serde(skip)]
+    pub(crate) revision: Option<Revision>,
+}
+fn model_id(path: &Path) -> Option<String> {
+    Some(format!("{:x}", Sha256::digest(path.to_str()?.as_bytes())))
+}
+
+// GGUF metadata can span tens of MB. Only cache the template capability,
+// never weights, permissions, model availability or the list of paths.
+fn thinking_capability(id: &str, file: &mut std::fs::File, rev: Option<Revision>) -> bool {
+    use std::{collections::VecDeque, sync::Mutex};
+    struct Entry {
+        id: String,
+        revision: Revision,
+        thinking: bool,
+    }
+    static RECENT: Mutex<VecDeque<Entry>> = Mutex::new(VecDeque::new());
+    let Some(revision) = rev else {
+        return crate::template::switchable(file);
+    };
+    if let Ok(cache) = RECENT.lock() {
+        if let Some(hit) = cache.iter().find(|e| e.id == id && e.revision == revision) {
+            return hit.thinking;
+        }
+    }
+    let thinking = crate::template::switchable(file);
+    if let Ok(mut cache) = RECENT.lock() {
+        cache.retain(|e| e.id != id);
+        cache.truncate(127);
+        cache.push_front(Entry {
+            id: id.to_owned(),
+            revision,
+            thinking,
+        });
+    }
+    thinking
 }
 fn inspect(path: &Path) -> Option<Model> {
-    if !path.is_file() || !path.extension()?.eq_ignore_ascii_case("gguf") {
+    if !path.extension()?.eq_ignore_ascii_case("gguf") || !path.is_file() {
         return None;
     }
     let mut file = std::fs::File::open(path).ok()?;
@@ -32,12 +90,15 @@ fn inspect(path: &Path) -> Option<Model> {
         return None;
     }
     let name = path.file_stem()?.to_str()?.to_owned();
-    let thinking = crate::template::switchable(&mut file);
-    let id = format!("{:x}", Sha256::digest(path.to_str()?.as_bytes()));
+    let id = model_id(path)?;
+    let meta = file.metadata().ok()?;
+    let revision = Revision::of(&meta);
+    let thinking = thinking_capability(&id, &mut file, revision);
     Some(Model {
         id,
+        revision,
         name,
-        size: file.metadata().ok()?.len(),
+        size: meta.len(),
         thinking,
         path: path.into(),
     })
@@ -77,7 +138,7 @@ pub fn download_folder(store: &Store) -> Result<PathBuf, String> {
     }
     Ok(p)
 }
-pub fn inventory(store: &Store) -> Result<Vec<Model>, String> {
+fn registered_paths(store: &Store) -> Result<Vec<PathBuf>, String> {
     let db = store.open()?;
     let mut query = db
         .prepare("SELECT path FROM models")
@@ -101,6 +162,18 @@ pub fn inventory(store: &Store) -> Result<Vec<Model>, String> {
             paths.extend(files.flatten().map(|f| f.path()))
         }
     }
+    Ok(paths)
+}
+
+pub fn selected_model(store: &Store, id: &str) -> Result<Option<Model>, String> {
+    Ok(registered_paths(store)?
+        .into_iter()
+        .find(|p| model_id(p).as_deref() == Some(id))
+        .and_then(|path| inspect(&path)))
+}
+
+pub fn inventory(store: &Store) -> Result<Vec<Model>, String> {
+    let paths = registered_paths(store)?;
     let mut models: Vec<_> = paths.iter().filter_map(|path| inspect(path)).collect();
     models.sort_by_key(|m| (m.size, m.id.clone()));
     models.dedup_by(|a, b| a.id == b.id);
@@ -160,10 +233,7 @@ pub async fn download_file(
 }
 
 fn forget(store: &Store, id: &str) -> Result<(), String> {
-    let model = inventory(store)?
-        .into_iter()
-        .find(|m| m.id == id)
-        .ok_or("Model no longer available.")?;
+    let model = selected_model(store, id)?.ok_or("Model no longer available.")?;
     if (model.path.parent() == Some(store.0.join("models").as_path())
         || model.path.parent() == Some(folder(store).as_path()))
         && model.path.parent().is_some_and(|p| !p.is_symlink())
@@ -199,6 +269,51 @@ pub async fn remove_model(
         .await?
         .ok_or("Removal cancelled.".into())
 }
+#[test]
+fn selected_model_rechecks_header_and_template_after_replacement() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store(root.path().to_owned());
+    store.init().unwrap();
+    let path = root.path().join("models/one.gguf");
+    let id = model_id(&path).unwrap();
+    let get = || selected_model(&store, &id).unwrap();
+    assert!(get().is_none());
+    std::fs::write(&path, b"GGUF").unwrap();
+    assert!(!get().unwrap().thinking);
+    let key = b"tokenizer.chat_template";
+    let template = b"enable_thinking";
+    let data = [
+        &b"GGUF"[..],
+        &(key.len() as u64).to_le_bytes(),
+        key,
+        &8u32.to_le_bytes(),
+        &(template.len() as u64).to_le_bytes(),
+        template,
+    ]
+    .concat();
+    std::fs::write(&path, &data).unwrap();
+    assert!(get().unwrap().thinking);
+    assert!(get().unwrap().thinking);
+    let first = get().unwrap().revision;
+    let mut different = data.clone();
+    *different.last_mut().unwrap() = b'x';
+    std::fs::write(&path, &different).unwrap();
+    // Model IDs intentionally remain stable when updating a file in place.
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+        .unwrap();
+    let updated = get().unwrap();
+    assert_ne!(first, updated.revision);
+    assert!(!updated.thinking);
+    std::fs::write(&path, vec![0; data.len()]).unwrap();
+    assert!(get().is_none());
+    std::fs::remove_file(&path).unwrap();
+    assert!(get().is_none());
+}
+
 #[test]
 fn remove_managed_only() {
     let root = tempfile::tempdir().unwrap();

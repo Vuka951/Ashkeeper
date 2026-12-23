@@ -1,4 +1,5 @@
 import { ContextEstimate } from "./components/chat/ContextEstimate";
+import { useCampRest } from "./lib/queries/useCampRest";
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
 import { useCampWeather } from "./components/shared/CampWeather";
 import { Journal } from "./components/shared/Journal";
@@ -347,8 +348,18 @@ export default function App() {
     refetchInterval: 60000,
     retry: false,
   });
+  const resting = useCampRest(
+    camp &&
+      !home &&
+      !weather.hidden &&
+      activity === "rest" &&
+      !conversationActivity &&
+      energy === "Automatic" &&
+      battery.data !== true,
+  );
   const savingPower =
-    energy === "Saver" || (energy === "Automatic" && battery.data === true);
+    energy === "Saver" ||
+    (energy === "Automatic" && (battery.data === true || resting));
   const lastReply = chat.active?.messages.at(-1);
   const [sideBusy, setSideBusy] = useState(false);
   const [insertion, setInsertion] = useState<number>();

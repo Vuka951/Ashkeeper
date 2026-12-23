@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { insertBrief, removeStep, type Task } from "../src/lib/utils/plan";
 import { decide } from "../src/lib/utils/router";
 import { stepContext } from "../src/lib/queries/creative";
 import { mapRequest } from "../src/lib/utils/actions";
@@ -70,7 +71,7 @@ test("Music follows an illustrated map within a plan and omits hidden details on
   const response = decide(
     JSON.stringify({
       steps: [
-        { tool: "map", args: "map of a city", seconds: 0 },
+        { tool: "map", args: "city", seconds: 0 },
         { ...steps[1], reference: "map" },
       ],
     }),
@@ -85,4 +86,22 @@ test("Music follows an illustrated map within a plan and omits hidden details on
   expect(
     stepContext(response.tasks[1], [{ map, content: "" }])?.subject,
   ).not.toContain("Never reveal");
+});
+
+test("Plan edits keep referenced outputs stable", () => {
+  const base: Task = { type: "image", prompt: "fog", seconds: 1 };
+  const source = [base, { ...base, type: "music" as const, fromStep: 0 }];
+  expect(removeStep(source, 0)).toBe(source);
+  const expanded = [{ ...base, type: "text" as const }, ...insertBrief(source)];
+  expect(expanded[2].fromStep).toBe(1);
+  expect(removeStep(expanded, 0)).toEqual(source);
+  const attached = { ...base, edit: true, imageId: "attached", fromStep: 0 };
+  expect(
+    stepContext(attached, [
+      {
+        content: "",
+        media: { id: 5, prompt: "harp", kind: "audio", seed: 15 },
+      },
+    ]),
+  ).toMatchObject({ subject: "harp", png: undefined });
 });

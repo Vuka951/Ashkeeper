@@ -165,3 +165,35 @@ test("Temporary follow-ups never read, migrate or write private drafts", () => {
   temp.persist([{ key: "a", text: "Private" }], key);
   temp.persist([{ key: "a", text: "Private" }], queueKey("next"));
 });
+
+test("A full background queue only resumes unfinished work in order", () => {
+  const jobs = Array.from({ length: 16 }, (_, i) => ({
+    jobId: "job" + i,
+    request: "Scene " + i,
+    tasks: Array.from({ length: 12 }, (_, step) => ({
+      type: step % 3 === 0 ? ("image" as const) : ("music" as const),
+      prompt: i + ":" + step,
+      seconds: 10,
+    })),
+    done: Array.from({ length: i < 8 ? 12 : i - 8 }, () => ({
+      content: "finished",
+    })),
+  }));
+  const record = {
+    ...jobs[0],
+    resumeQueue: true,
+    interrupted: true,
+    waiting: jobs.slice(1),
+  };
+  const restored = JSON.parse(JSON.stringify(record));
+  expect(canRecover(restored)).toBe(true);
+  const pending = queueJobs(restored).flatMap((job) =>
+    job.tasks.slice(job.done.length).map((t) => t.prompt),
+  );
+  expect(pending).toHaveLength(68);
+  expect(pending[0]).toBe("8:0");
+  expect(pending.at(-1)).toBe("15:11");
+  expect(canRecover({ ...record, waiting: [...record.waiting, first] })).toBe(
+    false,
+  );
+});

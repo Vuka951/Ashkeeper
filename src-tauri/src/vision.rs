@@ -1,5 +1,5 @@
 use crate::{
-    models::{download_file, inventory, Model},
+    models::{download_file, selected_model, Model},
     store::Store,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -58,7 +58,7 @@ pub fn projector(store: &Store, m: &Model) -> Result<PathBuf, String> {
 }
 #[tauri::command]
 pub fn vision_status(store: State<Store>, id: String) -> Result<Option<serde_json::Value>, String> {
-    let m = inventory(&store)?.into_iter().find(|m| m.id == id);
+    let m = selected_model(&store, &id)?;
     Ok(m.as_ref()
         .and_then(adapter)
         .map(|a| serde_json::json!({"bytes":a.bytes,"installed":installed(&store,&a).is_some()})))
@@ -69,7 +69,7 @@ pub async fn install_vision(
     id: String,
     progress: Channel<u64>,
 ) -> Result<(), String> {
-    let m = inventory(&store)?.into_iter().find(|m| m.id == id);
+    let m = selected_model(&store, &id)?;
     let a = m
         .as_ref()
         .and_then(adapter)
