@@ -23,7 +23,7 @@ export default memo(function Keeper({
   reply,
   visitor,
 }: {
-  activity: Activity;
+  activity: Activity | "read";
   pleased: boolean;
   reply?: Message;
   visitor?: "fox" | "owl";
@@ -32,8 +32,12 @@ export default memo(function Keeper({
   const fill = (
     k: keyof typeof gradients | "shadow" | "cheek" | "light" | "eye" | "face",
   ) => "url(#" + base + k + ")";
+  const reading = activity === "read";
   const writing =
-    activity === "draw" || activity === "write" || activity === "map";
+    reading ||
+    activity === "draw" ||
+    activity === "write" ||
+    activity === "map";
   const think = activity === "think",
     listen = activity === "listen";
   const music = activity === "music";
@@ -64,6 +68,7 @@ export default memo(function Keeper({
           : "0 0";
   const gesture = listen || activity === "speak";
   const presenting = !!reply && pleased;
+  const reviewing = presenting && reply?.media?.check?.match === false;
   const humming = music && !pleased;
   return (
     <svg
@@ -291,12 +296,12 @@ export default memo(function Keeper({
             d="M92 179Q179 252 269 179Q243 222 180 222Q111 219 92 179Z"
           />
           <g transform={"translate(" + gaze + ")"}>
-            {(think || listen || writing) && (
+            {(think || listen || writing || reviewing) && (
               <path
                 d={
                   think
                     ? "M128 128q8 2 17 -2M204 124q9 -5 19 1"
-                    : listen
+                    : listen || reviewing
                       ? "M130 125Q140 117 150 122M207 121Q219 117 227 126"
                       : "M129 128l17 4M212 132l15 -4"
                 }
@@ -329,7 +334,7 @@ export default memo(function Keeper({
                   stroke="#ffaf84"
                   strokeWidth="1.8"
                 />
-                {presenting ? (
+                {presenting && !reviewing ? (
                   <g
                     className="ck-delight"
                     transform={"translate(" + x + " 154)"}
@@ -350,7 +355,7 @@ export default memo(function Keeper({
                     stroke="#ffe699"
                     strokeWidth="6"
                   />
-                ) : pleased ? (
+                ) : pleased && !reviewing ? (
                   <path
                     d={"M" + (x - 12) + " 157 q12 -23 24 0"}
                     stroke="#ffedaa"
@@ -359,7 +364,11 @@ export default memo(function Keeper({
                     fill="none"
                   />
                 ) : (
-                  <g className="ck-blink">
+                  <g
+                    className={
+                      reading ? "ck-scan" : think ? "ck-glance" : "ck-blink"
+                    }
+                  >
                     <ellipse
                       cx={x}
                       cy="153"
@@ -372,7 +381,7 @@ export default memo(function Keeper({
                 )}
               </g>
             ))}
-            {presenting ? (
+            {presenting && !reviewing ? (
               <g className="ck-smile">
                 <path
                   d="M166 176Q179 182 194 176Q181 205 166 176Z"
@@ -385,6 +394,17 @@ export default memo(function Keeper({
                   fill="#ff9572"
                 />
               </g>
+            ) : humming ? (
+              <ellipse
+                className="ck-mouth"
+                cx="180"
+                cy="177"
+                rx="6"
+                ry="7"
+                stroke="#ffe4a3"
+                strokeWidth="3"
+                fill="#822b42"
+              />
             ) : activity === "speak" ? (
               <g className="ck-mouth">
                 <ellipse
@@ -404,8 +424,8 @@ export default memo(function Keeper({
             ) : (
               <path
                 d={
-                  think
-                    ? "M174 180Q178 176 186 177"
+                  think || reviewing
+                    ? "M173 179Q178 174 186 177"
                     : pleased
                       ? "M165 175Q179 197 195 175"
                       : "M169 176Q179 190 191 176"
@@ -416,6 +436,32 @@ export default memo(function Keeper({
               />
             )}
           </g>
+          {reading && (
+            <g
+              className="ck-reader"
+              fill="none"
+              stroke="#ffc177"
+              strokeWidth="4"
+            >
+              <path d="M96 148l19 11m48 0q16-10 30 0m47 0 20-10" />
+              {[141, 217].map((x) => (
+                <g key={x}>
+                  <circle
+                    cx={x}
+                    cy="163"
+                    r="24"
+                    fill="#8876e5"
+                    fillOpacity=".15"
+                  />
+                  <path
+                    d={"M" + (x - 17) + " 160q2-9 12-13"}
+                    stroke="#fff4cc"
+                    strokeWidth="3"
+                  />
+                </g>
+              ))}
+            </g>
+          )}
           <path
             d="M187 26q34 -1 56 13M223 37l4 -8m4 10 5 -7"
             fill="none"
@@ -458,11 +504,13 @@ export default memo(function Keeper({
         >
           <g
             transform={
-              right && gesture
-                ? listen
-                  ? "rotate(-124 97 227)"
-                  : "rotate(-149 97 227)"
-                : undefined
+              right && think
+                ? "rotate(-47 97 227)"
+                : right && gesture
+                  ? listen
+                    ? "rotate(-124 97 227)"
+                    : "rotate(-149 97 227)"
+                  : undefined
             }
           >
             <path
@@ -488,6 +536,11 @@ export default memo(function Keeper({
               strokeWidth="2"
             />
             <circle cx="127" cy="257" r="4" fill={fill("gold")} />
+            {right && think && (
+              <g className="ck-chin">
+                <Glove x={149} y={260} />
+              </g>
+            )}
             {right && gesture && (
               <g className={listen ? "ck-cup-ear" : "ck-gesture"}>
                 <Glove x={149} y={260} />
@@ -499,11 +552,13 @@ export default memo(function Keeper({
       {reply ? (
         <>
           <Offering reply={reply} />
-          <g className="ck-tada" fill="#ffe89b">
-            <path d={glint} transform="translate(97 210) scale(1.2)" />
-            <path d={glint} transform="translate(82 224) scale(.63)" />
-            <path d={glint} transform="translate(263 220) scale(.95)" />
-          </g>
+          {!reviewing && (
+            <g className="ck-tada" fill="#ffe89b">
+              <path d={glint} transform="translate(97 210) scale(1.2)" />
+              <path d={glint} transform="translate(82 224) scale(.63)" />
+              <path d={glint} transform="translate(263 220) scale(.95)" />
+            </g>
+          )}
         </>
       ) : writing ? (
         <Sketch activity={activity} />
@@ -540,7 +595,7 @@ export default memo(function Keeper({
           />
           <path d={glint} transform="translate(180 268)" fill="#ffda91" />
           <Glove x={141} y={263} />
-          {!gesture && <Glove x={219} y={263} mirrored />}
+          {!gesture && !think && <Glove x={219} y={263} mirrored />}
           {[0, 1].map((i) => (
             <path
               key={i}
@@ -565,14 +620,37 @@ export default memo(function Keeper({
           />
         </g>
       )}
+      {think && (
+        <g className="ck-idea">
+          <circle
+            cx="319"
+            cy="64"
+            r="29"
+            fill="#261b39"
+            stroke="#fdd892"
+            strokeWidth="2"
+          />
+          <circle cx="319" cy="64" r="24" fill={fill("light")} opacity=".5" />
+          <path
+            d={glint}
+            transform="translate(317 65) scale(1.7)"
+            fill={fill("gold")}
+          />
+          <path
+            d={glint}
+            transform="translate(331 55) scale(.6)"
+            fill="#fff6c1"
+          />
+        </g>
+      )}
       {think &&
-        [0, 1, 2].map((n) => (
+        [0, 1].map((n) => (
           <circle
             key={n}
             className="ck-thought"
             style={{ animationDelay: n * 0.18 + "s" }}
-            cx={309 + n * 17}
-            cy={97 - n * 8}
+            cx={294 + n * 13}
+            cy={113 - n * 10}
             r={4 + n}
             fill="#ffe4ac"
           />
@@ -618,7 +696,7 @@ function Glove({
     </g>
   );
 }
-function Sketch({ activity }: { activity: Activity }) {
+function Sketch({ activity }: { activity: Activity | "read" }) {
   return (
     <g className={activity === "map" ? "ck-fold" : "ck-sketchbook"}>
       {activity === "map" ? (
@@ -700,7 +778,7 @@ function Sketch({ activity }: { activity: Activity }) {
           d={
             activity === "map"
               ? "M151 285l-4-29 63-8 3 21 17-2M168 253l3 23 25-2m-5-23 1 11"
-              : activity === "write"
+              : activity === "write" || activity === "read"
                 ? "M152 250l54-6m-50 17 64-7m-62 18 42-5m-38 15 58-6"
                 : "M151 275l21-24 23 18 14-16 17 14M160 285l23-4m21-2 17-2"
           }
@@ -712,21 +790,39 @@ function Sketch({ activity }: { activity: Activity }) {
         />
       </g>
       <Glove x={243} y={265} mirrored />
-      <g className="ck-brush">
-        <path d="M102 201L163 274" stroke="#461a33" strokeWidth="7" />
-        <path d="M102 201L163 274" stroke="#ffce72" strokeWidth="2" />
-        <path d="M159 262L171 279L161 275L155 269Z" fill="#603b32" />
-        <path d="M152 260L169 278L159 257Z" fill="#d36a35" />
-        <path
-          d="M126 232Q108 238 95 226L106 225L91 223Q79 214 81 188Q114 195 121 213L119 221L123 217Z"
-          fill="#bc93e6"
-          stroke="#562960"
-          strokeWidth="2"
-        />
-        <path d="M84 195Q99 215 123 228Q105 214 95 212" fill="#8762c5" />
-        <path d="M90 199L139 247" stroke="#fdd899" strokeWidth="2.5" />
-        <Glove x={139} y={254} />
-      </g>
+      {activity === "read" ? (
+        <Glove x={132} y={268} />
+      ) : (
+        <g className="ck-brush">
+          <path d="M102 201L163 274" stroke="#461a33" strokeWidth="7" />
+          <path d="M102 201L163 274" stroke="#ffce72" strokeWidth="2" />
+          <path d="M159 262L171 279L161 275L155 269Z" fill="#603b32" />
+          <path d="M152 260L169 278L159 257Z" fill="#d36a35" />
+          <path
+            d="M126 232Q108 238 95 226L106 225L91 223Q79 214 81 188Q114 195 121 213L119 221L123 217Z"
+            fill="#bc93e6"
+            stroke="#562960"
+            strokeWidth="2"
+          />
+          <path d="M84 195Q99 215 123 228Q105 214 95 212" fill="#8762c5" />
+          <path d="M90 199L139 247" stroke="#fdd899" strokeWidth="2.5" />
+          <Glove x={139} y={254} />
+          {activity === "draw" && (
+            <g className="ck-brushlight">
+              <path
+                d={glint}
+                transform="translate(174 278) scale(.9)"
+                fill="#f58946"
+              />
+              <path
+                d={glint}
+                transform="translate(174 278) scale(.5)"
+                fill="#fff3c3"
+              />
+            </g>
+          )}
+        </g>
+      )}
     </g>
   );
 }
@@ -787,6 +883,9 @@ function Lute() {
         />
       ))}
       <Glove x={243} y={224} mirrored />
+      <g className="ck-chord" stroke="#ffedac" strokeWidth="3" fill="none">
+        <path d="M208 267q-4 11-17 15M215 271q-7 14-21 17" />
+      </g>
       <g className="ck-strum">
         <Glove x={148} y={271} />
       </g>

@@ -1,3 +1,4 @@
+import ArtView from "./ArtView";
 import { lazy, Suspense } from "react";
 const ImageEditor = lazy(() => import("./ImageEditor"));
 import PairView from "./PairView";
@@ -291,6 +292,11 @@ export default function MediaCard({
       )}
       {!audio && !editing && (
         <div className="flex flex-wrap items-center gap-x-4 text-ember">
+          {src && !comparing && (
+            <ArtView kind="image">
+              <img src={src} alt={m.prompt} draggable={false} />
+            </ArtView>
+          )}
           {typeof data.data === "string" && (
             <button
               className={BUTTON + " min-h-control text-ember"}

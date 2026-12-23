@@ -7246,6 +7246,17 @@ for (const width of [580, 1440])
     await compare.getByRole("button", { name: "Current" }).click();
     await expect(compare.getByAltText("Cottage 2")).toBeVisible();
     await last.getByRole("button", { name: "Close comparison" }).click();
+    const view = last.getByRole("button", { name: "View image fullscreen" });
+    await view.click();
+    const viewer = page.getByRole("dialog", { name: "Fullscreen image" });
+    await expect(viewer.getByAltText("Cottage 2")).toBeVisible();
+    await viewer.getByRole("button", { name: "Zoom in" }).click();
+    await expect(viewer.getByText("150%")).toBeVisible();
+    await page.keyboard.press("0");
+    await expect(viewer.getByText("100%")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    await expect(view).toBeFocused();
     const expand = last.getByTitle("Enlarge image in chat");
     await expand.click();
     await expect(last.getByTitle("Reduce image")).toHaveAttribute(
@@ -7262,6 +7273,15 @@ for (const width of [580, 1440])
     await expect(big.locator("canvas")).toHaveAttribute("width", "768");
     await big.click();
     await expect(map.locator("canvas")).toHaveAttribute("width", "384");
+    const fullMap = page.getByRole("button", { name: "View map fullscreen" });
+    await fullMap.click();
+    const frame = page.getByRole("dialog", { name: "Fullscreen map" });
+    await expect(frame.locator("canvas")).toBeVisible();
+    await page.keyboard.press("=");
+    await expect(frame.getByText("150%")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("fullscreen.png") });
+    await frame.getByRole("button", { name: "Close fullscreen" }).click();
+    await expect(fullMap).toBeFocused();
     await expect(input).toBeInViewport();
   });
 

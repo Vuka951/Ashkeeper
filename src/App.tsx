@@ -1674,9 +1674,7 @@ export default function App() {
                     ? lastReply
                     : undefined
                 }
-                activity={
-                  journal ? "write" : (conversationActivity ?? activity)
-                }
+                activity={journal ? "read" : (conversationActivity ?? activity)}
                 day={weather.day}
                 rain={weather.rain}
                 snow={weather.snow}

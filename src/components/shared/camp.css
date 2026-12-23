@@ -729,3 +729,57 @@ main[data-view="fireside"] [data-creation-large] [data-map-scroll] {
 main[data-view="fireside"] [data-creation="image"] > button img {
   object-fit: contain;
 }
+
+/* Attribution is available to screen readers and under More reply actions. */
+main[data-view="fireside"] [data-quiet-label] > div:first-child {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+main[data-view="fireside"] [data-speaker="keeper"][data-quiet-label] {
+  padding-block: 0.8rem;
+}
+main[data-view="fireside"] [data-creation="image"] > div.flex {
+  column-gap: 0.85rem;
+  row-gap: 0.15rem;
+}
+main[data-view="fireside"] [data-creation="image"] > div.flex + div.flex {
+  margin-top: 0;
+}
+
+.art-view[open] {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.art-view[open] > [data-zoomed] :is(canvas, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  box-shadow: none;
+  border-radius: 0;
+  user-select: none;
+}
+.art-view [data-zoomed="true"] {
+  cursor: grab;
+}
+.art-view [data-zoomed="true"]:active {
+  cursor: grabbing;
+}
+main[data-inspecting] .camp-backdrop * {
+  animation-play-state: paused !important;
+}

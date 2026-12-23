@@ -1,3 +1,4 @@
+import ArtView from "./ArtView";
 import { useMemo } from "react";
 import RoomHandles from "./RoomHandles";
 import { useMutation } from "@tanstack/react-query";
@@ -135,6 +136,9 @@ export function MapPreview({ recipe, save, project }: Props) {
             {visible && <Preview recipe={current} side={large ? 768 : 384} />}
           </button>
           <div className="flex flex-wrap gap-x-4 text-ember">
+            <ArtView kind="map">
+              <Preview recipe={current} side={1024} />
+            </ArtView>
             <button
               className={BUTTON + " min-h-control"}
               title="Draw rooms, paths, walls and props on a new version"

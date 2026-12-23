@@ -469,6 +469,14 @@ export default function MessageList({
             key={i}
             data-message={i}
             data-speaker="keeper"
+            data-quiet-label={
+              (simple &&
+                !!m.content &&
+                !m.cinder &&
+                !m.bookmarked &&
+                more !== i) ||
+              undefined
+            }
             data-rich={
               !!(
                 m.media ||

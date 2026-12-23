@@ -181,7 +181,7 @@ export default memo(function Camp({
   hidden,
   result,
 }: {
-  activity: Activity;
+  activity: Activity | "read";
   reply?: Message;
   chatId?: string;
   twilight?: boolean;
@@ -262,7 +262,9 @@ export default memo(function Camp({
           reply={fresh && creation ? reply : undefined}
           visitor={visitor}
         />
-        {pleased && <span className="camp-heart">♥</span>}
+        {pleased && (!fresh || reply?.media?.check?.match !== false) && (
+          <span className="camp-heart">♥</span>
+        )}
         <Fire />
       </div>
     </div>
