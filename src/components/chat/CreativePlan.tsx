@@ -66,7 +66,7 @@ export default function CreativePlan({
   model?: string;
   project?: string;
   close: () => void;
-  finish: (results: Output[], after?: Task["after"]) => void;
+  finish: (results: Output[], after?: Task["after"], planId?: string) => void;
 }) {
   const [ephemeral, forget] = useState(false);
   const [mix, combine] = useState(restored ? !!backlog?.mix : false);
@@ -111,7 +111,8 @@ export default function CreativePlan({
   const schedule = useMutation({
     mutationFn: async () => {
       if (scope === undefined) return;
-      const record = enqueuePlan(backlog, {
+      const pending = {
+        thinking,
         jobId,
         request,
         preferences,
@@ -119,7 +120,8 @@ export default function CreativePlan({
         chatId,
         mix,
         done: [],
-      });
+      };
+      const record = enqueuePlan(backlog, pending);
       await writeWork(scope, "pending-plan", record);
       client.setQueryData(["pending-plan", scope], record);
     },
@@ -141,6 +143,7 @@ export default function CreativePlan({
             !mix &&
             safeRestart(list, results.length),
           resumeSteps: true,
+          thinking,
           jobId,
           preferences,
           chatId,
@@ -250,7 +253,11 @@ export default function CreativePlan({
     if (run.isPending && list[current]) pose?.(taskPose(list[current]));
     if (run.isSuccess && !sideBusy && !delivered.current) {
       delivered.current = true;
-      finish(run.data, list.find((t) => t.after)?.after);
+      finish(
+        run.data,
+        list.find((t) => t.after)?.after,
+        restored && !latestCheckpoint.current ? backlog?.jobId : jobId,
+      );
     }
   }, [run.isSuccess, run.isPending, sideBusy, current, pose]);
   const pending =
@@ -276,7 +283,12 @@ export default function CreativePlan({
         return;
       }
     }
-    if (completed.length) finish(completed);
+    if (completed.length)
+      finish(
+        completed,
+        undefined,
+        restored && !latestCheckpoint.current ? backlog?.jobId : jobId,
+      );
     else close();
   }
   const invalid =

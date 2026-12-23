@@ -1,3 +1,4 @@
+import { queueKey } from "../utils/queuedMessages";
 import { draftStorage } from "./privateDrafts";
 import { useRef, useState } from "react";
 import type { Chat, Attachment, Cinder } from "../types/chat";
@@ -90,11 +91,13 @@ export function useDrafts() {
   function forget(id: string) {
     selections.current.delete(key(id));
     write(key(id), "");
+    write(queueKey(id), "");
   }
   return { text, change, switchTo, begin, forget, warning };
 }
 export type Recovery = {
   planScope?: string;
+  planId?: string;
   source?: string;
   chat: Chat;
   uploads: { id: string; png: string }[];

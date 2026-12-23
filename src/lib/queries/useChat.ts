@@ -66,6 +66,40 @@ export function useChat(project?: Project, defaults: number[] = []) {
   const [books, setBooks] = useState<number[]>([]);
   const [request, inspect] = useState<{ id: string; text: string }>();
   const [active, setActive] = useState<Chat>();
+  // Temporary turns never fork into history or write redo media to disk.
+  const [future, setFuture] = useState<{ before?: Chat; after: Chat }[]>([]);
+  const nextTurn = future.at(-1);
+  const canRedoTemporary =
+    temporary && !!nextTurn && nextTurn.before === active;
+  function undoTemporary(index: number) {
+    if (
+      !temporary ||
+      !active ||
+      lock.current ||
+      index < 0 ||
+      active.messages[index]?.role !== "user" ||
+      active.messages
+        .slice(index)
+        .some((m) => m.changesProject || m.undoEventId)
+    )
+      return;
+    const before = index
+      ? { ...active, messages: active.messages.slice(0, index) }
+      : undefined;
+    setFuture([
+      ...(canRedoTemporary ? future.slice(-15) : []),
+      { before, after: active },
+    ]);
+    setActive(before);
+    retryQuestion("");
+    setError("");
+  }
+  function redoTemporary() {
+    if (!canRedoTemporary || !nextTurn || lock.current) return;
+    setActive(nextTurn.after);
+    setFuture(future.slice(0, -1));
+    setError("");
+  }
   const [preview, setPreview] = useState<{
     owner: Message;
     store: ReplyPreview;
@@ -147,11 +181,16 @@ export function useChat(project?: Project, defaults: number[] = []) {
     onSuccess: async (_, record) => {
       if (record.planScope !== undefined) {
         try {
-          const next = advance(
-            await readWork<PlanRecord>(record.planScope, "pending-plan"),
+          const pending = await readWork<PlanRecord>(
+            record.planScope,
+            "pending-plan",
           );
-          await writeWork(record.planScope, "pending-plan", next);
-          client.setQueryData(["pending-plan", record.planScope], next);
+          // Retrying an old save must never dismiss a different queued plan.
+          if (pending && pending.jobId === record.planId) {
+            const next = advance(pending);
+            await writeWork(record.planScope, "pending-plan", next);
+            client.setQueryData(["pending-plan", record.planScope], next);
+          }
         } catch {
           setError(
             "Chat saved. Dismiss the old plan before running a new one.",
@@ -297,6 +336,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         return;
       }
       lock.current = true;
+      if (temporary) setFuture([]);
       cancelled.current = false;
       setError("");
       retryQuestion("");
@@ -779,6 +819,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     privateMode = false,
   ) {
     if (lock.current || unsaved) return;
+    setFuture([]);
     setTemporary(privateMode);
     const saved = drafts.switchTo(
       chat?.id,
@@ -808,7 +849,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
     results: import("./creative").Output[],
     position?: number,
     saved?: () => void,
+    planId?: string,
   ) {
+    if (temporary) setFuture([]);
     const next = results[0]?.projectId;
     const base = next ? undefined : active;
     const uploads: { id: string; png: string }[] = [];
@@ -873,6 +916,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
         {
           chat,
           uploads,
+          planId:
+            planId ??
+            client.getQueryData<PlanRecord>(["pending-plan", project?.id ?? ""])
+              ?.jobId,
           planScope: file?.images?.length ? undefined : (project?.id ?? ""),
         },
         { onSuccess: saved },
@@ -887,6 +934,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
     saved?: () => void,
   ) {
     const timestamp = Date.now();
+    if (temporary) setFuture([]);
     const result: Chat = {
       ...active,
       id: active?.id ?? crypto.randomUUID(),
@@ -932,6 +980,9 @@ export function useChat(project?: Project, defaults: number[] = []) {
   return {
     recordPlan,
     recordTool,
+    undoTemporary,
+    redoTemporary,
+    canRedoTemporary,
     preview:
       preview && preview.owner === active?.messages.at(-1)
         ? preview.store

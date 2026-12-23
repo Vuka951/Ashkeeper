@@ -906,19 +906,19 @@ export default function App() {
       (m) => m.role === "user" && !m.continuation,
     ) ?? -1;
   const canUndo =
-    !chat.temporary &&
     latestUser >= 0 &&
     chat.active?.messages.at(-1)?.role === "assistant" &&
     chat.active?.messages
       .slice(latestUser)
       .every((m) => !m.undoEventId && !m.changesProject);
   const ahead = forward.at(-1);
-  const canRedo =
-    !!ahead &&
-    ahead.from === chat.active?.id &&
-    ahead.draft === chat.draftId &&
-    ahead.length === (chat.active?.messages.length ?? 0) &&
-    !!chat.history.data?.some((item) => item.id === ahead.id);
+  const canRedo = chat.temporary
+    ? chat.canRedoTemporary
+    : !!ahead &&
+      ahead.from === chat.active?.id &&
+      ahead.draft === chat.draftId &&
+      ahead.length === (chat.active?.messages.length ?? 0) &&
+      !!chat.history.data?.some((item) => item.id === ahead.id);
   function goBack(command = false) {
     if (
       !canUndo ||
@@ -932,8 +932,9 @@ export default function App() {
       );
       return;
     }
-    const id = chat.active.id;
     if (command) chat.setText("");
+    if (chat.temporary) return chat.undoTemporary(latestUser);
+    const id = chat.active.id;
     const remember = (from?: string) =>
       setForward((old) => [
         ...(canRedo ? old : []),
@@ -951,7 +952,7 @@ export default function App() {
     const original = chat.history.data?.find((item) => item.id === ahead?.id);
     if (
       !canRedo ||
-      !original ||
+      (!chat.temporary && !original) ||
       queue.head ||
       chat.file ||
       (!command && chat.text.trim())
@@ -960,6 +961,8 @@ export default function App() {
       return;
     }
     if (command) chat.setText("");
+    if (chat.temporary) return chat.redoTemporary();
+    if (!original) return;
     chat.load.mutate(original, {
       onSuccess: () =>
         setForward((old) =>
@@ -1449,13 +1452,14 @@ export default function App() {
           project={project?.id}
           model={ready.data ? roleModel("writer")?.id : undefined}
           close={close}
-          finish={(results, after) => {
+          finish={(results, after, planId) => {
             if (results[0]?.projectId) activate(results[0].projectId);
             chat.recordPlan(
               recovered?.request ?? chat.text,
               results,
               insertion,
               continuation.complete(),
+              planId,
             );
             if (chat.file) chat.setFile(null);
             close();

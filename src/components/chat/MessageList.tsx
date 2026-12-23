@@ -713,15 +713,18 @@ export default function MessageList({
                     Send to Studio
                   </button>
                 )}
-                {!temporary &&
-                  m.tool &&
+                {m.tool &&
                   (m.map || m.media) &&
                   i === messages.length - 1 &&
                   !messages[i - 1]?.continuation && (
                     <button
                       className={ICON}
                       aria-label="Undo creation"
-                      title="Return to before this creation. The original stays in chat history."
+                      title={
+                        temporary
+                          ? "Undo this creation in the temporary chat"
+                          : "Return to before this creation. The original stays in chat history."
+                      }
                       disabled={busy || !undoTurn}
                       onClick={() => undoTurn?.()}
                     >
@@ -835,7 +838,11 @@ export default function MessageList({
                   (!simple || more === i) && (
                     <button
                       className={BUTTON + " min-h-control"}
-                      title="Return to before this request. Keep the original in history."
+                      title={
+                        temporary
+                          ? "Undo this temporary turn"
+                          : "Return to before this request. Keep the original in history."
+                      }
                       disabled={busy}
                       onClick={undoTurn}
                     >

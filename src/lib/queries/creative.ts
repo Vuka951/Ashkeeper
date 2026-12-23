@@ -300,6 +300,43 @@ async function fittedReference(
   }
   return out.toDataURL().split(",")[1];
 }
+// Resolve from completed outputs, including restored checkpoints. Don't
+// copy image bytes into the task or expose hidden map locations.
+export function stepContext(task: Task, prior: Output[]) {
+  const pos = task.fromStep;
+  if (pos === undefined) return;
+  const previous =
+    Number.isSafeInteger(pos) && pos >= 0 ? prior[pos] : undefined;
+  const map = previous?.map;
+  const subject = map
+    ? [
+        map.theme,
+        map.layout,
+        map.atlas?.walls && "walls",
+        map.atlas?.river && "river",
+        ...(map.network?.nodes ?? [])
+          .filter((n) => !n.secret)
+          .map((n) => n.label),
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : previous?.media?.prompt;
+  if (
+    !subject ||
+    !previous ||
+    !["image", "music", "sfx", "song", "text"].includes(task.type)
+  )
+    throw Error(
+      "The referenced step is missing. Review this plan before continuing.",
+    );
+  if (task.edit && !previous.images?.[0]?.png)
+    throw Error("The earlier image is no longer available. Choose it in chat.");
+  return {
+    subject: subject.replace(/[<>\0]/g, "").slice(0, 480),
+    png: previous.images?.[0]?.png,
+  };
+}
+
 export async function runTask(
   t: Task,
   project: string | undefined,
@@ -323,6 +360,8 @@ export async function runTask(
     };
   const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
+  const linked = stepContext(t, prior);
+  if (linked && t.edit) reference = async () => linked.png;
   const brief = prior
     .filter((r) => !r.media && !r.map && !r.projectId)
     .map((r) => r.content)
@@ -343,6 +382,8 @@ export async function runTask(
       );
   }
   if (!prompt) throw Error("Give this step a prompt.");
+  if (linked && !prompt.includes(linked.subject))
+    prompt += " · " + linked.subject;
   if (t.type === "project") {
     const name = prompt
       .replace(/^.*?\b(?:called|named)\s+/i, "")
@@ -747,6 +788,8 @@ export async function runTask(
 }
 
 export type PlanRecord = {
+  resumeQueue?: boolean;
+  thinking?: boolean;
   interrupted?: boolean;
   resumeSteps?: boolean;
   jobId?: string;

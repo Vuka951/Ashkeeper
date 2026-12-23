@@ -1082,7 +1082,12 @@ test.beforeEach(async ({ page }) => {
                 args.tokens.onmessage("Incomplete");
                 return { truncated: true };
               }
-              localStorage.setItem("lastRequest", JSON.stringify(args.request));
+              // Do not let the test recorder itself persist temporary chat text.
+              if (!sessionStorage.getItem("skipRequestRecorder"))
+                localStorage.setItem(
+                  "lastRequest",
+                  JSON.stringify(args.request),
+                );
               if (
                 sessionStorage.getItem("checkVision") &&
                 "images" in args.request &&
@@ -7418,4 +7423,106 @@ test("Fireside Fix it keeps the original and uses a single reviewed correction",
   expect(gallery[0].request.variant).toBe(gallery[1].request.variant);
   expect(gallery[0].request.controls.reference).toBeTruthy();
   expect(gallery[0].request.seed).not.toBe(gallery[1].request.seed);
+});
+
+test("Fireside restores follow-ups paused and can undo a cancellation", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem(
+      "priorChats",
+      JSON.stringify([
+        {
+          id: "stored109",
+          title: "Unfinished story",
+          messages: [
+            { role: "user", content: "A story" },
+            { role: "assistant", content: "Start here" },
+          ],
+        },
+      ]),
+    );
+    localStorage.setItem(
+      "ashkeeper.draft.queue.stored109",
+      JSON.stringify([{ key: "msg", text: "Finish the story" }]),
+    );
+  });
+  await page.reload();
+  await page.getByText("Unfinished story", { exact: true }).first().click();
+  const resume = page.getByLabel("Resume messages");
+  await expect(resume).toBeVisible();
+  await expect(page.getByText("Example reply")).toHaveCount(0);
+  await page.getByLabel("Cancel queued message 1").click();
+  await page.getByText("Undo canceled message").click();
+  await resume.click();
+  await expect(page.getByText("Example reply")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage.getItem("ashkeeper.draft.queue.stored109"),
+      ),
+    )
+    .toBeNull();
+});
+test("Fireside temporary undo and redo stay in memory", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("creation.mode");
+  });
+  await page.reload();
+  await page.getByLabel("Temporary chat").click();
+  const input = page.getByLabel("Message Ashkeeper");
+  async function send(text: string) {
+    await input.fill(text);
+    await input.press("Enter");
+  }
+  await page.evaluate(() => sessionStorage.setItem("skipRequestRecorder", "1"));
+  await send("Private first");
+  const reply = page.getByText("Example reply", { exact: true });
+  await expect(reply).toHaveCount(1);
+  await send("Private second");
+  await expect(reply).toHaveCount(2);
+  await send("Undo last turn");
+  await expect(reply).toHaveCount(1);
+  await send("Redo last turn");
+  await expect(reply).toHaveCount(2);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("ipc")),
+  ).not.toContain("save_chat");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "Private second",
+  );
+});
+test("Fireside recovery skips completed images in a multi-step plan", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.removeItem("creation.mode");
+    localStorage.setItem("art", '["dreamshaper"]');
+    localStorage.setItem(
+      "work..pending-plan",
+      JSON.stringify({
+        jobId: "early2",
+        interrupted: true,
+        resumeSteps: true,
+        request: "Blue gate and Red door",
+        tasks: ["Blue gate", "Red door"].map((prompt) => ({
+          type: "image",
+          seconds: 1,
+          prompt,
+        })),
+        done: [{ content: "First result" }],
+      }),
+    );
+  });
+  await page.reload();
+  await expect(page.getByText("Review finished plan")).toBeVisible();
+  const gallery = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("gallery") ?? "[]"),
+  );
+  expect(gallery).toHaveLength(1);
+  expect(gallery[0].request.prompt).toContain("Red door");
 });
