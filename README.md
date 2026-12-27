@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Replay speech and balance local recordings in 0.126–0.130](docs/releases-126-130.md).
+
 [Keep visual references consistent and refine edits in 0.121–0.125](docs/releases-121-125.md).
 
 [Talk beside a more expressive fire in 0.116–0.120](docs/releases-116-120.md).

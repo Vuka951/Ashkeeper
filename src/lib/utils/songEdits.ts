@@ -102,7 +102,7 @@ export function matchWords(
 
 // Both the ACE and spectral paths return Studio-rate PCM in lockstep with
 // the source. Keep stereo placement when removing the estimated vocal signal.
-export function backingTrack(original: ArrayBuffer, voice: ArrayBuffer) {
+function pairedSamples(original: ArrayBuffer, voice: ArrayBuffer) {
   if (
     original.byteLength !== voice.byteLength ||
     original.byteLength < 48 ||
@@ -120,11 +120,37 @@ export function backingTrack(original: ArrayBuffer, voice: ArrayBuffer) {
     )
       throw Error("Choose a stereo Studio recording.");
   }
+  return [new Int16Array(original, 44), new Int16Array(voice, 44)];
+}
+
+export function backingTrack(original: ArrayBuffer, voice: ArrayBuffer) {
+  const [, vocals] = pairedSamples(original, voice);
   const output = original.slice(0);
   const samples = new Int16Array(output, 44);
-  const vocals = new Int16Array(voice, 44);
   for (let i = 0; i < samples.length; i++) {
     samples[i] = Math.max(-32768, Math.min(32767, samples[i] - vocals[i]));
   }
   return output;
+}
+
+// Both inputs are newly decoded copies, so the mix can reuse the backing
+// buffer. One gain for the whole track preserves stereo balance without
+// clipping transients or pumping the level between lines.
+export async function remixVocals(
+  backing: Blob,
+  voice: Blob,
+  focus: "Vocals forward" | "Softer vocals",
+) {
+  const output = await backing.arrayBuffer();
+  const [mix, vocal] = pairedSamples(output, await voice.arrayBuffer());
+  const bed = focus === "Vocals forward" ? 0.5 : 1;
+  const lead = focus === "Vocals forward" ? 1 : 0.5;
+  let peak = 32767;
+  for (let i = 0; i < mix.length; i++) {
+    peak = Math.max(peak, Math.abs(mix[i] * bed + vocal[i] * lead));
+  }
+  for (let i = 0; i < mix.length; i++) {
+    mix[i] = Math.round(((mix[i] * bed + vocal[i] * lead) * 32767) / peak);
+  }
+  return new Blob([output], { type: "audio/wav" });
 }

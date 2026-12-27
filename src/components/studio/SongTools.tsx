@@ -3,7 +3,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
-import { backingTrack, stereoPart } from "../../lib/utils/songEdits";
+import {
+  backingTrack,
+  remixVocals,
+  stereoPart,
+} from "../../lib/utils/songEdits";
 import type { MediaResult } from "../../lib/types/chat";
 import { stop } from "../../lib/queries/desktop";
 
@@ -111,10 +115,18 @@ export default function SongTools({
   });
   const [backing, listen] = useState(false);
   const result = edit.data;
+  const remix = useMutation({
+    gcTime: 0,
+    mutationFn: async (name: "Vocals forward" | "Softer vocals") => ({
+      name,
+      blob: await remixVocals(result!.backing!, result!.blob, name),
+    }),
+  });
   const take =
-    backing && result?.backing
+    remix.data ??
+    (backing && result?.backing
       ? { blob: result.backing, name: "Backing estimate" }
-      : result;
+      : result);
   const save = useMutation({
     mutationFn: async (pair: boolean) => {
       if (!pair) return exportFile("wav", take!.blob);
@@ -131,6 +143,7 @@ export default function SongTools({
   });
   const run = (action: Edit) => {
     save.reset();
+    remix.reset();
     listen(false);
     edit.mutate(action);
   };
@@ -147,7 +160,9 @@ export default function SongTools({
       </summary>
       <fieldset
         className="space-y-2"
-        disabled={disabled || edit.isPending || save.isPending}
+        disabled={
+          disabled || edit.isPending || save.isPending || remix.isPending
+        }
       >
         {tools.data?.extend && !song.transient && (
           <>
@@ -276,10 +291,11 @@ export default function SongTools({
               {["Vocals", "Backing"].map((item, i) => (
                 <button
                   key={item}
-                  disabled={save.isPending}
+                  disabled={save.isPending || remix.isPending}
                   className={BUTTON + " min-h-control aria-pressed:text-ember"}
-                  aria-pressed={backing === !!i}
+                  aria-pressed={!remix.data && backing === !!i}
                   onClick={() => {
+                    remix.reset();
                     listen(!!i);
                     save.reset();
                   }}
@@ -287,13 +303,29 @@ export default function SongTools({
                   {item}
                 </button>
               ))}
+              {(["Vocals forward", "Softer vocals"] as const).map((name) => (
+                <button
+                  key={name}
+                  className={BUTTON + " min-h-control aria-pressed:text-ember"}
+                  disabled={save.isPending || remix.isPending}
+                  aria-pressed={remix.data?.name === name}
+                  title="Rebalance the two estimates by 6 dB without another generation"
+                  onClick={() => {
+                    save.reset();
+                    remix.mutate(name);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
             </div>
           )}
+          {remix.isPending && <p role="status">Mixing locally…</p>}
           <Preview key={take.name} take={take} />
           <div className="flex gap-3 flex-wrap items-center">
             <button
               className={secondary}
-              disabled={save.isPending}
+              disabled={save.isPending || remix.isPending}
               onClick={() => save.mutate(false)}
             >
               Save edited WAV
@@ -302,7 +334,7 @@ export default function SongTools({
               <button
                 className={secondary}
                 title="Export the vocal and backing estimates as separate WAV files"
-                disabled={save.isPending}
+                disabled={save.isPending || remix.isPending}
                 onClick={() => save.mutate(true)}
               >
                 Save both ZIP
@@ -312,8 +344,8 @@ export default function SongTools({
           </div>
         </div>
       )}
-      {(edit.error || save.error) && (
-        <p role="alert">{String(edit.error || save.error)}</p>
+      {(edit.error || remix.error || save.error) && (
+        <p role="alert">{String(edit.error || remix.error || save.error)}</p>
       )}
     </details>
   );
