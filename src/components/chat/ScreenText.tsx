@@ -1,3 +1,4 @@
+import ScreenTable from "./ScreenTable";
 import ScreenExport from "./ScreenExport";
 import ScreenAdvice from "./ScreenAdvice";
 import { useMutation } from "@tanstack/react-query";
@@ -137,6 +138,9 @@ export default function ScreenText({
           </div>
           {text && (
             <ScreenExport key={JSON.stringify([...selected])} text={text} />
+          )}
+          {selected.size > 1 && (
+            <ScreenTable key={JSON.stringify([...selected])} text={text} />
           )}
           {model && selected.size !== 1 && (
             <p className="text-muted">
