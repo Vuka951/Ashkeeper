@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Review private work, verify updates and search the refreshed guide in 0.156–0.160](docs/releases-156-160.md).
+
 [Review a screen and animate artwork locally in 0.151–0.155](docs/releases-151-155.md).
 
 [Choose a personality, outfit and campsite in 0.146–0.150](docs/releases-146-150.md).

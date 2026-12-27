@@ -2903,87 +2903,115 @@ for (const width of [580, 1440])
     },
   );
 
-test("Weather loop pauses and encodes a local video where supported", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 580, height: 520 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => {
-    const image = document.createElement("canvas");
-    image.width = 320;
-    image.height = 240;
-    const thumb = image.toDataURL();
-    localStorage.setItem("art-1", thumb.split(",")[1]);
-    localStorage.setItem(
-      "priorChats",
-      JSON.stringify([
-        {
-          id: "art",
-          title: "Weather source",
-          messages: [
+for (const width of [1440, 580]) {
+  test(
+    "Weather loop pauses and encodes a local video where supported at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        const image = document.createElement("canvas");
+        image.width = 320;
+        image.height = 240;
+        const thumb = image.toDataURL();
+        localStorage.setItem("art-1", thumb.split(",")[1]);
+        localStorage.setItem(
+          "priorChats",
+          JSON.stringify([
             {
-              role: "assistant",
-              content: "",
-              tool: true,
-              media: { kind: "image", id: 1, prompt: "Trees", seed: 1 },
-              images: [{ id: "1", name: "drawing", thumb }],
+              id: "art",
+              title: "Weather source",
+              messages: [
+                {
+                  role: "assistant",
+                  content: "",
+                  tool: true,
+                  media: { kind: "image", id: 1, prompt: "Trees", seed: 1 },
+                  images: [{ id: "1", name: "drawing", thumb }],
+                },
+              ],
             },
-          ],
-        },
-      ]),
-    );
-  });
-  await page.reload();
-  await page.evaluate(() => {
-    const api = (
-      window as unknown as {
-        __TAURI_INTERNALS__: {
-          invoke: (
-            cmd: string,
-            args: { kind: string; data: string },
-          ) => Promise<unknown>;
+          ]),
+        );
+      });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: { kind: string; data: string; launch?: boolean },
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const original = api.invoke;
+        api.invoke = async (cmd, args) => {
+          if (cmd !== "export_media") return original(cmd, args);
+          const bytes = atob(args.data);
+          if (
+            bytes.length < 1000 ||
+            (args.kind === "mp4"
+              ? bytes.slice(4, 8) !== "ftyp"
+              : !bytes.startsWith("\x1a\x45\xdf\xa3"))
+          )
+            throw Error("Invalid clip");
+          sessionStorage.setItem("savedMovie", args.kind);
+          sessionStorage.setItem("openMovie", String(args.launch));
+          return true;
         };
-      }
-    ).__TAURI_INTERNALS__;
-    const original = api.invoke;
-    api.invoke = async (cmd, args) => {
-      if (cmd !== "export_media") return original(cmd, args);
-      const bytes = atob(args.data);
-      if (
-        bytes.length < 1000 ||
-        (args.kind === "mp4"
-          ? bytes.slice(4, 8) !== "ftyp"
-          : !bytes.startsWith("\x1a\x45\xdf\xa3"))
-      )
-        throw Error("Invalid clip");
-      sessionStorage.setItem("savedMovie", args.kind);
-      return true;
-    };
-  });
-  await page.getByRole("button", { name: "Show sidebar" }).click();
-  await page.getByText("Weather source", { exact: true }).click();
-  await page.getByRole("button", { name: "Edit image", exact: true }).click();
-  await page.getByRole("button", { name: "Animate image" }).click();
-  const panel = page.getByRole("dialog", { name: "Animate image" });
-  await panel.getByRole("button", { name: "Rain" }).click();
-  await panel.getByRole("button", { name: "Play animation" }).click();
-  await panel.getByRole("button", { name: "Pause animation" }).click();
-  const save = panel.getByRole("button", { name: /Save (WEBM|MP4)/ });
-  if (await save.count()) {
-    await save.click();
-    await panel.getByRole("button", { name: "Stop export" }).click();
-    await expect(panel.getByRole("status")).toHaveText("Export stopped.");
-    expect(
-      await page.evaluate(() => sessionStorage.getItem("savedMovie")),
-    ).toBeNull();
-    await save.click();
-    await expect(panel.getByRole("status")).toHaveText("Video saved.", {
-      timeout: 14000,
-    });
-  } else await expect(panel.getByText(/Preview only/)).toBeVisible();
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(panel).toHaveCount(0);
-});
+      });
+      if (width === 580) await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByText("Weather source", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Edit image", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Animate image" }).click();
+      const panel = page.getByRole("dialog", { name: "Animate image" });
+      await panel.getByRole("button", { name: "Rain" }).click();
+      await panel.getByRole("button", { name: "Play animation" }).click();
+      await panel.getByRole("button", { name: "Pause animation" }).click();
+      const save = panel.getByRole("button", { name: /Save (WEBM|MP4)/ });
+      if (await save.count()) {
+        await save.focus();
+        await expect(save).toBeFocused();
+        await save.click();
+        await panel.getByRole("button", { name: "Stop export" }).click();
+        await expect(panel.getByRole("status")).toHaveText("Export stopped.");
+        expect(
+          await page.evaluate(() => sessionStorage.getItem("savedMovie")),
+        ).toBeNull();
+        await save.click();
+        await expect(panel.getByRole("status")).toHaveText("Video saved.", {
+          timeout: 14000,
+        });
+        expect(
+          await page.evaluate(() => sessionStorage.getItem("openMovie")),
+        ).toBe("false");
+        const open = panel.getByRole("button", {
+          name: "Save and open locally",
+        });
+        await open.focus();
+        await expect(open).toBeFocused();
+        expect(
+          await open.evaluate((el) => el.getBoundingClientRect().height),
+        ).toBeGreaterThanOrEqual(40);
+        await open.press("Enter");
+        await expect
+          .poll(
+            () => page.evaluate(() => sessionStorage.getItem("openMovie")),
+            {
+              timeout: 14000,
+            },
+          )
+          .toBe("true");
+      } else await expect(panel.getByText(/Preview only/)).toBeVisible();
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(panel).toHaveCount(0);
+    },
+  );
+}
 
 for (const width of [1440, 580]) {
   test(

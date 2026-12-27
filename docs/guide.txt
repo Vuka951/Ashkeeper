@@ -333,3 +333,36 @@ Ask “Draw a misty port and compose music for it”. The local planner can pass
 
 Resume queued messages
 Return to the saved chat and choose Resume messages after relaunch. You have ten seconds to undo a canceled follow-up. In Automatic, eligible interrupted background work can retry once. Completed steps stay saved. Review edits, mixes and project changes yourself. In a temporary chat, Undo last turn and Redo last turn stay in memory until you leave.
+
+Check an answer
+Type /check followed by your question in text chat. The selected model drafts an answer, checks a short excerpt and returns the second pass. This takes two calls and can repeat a mistake. Check figures and sources yourself. With memory off, automatic summaries pause. Clear any earlier summary separately in the conversation context.
+
+Team planning and review
+Try /team Write a short story in a new text chat. Include the facts the team needs. One local model plans, drafts, critiques and revises in sequence. It cannot run commands or edit your files. For a creative plan that pauses on a missing link, restore its source or remove the dependent step before resuming.
+
+Wave at the Fireside
+In an empty Fireside chat, use Wave to the Keeper with the pointer or keyboard. The Keeper reacts without saving a message. Watch him listen, speak and notice a question. In Automatic, he rests between conversations. Reduced motion keeps the scene still.
+
+Keeper personality, outfit and camp
+Try /keeper personality Mentor, /keeper outfit Navigator, /keeper camp Aurora or /keeper replies Brief. Enter /keeper camp to see choices. Preferences stay on this device. Per-chat choices take priority. Temporary chats leave settings unchanged. You can also use Appearance and shortcuts.
+
+Combine images and refine masks
+Ask to combine the first and second images side by side or in a single column. Use up to four references. To revisit a picture, try “Edit the first image at dusk, same layout and original seed”. In the editor you can expand a mask or feather its edges. A seed cannot guarantee identical faces.
+
+Repeat a voice reply
+Say “repeat that” in a voice conversation to hear the last available answer without running tools again. The optional Kokoro voice uses pauses around punctuation. During streamed speech, the Keeper announces fenced code once so you can read it on screen.
+
+Balance vocals and backing
+Separate a recording with the optional local engine, then preview the stems at different levels. Save a new mix to keep the originals. In Studio, select Lower the original while the layer plays to make space for the second track.
+
+Travel between map pins and rewind
+In an adventure, travel along revealed map pins. Branch from a recent journal turn to restore the party as it was before that turn. Older turns may lack snapshots. Check the copied party before continuing. Inspect broken project links and review a suggested repair on the affected entry before applying it.
+
+Compare documents and inspect code lines
+Attach up to four documents. Put a phrase in double quotes to prioritise exact matches. For code, try “Explain lines 42–60”. Open Preview excerpts to reorder or remove documents. Save a ZIP of the excerpts and filenames before sending if you need a copy. Short files may appear in full. Check numbered Library citations against their passages.
+
+Screenshot privacy and redaction
+Choose + then Screenshot where supported, or paste a still. Review the image before sending it. Choose Crop or redact to remove details. With local OCR, use Extract text and Keep selection only to share just the words you select. Copy writes to the system clipboard. Editing a new attachment leaves earlier messages unchanged.
+
+Animate an image and save video
+In the image editor, choose Animate image and preview snow, rain or embers. On supported devices you can save a silent four-second WebM or MP4 clip. Keep the window visible during recording. The local encoder records only the animation over the still image. Save and open locally also sends the saved clip to your default video player.

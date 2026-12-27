@@ -26,7 +26,7 @@ export default function AnimateImage({
   const [stage, setStage] = useState<"render" | "save">();
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
-  async function save() {
+  async function save(launch: boolean) {
     if (job.current) return;
     const controller = (job.current = new AbortController());
     play(false);
@@ -37,7 +37,7 @@ export default function AnimateImage({
       controller.signal.throwIfAborted();
       setStage("save");
       setStatus("Choose a destination…");
-      const saved = await invoke<boolean>("export_media", data);
+      const saved = await invoke<boolean>("export_media", { ...data, launch });
       setStatus(saved ? "Video saved." : "Save cancelled.");
     } catch (error) {
       setStatus(
@@ -131,14 +131,25 @@ export default function AnimateImage({
             Stop export
           </button>
         ) : format ? (
-          <button
-            type="button"
-            className={ACTION}
-            disabled={!!stage}
-            onClick={save}
-          >
-            Save {format.kind.toUpperCase()}
-          </button>
+          <>
+            <button
+              type="button"
+              className={ACTION}
+              disabled={!!stage}
+              onClick={() => save(false)}
+            >
+              Save {format.kind.toUpperCase()}
+            </button>
+            <button
+              type="button"
+              className={button}
+              disabled={!!stage}
+              onClick={() => save(true)}
+              title="Open the saved clip in your default video player"
+            >
+              Save and open locally
+            </button>
+          </>
         ) : (
           <span className="text-sm text-muted">
             Preview only. This device has no supported video encoder.

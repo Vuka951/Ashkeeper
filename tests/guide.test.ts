@@ -76,3 +76,16 @@ test.each([
 ])("Fireside help finds %s", (q, name) => {
   expect(guideMatches(q)[0]?.name).toBe(name);
 });
+
+test.each([
+  ["check an answer", "Check an answer"],
+  ["team", "Team planning and review"],
+  ["keeper outfit", "Keeper personality, outfit and camp"],
+  ["redact a screenshot", "Screenshot privacy and redaction"],
+  ["animate an image", "Animate an image and save video"],
+  ["compare documents", "Compare documents and inspect code lines"],
+  ["balance vocals", "Balance vocals and backing"],
+  ["rewind", "Travel between map pins and rewind"],
+])("Offline help finds %s", (query, title) => {
+  expect(guideMatches(helpQuestion("/help " + query)!)[0]?.name).toBe(title);
+});

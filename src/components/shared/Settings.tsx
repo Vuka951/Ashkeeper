@@ -111,23 +111,39 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
-            0.106 · Stream replies more smoothly and revisit older creations by
-            name.
+            Try /check before a question for a second pass, or /team before a
+            brief to plan, draft and review with one local model.
           </p>
           <p>
-            0.105 · Compare drawings, expand maps and keep more space for the
-            fire.
+            Ask about lines in your code, compare up to four documents or redact
+            a screenshot before sharing it with the Keeper.
           </p>
           <p>
-            0.104 · Plan illustrations locally and check the render prompt in
-            Details.
-          </p>
-          <p>
-            0.103 · Choose models in chat and draw overhead scenes without a
-            cave template.
+            Type /keeper camp Aurora to change the sky. Try /help animate an
+            image to turn a still into a short weather clip.
           </p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.107–0.110 · Fix a picture, view maps fullscreen and resume
+              creative work.
+            </p>
+            <p>
+              0.106 · Stream replies more smoothly and revisit older creations
+              by name.
+            </p>
+            <p>
+              0.105 · Compare drawings, expand maps and keep more space for the
+              fire.
+            </p>
+            <p>
+              0.104 · Plan illustrations locally and check the render prompt in
+              Details.
+            </p>
+            <p>
+              0.103 · Choose models in chat and draw overhead scenes without a
+              cave template.
+            </p>
             <p>
               0.99–0.102 · Explore changing weather, voice follow-ups and
               battery saving.

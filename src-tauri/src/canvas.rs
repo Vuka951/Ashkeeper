@@ -745,7 +745,7 @@ pub async fn export_media(
         return Err(format!("Save with a .{kind} extension."));
     }
     file.write(&bytes).await.map_err(|e| e.to_string())?;
-    if launch == Some(true) && matches!(kind.as_str(), "wav" | "png") {
+    if launch == Some(true) && matches!(kind.as_str(), "wav" | "png" | "webm" | "mp4") {
         #[cfg(target_os = "macos")]
         let mut opener = std::process::Command::new("/usr/bin/open");
         #[cfg(target_os = "linux")]

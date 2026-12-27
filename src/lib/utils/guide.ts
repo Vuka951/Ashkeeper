@@ -136,6 +136,11 @@ export function guideMatches(question: string): Passage[] {
 export function guideAction(p: Passage) {
   if (p.book || p.shelf !== "Ashkeeper guide") return;
   const destinations: Record<string, Panel> = {
+    "Keeper personality, outfit and camp": "settings",
+    "Repeat a voice reply": "voice",
+    "Travel between map pins and rewind": "workspace",
+    "Balance vocals and backing": "studio",
+    "Combine images and refine masks": "canvas",
     "Create an assistant in chat": "cinders",
     "Generate a map in chat": "canvas",
     "Chat actions and projects": "projects",
