@@ -7588,3 +7588,13 @@ test("Fireside composes for the image made during the same request", async ({
   expect(take.prompt).toContain("misty port");
   expect(take.prompt).toContain("soft instrumental");
 });
+
+test("Check answer keeps the draft out of chat", async ({ page }) => {
+  const box = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await box.fill("/check How many wings does a bee have?");
+  await box.press("Enter");
+  await expect(page.getByText("Example reply", {exact:true})).toHaveCount(1);
+  const request = await page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!));
+  expect(request.messages.at(-1).content).toContain('Draft (may be partial): "Example reply"');
+  expect(request.messages.at(-1).content).toMatch(/How many wings does a bee have\?$/);
+});

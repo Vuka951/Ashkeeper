@@ -1,3 +1,4 @@
+import { checkAnswer, checkRequest } from "./checkAnswer";
 import { replyPreview, type ReplyPreview } from "../utils/replyPreview";
 import { recallCreations, recallEnabled } from "../utils/creationRecall";
 import { toolCatalogue, advance, type PlanRecord } from "./creative";
@@ -663,6 +664,8 @@ export function useChat(project?: Project, defaults: number[] = []) {
         const current = chat.messages[0]?.preferences;
         const ready = passages?.length ? undefined : await toolCatalogue();
         if (cancelled.current) return await finish(false);
+        const checked =
+          !extending && !sections && !during && !images && checkRequest(body);
         const messages =
           sections && help
             ? helpPrompt(
@@ -676,7 +679,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
                   ? body +
                       "\nContinue the previous answer from its last character without repeating it. Previous answer ends with:\n" +
                       prefix.slice(-2500)
-                  : body,
+                  : checked || body,
                 cinder ?? specialist ?? null,
                 media,
                 passages,
@@ -710,7 +713,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
               messages.map((m) => m.role + "\n" + m.content).join("\n\n") +
               (images?.length ? "\nAttached images: " + images.length : ""),
           });
-        const complete = await reply({
+        const request: Parameters<typeof reply>[0] = {
           during: !!during,
           model: model.id,
           settings,
@@ -724,7 +727,10 @@ export function useChat(project?: Project, defaults: number[] = []) {
             onToken?.(chunk);
             display.schedule();
           },
-        });
+        };
+        const complete = checked
+          ? await checkAnswer(request, () => cancelled.current)
+          : await reply(request);
         if (complete?.context)
           stats = {
             ...complete,

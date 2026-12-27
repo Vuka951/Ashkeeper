@@ -720,7 +720,7 @@ export default function App() {
       (chat.file && !useAttachment && !autoReference) ||
       action ||
       destination ||
-      /^\/help\b/i.test(answer.trim())
+      /^\/(?:help|check)\b/i.test(answer.trim())
     ) {
       return dispatch(action, [], answer, speech);
     }
