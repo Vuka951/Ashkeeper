@@ -49,3 +49,11 @@ test("Shrinking removes two inside pixels without changing survivors or growing 
   );
   expect(data[(4 * 9 + 4) * 4 + 3]).toBe(183);
 });
+test("Edit seeds preserve zero and reject fractions or signed overflow", async () => {
+  const { editSeed } = await import("../src/lib/utils/pixelSelection");
+  expect(editSeed("0")).toBe(0);
+  expect(editSeed(" 2147483647 ")).toBe(2147483647);
+  expect(editSeed("")).toBeLessThan(2147483648);
+  for (const value of ["2147483648", "-1", "1.5", "3e6", "x"])
+    expect(() => editSeed(value)).toThrow("seed");
+});

@@ -85,3 +85,10 @@ export function putMask(ctx: CanvasRenderingContext2D, mask: Uint8Array) {
     ctx.putImageData(strip, 0, y);
   }
 }
+
+export function editSeed(value: string) {
+  if (!value.trim()) return crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+  if (!/^\d{1,10}$/.test(value.trim()) || Number(value) > 2147483647)
+    throw Error("Enter an edit seed from 0 to 2147483647 or leave it empty.");
+  return Number(value);
+}

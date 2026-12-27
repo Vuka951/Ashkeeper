@@ -1,4 +1,8 @@
-import { snapshotMask, putMask } from "../../lib/utils/pixelSelection";
+import {
+  snapshotMask,
+  putMask,
+  editSeed,
+} from "../../lib/utils/pixelSelection";
 import PrecisionTools from "./PrecisionTools";
 import AnimateImage from "./AnimateImage";
 import PortraitLock from "./PortraitLock";
@@ -66,6 +70,7 @@ async function generate(
   base: HTMLCanvasElement,
   selection: HTMLCanvasElement,
   prompt: string,
+  seed: number,
   denoise = 0.87,
 ) {
   const status = await invoke<ImageInventory & { ready: boolean }>(
@@ -76,7 +81,7 @@ async function generate(
   const scene = imageScene(
     { type: "image", engine: readChoices().image, prompt, seconds: 1 },
     prompt,
-    crypto.getRandomValues(new Uint32Array(1))[0] >>> 1,
+    seed,
     status.installed,
     status.checkpoints,
   );
@@ -147,6 +152,8 @@ export default function ImageEditor({
   const [before, compare] = useState(false);
   const [tool, choose] = useState("Brush");
   const [zoom, magnify] = useState(false);
+  const [seedText, enterSeed] = useState("");
+  const [lastSeed, rememberSeed] = useState<number>();
   const [strength, weight] = useState(0.48);
   const project = useContext(ProjectContext);
   const [references, expand] = useState(false);
@@ -254,7 +261,10 @@ export default function ImageEditor({
         const next = surface(w, h);
         next.getContext("2d")!.drawImage(img, 0, 0, w, h);
         push(next);
-      } else if (op === "Restore" || op === "Reference" || op === "Keep") {
+        return "";
+      }
+      const seed = editSeed(seedText);
+      if (op === "Restore" || op === "Reference" || op === "Keep") {
         const mask = surface(w, h),
           c = mask.getContext("2d")!;
         if (op === "Restore" && marked) c.drawImage(overlay.current!, 0, 0);
@@ -281,6 +291,7 @@ export default function ImageEditor({
               ? "Restore fine detail, clean sharp edges, natural texture, faithful colors. " +
                   (text.trim() || prompt)
               : text.trim(),
+            seed,
             restore ? 0.3 : strength,
           ),
         );
@@ -302,16 +313,17 @@ export default function ImageEditor({
         m.fillStyle = "white";
         m.fillRect(0, 0, ref.width, ref.height);
         m.clearRect(x, y, w, h);
-        push(await generate(ref, mask, text.trim() || prompt));
+        push(await generate(ref, mask, text.trim() || prompt, seed));
       } else {
         const selection = overlay.current!;
         const request =
           op === "Remove"
             ? "Uninterrupted surrounding background, seamless natural texture, empty area, no objects"
             : text.trim();
-        push(await generate(base!, selection, request));
+        push(await generate(base!, selection, request, seed));
       }
-      return "";
+      rememberSeed(seed);
+      return "Generated edit · seed " + seed;
     },
   });
   const busy = work.isPending;
@@ -753,6 +765,55 @@ export default function ImageEditor({
                 onChange={(e) => set(e.target.value)}
               />
             </label>
+            <details>
+              <summary className="cursor-pointer text-ember">
+                Repeat an AI edit
+              </summary>
+              <label className="block mt-2">
+                Edit seed
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Random each time"
+                  className={LABELED_FIELD}
+                  value={seedText}
+                  onChange={(e) => enterSeed(e.target.value)}
+                />
+              </label>
+              <p className="text-muted">
+                Use the same image, mask, model and instructions for similar
+                results. This seed applies to generated edits only.
+              </p>
+              <div className="flex flex-wrap gap-x-3">
+                {lastSeed !== undefined && (
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    onClick={() => enterSeed(String(lastSeed))}
+                  >
+                    Reuse seed {lastSeed}
+                  </button>
+                )}
+                {sourceScene && sourceScene.seed <= 2147483647 && (
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    onClick={() => enterSeed(String(sourceScene.seed))}
+                  >
+                    Use source seed
+                  </button>
+                )}
+                {seedText && (
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    onClick={() => enterSeed("")}
+                  >
+                    Use random seeds
+                  </button>
+                )}
+              </div>
+            </details>
             <details onToggle={(e) => expand(e.currentTarget.open)}>
               <summary
                 className="cursor-pointer text-ember"
