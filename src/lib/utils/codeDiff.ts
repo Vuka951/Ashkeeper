@@ -2,7 +2,10 @@ import type { Source } from "./codeSource";
 import type { Edit } from "./codeEdits";
 
 export const patchName = (name: string) =>
-  /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$/.test(name) ? name : "source.txt";
+  name === name.trim() &&
+  /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]{0,119}$/u.test(name)
+    ? name
+    : "source.txt";
 
 function rows(text: string) {
   return text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
@@ -29,7 +32,8 @@ export function unifiedDiff(file: Source, selected: Edit[]) {
     if (last && start <= last.end + 1) last.end = end;
     else hunks.push({ start, end });
   }
-  let diff = "--- a/" + name + "\n+++ b/" + name + "\n",
+  const target = name.includes(" ") ? name + "\t" : name;
+  let diff = "--- a/" + target + "\n+++ b/" + target + "\n",
     offset = 0;
   for (const { start, end } of hunks) {
     const body: string[] = [],

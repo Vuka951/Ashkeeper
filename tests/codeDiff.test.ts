@@ -36,8 +36,29 @@ it("shifts later hunk coordinates and keeps paths out of headers", () => {
     ".git/config",
     "x\ny",
     "C:\\file",
-    "a b.ts",
+    "a b.ts ",
+    "a\u202eb.ts",
     "-a.ts",
   ])
     expect(patchName(bad)).toBe("source.txt");
+});
+import { parsePatch } from "../src/lib/utils/patchReview";
+import { checkCopy } from "../src/lib/utils/patchCopy";
+it("round-trips Unicode filenames, long context, BOM, CRLF and missing final newline", () => {
+  const context = "長".repeat(9000);
+  for (const name of ["my helper.ts", "café.ts", "日本語.ts"]) {
+    const file = { name, bom: true, text: context + "\r\nx" };
+    const [patch] = parsePatch(
+      unifiedDiff(file, [{ line: 2, before: "x", after: "y" }]),
+    );
+    expect(checkCopy(patch, { name, text: "\ufeff" + file.text }).text).toBe(
+      "\ufeff" + context + "\r\ny",
+    );
+  }
+});
+it("refuses a revision that only changes line ending conventions", () => {
+  const [file] = parsePatch("--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-x\r\n+x\n");
+  expect(() => checkCopy(file, { name: "x.ts", text: "x\r\n" })).toThrow(
+    "No text changes",
+  );
 });

@@ -32,7 +32,10 @@ export function parsePatch(text: string): FilePatch[] {
   if (text.length > 500000 || /\x00|\r(?!\n)/.test(text))
     throw Error("Choose a plain unified diff under 500,000 characters.");
   const lines = text.replaceAll("\r\n", "\n").split("\n", 12001);
-  if (lines.length > 12000 || lines.some((line) => line.length > 5000))
+  if (
+    lines.length > 12000 ||
+    lines.some((line) => line.length > (line.startsWith(" ") ? 240002 : 5000))
+  )
     throw Error("Split the diff into shorter files or lines.");
   let i = 0,
     total = 0;

@@ -60,10 +60,14 @@ export function checkCopy(
   result.push(...lines.slice(cursor));
   const revised = result.join(eol) + (bare || !result.length ? "" : eol);
   if (revised.length > 500000) throw Error("The proposed copy is too large.");
+  if (revised === text)
+    throw Error(
+      "No text changes remain. Line endings follow the chosen original.",
+    );
   return { text: revised, warnings: [...warnings] };
 }
 export async function readOriginal(file: File) {
-  if (file.size > 500000) throw Error("Choose up to 500 KB.");
+  if (file.size > 1000000) throw Error("Choose up to 1 MB of UTF-8 text.");
   const bytes = await file.arrayBuffer();
   const text = new TextDecoder("utf-8", {
     fatal: true,
