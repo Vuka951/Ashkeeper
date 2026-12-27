@@ -35,3 +35,14 @@ test("retains every exact repeated nonblank key, including __proto__", () => {
   expect(inspectColumn(data.rows, 1, "blank")).toHaveLength(2);
   expect(inspectColumn(data.rows, 1, "text")).toHaveLength(2);
 });
+import { commonValues } from "../src/lib/utils/dataAnalysis";
+test("bounds the chart and preserves ties in input order", () => {
+  const sample = Array.from({ length: 15 }, (_, i) => ({
+    record: i + 2,
+    cells: [String(i % 10)],
+  }));
+  const results = commonValues(sample, 0);
+  expect(results).toHaveLength(8);
+  expect(results[0]).toEqual(["0", 2]);
+  expect(results[7]).toEqual(["7", 1]);
+});

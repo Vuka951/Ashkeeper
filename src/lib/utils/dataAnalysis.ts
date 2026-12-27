@@ -90,3 +90,7 @@ export function inspectColumn(rows: DataRow[], column: number, mode: string) {
     return decimal(key) !== null;
   });
 }
+
+export function commonValues(rows: DataRow[], column: number) {
+  return [...frequencies(rows, column)].sort((a, b) => b[1] - a[1]).slice(0, 8);
+}

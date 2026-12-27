@@ -1,3 +1,4 @@
+import TableChart from "./TableChart";
 import { inspectColumn } from "../../lib/utils/dataAnalysis";
 import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
@@ -161,6 +162,7 @@ function Grid({ table }: { table: DataTable }) {
           )}
         </div>
       )}
+      {column >= 0 && <TableChart rows={rows} column={column} />}
       <p role="status">
         {rows.length} records · {headers.length} columns
       </p>
