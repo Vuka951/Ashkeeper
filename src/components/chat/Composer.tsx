@@ -1,3 +1,4 @@
+import TableEntry from "./TableEntry";
 import ScreenCapture from "./ScreenCapture";
 import PatchEntry from "./PatchEntry";
 import SourcePicker from "./SourcePicker";
@@ -334,6 +335,12 @@ export default function Composer({
               <span className="truncate">{file.name}</span>
               <X size={14} />
             </button>
+          )}
+          {file?.coverage && !file.images && !file.audio && !during && (
+            <TableEntry
+              file={file}
+              busy={busy || lockDraft || listening || read.isPending}
+            />
           )}
           {file?.coverage && !file.images && !file.audio && !during && (
             <PatchEntry
