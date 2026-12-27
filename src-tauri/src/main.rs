@@ -149,6 +149,8 @@ fn main() {
             vision::extract_text,
             screen::save_screen_text,
             screen::window_access,
+            screen::inspect_window,
+            screen::forget_window,
             sound::listen,
             sound::chat_audio,
             studio::studio_status,

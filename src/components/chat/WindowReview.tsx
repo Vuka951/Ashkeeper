@@ -1,3 +1,4 @@
+import WindowTarget from "./WindowTarget";
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
@@ -65,6 +66,7 @@ export default function WindowReview() {
               </div>
             </>
           )}
+          {access.data === true && <WindowTarget />}
           {access.data === true && (
             <p className="text-muted">
               Accessibility granted. Revoke in System Settings → Privacy &amp;

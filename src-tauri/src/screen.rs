@@ -120,3 +120,95 @@ pub fn window_access(window: WebviewWindow, prompt: bool) -> Result<Option<bool>
         Ok(None)
     }
 }
+
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub enum ReaderApp {
+    TextEdit,
+    Preview,
+}
+
+#[derive(serde::Serialize)]
+pub struct Target {
+    token: String,
+    app: ReaderApp,
+    title: String,
+}
+
+#[tauri::command]
+pub async fn inspect_window(window: WebviewWindow, app: ReaderApp) -> Result<Target, String> {
+    allowed(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        let target = tauri::async_runtime::spawn_blocking(move || inspect(app))
+            .await
+            .map_err(|_| "Window inspection failed.")??;
+        if allowed(&window).is_err() {
+            forget_window(target.token);
+            return Err("Chat locked. Inspect again.".into());
+        }
+        Ok(target)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("Window inspection requires macOS.".into())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn inspect(app: ReaderApp) -> Result<Target, String> {
+    extern "C" {
+        fn ash_window_inspect(preview: bool, key: *const std::ffi::c_char)
+            -> *mut std::ffi::c_char;
+        fn free(p: *mut std::ffi::c_void);
+    }
+    let token = uuid::Uuid::new_v4().to_string();
+    let key = std::ffi::CString::new(token.as_str()).unwrap();
+    // The bridge returns only a strdup-owned title; the AX handle stays native.
+    let title = unsafe {
+        let p = ash_window_inspect(matches!(app, ReaderApp::Preview), key.as_ptr());
+        if p.is_null() {
+            return Err("Open a regular document in the selected app, dismiss dialogs and check Accessibility access.".into());
+        }
+        let result = std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned();
+        free(p.cast());
+        result
+    };
+    Ok(Target { token, app, title })
+}
+
+#[tauri::command]
+pub fn forget_window(token: String) {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn ash_window_forget(key: *const std::ffi::c_char);
+        }
+        if let Ok(key) = std::ffi::CString::new(token) {
+            // The token is borrowed only for this call.
+            unsafe { ash_window_forget(key.as_ptr()) }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = token;
+}
+
+#[cfg(test)]
+mod reader_tests {
+    use super::*;
+    #[test]
+    fn screen_reader_only_accepts_named_apps() {
+        for name in [
+            "Terminal",
+            "Calculator",
+            "Finder",
+            "/System/Applications/TextEdit.app",
+            "com.apple.Preview",
+        ] {
+            assert!(serde_json::from_value::<ReaderApp>(serde_json::json!(name)).is_err());
+        }
+        for name in ["TextEdit", "Preview"] {
+            assert!(serde_json::from_value::<ReaderApp>(serde_json::json!(name)).is_ok());
+        }
+    }
+}
