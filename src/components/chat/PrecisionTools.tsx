@@ -3,18 +3,32 @@ import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { connectedColor, exactArea } from "../../lib/utils/pixelSelection";
 import { surface } from "../canvas/Drawing";
 
+const operations = {
+  Replace: "copy",
+  Add: "source-over",
+  Subtract: "destination-out",
+  Intersect: "destination-in",
+} as const;
+
 export default function PrecisionTools({
   image,
+  marked,
   select,
   apply,
 }: {
   image: HTMLCanvasElement;
-  select: (mask: HTMLCanvasElement) => void;
+  marked: boolean;
+  select: (
+    mask: HTMLCanvasElement,
+    operation: GlobalCompositeOperation,
+  ) => void;
   apply: (image: HTMLCanvasElement) => void;
 }) {
   const { width, height } = image;
   const [values, set] = useState(["0", "0", String(width), String(height)]);
   const [tolerance, change] = useState(12);
+  const [mode, setMode] = useState<keyof typeof operations>("Replace");
+  const operation = marked ? mode : "Replace";
   const box = exactArea(values, width, height);
   const button = BUTTON + " min-h-control text-ember";
   function shape(ellipse: boolean) {
@@ -28,7 +42,7 @@ export default function PrecisionTools({
       ctx.ellipse(left + w / 2, top + h / 2, w / 2, h / 2, 0, 0, 2 * Math.PI);
       ctx.fill();
     } else ctx.fillRect(left, top, w, h);
-    select(mask);
+    select(mask, operations[operation]);
   }
   function sample() {
     if (!box) return;
@@ -37,7 +51,7 @@ export default function PrecisionTools({
     connectedColor(area.data, w, h, tolerance);
     const mask = surface(width, height);
     mask.getContext("2d")!.putImageData(area, left, top);
-    select(mask);
+    select(mask, operations[operation]);
   }
   function crop() {
     if (!box) return;
@@ -71,6 +85,27 @@ export default function PrecisionTools({
             </label>
           ))}
         </div>
+        {marked && (
+          <div
+            role="group"
+            aria-label="Combine precise selections"
+            className="flex flex-wrap gap-x-3 items-center"
+          >
+            {(Object.keys(operations) as (keyof typeof operations)[]).map(
+              (name) => (
+                <button
+                  type="button"
+                  className={BUTTON + " min-h-control aria-pressed:text-ember"}
+                  aria-pressed={name === operation}
+                  key={name}
+                  onClick={() => setMode(name)}
+                >
+                  {name} mask
+                </button>
+              ),
+            )}
+          </div>
+        )}
         {!box && <p role="alert">Keep the entire area inside the image.</p>}
         <div className="flex flex-wrap gap-x-3">
           <button

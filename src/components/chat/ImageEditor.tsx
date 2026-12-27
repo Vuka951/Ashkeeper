@@ -174,13 +174,24 @@ export default function ImageEditor({
       active = false;
     };
   }, [src]);
-  function exactMask(mask: HTMLCanvasElement) {
-    clear();
-    overlay.current!.getContext("2d")!.drawImage(mask, 0, 0);
-    mark(true);
+  function exactMask(
+    mask: HTMLCanvasElement,
+    operation: GlobalCompositeOperation,
+  ) {
+    const ctx = overlay.current!.getContext("2d")!;
+    ctx.save();
+    ctx.globalCompositeOperation = operation;
+    ctx.drawImage(mask, 0, 0);
+    ctx.restore();
+    const filled = ctx
+      .getImageData(0, 0, mask.width, mask.height)
+      .data.some((v, i) => i % 4 === 3 && v > 0);
+    drag.current = null;
+    sampleAt(undefined);
+    mark(filled);
     choose("Brush");
     work.reset();
-    warn("");
+    warn(filled ? "" : "The combined selection is empty.");
   }
   function invert() {
     const layer = overlay.current!,
@@ -689,6 +700,7 @@ export default function ImageEditor({
             <PrecisionTools
               key={base.width + "x" + base.height}
               image={base}
+              marked={marked}
               select={exactMask}
               apply={(image) => {
                 push(image);
