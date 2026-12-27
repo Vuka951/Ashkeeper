@@ -31,3 +31,22 @@ export function calculationRequest(draft: string) {
   )
     return body;
 }
+
+// An explicit local command must never fall back to sending or queuing chat.
+export function localCommandNotice(
+  draft: string,
+  attached: boolean,
+  working: boolean,
+) {
+  const command = draft
+    .trimStart()
+    .match(/^\/(calc|code)(?:\s|$)/i)?.[1]
+    ?.toLowerCase();
+  if (!command) return;
+  if (working)
+    return (
+      "Wait for the current reply or creation before using /" + command + "."
+    );
+  if (command === "calc" && attached)
+    return "Remove the attachment to calculate locally.";
+}

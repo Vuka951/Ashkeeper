@@ -106,3 +106,11 @@ test("respects SI prefix case and rejects ambiguous ISO arithmetic", () => {
     calculate("percent change from " + "1".repeat(120) + " to 2").value,
   ).toContain("%");
 });
+import { localCommandNotice } from "../src/lib/utils/calculationRequest";
+test("local commands cannot fall through to model requests or the queue", () => {
+  expect(localCommandNotice(" /CALC 2+3", true, false)).toMatch(/attachment/);
+  for (const command of ["/calc", "/code fix"])
+    expect(localCommandNotice(command, false, true)).toMatch(/Wait/);
+  expect(localCommandNotice("/code fix", true, false)).toBeUndefined();
+  expect(localCommandNotice("Discuss /calc", true, true)).toBeUndefined();
+});

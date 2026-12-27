@@ -1,4 +1,7 @@
-import { calculationRequest } from "../../lib/utils/calculationRequest";
+import {
+  calculationRequest,
+  localCommandNotice,
+} from "../../lib/utils/calculationRequest";
 import TableEntry from "./TableEntry";
 import ScreenCapture from "./ScreenCapture";
 import PatchEntry from "./PatchEntry";
@@ -182,7 +185,9 @@ export default function Composer({
   }
   const listening = voice.dictate.isPending;
   const vision = useVision(model?.id, !!file?.images && !file.asText);
+  const notice = localCommandNotice(text, !!file, during || next || busy);
   const disabled =
+    !!notice ||
     !!(
       file?.images &&
       !file.asText &&
@@ -305,6 +310,7 @@ export default function Composer({
           !file &&
           !cinder &&
           !voice.error &&
+          !notice &&
           !dropError &&
           !read.isError
         )
@@ -427,6 +433,11 @@ export default function Composer({
           )}
           {preview && <ExcerptPreview file={file} question={text.trim()} />}
         </details>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-ember">
+          {notice}
+        </p>
       )}
       {(dropError || read.isError) && (
         <p
