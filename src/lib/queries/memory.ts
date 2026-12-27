@@ -80,9 +80,13 @@ function describe(text: string) {
       .replace(/\btime zone\b/g, "timezone");
   // Only compare values under a shared key. Two arbitrary sentences that
   // mention the same character are not necessarily about the same fact.
+  const labeled = normal
+    .replace(/^i go by ([\p{L}\p{M}' -]{1,40})$/u, "preferred name: $1")
+    .replace(/^i live in ([\p{L}\p{M},' -]{1,60})$/u, "location: $1")
+    .replace(/^i (?:prefer|use) (metric|imperial) units$/, "units: $1");
   const assignment =
-    normal.match(/^([^:=.!?\n]{1,60}?)\s*[:=]\s*(.+)$/) ??
-    normal.match(
+    labeled.match(/^([^:=.!?\n]{1,60}?)\s*[:=]\s*(.+)$/) ??
+    labeled.match(
       /^(.{0,55}?(?:name|age|colour|color|units|timezone|time zone|language|location|birthday|capital|pronouns|occupation|status|home|role|species|currency)) (?:is|are) (.+)$/,
     );
   if (assignment) assignment[1] = keyOf(assignment[1]);
@@ -275,6 +279,23 @@ export function resolveNotes(
     "not",
   ]);
   const terms = new Set(references(request).filter((w) => !ignored.has(w)));
+  // Conversational questions often leave out a stored label. Expand only
+  // explicit personal recall requests, preserving the original note verbatim.
+  if (/\b(?:what (?:should|do) you call me|what do i go by)\b/i.test(request)) {
+    terms.add("preferred");
+    terms.add("name");
+  }
+  if (/\bwhere (?:do i live|am i based)\b/i.test(request))
+    terms.add("location");
+  if (/\bhow old am i\b/i.test(request)) terms.add("age");
+  if (/\b(?:my local time|time where i live)\b/i.test(request))
+    terms.add("timezone");
+  if (/\b(?:metric or imperial|imperial or metric)\b/i.test(request))
+    terms.add("units");
+  const cues = (n: Memory) => [
+    ...references(n.text),
+    ...references(stored(n).key ?? ""),
+  ];
   const active = notes.filter(
     (n) => visible(n, project ?? null, now) && stored(n).normal,
   );
@@ -300,9 +321,7 @@ export function resolveNotes(
       else keep.push(n);
     }
     if (pairs.length >= 3 || keep.length < 2) continue;
-    const relevant = keep.filter((n) =>
-      references(n.text).some((w) => terms.has(w)),
-    );
+    const relevant = keep.filter((n) => cues(n).some((w) => terms.has(w)));
     for (const item of relevant) {
       if (pairs.length >= 3) break;
       for (const other of keep) {
@@ -336,8 +355,7 @@ export function resolveNotes(
           ? 0
           : 1;
       let relevance = 0;
-      for (const token of new Set(references(n.text)))
-        if (terms.has(token)) relevance++;
+      for (const token of new Set(cues(n))) if (terms.has(token)) relevance++;
       // A fact about the requested subject outranks an incidental mention
       // of that subject in the value of an unrelated preference.
       const label = stored(n).key;
