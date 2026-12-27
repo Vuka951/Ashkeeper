@@ -8,15 +8,18 @@ import Sheet from "../shared/Sheet";
 export default function CaptureTasks({
   scope,
   reply,
+  chat,
   close,
   open,
 }: {
   scope: string;
   reply: string;
+  chat: string;
   close: () => void;
   open: () => void;
 }) {
   const { list, items, save, busy } = useProjectTasks(scope);
+  const [linked, link] = useState(false);
   const [choices] = useState(() => taskSuggestions(reply));
   const [selected, select] = useState<string[]>([]);
   const existing = new Set(
@@ -76,11 +79,24 @@ export default function CaptureTasks({
                 <span className="min-w-0 wrap-anywhere">{title}</span>
               </label>
             ))}
+            <label className="flex items-center gap-2 min-h-control border-t border-line">
+              <input
+                className={CHECKBOX}
+                type="checkbox"
+                checked={linked}
+                onChange={(e) => link(e.target.checked)}
+              />
+              Keep a link to this conversation
+            </label>
             <div className="flex gap-3 items-center flex-wrap">
               <button
                 className={ACTION}
                 disabled={!picked.length}
-                onClick={() => save.mutate((rows) => addTasks(rows, picked))}
+                onClick={() =>
+                  save.mutate((rows) =>
+                    addTasks(rows, picked, linked ? chat : undefined),
+                  )
+                }
               >
                 Save selected tasks
               </button>

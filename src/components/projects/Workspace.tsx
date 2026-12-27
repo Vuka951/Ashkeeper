@@ -139,7 +139,13 @@ export default function Workspace({
           onChange={(e) => filter(e.target.value)}
         />
       </label>
-      <ProjectTasks key={"tasks:" + p.id} scope={p.id} match={match} />
+      <ProjectTasks
+        key={"tasks:" + p.id}
+        scope={p.id}
+        match={match}
+        chats={chats}
+        load={load}
+      />
       <World
         key={"world:" + p.id}
         p={p}

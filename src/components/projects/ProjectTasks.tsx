@@ -1,3 +1,4 @@
+import type { ChatSummary } from "../../lib/types/chat";
 import {
   taskAgenda,
   agendaViews,
@@ -12,16 +13,19 @@ import {
   CHECKBOX,
   LABELED_FIELD,
 } from "../../lib/constants/styles";
-import { addTasks, titleLimit } from "../../lib/utils/projectTasks";
+import { addTasks, titleLimit, editTask } from "../../lib/utils/projectTasks";
 import { useProjectTasks } from "../../lib/queries/projectTasks";
 
-function TaskBoard({
-  scope,
-  match,
-}: {
+type Props = {
   scope: string;
   match: (s: string) => boolean;
-}) {
+  chats: ChatSummary[];
+  load: (chat: ChatSummary) => void;
+};
+function TaskBoard({ scope, match, chats, load }: Props) {
+  const sources = new Map(
+    chats.filter((c) => c.project === scope).map((c) => [c.id, c]),
+  );
   const { list, items, save, busy } = useProjectTasks(scope);
   const [title, type] = useState("");
   const [editing, edit] = useState("");
@@ -149,7 +153,7 @@ function TaskBoard({
                 onClick={() => edit(editing === task.id ? "" : task.id)}
               >
                 {!task.done && task.due && task.due < today ? "Overdue · " : ""}
-                {task.due === today ? "Today" : (task.due ?? "Set date")}
+                {task.due === today ? "Today" : (task.due ?? "Edit")}
               </button>
               <button
                 className={BUTTON + " min-h-control text-muted"}
@@ -162,15 +166,29 @@ function TaskBoard({
                 Remove
               </button>
             </div>
+            {task.chat &&
+              (sources.has(task.chat) ? (
+                <button
+                  className={
+                    BUTTON + " text-muted min-h-control text-left wrap-anywhere"
+                  }
+                  onClick={() => load(sources.get(task.chat!)!)}
+                >
+                  Source · {sources.get(task.chat)?.title}
+                </button>
+              ) : (
+                <p className="text-muted text-caption">
+                  Source chat unavailable
+                </p>
+              ))}
             {editing === task.id && (
               <TaskEditor
                 task={task}
                 cancel={() => edit("")}
                 submit={(next) =>
-                  save.mutate(
-                    (rows) => rows.map((t) => (t.id === task.id ? next : t)),
-                    { onSuccess: () => edit("") },
-                  )
+                  save.mutate((rows) => editTask(rows, task, next), {
+                    onSuccess: () => edit(""),
+                  })
                 }
               />
             )}
@@ -195,10 +213,7 @@ function TaskBoard({
   );
 }
 
-export default function ProjectTasks(props: {
-  scope: string;
-  match: (s: string) => boolean;
-}) {
+export default function ProjectTasks(props: Props) {
   const [expanded, show] = useState(false);
   return (
     <details

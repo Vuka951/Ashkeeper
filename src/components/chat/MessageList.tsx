@@ -987,6 +987,7 @@ export default function MessageList({
             <CaptureTasks
               scope={capture.scope}
               reply={capture.reply}
+              chat={capture.chat}
               close={() => reviewTasks(undefined)}
               open={() => {
                 reviewTasks(undefined);
