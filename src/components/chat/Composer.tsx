@@ -602,6 +602,11 @@ export default function Composer({
             {!file && !dropLocked && (
               <ScreenCapture
                 key={chatId}
+                attachText={(text) => {
+                  attach({ name: "Reviewed text.txt", text, asText: true });
+                  create(false);
+                  input.current?.focus();
+                }}
                 attach={(picture) => {
                   attach({ name: picture.name, text: "", images: [picture] });
                   create(false);

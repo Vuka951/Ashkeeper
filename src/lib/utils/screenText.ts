@@ -35,3 +35,14 @@ export function screenLines(raw: string) {
   if (lines.length > 120) throw Error("Select up to 120 lines at a time.");
   return lines;
 }
+
+// A hint for manual review, never a promise that a screenshot is safe.
+export function privateLine(text: string) {
+  return /\b(?:password|passcode|secret|one[- ]time|verification code|bearer|token|api[-_ ]?key|private key|pin)\b|@|(?:\d[ -]?){6,}/i.test(
+    text,
+  );
+}
+
+export function chosenLines(lines: string[], selected: ReadonlySet<number>) {
+  return lines.filter((_, index) => selected.has(index)).join("\n");
+}

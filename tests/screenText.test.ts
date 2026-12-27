@@ -36,3 +36,26 @@ test("Screen text is bounded and removes hidden control codes", () => {
   for (const raw of ["  ", "a".repeat(8001), "a\n".repeat(121)])
     expect(() => screenLines(raw)).toThrow();
 });
+import { chosenLines, privateLine } from "../src/lib/utils/screenText";
+test("Unmarked selection omits privacy hints, preserves line order and distinguishes repeated lines", () => {
+  const lines = [
+    "Save",
+    "Password: abc",
+    "Export",
+    "Save",
+    "a@b",
+    "Code 1 2 3 4 5 6",
+    "API_KEY = secret",
+  ];
+  expect(lines.map(privateLine)).toEqual([
+    false,
+    true,
+    false,
+    false,
+    true,
+    true,
+    true,
+  ]);
+  expect(chosenLines(lines, new Set([3, 2, 99]))).toBe("Export\nSave");
+  expect(chosenLines(lines, new Set())).toBe("");
+});

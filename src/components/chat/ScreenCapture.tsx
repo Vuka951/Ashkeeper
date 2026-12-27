@@ -7,7 +7,9 @@ import ScreenReview from "./ScreenReview";
 
 export default function ScreenCapture({
   attach,
+  attachText,
 }: {
+  attachText: (text: string) => void;
   attach: (p: Picture) => void;
 }) {
   const request = useRef<AbortController | null>(null);
@@ -57,6 +59,7 @@ export default function ScreenCapture({
         <ScreenReview
           captured
           frame={frame}
+          attachText={attachText}
           attach={attach}
           close={() => setFrame(undefined)}
         />

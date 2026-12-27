@@ -13,10 +13,12 @@ import Sheet from "../shared/Sheet";
 export default function ScreenReview({
   frame,
   attach,
+  attachText,
   close,
   captured = false,
 }: {
   frame: HTMLCanvasElement;
+  attachText: (text: string) => void;
   attach: (picture: Picture) => void;
   close: () => void;
   captured?: boolean;
@@ -173,6 +175,7 @@ export default function ScreenReview({
         )}
       </div>
       <ScreenText
+        attachText={attachText}
         key={revision + "-" + JSON.stringify(box)}
         image={image}
         box={box}
