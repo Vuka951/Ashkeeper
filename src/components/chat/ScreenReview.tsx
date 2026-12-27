@@ -1,3 +1,4 @@
+import { checkBlackout } from "../../lib/utils/redaction";
 import ScreenLens from "./ScreenLens";
 import WindowReview from "./WindowReview";
 import ScreenText from "./ScreenText";
@@ -30,6 +31,9 @@ export default function ScreenReview({
   change?: { count: number; box: Box };
 }) {
   const [image, show] = useState(frame);
+  const [undo, remember] = useState<HTMLCanvasElement>();
+  const [checked, verify] = useState(false);
+  const [failure, fail] = useState(false);
   const [revision, advance] = useState(0);
   const [box, select] = useState<Box | undefined>(change?.box);
   const { width, height } = image;
@@ -60,7 +64,23 @@ export default function ScreenReview({
     if (start?.id === e.pointerId)
       select(screenBox(width, height, start.x, start.y, x, y));
   }
-  function apply(next: HTMLCanvasElement) {
+  function blackout(area: Box) {
+    try {
+      const next = editFrame(image, area, "redact");
+      if (checkBlackout(next.getContext("2d")!, area)) {
+        apply(next);
+        verify(true);
+        return;
+      }
+    } catch {
+      /* Leave the selection in place if readback fails. */
+    }
+    fail(true);
+  }
+  function apply(next: HTMLCanvasElement, saveUndo = true) {
+    fail(false);
+    verify(false);
+    remember(saveUndo ? image : undefined);
     advance((n) => n + 1);
     show(next);
     select(undefined);
@@ -137,7 +157,7 @@ export default function ScreenReview({
             <button
               type="button"
               className={button}
-              onClick={() => apply(editFrame(image, box, "redact"))}
+              onClick={() => blackout(box)}
             >
               Black out
             </button>
@@ -162,11 +182,20 @@ export default function ScreenReview({
           </>
         ) : (
           <>
-            {image !== frame && (
+            {undo && (
               <button
                 type="button"
                 className={button}
-                onClick={() => apply(frame)}
+                onClick={() => apply(undo, false)}
+              >
+                Undo last edit
+              </button>
+            )}
+            {image !== frame && undo !== frame && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => apply(frame, false)}
               >
                 Reset edits
               </button>
@@ -188,6 +217,15 @@ export default function ScreenReview({
           </>
         )}
       </div>
+      {checked && !box && (
+        <p role="status" className="text-sm">
+          Selected pixels verified opaque black. Review the edges before
+          sharing.
+        </p>
+      )}
+      {failure && (
+        <p role="alert">Could not verify the blackout. No edit applied.</p>
+      )}
       <ScreenText
         model={model}
         attachText={attachText}
