@@ -26,16 +26,43 @@ def install(archive):
 
 
 def sentences(text):
-    # Bound long punctuation-free passages and leave decimals intact.
-    for line in re.split(r"(?<=[.!?…])\s+|\n+", text.strip()):
-        while len(line) > 200:
-            cut = line.rfind(" ", 60, 201)
-            if cut < 0:
-                cut = 200
-            yield line[:cut]
-            line = line[cut:].lstrip()
-        if line.strip():
-            yield line.strip()
+    # Keep titles with names. Prefer clause breaks to mid-phrase cuts when
+    # limiting the size of one call to the offline synthesizer.
+    for paragraph in text.splitlines():
+        start = 0
+        for match in re.finditer(r"(?<=[.!?…])\s+|$", paragraph):
+            line = paragraph[start:match.start()].strip()
+            if match.start() < len(paragraph) and re.search(
+                    r"\b(?:Mr|Ms|Dr|Mrs|Prof|St|e\.g|i\.e)\.$", line, re.I):
+                continue
+            start = match.end()
+            while len(line) > 200:
+                cut = max(line.rfind(mark, 80, 200) for mark in (", ", "; ", ": ")) + 1
+                if not cut:
+                    cut = line.rfind(" ", 60, 201)
+                if cut < 0:
+                    cut = 200
+                yield line[:cut]
+                line = line[cut:].lstrip()
+            if line:
+                yield line
+
+
+def phrasing(sentence, speed):
+    """Return a modest pace adjustment and a pause in milliseconds."""
+    ending = sentence.rstrip("\"'”’)]")
+    pace, pause = 1.0, 0
+    if ending.endswith(("…", "...")):
+        pace, pause = 0.94, 210
+    elif ending.endswith(("?", "？")):
+        pace, pause = 0.97, 120
+    elif ending.endswith(("!", "！")):
+        pace, pause = 1.03, 85
+    elif ending.endswith((".", "。")):
+        pause = 85
+    elif ending.endswith((",", ";", ":")):
+        pause = 40
+    return max(100, min(260, speed * pace)) / 180, pause
 
 
 def load_engine():
@@ -52,7 +79,8 @@ def render(text, name, speed, engine):
     import numpy as np
     voice = {"Emma": 21, "Michael": 16, "Voice01": 0, "Voice02": 1, "Voice03": 2, "Voice04": 3}[name]
     for sentence in sentences(text):
-        audio = engine.generate(sentence, sid=voice, speed=speed/180)
+        pace, pause = phrasing(sentence, speed)
+        audio = engine.generate(sentence, sid=voice, speed=pace)
         x = np.asarray(audio.samples, dtype=np.float32)
         if not x.size:
             continue
@@ -70,6 +98,14 @@ def render(text, name, speed, engine):
             ramp = np.linspace(0, 1, fade)
             samples[:fade] *= ramp
             samples[-fade:] *= ramp[::-1]
+        # Top up existing end silence, never double it. Keep a single chunk
+        # so the background prefetch still prepares the following sentence.
+        gap = audio.sample_rate * pause // 1000
+        if gap:
+            tail = np.flatnonzero(np.abs(samples[-gap:]) > 0.003)
+            if tail.size:
+                missing = gap - (min(len(samples), gap) - tail[-1] - 1)
+                samples = np.pad(samples, (0, missing))
         yield audio.sample_rate, np.clip(samples, -1, 1).astype("float32")
 
 
