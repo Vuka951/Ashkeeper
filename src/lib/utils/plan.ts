@@ -185,3 +185,46 @@ export function lyricSubtitles(lyrics: string, seconds: number) {
     .map((s, i) => [i + 1, stamp(i) + " --> " + stamp(i + 1), s, ""].join("\n"))
     .join("\n");
 }
+
+// Validate dependencies before starting any expensive work. A restored job
+// may refer to a result deleted from Canvas or Studio since the checkpoint.
+export function linkProblem(
+  tasks: Task[],
+  done: import("../queries/creative").Output[] = [],
+) {
+  for (const [i, task] of tasks.entries()) {
+    const source = task?.fromStep;
+    if (source === undefined || i < done.length) continue;
+    const prior = tasks[source];
+    const pixels =
+      task.edit && !task.imageId && !task.additionalImageIds?.length;
+    if (
+      !Number.isSafeInteger(source) ||
+      source < 0 ||
+      source >= i ||
+      !prior ||
+      !["image", "map", "music", "sfx", "song"].includes(prior.type) ||
+      !["image", "text", "music", "sfx", "song"].includes(task.type) ||
+      (pixels && prior.type !== "image")
+    )
+      return (
+        "Step " +
+        (i + 1) +
+        " needs a compatible earlier result. Remove it or rebuild this plan."
+      );
+    if (source < done.length) {
+      const result = done[source];
+      if (
+        !(result?.map || result?.media?.prompt) ||
+        (pixels && !result.images?.[0]?.png)
+      )
+        return (
+          "Step " +
+          (i + 1) +
+          " needs the missing result from step " +
+          (source + 1) +
+          ". Restore the source or remove this step."
+        );
+    }
+  }
+}

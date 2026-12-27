@@ -1,3 +1,4 @@
+import { linkProblem } from "../utils/plan";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -16,6 +17,7 @@ export function queueJobs(record: PlanRecord) {
         !Array.isArray(job.done) ||
         job.tasks.length > 12 ||
         job.done.length > job.tasks.length ||
+        !!linkProblem(job.tasks, job.done) ||
         job.tasks
           .slice(job.done.length)
           .some(
@@ -46,6 +48,7 @@ export function safeRestart(tasks: PlanRecord["tasks"], completed: number) {
     Array.isArray(tasks) &&
     tasks.length > 0 &&
     tasks.length <= 12 &&
+    !linkProblem(tasks) &&
     completed >= 0 &&
     completed < tasks.length &&
     tasks.every(
@@ -103,7 +106,8 @@ export function canRecover(job: BackgroundRecord) {
     !job.mix &&
     Array.isArray(job.done) &&
     (job.tasks?.length === 1 || job.resumeSteps === true) &&
-    safeRestart(job.tasks, job.done.length)
+    safeRestart(job.tasks, job.done.length) &&
+    !linkProblem(job.tasks, job.done)
   );
 }
 export type QueueGroup = { scope: string; record: PlanRecord; name?: string };

@@ -22,7 +22,12 @@ import {
   write,
   type Output,
 } from "../../lib/queries/creative";
-import { type Task, insertBrief, removeStep } from "../../lib/utils/plan";
+import {
+  type Task,
+  insertBrief,
+  removeStep,
+  linkProblem,
+} from "../../lib/utils/plan";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { Square } from "lucide-react";
 import Sheet, { InlineSheet } from "../shared/Sheet";
@@ -291,7 +296,9 @@ export default function CreativePlan({
       );
     else close();
   }
+  const linkError = linkProblem(list, completed);
   const invalid =
+    !!linkError ||
     list.length > 12 ||
     list.filter((t) => t.type === "image").length > 4 ||
     list.some(
@@ -706,7 +713,8 @@ export default function CreativePlan({
             {String(run.error || draft.error)}
           </p>
         )}
-        {invalid && (
+        {linkError && <p role="alert">{linkError}</p>}
+        {invalid && !linkError && (
           <p>
             Complete each prompt and song lyrics. Use up to 12 steps, four
             images and one new project at the start.
