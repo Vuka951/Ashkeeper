@@ -1,5 +1,11 @@
+import {
+  taskAgenda,
+  agendaViews,
+  type AgendaView,
+} from "../../lib/utils/taskAgenda";
+import { localDay } from "../../lib/utils/taskDate";
 import TaskEditor from "./TaskEditor";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ACTION,
   BUTTON,
@@ -19,7 +25,29 @@ function TaskBoard({
   const { list, items, save, busy } = useProjectTasks(scope);
   const [title, type] = useState("");
   const [editing, edit] = useState("");
-  const shown = items.filter((t) => match(t.title));
+  const [view, changeView] = useState<AgendaView>("All");
+  const [limit, showMore] = useState(40);
+  const [now, tick] = useState(() => new Date());
+  useEffect(() => {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const refresh = () => tick(new Date());
+    const timer = window.setTimeout(
+      refresh,
+      Math.max(1, next.getTime() - Date.now() + 100),
+    );
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [now]);
+  const today = localDay(now);
+  const shown = taskAgenda(
+    items.filter((t) => match(t.title)),
+    view,
+    now,
+  );
+  const overdue = items.filter((t) => !t.done && t.due && t.due < today).length;
   if (list.error)
     return (
       <div role="alert">
@@ -42,7 +70,10 @@ function TaskBoard({
             event.preventDefault();
             if (title.trim() && !busy)
               save.mutate((rows) => addTasks(rows, [title]), {
-                onSuccess: () => type(""),
+                onSuccess: () => {
+                  type("");
+                  changeView("All");
+                },
               });
           }}
         >
@@ -59,10 +90,34 @@ function TaskBoard({
             Add task
           </button>
         </form>
-        <p className="text-muted">
-          {items.filter((t) => t.done).length} of {items.length} complete
+        <div
+          role="group"
+          aria-label="Agenda view"
+          className="flex items-center gap-x-4 flex-wrap"
+        >
+          {agendaViews.map((name) => (
+            <button
+              key={name}
+              className={
+                BUTTON +
+                " min-h-control aria-pressed:text-ember aria-pressed:underline"
+              }
+              aria-pressed={name === view}
+              onClick={() => {
+                changeView(name);
+                showMore(40);
+                edit("");
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="text-muted" role="status">
+          {items.filter((t) => t.done).length} of {items.length} complete ·{" "}
+          {overdue} overdue · {shown.length} matching
         </p>
-        {shown.map((task) => (
+        {shown.slice(0, limit).map((task) => (
           <div key={task.id} className="space-y-1">
             <div className="flex flex-wrap gap-2 items-center">
               <label className="min-w-0 flex-1 flex items-center gap-2 min-h-control">
@@ -93,7 +148,8 @@ function TaskBoard({
                 aria-expanded={editing === task.id}
                 onClick={() => edit(editing === task.id ? "" : task.id)}
               >
-                {task.due ?? "Set date"}
+                {!task.done && task.due && task.due < today ? "Overdue · " : ""}
+                {task.due === today ? "Today" : (task.due ?? "Set date")}
               </button>
               <button
                 className={BUTTON + " min-h-control text-muted"}
@@ -120,6 +176,14 @@ function TaskBoard({
             )}
           </div>
         ))}
+        {shown.length > limit && (
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            onClick={() => showMore(limit + 40)}
+          >
+            Show more tasks
+          </button>
+        )}
       </fieldset>
       {save.error && (
         <p role="alert" className="text-danger">
