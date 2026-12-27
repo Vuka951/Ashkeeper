@@ -1,3 +1,4 @@
+import AnimateImage from "./AnimateImage";
 import PortraitLock from "./PortraitLock";
 import { ProjectContext } from "../../lib/queries/projects";
 import { useContext } from "react";
@@ -137,6 +138,7 @@ export default function ImageEditor({
   sourceScene,
   temporary = true,
 }: Props & { close: () => void }) {
+  const [animating, animate] = useState(false);
   const [redo, remember] = useState<HTMLCanvasElement[]>([]);
   const [history, update] = useState<HTMLCanvasElement[]>([]);
   const [error, warn] = useState("");
@@ -814,6 +816,9 @@ export default function ImageEditor({
                 2×
               </button>
             </div>
+            {animating && (
+              <AnimateImage image={base} close={() => animate(false)} />
+            )}
             <div className="flex flex-wrap gap-2">
               <button
                 className={ACTION}
@@ -822,6 +827,13 @@ export default function ImageEditor({
               >
                 <Save size={16} />
                 Save edited PNG
+              </button>
+              <button
+                type="button"
+                className={BUTTON + " min-h-control text-ember"}
+                onClick={() => animate(true)}
+              >
+                Animate image
               </button>
               {onPost && (
                 <button
