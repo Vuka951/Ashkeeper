@@ -364,7 +364,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
       const question: Message = {
         preferences: prior.length ? undefined : preferences,
         timestamp,
-        ignoreMemory: !useMemory,
+        ignoreMemory: !useMemory || !!(cinder ?? specialist)?.noMemory,
         depth,
         books: selectedBooks.length ? selectedBooks : undefined,
         projectSources: project ? inheritSources : undefined,
@@ -639,6 +639,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
         if (
           !sections &&
           !during &&
+          !question.ignoreMemory &&
           preferences?.auto &&
           prior.length >= 12 &&
           prior.length % 12 === 0 &&
@@ -685,7 +686,7 @@ export function useChat(project?: Project, defaults: number[] = []) {
                     ? "\nStill generating locally (no result yet): " +
                       JSON.stringify(during.slice(0, 800))
                     : "") +
-                  (current?.summary
+                  (!question.ignoreMemory && current?.summary
                     ? "\nEarlier conversation summary for background only: " +
                       JSON.stringify(current.summary)
                     : "") +

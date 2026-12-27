@@ -30,15 +30,42 @@ export async function infer(id: string, instruction: string, source: string) {
     throw Error("No response. Check the installed model or retry.");
   return answer.trim();
 }
-export function recap(id: string, messages: Message[], previous = "") {
-  return infer(
-    id,
-    "Summarise the discussion for future turns in under 180 words. Preserve exact names, important facts, constraints, decisions and open questions.",
-    previous +
-      "\n" +
-      messages
-        .slice(-14)
-        .map((m) => m.role + ": " + m.content.slice(-600))
-        .join("\n"),
-  ).then((s) => s.slice(0, 2000));
+// Work backwards in complete turns. A cancelled answer must not turn
+// its question into a durable preference on the next summary refresh.
+export function memoryEvidence(messages: Message[], userOnly = false) {
+  const turns: string[] = [];
+  for (let i = messages.length - 1; i > 0 && turns.length < 7; i--) {
+    const answer = messages[i],
+      question = messages[i - 1];
+    if (
+      answer.role !== "assistant" ||
+      question.role !== "user" ||
+      [question, answer].some(
+        (m) =>
+          m.ignoreMemory || m.tool || m.stopped || m.interrupted || m.truncated,
+      ) ||
+      answer.guideRoute ||
+      !answer.content.trim()
+    )
+      continue;
+    const user = question.content.slice(-440);
+    turns.unshift(
+      userOnly
+        ? user
+        : "user: " + user + "\nassistant: " + answer.content.slice(-440),
+    );
+    i--;
+  }
+  if (!turns.length)
+    throw Error("No completed turns with memory enabled to summarise.");
+  return turns.join("\n");
+}
+export async function recap(id: string, messages: Message[], previous = "") {
+  return (
+    await infer(
+      id,
+      "Summarise the discussion for future turns in under 180 words. Preserve exact names, important facts, constraints, decisions and open questions. Separate proposals from user decisions. Newer corrections supersede earlier statements.",
+      previous.slice(0, 2000) + "\n" + memoryEvidence(messages),
+    )
+  ).slice(0, 2000);
 }

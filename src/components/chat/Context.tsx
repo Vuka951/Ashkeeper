@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { memories } from "../../lib/queries/memory";
-import { infer, recap, type Preferences } from "../../lib/queries/intelligence";
+import {
+  infer,
+  memoryEvidence,
+  recap,
+  type Preferences,
+} from "../../lib/queries/intelligence";
 import { useRecord } from "../../lib/queries/work";
 import type { useChat } from "../../lib/queries/useChat";
 import {
@@ -56,10 +61,7 @@ export default function Context({
             await infer(
               model,
               "Suggest one durable preference explicitly stated by the user. Return only the short note, no guesses.",
-              messages
-                .filter((m) => m.role === "user")
-                .map((m) => m.content)
-                .join("\n"),
+              memoryEvidence(messages, true),
             )
           ).slice(0, 500),
         );
