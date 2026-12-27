@@ -45,3 +45,10 @@ test("converts like units across metric and customary scales", () => {
   expect(calculate("1.5h to min").value).toBe("90 min");
   expect(() => calculate("12 m to kg")).toThrow("matching");
 });
+test("uses civil calendar days across leap years and daylight saving time", () => {
+  expect(calculate("2024-02-28 + 1 day").value).toBe("2024-02-29");
+  expect(calculate("2024-03-01 - 2 days").value).toBe("2024-02-28");
+  expect(calculate("days from 2025-03-08 to 2025-03-10").value).toBe("2 days");
+  expect(() => calculate("2025-02-29 + 1 day")).toThrow();
+  expect(() => calculate("9999-12-31 + 1 day")).toThrow();
+});
