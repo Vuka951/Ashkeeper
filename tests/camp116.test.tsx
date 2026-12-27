@@ -19,3 +19,17 @@ it("rests only when idle and yields to tasks and visitors", () => {
     expect(pose(props)).not.toContain("data-idle");
   }
 });
+
+it("distinguishes the direction of speech with still poses", () => {
+  const speak = renderToStaticMarkup(
+    <Keeper activity="speak" pleased={false} />,
+  );
+  const listen = renderToStaticMarkup(
+    <Keeper activity="listen" pleased={false} />,
+  );
+  expect(speak).toContain("ck-voice");
+  expect(speak).toContain("ck-gesture");
+  expect(speak).not.toContain("ck-cup-ear");
+  expect(listen).toContain("ck-cup-ear");
+  expect(listen).not.toContain("ck-voice");
+});

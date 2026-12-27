@@ -17,6 +17,36 @@ const gradients = {
   hem: ["#d86442", "#742e44", "#e36d42"],
   gold: ["#fff5ba", "#ffcb58", "#ed6f2e"],
 };
+function headPose(
+  state: Activity | "read" | "fox" | "owl" | "asleep" | "attentive",
+  pleased: boolean,
+): [number, string] {
+  switch (state) {
+    case "asleep":
+      return [-12, "0 0"];
+    case "attentive":
+      return [5, "4 9"];
+    case "fox":
+      return [9, "5 4"];
+    case "owl":
+      return [-9, "-4 -2"];
+    case "think":
+      return [-6, "8 -8"];
+    case "listen":
+      return [6, "-4 -1"];
+    case "speak":
+      return [-3, "5 0"];
+    case "map":
+    case "draw":
+    case "read":
+    case "write":
+      return [3, "-1 10"];
+    case "music":
+      return [-4, "7 4"];
+    default:
+      return [pleased ? -3 : 0, "0 0"];
+  }
+}
 export default memo(function Keeper({
   activity,
   idle,
@@ -47,36 +77,7 @@ export default memo(function Keeper({
     activity === "rest" && !pleased && !reply && !visitor ? idle : undefined;
   const asleep = pose === "asleep";
   const attentive = pose === "attentive";
-  const tilt = asleep
-    ? -12
-    : attentive
-      ? 5
-      : visitor === "fox"
-        ? 9
-        : visitor === "owl"
-          ? -9
-          : think
-            ? -6
-            : listen
-              ? 6
-              : writing
-                ? 3
-                : music
-                  ? -4
-                  : pleased
-                    ? -3
-                    : 0;
-  const gaze = attentive
-    ? "4 9"
-    : think
-      ? "8 -8"
-      : writing
-        ? "-1 10"
-        : listen
-          ? "-4 -1"
-          : music
-            ? "7 4"
-            : "0 0";
+  const [tilt, gaze] = headPose(visitor ?? pose ?? activity, pleased);
   const gesture = listen || activity === "speak";
   const presenting = !!reply && pleased;
   const reviewing = presenting && reply?.media?.check?.match === false;
@@ -628,6 +629,12 @@ export default memo(function Keeper({
         <g className="ck-doze" fill="none" stroke="#fff1bc" strokeWidth="5">
           <path d="M288 100h16l-16 17h16M308 67h20l-20 21h20" />
           <path d="M329 26h25l-25 26h25" opacity=".72" />
+        </g>
+      )}
+      {activity === "speak" && (
+        <g className="ck-voice" stroke="#ffe5ae" strokeWidth="5" fill="none">
+          <path d="M288 115q10 6 13 17m0 -29q13 8 18 23" />
+          <path d="M314 92q17 10 24 29" opacity=".65" />
         </g>
       )}
       {listen && (

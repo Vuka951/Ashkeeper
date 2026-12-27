@@ -35,6 +35,17 @@
     .ck-mouth {
       animation: ck-talk 0.38s ease-in-out infinite alternate;
     }
+    &[data-activity="speak"] {
+      .ck-mouth {
+        animation: ck-phrase 2.2s ease-in-out infinite;
+      }
+      .ck-voice {
+        animation: ck-project 2.2s ease-out infinite;
+      }
+    }
+    &[data-activity="listen"] .ck-breathe {
+      animation: ck-listen 4.2s ease-in-out infinite;
+    }
     .ck-steam {
       animation: ck-rise 3.2s ease-out infinite;
     }
@@ -87,6 +98,55 @@
   }
   to {
     transform: scaleY(1);
+  }
+}
+/* The speaker takes a breath between gestures. No microphone sampling. */
+@keyframes ck-phrase {
+  0%,
+  19%,
+  36%,
+  55%,
+  76%,
+  100% {
+    transform: scale(1, 0.16);
+  }
+  8%,
+  44% {
+    transform: scale(1, 1);
+  }
+  26%,
+  67% {
+    transform: scale(0.64, 0.75);
+  }
+}
+@keyframes ck-project {
+  0%,
+  37%,
+  78%,
+  100% {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  10%,
+  46% {
+    opacity: 0.9;
+    transform: translateX(0);
+  }
+}
+@keyframes ck-listen {
+  0%,
+  69%,
+  83%,
+  100% {
+    transform: rotate(0);
+  }
+  30%,
+  64% {
+    transform: rotate(4deg) translateX(3px);
+  }
+  76%,
+  91% {
+    transform: translateY(6px);
   }
 }
 @keyframes ck-rise {
