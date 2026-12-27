@@ -20,8 +20,8 @@ export default function TaskWeek({
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       <legend>
-        This week · {slots.reduce((count, s) => count + s.count, 0)} open
-        deadlines
+        Seven days from today · {slots.reduce((count, s) => count + s.count, 0)}{" "}
+        open deadlines
       </legend>
       <p className="text-muted">
         Choose dates for ready, undated steps. I’ve suggested one per day at

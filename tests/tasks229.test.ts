@@ -65,3 +65,9 @@ test("fail closed for incomplete, oversized, unreadable or active calendars", as
   file.arrayBuffer.mockResolvedValue(new Uint8Array([255]));
   await expect(readCalendar(file as unknown as File)).rejects.toThrow("UTF-8");
 });
+test("reject omitted, conflicting and unsupported calendar versions", () => {
+  for (const version of ["", "VERSION:2.0\nVERSION:2.0", "VERSION:1.0"])
+    expect(() =>
+      previewCalendar(calendar(event("")).replace("VERSION:2.0", version)),
+    ).toThrow();
+});

@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Planning a project from chat in 0.221–0.230](docs/releases-221-230.md).
+
 [Check a visual change and reuse recognized information in 0.211–0.220](docs/releases-211-220.md).
 
 [Check and correct source edits offline in 0.201–0.210](docs/releases-201-210.md).

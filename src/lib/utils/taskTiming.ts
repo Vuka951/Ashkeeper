@@ -27,11 +27,14 @@ export function suggestedDay(words: string, now: Date) {
 export function taskTiming(text: string, now: Date) {
   const important = text.startsWith("! ") && text.trim().length > 1;
   const title = important ? text.slice(2).trim() : text;
-  const match =
-    /^(.*) (?:due |by |on )(.+)$/i.exec(title) ??
-    /^(.*) (today|tomorrow|in [1-9]\d{0,2} days?)$/i.exec(title);
-  const due = match && suggestedDay(match[2], now);
-  return due && match?.[1].trim() && !/^(?:due|by|on)$/i.test(match[1].trim())
-    ? { title: match[1].trim(), important, due }
-    : { title, important };
+  const explicit = /^(.*) (?:due |by |on )(.+)$/i.exec(title);
+  const relative = /^(.*) (today|tomorrow|in [1-9]\d{0,2} days?)$/i.exec(title);
+  for (const match of [explicit, relative]) {
+    if (!match) continue;
+    const due = suggestedDay(match[2], now);
+    const name = match[1].trim();
+    if (due && name && !/^(?:due|by|on)$/i.test(name))
+      return { title: name, important, due };
+  }
+  return { title, important };
 }

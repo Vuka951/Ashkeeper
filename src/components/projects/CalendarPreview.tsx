@@ -1,8 +1,28 @@
+import {
+  importCalendar,
+  calendarChoices,
+} from "../../lib/utils/calendarImport";
+import { taskLimit, type ProjectTask } from "../../lib/utils/projectTasks";
 import { useState } from "react";
-import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
+import {
+  LABELED_FIELD,
+  BUTTON,
+  CHECKBOX,
+  ACTION,
+} from "../../lib/constants/styles";
 import { readCalendar } from "../../lib/utils/calendarPreview";
 
-export default function CalendarPreview() {
+export default function CalendarPreview({
+  items,
+  busy,
+  submit,
+}: {
+  items: ProjectTask[];
+  busy: boolean;
+  submit: (change: (rows: ProjectTask[]) => ProjectTask[]) => void;
+}) {
+  const [picked, select] = useState<number[]>([]);
+  const room = taskLimit - items.length;
   const [reading, setReading] = useState(false);
   const [data, show] = useState<Awaited<ReturnType<typeof readCalendar>>>();
   const [error, report] = useState("");
@@ -12,6 +32,7 @@ export default function CalendarPreview() {
     report("");
     show(undefined);
     more(25);
+    select([]);
     try {
       show(await readCalendar(file));
     } catch (error) {
@@ -24,8 +45,10 @@ export default function CalendarPreview() {
       setReading(false);
     }
   }
+  const selected = new Set(picked);
+  const choices = data ? calendarChoices(items, data.entries, picked) : [];
   return (
-    <div className="space-y-3">
+    <fieldset className="space-y-3 min-w-0" disabled={busy}>
       <label className="block">
         Preview local calendar (.ics)
         <input
@@ -52,10 +75,35 @@ export default function CalendarPreview() {
           <p role="status">
             {data.entries.length} all-day events · {data.skipped} skipped
           </p>
+          <p>
+            Choose one date per title. Existing tasks stay unchanged.{" "}
+            {room - picked.length} spaces left after selection.
+          </p>
           <ul className="space-y-1">
             {data.entries.slice(0, limit).map(({ title, due }, i) => (
               <li className="wrap-anywhere" key={i}>
-                {due} · {title}
+                <label className="flex items-center min-h-control gap-2">
+                  <input
+                    type="checkbox"
+                    className={CHECKBOX}
+                    checked={selected.has(i)}
+                    disabled={
+                      !!choices[i] ||
+                      (picked.length >= room && !selected.has(i))
+                    }
+                    onChange={(event) =>
+                      select(
+                        event.target.checked
+                          ? [...picked, i]
+                          : picked.filter((n) => n !== i),
+                      )
+                    }
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    {due} · {title}
+                    {choices[i] && " · " + choices[i]}
+                  </span>
+                </label>
               </li>
             ))}
           </ul>
@@ -67,8 +115,22 @@ export default function CalendarPreview() {
               Show more dates
             </button>
           )}
+          <button
+            className={ACTION}
+            disabled={!picked.length}
+            onClick={() =>
+              submit((rows) =>
+                importCalendar(
+                  rows,
+                  picked.map((i) => data.entries[i]),
+                ),
+              )
+            }
+          >
+            Add selected tasks · {picked.length}
+          </button>
         </>
       )}
-    </div>
+    </fieldset>
   );
 }

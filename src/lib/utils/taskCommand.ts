@@ -1,6 +1,7 @@
 export type AgendaFilter =
   "open" | "overdue" | "today" | "tomorrow" | "undated" | "done";
 export type TaskCommand =
+  | { kind: "help" }
   | { kind: "calendar" }
   | { kind: "week" }
   | { kind: "agenda"; filter: AgendaFilter | "next" | "review" }
@@ -11,7 +12,9 @@ export type TaskCommand =
 // Match only a direct, single-line request from the composer. Titles are
 // opaque text, even when they contain other commands or tool names.
 export function taskCommand(text: string): TaskCommand | undefined {
-  if (text.length > 512 || /[\n\r]/.test(text)) return;
+  const slash = /^\s*\/tasks?\b/i.test(text);
+  if (text.length > 512 || /[\n\r]/.test(text))
+    return slash ? { kind: "help" } : undefined;
   const q = text
     .trim()
     .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, "");
@@ -34,7 +37,11 @@ export function taskCommand(text: string): TaskCommand | undefined {
     )
   )
     return { kind: "week" };
-  if (/^(?:\/tasks calendar|preview (?:a |my )?calendar file)$/.test(query))
+  if (
+    /^(?:\/tasks (?:calendar|import)|preview (?:a |my )?calendar file|import calendar tasks)$/.test(
+      query,
+    )
+  )
     return { kind: "calendar" };
   const agenda =
     /^(?:\/tasks|(?:show|list)(?: me)?(?: my| the)? (?:project )?tasks)(?: (open|overdue|today|tomorrow|undated|done))?$/.exec(
@@ -70,4 +77,5 @@ export function taskCommand(text: string): TaskCommand | undefined {
     );
   if (add && !(/^list\b/i.test(add[1]) && !q.startsWith("/")))
     return { kind: "add", title: add[1].trim() };
+  if (slash) return { kind: "help" };
 }

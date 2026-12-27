@@ -71,6 +71,7 @@ export function previewCalendar(input: string) {
   const entries: CalendarEntry[] = [];
   let data: string[] = [];
   let skipped = 0;
+  let versionSeen = false;
   for (const line of lines) {
     if (line.length > 16384 || /[\u0000\r]/.test(line)) throw Error(invalid);
     const boundary = /^(BEGIN|END):([a-z0-9-]+)$/i.exec(line);
@@ -94,6 +95,11 @@ export function previewCalendar(input: string) {
       }
       continue;
     }
+    if (!stack.length && /^VERSION[;:]/i.test(line)) {
+      if (versionSeen || !/^VERSION:2\.0$/i.test(line))
+        throw Error("Choose an iCalendar 2.0 file.");
+      versionSeen = true;
+    }
     if (!line.includes(":") || /^(?:BEGIN|END)[;:]/i.test(line))
       throw Error(invalid);
     if (
@@ -104,7 +110,7 @@ export function previewCalendar(input: string) {
       throw Error("Invitations and meeting updates are unsupported.");
     if (stack.length === 1 && stack[0] === "VEVENT") data.push(line);
   }
-  if (stack.length) throw Error(invalid);
+  if (stack.length || !versionSeen) throw Error(invalid);
   return { entries, skipped };
 }
 

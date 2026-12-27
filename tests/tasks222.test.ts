@@ -24,3 +24,9 @@ test("leave invalid dates and unclear phrases intact", () => {
   ])
     expect(taskTiming(title, now)).toEqual({ title, important: false });
 });
+test("a preposition in the task name does not hide a relative due date", () => {
+  expect(taskTiming("Meet on Zoom tomorrow", now)).toMatchObject({
+    title: "Meet on Zoom",
+    due: "2024-02-29",
+  });
+});

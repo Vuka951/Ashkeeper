@@ -13,15 +13,18 @@ test("explicit composer requests treat the entire title as data", () => {
     });
   expect(taskCommand("/task")).toEqual({ kind: "add", title: "" });
 });
-test("avoid ambiguous, quoted, multiline and over-budget commands", () => {
+test("avoid ambiguous or quoted requests", () => {
   for (const input of [
     "explain how to add a task",
     "create a taskbar",
     "/tasking",
     "'add a task: help'",
     "- /task Book",
-    "/task One\nTwo",
-    "/task " + "A".repeat(513),
   ])
     expect(taskCommand(input)).toBeUndefined();
+});
+
+test("route rejected slash commands to help", () => {
+  for (const t of ["/task One\nTwo", "/task " + "A".repeat(513)])
+    expect(taskCommand(t)).toEqual({ kind: "help" });
 });

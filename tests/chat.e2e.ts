@@ -9130,3 +9130,209 @@ test("Screen checks separate changed areas and discard stale comparisons", async
   await expect(review.getByText("Area 2 of 2")).toBeVisible();
   await expect(review.getByRole("status")).toContainText("x 216, y 80");
 });
+
+async function openTaskReview(
+  page: import("@playwright/test").Page,
+  offline = false,
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate((offline) => {
+    localStorage.setItem("project", "cedar");
+    localStorage.setItem(
+      "projects",
+      JSON.stringify([
+        {
+          id: "cedar",
+          name: "Cedar",
+          shelves: [],
+          canvas: "",
+          studio: "",
+          instructions: "",
+        },
+      ]),
+    );
+    if (offline) localStorage.setItem("emptyLibrary", "yes");
+    localStorage.setItem(
+      "work.cedar.project-tasks-v1",
+      JSON.stringify({
+        revision: "seed",
+        items: [{ id: "a", title: "Book hall", done: false }],
+      }),
+    );
+  }, offline);
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  const dialog = page.getByRole("dialog", { name: "Project tasks" });
+  const ask = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+    await expect(dialog).toBeVisible();
+  };
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const saved = async () => {
+    await expect(dialog.getByText("Saved to project tasks.")).toBeVisible();
+    await button("Back to chat").click();
+    await expect(input).toHaveValue("");
+  };
+  const data = () =>
+    page.evaluate(() => localStorage.getItem("work.cedar.project-tasks-v1")!);
+  return { input, dialog, ask, button, saved, data };
+}
+
+for (const width of [580, 1440])
+  test("Task requests and shared controls at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    const {
+      input,
+      dialog: d,
+      ask,
+      button,
+      saved,
+      data,
+    } = await openTaskReview(page, width === 580);
+    await ask("Add a task: ! Send invites tomorrow");
+    await checkFormControls(d);
+    for (const control of await d
+      .locator("input:visible,select:visible")
+      .all()) {
+      await control.focus();
+      await checkFormControls(d);
+    }
+    await expect(d.getByLabel("Task title")).toHaveValue("Send invites");
+    await expect(d.getByLabel("Prioritise this task")).toBeChecked();
+    await expect(d.getByLabel(/Due date/)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    expect(await data()).not.toContain("Send invites");
+    await d.getByLabel("Wait for task").selectOption("a");
+    await button("Save task").click();
+    await saved();
+    await ask("What is due tomorrow?");
+    await expect(d.getByText(/Waiting for Book hall/)).toBeVisible();
+    await button("Back to chat").click();
+    await ask("/tasks next");
+    await expect(d.getByText(/Start with Book hall/)).toBeVisible();
+    await button("Back to chat").click();
+    await ask("/tasks review");
+    await expect(d.getByText(/Needed for Send invites/)).toBeVisible();
+    await button("Back to chat").click();
+    await ask("/tasks week");
+    await checkFormControls(d, true);
+    const first = d.getByLabel("Book hall");
+    await first.focus();
+    await checkFormControls(d, true);
+    await first.check();
+    await button("Set selected dates · 1").click();
+    await saved();
+    await ask("Complete task Send invites");
+    await expect(d.getByRole("alert")).toContainText("prerequisite");
+    await page.keyboard.press("Escape");
+    await expect(input).toHaveValue("Complete task Send invites");
+    await ask("Complete task Book hall");
+    await button("Mark complete").click();
+    await saved();
+    await ask("Reschedule task Send invites to 2099-12-01");
+    await button("Move to 2099-12-01").click();
+    await saved();
+    expect(await data()).toContain("2099-12-01");
+    await ask("/tasks reopen Book hall");
+    await button("Reopen task").click();
+    await saved();
+    await ask("/tasks import");
+    const file = d.getByLabel("Preview local calendar (.ics)");
+    await checkFormControls(d);
+    await file.focus();
+    await checkFormControls(d);
+    const upload = (text: string) =>
+      file.setInputFiles({
+        name: "local.ics",
+        mimeType: "text/calendar",
+        buffer: Buffer.from(text),
+      });
+    await upload("BEGIN:VCALENDAR\nBEGIN:VEVENT");
+    await expect(d.getByRole("alert")).toContainText("complete iCalendar");
+    const calendar = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      ...["Book hall", "Design posters", "Leave this out"].map(
+        (title) =>
+          "BEGIN:VEVENT\nSUMMARY:" +
+          title +
+          "\nDTSTART;VALUE=DATE:20991210\nDESCRIPTION:Private notes\nEND:VEVENT",
+      ),
+      "END:VCALENDAR",
+    ].join("\r\n");
+    await upload(calendar);
+    await expect(d.getByLabel(/Book hall/)).toBeDisabled();
+    const selected = d.getByLabel(/Design posters/);
+    await selected.focus();
+    await checkFormControls(d, true);
+    await expect(button("Add selected tasks · 0")).toBeDisabled();
+    await selected.check();
+    await button("Add selected tasks · 1").click();
+    await saved();
+    const json = await data();
+    expect(json).toContain("Design posters");
+    expect(json).not.toMatch(/Private notes|Leave this out/);
+    await expect(page.getByRole("article")).toHaveCount(0);
+  });
+
+test("Task requests guard stale lists, cancellation and temporary chats", async ({
+  page,
+}) => {
+  const { input, ask, dialog, button, data } = await openTaskReview(page);
+  const initial = await data();
+  await ask("/task Private decision");
+  await button("Cancel").click();
+  await expect(input).toHaveValue("/task Private decision");
+  expect(await data()).toEqual(initial);
+  await ask("/tasks done Book hall");
+  await expect(button("Mark complete")).toBeEnabled();
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "work.cedar.project-tasks-v1",
+      JSON.stringify({ revision: "new", items: [] }),
+    ),
+  );
+  await button("Mark complete").click();
+  await expect(dialog).toContainText("task list changed");
+  await page.keyboard.press("Escape");
+  await input.fill("");
+  await page.getByLabel("Temporary chat").click();
+  await input.fill("/tasks");
+  await input.press("Enter");
+  await expect(
+    page.getByText(
+      /Choose a project and use a saved chat to review project tasks/,
+    ),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(JSON.parse(await data()).revision).toBe("new");
+});
+test("Task requests preserve a failed agenda query in automatic mode", async ({
+  page,
+}) => {
+  await openTaskReview(page);
+  await page.evaluate(() => {
+    sessionStorage.setItem("useDefaults", "yes");
+    localStorage.setItem("creation.mode", "Automatic");
+    localStorage.setItem("work.cedar.project-tasks-v1", "null");
+  });
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("/tasks today");
+  await input.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Project tasks" });
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Couldn’t load project tasks",
+  );
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveValue("/tasks today");
+  await input.press("Enter");
+  await page.evaluate(() =>
+    localStorage.removeItem("work.cedar.project-tasks-v1"),
+  );
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog).toContainText("Due today · 0");
+  await dialog.getByRole("button", { name: "Back to chat" }).click();
+  await expect(input).toHaveValue("");
+});

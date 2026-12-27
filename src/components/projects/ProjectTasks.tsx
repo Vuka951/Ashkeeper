@@ -267,6 +267,10 @@ function TaskBoard({ scope, match, chats, load, insert }: Props) {
             Show more tasks
           </button>
         )}
+        <p className="text-muted text-caption">
+          In a saved project chat, try /tasks next, /tasks week or /tasks
+          import. See /tasks help for more.
+        </p>
         <TaskExport tasks={shown} insert={insert} />
       </fieldset>
       {save.error && (

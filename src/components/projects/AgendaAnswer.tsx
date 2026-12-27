@@ -49,11 +49,19 @@ export default function AgendaAnswer({
     );
   }
   const rows = agendaAnswer(items, request.filter, now);
+  const label = {
+    open: "Open tasks",
+    today: "Due today",
+    tomorrow: "Due tomorrow",
+    overdue: "Overdue",
+    undated: "Undated",
+    done: "Completed",
+  }[request.filter];
   const byId = new Map(items.map((t) => [t.id, t]));
   return (
     <section className="space-y-3">
       <p>
-        {rows.length} {request.filter} · As of {localDay(now)}
+        {label} · {rows.length} · As of {localDay(now)}
       </p>
       <ol className="space-y-2">
         {rows.slice(0, 20).map((task) => {
