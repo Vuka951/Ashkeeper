@@ -34,7 +34,12 @@ import {
 import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
-import { attachmentText, readAttachment } from "../../lib/utils/files";
+import DocumentSelection from "./DocumentSelection";
+import {
+  documentSet,
+  attachmentText,
+  readAttachment,
+} from "../../lib/utils/files";
 import type { Attachment, Model, Cinder, Panel } from "../../lib/types/chat";
 const ideas = [
   ["Image", Image, "Create an image of "],
@@ -136,14 +141,7 @@ export default function Composer({
           if (doc.images) throw Error("Choose images separately.");
           documents.push({ name: f.name, text: doc.text });
         }
-        return {
-          name: documents.map((d) => d.name).join(", "),
-          text: documents.map((d) => d.text).join("\n"),
-          documents,
-          coverage:
-            documents.length +
-            " documents · excerpts from each. Reattach for follow-ups.",
-        };
+        return documentSet(documents)!;
       }
       const images = file?.asText ? [] : [...(file?.images ?? [])];
       if (adding && images.length + sources.length > 4)
@@ -353,6 +351,13 @@ export default function Composer({
           <summary className="cursor-pointer">
             Preview excerpts · {file.coverage}
           </summary>
+          {preview && file.documents && (
+            <DocumentSelection
+              documents={file.documents}
+              attach={attach}
+              busy={busy || read.isPending}
+            />
+          )}
           {preview && (
             <p className="my-2 max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere">
               {attachmentText(file, text.trim())}

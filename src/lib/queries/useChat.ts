@@ -287,7 +287,11 @@ export function useChat(project?: Project, defaults: number[] = []) {
         original && active
           ? attachment({ ...active, messages: [...prior, original] })
           : file;
-      if (original?.file && (file?.name !== original.file || !file.text)) {
+      if (
+        original?.file &&
+        (file?.name !== original.file ||
+          (!file.text && !file.documents?.length))
+      ) {
         setError(
           "Reattach " +
             original.file +

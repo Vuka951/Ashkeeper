@@ -220,3 +220,25 @@ export function attachmentText(file: Attachment, question: string) {
     .map((d) => "File: " + d.name + "\n" + pick(d.name, d.text, limit))
     .join("\n\n");
 }
+
+export function documentSet(
+  documents: NonNullable<Attachment["documents"]>,
+): Attachment | null {
+  if (!documents.length) return null;
+  if (documents.length > 4) throw Error("Choose up to four documents.");
+  if (documents.length === 1)
+    return {
+      ...documents[0],
+      coverage: "Up to four excerpts. Reattach for follow-ups.",
+    };
+  // Retain a single copy of each text. Joining up to 80 MB into another
+  // string also used to keep removed documents alive in memory.
+  return {
+    documents,
+    name: documents.map((d) => d.name).join(", "),
+    text: "",
+    coverage:
+      documents.length +
+      " documents · excerpts from each. Reattach for follow-ups.",
+  };
+}

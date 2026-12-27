@@ -7626,3 +7626,19 @@ test("Specialists check and revise a team request in order", async ({ page }) =>
   expect(content).toContain("Step 3 · Researcher");
   expect(content).toContain("Deliver a self-contained final answer");
 });
+
+test("Organise attached documents before asking about code", async ({ page }) => {
+  await page.locator("input[type=file]").setInputFiles(["one", "two", "three"].map((item) => ({
+    name: item + ".ts", mimeType: "text/plain", buffer: Buffer.from("header\n" + item + " content"),
+  })));
+  await page.getByText(/Preview excerpts/).click();
+  await page.getByRole("button", {name:"Move three.ts up"}).click();
+  await page.getByRole("button", {name:"Remove one.ts from request"}).click();
+  const box = page.getByRole("textbox", {name:"Message Ashkeeper"});
+  await box.fill("Compare line 2");
+  await box.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  const sent = await page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!).messages.at(-1).content);
+  expect(sent).toMatch(/three content[\s\S]+two content/);
+  expect(sent).not.toContain("one content");
+});
