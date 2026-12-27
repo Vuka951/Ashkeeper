@@ -31,7 +31,11 @@ export default function Dictation({
         description="Microphone off. Only approved text goes into your draft."
         close={voice.review.discard}
       >
-        <TranscriptEditor review={voice.review} action="Insert in draft" />
+        <TranscriptEditor
+          scope={voice.project ?? ""}
+          review={voice.review}
+          action="Insert in draft"
+        />
       </Sheet>
     );
   if (!voice.dictate.isPending)

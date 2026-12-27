@@ -1,3 +1,4 @@
+import TranscriptCorrections from "./TranscriptCorrections";
 import { spokenPunctuation } from "../../lib/utils/spokenPunctuation";
 import { useState } from "react";
 import type { TranscriptReview } from "../../lib/utils/transcriptReview";
@@ -5,9 +6,11 @@ import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 
 export default function TranscriptEditor({
   review,
+  scope,
   action,
 }: {
   review: TranscriptReview;
+  scope: string;
   action: string;
 }) {
   const [draft, type] = useState(review.text);
@@ -32,6 +35,7 @@ export default function TranscriptEditor({
           Format spoken punctuation
         </button>
       )}
+      <TranscriptCorrections scope={scope} text={draft} change={type} />
       <div className="flex items-center flex-wrap gap-3">
         <button
           type="button"
