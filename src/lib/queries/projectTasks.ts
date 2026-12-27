@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { start, type EditHistory } from "../utils/editHistory";
+import { applyTaskChange, type TaskChange } from "../utils/taskChanges";
 import { invoke } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import {
@@ -41,23 +44,51 @@ export function useProjectTasks(scope: string) {
     retry: false,
     staleTime: Infinity,
   });
-  const save = useMutation({
+  const [saved, remember] = useState<{
+    revision: string;
+    history: EditHistory<ProjectTask[]>;
+  }>();
+  const history =
+    saved && saved.revision === list.data?.revision
+      ? saved.history
+      : start(list.data?.items ?? []);
+  const write = useMutation({
     scope: { id: JSON.stringify(key) },
-    mutationFn: async (change: (items: ProjectTask[]) => ProjectTask[]) => {
-      if (!list.data) throw Error("Wait for the task list to load.");
-      return commitTasks(scope, list.data, change(list.data.items));
+    mutationFn: async ({
+      before,
+      change,
+      base,
+    }: {
+      before: TaskList;
+      change: TaskChange;
+      base: EditHistory<ProjectTask[]>;
+    }) => {
+      const history = applyTaskChange(base, change);
+      const next = await commitTasks(scope, before, history.present);
+      return { next, history };
     },
     networkMode: "always",
     gcTime: 0,
-    onSuccess: (next) => {
+    onSuccess: ({ next, history }) => {
       client.setQueryData(key, next);
+      remember({ revision: next.revision, history });
     },
     onError: () => client.invalidateQueries({ queryKey: key }),
   });
+  const busy = list.isFetching || write.isPending;
   return {
     list,
     items: list.data?.items ?? [],
-    save,
-    busy: list.isFetching || save.isPending,
+    busy,
+    history,
+    save: {
+      error: write.error,
+      isPending: write.isPending,
+      isSuccess: write.isSuccess,
+      mutate(change: TaskChange, options?: { onSuccess: () => void }) {
+        if (!busy && list.data)
+          write.mutate({ before: list.data, base: history, change }, options);
+      },
+    },
   };
 }

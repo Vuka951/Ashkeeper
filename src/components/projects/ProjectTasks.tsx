@@ -1,3 +1,4 @@
+import { removeCompleted, toggleTask } from "../../lib/utils/taskChanges";
 import { focusTasks } from "../../lib/utils/taskFocus";
 import type { ChatSummary } from "../../lib/types/chat";
 import {
@@ -27,7 +28,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
   const sources = new Map(
     chats.filter((c) => c.project === scope).map((c) => [c.id, c]),
   );
-  const { list, items, save, busy } = useProjectTasks(scope);
+  const { list, items, save, busy, history } = useProjectTasks(scope);
   const [title, type] = useState("");
   const [editing, edit] = useState("");
   const [view, changeView] = useState<AgendaView | "Focus">("All");
@@ -123,6 +124,43 @@ function TaskBoard({ scope, match, chats, load }: Props) {
           {items.filter((t) => t.done).length} of {items.length} complete ·{" "}
           {overdue} overdue · {shown.length} matching
         </p>
+        <div className="flex items-center gap-x-3 flex-wrap">
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            disabled={!history.past.length}
+            onClick={() => save.mutate("undo", { onSuccess: () => edit("") })}
+          >
+            Undo task change
+          </button>
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            disabled={!history.future.length}
+            onClick={() => save.mutate("redo", { onSuccess: () => edit("") })}
+          >
+            Redo task change
+          </button>
+          {view === "Done" && shown.length > 0 && (
+            <button
+              className={BUTTON + " text-danger min-h-control"}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Remove all " +
+                      shown.length +
+                      " matching completed tasks and clear their resolved links?",
+                  )
+                ) {
+                  const ids = new Set(shown.map((t) => t.id));
+                  save.mutate((rows) => removeCompleted(rows, ids), {
+                    onSuccess: () => edit(""),
+                  });
+                }
+              }}
+            >
+              Clear matching completed
+            </button>
+          )}
+        </div>
         {view === "Focus" && (
           <p className="text-caption text-muted">
             Ready steps in order of priority and earliest deadline, including
@@ -139,11 +177,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
                   checked={task.done}
                   disabled={!!task.after && !lookup.get(task.after)?.done}
                   onChange={() =>
-                    save.mutate((rows) =>
-                      rows.map((t) =>
-                        t.id === task.id ? { ...task, done: !task.done } : t,
-                      ),
-                    )
+                    save.mutate((rows) => toggleTask(rows, task.id))
                   }
                 />
                 <span
