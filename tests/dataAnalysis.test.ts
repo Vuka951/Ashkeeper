@@ -46,3 +46,10 @@ test("bounds the chart and preserves ties in input order", () => {
   expect(results[0]).toEqual(["0", 2]);
   expect(results[7]).toEqual(["7", 1]);
 });
+import { between } from "../src/lib/utils/dataAnalysis";
+test("inclusive bounds reject invalid intervals and skip blanks", () => {
+  expect(between(rows, 1, "0.11", "0.20").matches).toHaveLength(3);
+  expect(between(rows, 1, "", "-3").matches).toHaveLength(1);
+  expect(between(rows, 1, "2", "-1").error).toBeTruthy();
+  expect(between(rows, 1, "", "1e10").error).toBeTruthy();
+});

@@ -1,3 +1,4 @@
+import { between } from "../../lib/utils/dataAnalysis";
 import TableChart from "./TableChart";
 import { inspectColumn } from "../../lib/utils/dataAnalysis";
 import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
@@ -64,9 +65,15 @@ function Grid({ table }: { table: DataTable }) {
     () => filterRecords(table.rows, query, column),
     [table, query, column],
   );
+  const [minimum, lower] = useState("");
+  const [maximum, upper] = useState("");
+  const { matches, error } = useMemo(
+    () => between(filtered, column, minimum, maximum),
+    [filtered, column, minimum, maximum],
+  );
   const rows = useMemo(
-    () => orderRecords(inspectColumn(filtered, column, mode), column, order),
-    [filtered, column, order, mode],
+    () => orderRecords(inspectColumn(matches, column, mode), column, order),
+    [matches, column, order, mode],
   );
   const stats = useMemo(
     () => (column < 0 ? undefined : profileColumn(rows, column)),
@@ -99,6 +106,8 @@ function Grid({ table }: { table: DataTable }) {
               focus(Number(e.target.value));
               sort("");
               show("");
+              lower("");
+              upper("");
               jump(0);
             }}
           >
@@ -147,6 +156,42 @@ function Grid({ table }: { table: DataTable }) {
           </select>
         </label>
       )}
+      {column >= 0 && (
+        <details>
+          <summary className="cursor-pointer">
+            Numeric range{minimum || maximum ? " · active" : ""}
+          </summary>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              Minimum
+              <input
+                className={LABELED_FIELD}
+                value={minimum}
+                maxLength={35}
+                inputMode="decimal"
+                onChange={(e) => {
+                  lower(e.target.value);
+                  jump(0);
+                }}
+              />
+            </label>
+            <label>
+              Maximum
+              <input
+                className={LABELED_FIELD}
+                value={maximum}
+                maxLength={35}
+                inputMode="decimal"
+                onChange={(e) => {
+                  upper(e.target.value);
+                  jump(0);
+                }}
+              />
+            </label>
+          </div>
+        </details>
+      )}
+      {error && <p role="alert">{error}</p>}
       {stats && (
         <div className="break-words">
           <p>

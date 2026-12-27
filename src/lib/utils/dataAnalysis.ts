@@ -94,3 +94,26 @@ export function inspectColumn(rows: DataRow[], column: number, mode: string) {
 export function commonValues(rows: DataRow[], column: number) {
   return [...frequencies(rows, column)].sort((a, b) => b[1] - a[1]).slice(0, 8);
 }
+export function between(
+  rows: DataRow[],
+  column: number,
+  minimum: string,
+  maximum: string,
+) {
+  if (column < 0 || (!minimum && !maximum)) return { matches: rows };
+  const lo = decimal(minimum),
+    hi = decimal(maximum);
+  if ((minimum && lo === null) || (maximum && hi === null))
+    return {
+      matches: [],
+      error: "Use plain decimals with up to 24 whole and 9 fractional digits.",
+    };
+  if (lo !== null && hi !== null && lo > hi)
+    return { matches: [], error: "Minimum exceeds maximum." };
+  return {
+    matches: rows.filter((row) => {
+      const n = decimal(row.cells[column]);
+      return n !== null && (lo === null || n >= lo) && (hi === null || n <= hi);
+    }),
+  };
+}
