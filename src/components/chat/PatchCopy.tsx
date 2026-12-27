@@ -1,3 +1,4 @@
+import PatchSave from "./PatchSave";
 import { useRef, useState, useMemo } from "react";
 import type { FilePatch } from "../../lib/utils/patchReview";
 import {
@@ -87,6 +88,9 @@ export default function PatchCopy({ file }: { file: FilePatch }) {
               ))}
             </div>
           </fieldset>
+          {preview && !("error" in preview) && (
+            <PatchSave file={file} base={base} parts={parts} />
+          )}
           {preview &&
             ("error" in preview ? (
               <p role="alert">{preview.error}</p>

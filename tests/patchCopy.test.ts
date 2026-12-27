@@ -43,3 +43,20 @@ test("selection computes against the original coordinates and validates omitted 
     ),
   ).toThrow("line 1");
 });
+
+import { patchArchive } from "../src/lib/utils/patchReport";
+import { unzipSync, strFromU8 } from "fflate";
+test("writes a fixed inert filename without chat or removed lines", async () => {
+  const entries = unzipSync(
+    new Uint8Array(
+      await patchArchive(patch, original, new Set([0])).arrayBuffer(),
+    ),
+  );
+  expect(Object.keys(entries)).toEqual(["revised.txt", "review.json"]);
+  expect(strFromU8(entries["revised.txt"])).not.toContain("second");
+  expect(JSON.parse(strFromU8(entries["review.json"]))).toMatchObject({
+    sections: [1],
+    executed: false,
+  });
+  expect(() => patchArchive(patch, original, new Set())).toThrow();
+});
