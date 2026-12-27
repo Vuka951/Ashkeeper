@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { videoFormat, renderVideo } from "../../lib/utils/weatherVideo";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import {
   weather,
@@ -9,16 +9,21 @@ import {
   loopMs,
   fps,
   type Weather,
+  type WeatherScope,
 } from "../../lib/utils/weatherAnimation";
 import Sheet from "../shared/Sheet";
 
 export default function AnimateImage({
   image,
+  mask,
   close,
 }: {
   image: HTMLCanvasElement;
+  mask?: HTMLCanvasElement;
   close: () => void;
 }) {
+  const [scope, setScope] = useState<WeatherScope>("Everywhere");
+  const options = useMemo(() => ({ mask, scope }), [mask, scope]);
   const [effect, setEffect] = useState<Weather>("Snow");
   const [playing, play] = useState(false);
   const [format] = useState(videoFormat);
@@ -33,7 +38,7 @@ export default function AnimateImage({
     setStage("render");
     setStatus("Encoding silent video locally…");
     try {
-      const data = await renderVideo(image, effect, controller.signal);
+      const data = await renderVideo(image, effect, controller.signal, options);
       controller.signal.throwIfAborted();
       setStage("save");
       setStatus("Choose a destination…");
@@ -55,7 +60,7 @@ export default function AnimateImage({
   const time = useRef(0);
   useEffect(() => {
     if (!screen) return;
-    const paint = paintWeather(screen, image, effect);
+    const paint = paintWeather(screen, image, effect, options);
     paint(time.current);
     if (!playing) return;
     const start = performance.now() - time.current;
@@ -71,7 +76,7 @@ export default function AnimateImage({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", pause);
     };
-  }, [screen, playing, effect, image]);
+  }, [screen, playing, effect, image, options]);
   const button =
     BUTTON + " min-h-control text-muted hover:text-ink aria-pressed:text-ember";
   return (
@@ -94,6 +99,31 @@ export default function AnimateImage({
         height={height}
         className="block mx-auto max-w-full max-h-[50dvh] rounded-lg"
       />
+      {mask && (
+        <div
+          role="group"
+          aria-label="Animate region"
+          className="flex flex-wrap gap-x-3"
+        >
+          {(
+            ["Everywhere", "Inside selection", "Outside selection"] as const
+          ).map((name) => (
+            <button
+              type="button"
+              className={button}
+              key={name}
+              disabled={!!stage}
+              aria-pressed={scope === name}
+              onClick={() => {
+                setStatus("");
+                setScope(name);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         role="group"
         aria-label="Animation effect"

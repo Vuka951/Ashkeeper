@@ -1,3 +1,4 @@
+import { videoSize } from "../../lib/utils/weatherAnimation";
 import InsertImage from "./InsertImage";
 import {
   snapshotMask,
@@ -146,7 +147,10 @@ export default function ImageEditor({
   sourceScene,
   temporary = true,
 }: Props & { close: () => void }) {
-  const [animating, animate] = useState(false);
+  const [animating, animate] = useState<{
+    image: HTMLCanvasElement;
+    mask?: HTMLCanvasElement;
+  }>();
   const [redo, remember] = useState<HTMLCanvasElement[]>([]);
   const [history, update] = useState<HTMLCanvasElement[]>([]);
   const [error, warn] = useState("");
@@ -955,7 +959,7 @@ export default function ImageEditor({
               </button>
             </div>
             {animating && (
-              <AnimateImage image={base} close={() => animate(false)} />
+              <AnimateImage {...animating} close={() => animate(undefined)} />
             )}
             <div className="flex flex-wrap gap-2">
               <button
@@ -969,7 +973,22 @@ export default function ImageEditor({
               <button
                 type="button"
                 className={BUTTON + " min-h-control text-ember"}
-                onClick={() => animate(true)}
+                onClick={() => {
+                  const mask = marked
+                    ? surface(...videoSize(base.width, base.height))
+                    : undefined;
+                  if (mask)
+                    mask
+                      .getContext("2d")!
+                      .drawImage(
+                        overlay.current!,
+                        0,
+                        0,
+                        mask.width,
+                        mask.height,
+                      );
+                  animate({ image: base, mask });
+                }}
               >
                 Animate image
               </button>

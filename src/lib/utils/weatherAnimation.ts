@@ -58,19 +58,22 @@ export function particleAt(
   return { x: fract(p.lane + wind), y, alpha };
 }
 
+export type WeatherScope =
+  "Everywhere" | "Inside selection" | "Outside selection";
+export type WeatherOptions = { mask?: HTMLCanvasElement; scope?: WeatherScope };
+
 export function paintWeather(
   canvas: HTMLCanvasElement,
   image: HTMLCanvasElement,
   effect: Weather,
+  options: WeatherOptions = {},
 ) {
   const ctx = canvas.getContext("2d")!;
   const { width: w, height: h } = canvas;
   const field = particles(effect);
   const scale = Math.max(0.5, Math.min(w, h) / 480);
   return (time: number) => {
-    ctx.fillStyle = "#171822";
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(image, 0, 0, w, h);
+    ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = effect === "Embers" ? "#ffb451" : "#f4f8ff";
     ctx.strokeStyle = "#c6deff";
     for (const p of field) {
@@ -97,5 +100,18 @@ export function paintWeather(
       }
     }
     ctx.globalAlpha = 1;
+    // Clip only the particles. Keep the source underneath untouched.
+    if (options.mask && options.scope && options.scope !== "Everywhere") {
+      ctx.globalCompositeOperation =
+        options.scope === "Inside selection"
+          ? "destination-in"
+          : "destination-out";
+      ctx.drawImage(options.mask, 0, 0, w, h);
+    }
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.drawImage(image, 0, 0, w, h);
+    ctx.fillStyle = "#171822";
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
   };
 }

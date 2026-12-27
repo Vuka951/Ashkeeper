@@ -4,6 +4,7 @@ import {
   paintWeather,
   videoSize,
   type Weather,
+  type WeatherOptions,
 } from "./weatherAnimation";
 
 export function videoFormat() {
@@ -27,6 +28,7 @@ export async function renderVideo(
   image: HTMLCanvasElement,
   effect: Weather,
   signal: AbortSignal,
+  options?: WeatherOptions,
 ) {
   signal.throwIfAborted();
   if (document.hidden) throw Error("Keep Ashkeeper visible during export.");
@@ -34,7 +36,7 @@ export async function renderVideo(
   if (!format) throw Error("This device cannot encode video.");
   const output = document.createElement("canvas");
   [output.width, output.height] = videoSize(image.width, image.height);
-  const paint = paintWeather(output, image, effect);
+  const paint = paintWeather(output, image, effect, options);
   const stream = output.captureStream(fps);
   try {
     const recorder = new MediaRecorder(stream, {
