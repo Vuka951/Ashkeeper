@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import TaskWeek from "./TaskWeek";
 import TaskReview from "./TaskReview";
 import AgendaAnswer from "./AgendaAnswer";
@@ -13,6 +14,8 @@ import {
 import { useProjectTasks } from "../../lib/queries/projectTasks";
 import Sheet from "../shared/Sheet";
 import TaskEditor from "./TaskEditor";
+
+const CalendarPreview = lazy(() => import("./CalendarPreview"));
 
 export default function TaskAssistant({
   scope,
@@ -71,6 +74,8 @@ export default function TaskAssistant({
           </p>
         ) : !list.data ? (
           <p role="status">Reading project tasks…</p>
+        ) : request.kind === "calendar" ? (
+          <CalendarPreview />
         ) : request.kind === "week" ? (
           <TaskWeek
             key={list.data.revision}
