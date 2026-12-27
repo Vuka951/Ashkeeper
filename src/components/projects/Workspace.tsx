@@ -1,3 +1,4 @@
+import ProjectTasks from "./ProjectTasks";
 import { boardDrag } from "./boardDrag";
 import { ProjectHistory } from "./EditHistory";
 import { DetachNotes, useDetached } from "./DetachNotes";
@@ -138,6 +139,7 @@ export default function Workspace({
           onChange={(e) => filter(e.target.value)}
         />
       </label>
+      <ProjectTasks key={"tasks:" + p.id} scope={p.id} match={match} />
       <World
         key={"world:" + p.id}
         p={p}
