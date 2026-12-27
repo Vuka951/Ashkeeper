@@ -1,3 +1,4 @@
+import { spokenPunctuation } from "../../lib/utils/spokenPunctuation";
 import { useState } from "react";
 import type { TranscriptReview } from "../../lib/utils/transcriptReview";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
@@ -10,6 +11,7 @@ export default function TranscriptEditor({
   action: string;
 }) {
   const [draft, type] = useState(review.text);
+  const punctuated = spokenPunctuation(draft);
   return (
     <div className="space-y-3 text-sm">
       <label className="block">
@@ -21,6 +23,15 @@ export default function TranscriptEditor({
           onChange={(event) => type(event.target.value)}
         />
       </label>
+      {punctuated !== draft && (
+        <button
+          type="button"
+          className={BUTTON + " text-ember min-h-control"}
+          onClick={() => type(punctuated)}
+        >
+          Format spoken punctuation
+        </button>
+      )}
       <div className="flex items-center flex-wrap gap-3">
         <button
           type="button"
