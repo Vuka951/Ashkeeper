@@ -80,7 +80,12 @@ export default function Memories({
   const length = Array.from([...all, draft?.trim() ?? ""].join("\n")).length;
 
   const change = useMutation({
+    gcTime: 0,
     mutationFn: async (action: { tag: string; days: number } | "delete") => {
+      if (action !== "delete" && Array.from(action.tag).length > 40)
+        throw Error(
+          "Keep the category and importance prefix within 40 characters for export.",
+        );
       if (action === "delete")
         await invoke("delete_memory", { project, id: selected!.id });
       else
@@ -112,6 +117,7 @@ export default function Memories({
     [active, project, incoming],
   );
   const transfer = useMutation({
+    gcTime: 0,
     mutationFn: async (action: "merge" | "export" | File) => {
       if (action === "export") {
         return (await exportFile(
@@ -229,7 +235,7 @@ export default function Memories({
                 disabled={!rows.length}
                 onClick={() => transfer.mutate("export")}
               >
-                Export JSON
+                Export JSON{query || filter ? " · all notes in this set" : ""}
               </button>
               <label className="block">
                 Import memory JSON
@@ -325,7 +331,18 @@ export default function Memories({
             {String(error)}
           </p>
         )}
-        {editing ? (
+        {selected && notes.data && !rows.some((n) => n.id === selected.id) ? (
+          <div>
+            <p role="status">This memory expired or is no longer available.</p>
+            <button
+              type="button"
+              className={BUTTON + " text-ember min-h-control"}
+              onClick={reset}
+            >
+              Return to memories
+            </button>
+          </div>
+        ) : editing ? (
           <form
             key={selected?.id ?? "new"}
             className="space-y-3"

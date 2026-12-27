@@ -9476,3 +9476,196 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+async function openContinuity(
+  page: import("@playwright/test").Page,
+  width: number,
+) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "memories",
+      JSON.stringify([
+        { id: 1, project: null, text: "Units: metric", tag: "High · Work" },
+        { id: 2, project: null, text: "Restricted note", tag: "@only Writer" },
+      ]),
+    ),
+  );
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("I prefer tea.");
+  await input.press("Enter");
+  await expect(page.getByText("Example reply")).toBeVisible();
+  await page.getByLabel("Explore", { exact: true }).click();
+  const d = page.getByRole("dialog");
+  await d.getByRole("button", { name: "Context", exact: true }).click();
+  return d;
+}
+for (const width of [580, 1440]) {
+  test(
+    "Memory continuity filters, restrictions and import preflight at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "memories",
+          JSON.stringify([
+            { id: 1, project: null, text: "Units: metric", tag: "High · Work" },
+            { id: 2, project: null, text: "Story notes", tag: "@only Writer" },
+          ]),
+        ),
+      );
+      await page.reload();
+      const click = async (name: string) =>
+        page.getByRole("button", { name, exact: true }).click();
+      if (width === 580) await click("Show sidebar");
+      await click("Settings");
+      await click("Memories");
+      const d = page.getByRole("dialog");
+      await d.getByText("Find memories").click();
+      await checkFormControls(d);
+      for (const name of ["Text or category", "Show notes"]) {
+        await d.getByLabel(name).focus();
+        await checkFormControls(d);
+      }
+      await d.getByLabel("Text or category").fill("writer");
+      await expect(d.getByText("Units: metric")).toHaveCount(0);
+      await d.getByLabel("Show notes").selectOption("priority");
+      await expect(d.getByText("No matching memories.")).toBeVisible();
+      await click("Clear filters");
+      await d.getByText("Transfer memories").click();
+      const upload = async (data: unknown) =>
+        d
+          .getByLabel("Import memory JSON")
+          .setInputFiles({
+            name: "notes.json",
+            mimeType: "application/json",
+            buffer: Buffer.from(JSON.stringify(data)),
+          });
+      await upload([{ text: "private", tag: "@only" }]);
+      await expect(d.getByRole("alert")).toContainText("note 1");
+      await upload([
+        { text: "Units: metric" },
+        { text: "Expired", expires: 1 },
+        { text: "x".repeat(800) },
+      ]);
+      await expect(
+        d.getByText(/1 new · 1 duplicate · 1 expired/),
+      ).toBeVisible();
+      await expect(
+        d.getByRole("button", { name: "Add reviewed memories" }),
+      ).toBeDisabled();
+      await click("Discard import");
+      await click("New memory");
+      await d.getByLabel("Memory", { exact: true }).fill("Tea is best.");
+      await d.getByLabel("Category").fill("@only");
+      await expect(
+        d.getByRole("button", { name: "Save memory" }),
+      ).toBeDisabled();
+      await d.getByLabel("Category").fill("@Only Writer");
+      await expect(
+        d.getByText(/Only for the assistant named writer/),
+      ).toBeVisible();
+      await page.screenshot({ path: info.outputPath("audience.png") });
+    },
+  );
+  test(
+    "Memory continuity previews, excerpts and reviewed approval at " + width,
+    async ({ page }, info) => {
+      const d = await openContinuity(page, width);
+      const button = (name: string) =>
+        d.getByRole("button", { name, exact: true });
+      const focus = async (name: string) => {
+        await checkFormControls(d);
+        await d.getByLabel(name).focus();
+        await checkFormControls(d);
+      };
+      await d.getByText("Choose how the Keeper responds").click();
+      await focus("Conversation approach");
+      await d.getByLabel("Conversation approach").selectOption("Listen");
+      await expect(d.getByLabel("Response length")).toHaveValue("Brief");
+      await button("Restore previous style and length").click();
+      await expect(d.getByLabel("Response style")).toHaveValue("");
+      await d.getByText("Preview memory for a question").click();
+      await focus("Example question");
+      await d.getByLabel("Example question").fill("Units?");
+      await expect(d.getByText(/1 selected · 1 restricted/)).toBeVisible();
+      await d.getByText("Keep excerpts in this conversation").click();
+      const quote = d.getByRole("checkbox", { name: "I prefer tea." });
+      await checkFormControls(d, true);
+      await quote.focus();
+      await checkFormControls(d, true);
+      await quote.check();
+      await button("Append to summary").click();
+      await expect(d.getByLabel("Conversation summary")).toHaveValue(
+        "User · I prefer tea.",
+      );
+      await button("Undo appended excerpts").click();
+      await expect(d.getByLabel("Conversation summary")).toHaveValue("");
+      await d.getByText("Memory sources and exclusions").click();
+      await d.getByRole("checkbox", { name: /Units: metric/ }).uncheck();
+      await expect(
+        d.getByText(/0 selected · 1 restricted · 1 excluded/),
+      ).toBeVisible();
+      await d.getByText("Use my own wording").click();
+      await button("Review · I prefer tea.").click();
+      await focus("Review before saving");
+      await focus("Keep memory for");
+      const note = d.getByLabel("Review before saving");
+      await note.fill("Units: metric");
+      await expect(button("Approve memory")).toBeDisabled();
+      await note.fill("I prefer tea.");
+      await d.getByLabel("Keep memory for").selectOption("7");
+      await page.screenshot({ path: info.outputPath("review-memory.png") });
+      await button("Approve memory").click();
+      await expect(d.getByText("Saved on this device.")).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => JSON.parse(localStorage.getItem("memories")!)[0],
+        ),
+      ).toMatchObject({
+        text: "I prefer tea.",
+        days: 7,
+        tag: "Reviewed",
+        project: null,
+      });
+    },
+  );
+}
+test("Memory continuity refuses invented preferences and keeps summaries intact on cancellation", async ({
+  page,
+}) => {
+  const d = await openContinuity(page, 1440);
+  const button = (name: string) => d.getByRole("button", { name, exact: true });
+  await d.getByText("Memory sources and exclusions").click();
+  await button("Suggest a memory").click();
+  await expect(d.getByRole("alert")).toContainText("did not match");
+  await expect(button("Approve memory")).toHaveCount(0);
+  await page.evaluate(() =>
+    localStorage.setItem("sampleReply", "I prefer tea."),
+  );
+  await button("Suggest a memory").click();
+  await expect(d.getByLabel("Review before saving")).toHaveValue(
+    "I prefer tea.",
+  );
+  await button("Discard suggestion").click();
+  const summary = d.getByLabel("Conversation summary");
+  await summary.fill("Keep me");
+  await button("Summarise locally").click();
+  await expect(button("Use proposed summary")).toBeVisible();
+  await expect(summary).toHaveValue("Keep me");
+  await button("Discard summary draft").click();
+  await page.evaluate(() => localStorage.setItem("beforeFirst", "1"));
+  await button("Summarise locally").click();
+  await button("Stop memory draft").click();
+  await expect(summary).toBeEnabled();
+  await expect(summary).toHaveValue("Keep me");
+  await expect(button("Use proposed summary")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("memories")!).length,
+    ),
+  ).toBe(2);
+});

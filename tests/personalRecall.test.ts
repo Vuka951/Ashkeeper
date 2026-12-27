@@ -37,3 +37,16 @@ it("compares personal labels and statements without conflating legal and preferr
     memoryReview(note(1, "I go by Zoë"), [note(2, "My name is Eva")]),
   ).toEqual([]);
 });
+
+it("keeps conflicting unit requests together even when one uses imperative wording", () => {
+  const notes = [
+    note(1, "I prefer metric units."),
+    note(2, "Use imperial units"),
+  ];
+  expect(resolveNotes(notes, undefined, "Which units?").pairs).toEqual([
+    "1 and 2",
+  ]);
+  expect(
+    resolveNotes(notes, undefined, "Which units?", 25).chosen,
+  ).toHaveLength(0);
+});

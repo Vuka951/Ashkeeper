@@ -5,6 +5,7 @@ const note = (tag: string) => ({ id: 1, text: "private", tag, project: null });
 it("fails closed on malformed assistant restrictions and normalizes valid tags", () => {
   for (const tag of [
     "@only",
+    "@onlyWriter",
     "@Only  ",
     "High · @only: Writer",
     "tag @only Writer",

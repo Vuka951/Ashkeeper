@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Control which personal details the Keeper remembers in 0.251–0.260](docs/releases-251-260.md).
+
 [Explore local records in 0.241–0.250](docs/releases-241-250.md).
 
 [Review a patch from chat in 0.231–0.240](docs/releases-231-240.md).

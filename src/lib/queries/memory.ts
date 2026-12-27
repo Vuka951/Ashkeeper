@@ -38,7 +38,7 @@ export function memoryContext(items: Memory[], project?: string) {
 // Old and imported tags may contain extra whitespace, mixed case or priority.
 export function memoryAudience(note: Pick<Memory, "tag">) {
   const category = note.tag?.trim().replace(/^(High|Low)\s*·\s*/i, "");
-  if (!category || !/@only\b/i.test(category)) return undefined;
+  if (!category || !/@only/i.test(category)) return undefined;
   const name = category.match(/^@only[ \t]+(.+)$/i)?.[1].trim();
   return name && !/@only\b|[\x00-\x1f\u202a-\u202e\u2066-\u2069]/i.test(name)
     ? name.normalize("NFC").toLowerCase()
@@ -83,7 +83,10 @@ function describe(text: string) {
   const labeled = normal
     .replace(/^i go by ([\p{L}\p{M}' -]{1,40})$/u, "preferred name: $1")
     .replace(/^i live in ([\p{L}\p{M},' -]{1,60})$/u, "location: $1")
-    .replace(/^i (?:prefer|use) (metric|imperial) units$/, "units: $1");
+    .replace(
+      /^(?:i |please )?(?:prefer|use) (metric|imperial) units$/,
+      "units: $1",
+    );
   const assignment =
     labeled.match(/^([^:=.!?\n]{1,60}?)\s*[:=]\s*(.+)$/) ??
     labeled.match(
@@ -198,7 +201,7 @@ export function memoryReview(
   now = Date.now() / 1000,
 ): Review[] {
   const owner = memoryAudience(candidate);
-  const a = describe(candidate.text);
+  const a = stored(candidate);
   if (!a.normal || !visible(candidate, candidate.project, now)) return [];
   const result: Review[] = [];
   for (const note of items) {
