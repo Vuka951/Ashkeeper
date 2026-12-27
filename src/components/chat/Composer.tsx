@@ -139,7 +139,7 @@ export default function Composer({
         for (const f of sources) {
           const doc = await readAttachment(f);
           if (doc.images) throw Error("Choose images separately.");
-          documents.push({ name: f.name, text: doc.text });
+          documents.push({ name: f.name, text: doc.text, bom: doc.bom });
         }
         return documentSet(documents)!;
       }

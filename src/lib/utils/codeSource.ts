@@ -1,4 +1,4 @@
-export type Source = { name: string; text: string };
+export type Source = { name: string; text: string; bom?: boolean };
 export type WindowLine = [number, string];
 const filePattern =
   /\.(?:[cm]?[jt]sx?|py|rs|go|java|c|cc|cpp|h|hpp|swift|rb|php|kt|sql|css|sh|cs|toml|json|ya?ml|lua|vue|svelte|dart|scala|r|xml|md|txt)$/i;

@@ -1,3 +1,4 @@
+import CodeExport from "./CodeExport";
 import { useMemo, useState } from "react";
 import { reviewEdits } from "../../lib/utils/codeChecks";
 import { lineDiff, type Edit } from "../../lib/utils/codeEdits";
@@ -105,6 +106,11 @@ export default function CodeReview({
               {review.result.text}
             </pre>
           </details>
+          <CodeExport
+            file={file}
+            edits={review.result.selected}
+            disabled={pending}
+          />
         </>
       )}
     </section>

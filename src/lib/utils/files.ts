@@ -66,6 +66,7 @@ export async function readAttachment(
   )
     return { name: file.name, text: "", images: [await picture(file)] };
   let text = "";
+  let bom: boolean | undefined;
   let scans = 0;
   let coverage;
   if (/\.(docx|xlsx|pptx|odt|epub|html?)$/i.test(file.name)) {
@@ -127,9 +128,10 @@ export async function readAttachment(
     }
   } else {
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(
-        await file.arrayBuffer(),
-      );
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+        bom = true;
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
       throw Error("Choose a searchable PDF or a UTF-8 text or code file.");
     }
@@ -139,6 +141,7 @@ export async function readAttachment(
   return {
     name: file.name,
     text,
+    ...(bom ? { bom } : {}),
     coverage:
       (coverage ?? "") +
       (scans > 10 ? "Extra scanned pages skipped after ten. " : "") +

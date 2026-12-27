@@ -96,11 +96,12 @@ export type Chat = ChatSummary & {
   messages: Message[];
 };
 export type Attachment = {
+  bom?: boolean;
   audio?: AudioTake[];
   name: string;
   text: string;
   images?: Picture[];
-  documents?: { name: string; text: string }[];
+  documents?: { name: string; text: string; bom?: boolean }[];
   coverage?: string;
   asText?: boolean;
 };
