@@ -1,3 +1,4 @@
+import { handoff } from "../../lib/utils/team";
 import { pinEngine, readChoices } from "../../lib/utils/toolPreferences";
 import Hearth from "../shared/Hearth";
 import { safeRestart } from "../../lib/queries/background";
@@ -172,10 +173,7 @@ export default function CreativePlan({
           task,
           results[0]?.projectId ?? project,
           preferences.model,
-          results
-            .map((r) => r.content)
-            .join("\n")
-            .slice(-5000),
+          handoff(list, results),
           async (id) =>
             id
               ? reference?.(id)

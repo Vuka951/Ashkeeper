@@ -45,3 +45,55 @@ export function teamPlan(request: string): Task[] | undefined {
     ),
   ];
 }
+
+// Give every result space, including the original brief, even after a verbose
+// draft. Only carry text and public descriptions into the next local call.
+export function handoff(
+  tasks: Task[],
+  done: import("../queries/creative").Output[],
+) {
+  if (!done.length) return "";
+  const count = Math.min(done.length, 12);
+  const space = Math.floor(5000 / count);
+  return done
+    .slice(0, count)
+    .map((output, i) => {
+      const label =
+        "Step " +
+        (i + 1) +
+        " · " +
+        (tasks[i]?.expert || tasks[i]?.type || "result").slice(0, 40);
+      const description = output.map
+        ? [
+            output.map.theme,
+            output.map.layout,
+            ...(output.map.network?.nodes ?? [])
+              .filter((n) => !n.secret)
+              .slice(0, 10)
+              .map((n) => n.label),
+          ].join(", ")
+        : output.media
+          ? [
+              output.media.kind + " description",
+              output.media.prompt,
+              output.audio?.[0] && output.audio[0].seconds + " seconds",
+              output.media.check &&
+                (output.media.check.match
+                  ? "Visual check: "
+                  : "Possible mismatch: ") + output.media.check.note,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : output.content;
+      const budget = space - label.length - 5;
+      const cut = Math.floor(budget * 0.6);
+      return (
+        label +
+        "\n" +
+        (description.length > budget
+          ? description.slice(0, cut) + " … " + description.slice(cut - budget)
+          : description)
+      );
+    })
+    .join("\n");
+}

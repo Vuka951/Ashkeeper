@@ -1,3 +1,4 @@
+import { handoff } from "../utils/team";
 import { linkProblem } from "../utils/plan";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -204,10 +205,7 @@ export function useBackground() {
                 task,
                 job.done[0]?.projectId ?? (scope || undefined),
                 prefs?.model ?? model,
-                job.done
-                  .map((r) => r.content)
-                  .join("\n")
-                  .slice(-5000),
+                handoff(job.tasks, job.done),
                 undefined,
                 false,
                 job.done,
