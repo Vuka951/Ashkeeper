@@ -1,3 +1,4 @@
+import PrecisionTools from "./PrecisionTools";
 import AnimateImage from "./AnimateImage";
 import PortraitLock from "./PortraitLock";
 import { ProjectContext } from "../../lib/queries/projects";
@@ -173,6 +174,14 @@ export default function ImageEditor({
       active = false;
     };
   }, [src]);
+  function exactMask(mask: HTMLCanvasElement) {
+    clear();
+    overlay.current!.getContext("2d")!.drawImage(mask, 0, 0);
+    mark(true);
+    choose("Brush");
+    work.reset();
+    warn("");
+  }
   function invert() {
     const layer = overlay.current!,
       c = layer.getContext("2d")!;
@@ -677,6 +686,15 @@ export default function ImageEditor({
                     ? "Drag a box to crop."
                     : "Brush over an area to replace or remove it."}
             </p>
+            <PrecisionTools
+              key={base.width + "x" + base.height}
+              image={base}
+              select={exactMask}
+              apply={(image) => {
+                push(image);
+                work.reset();
+              }}
+            />
             <label className="block">
               Replace with
               <input
