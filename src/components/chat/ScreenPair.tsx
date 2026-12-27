@@ -1,3 +1,4 @@
+import ScreenDifferences from "./ScreenDifferences";
 import { useLayoutEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { BUTTON } from "../../lib/constants/styles";
@@ -70,6 +71,7 @@ export default function ScreenPair({ first, second, box }: Pair) {
             These crops use identical coordinates. Check that the windows line
             up.
           </p>
+          <ScreenDifferences first={before.data} second={second} box={box} />
         </>
       )}
     </section>
