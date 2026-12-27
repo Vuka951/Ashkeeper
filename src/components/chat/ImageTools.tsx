@@ -1,10 +1,11 @@
+import { reviewedText } from "../../lib/utils/reviewedText";
 import ScreenReview from "./ScreenReview";
 import { enqueue } from "../../lib/queries/downloads";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScanText, Download, X } from "lucide-react";
-import { BUTTON, FIELD } from "../../lib/constants/styles";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { size } from "../../lib/utils/models";
 import type { Attachment } from "../../lib/types/chat";
 import { ocr, pixels } from "../../lib/utils/files";
@@ -49,6 +50,34 @@ export default function ImageTools({
   attach: (f: Attachment | null) => void;
   busy: boolean;
 }) {
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [selected, select] = useState(false);
+  const [notice, report] = useState("");
+  async function excerpt(copy: boolean) {
+    const field = editor.current;
+    if (!field || busy) return;
+    try {
+      const value = reviewedText(
+        field.value,
+        field.selectionStart,
+        field.selectionEnd,
+      );
+      if (copy) {
+        await navigator.clipboard.writeText(value.text);
+        report("Copied to clipboard.");
+      } else {
+        attach(value);
+        select(false);
+        report("Only the reviewed text remains attached.");
+      }
+    } catch {
+      report(
+        copy
+          ? "Copy failed. Select text and use the system copy shortcut."
+          : "Select readable text first.",
+      );
+    }
+  }
   const review = useMutation({
     gcTime: 0,
     mutationFn: async () => {
@@ -66,6 +95,7 @@ export default function ImageTools({
     },
   });
   const extract = useMutation({
+    gcTime: 0,
     mutationFn: async () => {
       const lines = [];
       for (const [i, p] of file.images!.entries()) {
@@ -166,7 +196,11 @@ export default function ImageTools({
                 type="button"
                 className={BUTTON + " text-ember min-h-control"}
                 disabled={busy}
-                onClick={() => attach({ ...file, asText: false })}
+                onClick={() => {
+                  select(false);
+                  report("");
+                  attach({ ...file, asText: false });
+                }}
               >
                 {file.images.length > 1
                   ? "Use images instead"
@@ -249,15 +283,53 @@ export default function ImageTools({
         </div>
       )}
       {file.asText && (
-        <label className="block text-muted">
-          Extracted text · Check before sending
-          <textarea
-            className={FIELD + " mt-1.5 resize-y text-ink"}
-            value={file.text}
-            disabled={busy}
-            onChange={(e) => attach({ ...file, text: e.target.value })}
-          />
-        </label>
+        <>
+          <label className="block text-muted">
+            Extracted text · Check before sending
+            <textarea
+              ref={editor}
+              className={LABELED_FIELD + " resize-y text-ink"}
+              onSelect={(e) =>
+                select(
+                  e.currentTarget.selectionStart !==
+                    e.currentTarget.selectionEnd,
+                )
+              }
+              value={file.text}
+              disabled={busy}
+              onChange={(e) => {
+                report("");
+                attach({ ...file, text: e.target.value });
+              }}
+            />
+          </label>
+          <div className="flex flex-wrap gap-x-3 items-center">
+            <button
+              type="button"
+              disabled={busy || !file.text.trim()}
+              className={BUTTON + " text-ember min-h-control"}
+              onClick={() => void excerpt(true)}
+            >
+              {selected ? "Copy selection" : "Copy reviewed text"}
+            </button>
+            {(selected || file.images?.length) && (
+              <button
+                type="button"
+                disabled={busy || !file.text.trim()}
+                className={BUTTON + " text-ember min-h-control"}
+                title="Detach the source and keep just the reviewed text in this draft"
+                onClick={() => void excerpt(false)}
+              >
+                {selected ? "Keep selection only" : "Detach images"}
+              </button>
+            )}
+            {notice && (
+              <span role="status" className="text-muted">
+                {notice}
+              </span>
+            )}
+          </div>
+        </>
       )}
       {error && (
         <p role="alert" className="text-danger">
