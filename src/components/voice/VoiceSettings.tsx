@@ -1,3 +1,4 @@
+import { voiceLanguages, voiceSpeeds } from "../../lib/utils/voicePreferences";
 import {
   voiceSample,
   sampleLimit,
@@ -14,18 +15,6 @@ import {
   CHECKBOX,
 } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
-const languages = {
-  auto: "Detect automatically",
-  en: "English",
-  sr: "Serbian",
-  cs: "Czech",
-  hr: "Croatian",
-  de: "German",
-  es: "Spanish",
-  fr: "French",
-  it: "Italian",
-  pt: "Portuguese",
-};
 export default function VoiceSettings({
   voice,
   close,
@@ -86,8 +75,22 @@ export default function VoiceSettings({
         )}
         <p className="text-caption text-muted">
           Hold Alt or Option + Space in chat to dictate.{" "}
-          {voice.project ? "Voice selection applies to this project." : ""}
+          {voice.project
+            ? "Dictation language, reading speed and speaker apply to this project."
+            : ""}
         </p>
+        {voice.override && (
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            disabled={voice.speak.isPending || kokoro.isPending}
+            onClick={() => {
+              choose("");
+              voice.inheritVoice();
+            }}
+          >
+            Use default voice settings for this project
+          </button>
+        )}
         <label className="flex items-center gap-3">
           <input
             type="checkbox"
@@ -99,7 +102,7 @@ export default function VoiceSettings({
         </label>
         <ChoiceSearch
           label="Dictation language"
-          choices={Object.entries(languages).map(([value, name]) => ({
+          choices={Object.entries(voiceLanguages).map(([value, name]) => ({
             name,
             value,
           }))}
@@ -130,9 +133,11 @@ export default function VoiceSettings({
               value={voice.speed}
               onChange={(e) => voice.setSpeed(Number(e.target.value))}
             >
-              <option value="140">Slower</option>
-              <option value="180">Normal</option>
-              <option value="220">Faster</option>
+              {voiceSpeeds.map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
             </select>
           </label>
           {status.data && (

@@ -1,3 +1,8 @@
+import {
+  voicePreferences,
+  voiceKey,
+  type VoiceSetting,
+} from "../utils/voicePreferences";
 import { useTranscriptReview } from "./useTranscriptReview";
 import { sameDraft, restoreCaret } from "../utils/dictationEdit";
 import { enqueue } from "./downloads";
@@ -24,19 +29,21 @@ export function useVoice(
     queryKey: ["voice"],
     queryFn: () => invoke<Status>("voice_status"),
   });
-  const voiceKey = project ? "voice.speaker." + project : "voice.speaker";
-  const [preferred, pick] = useState(
-    localStorage.getItem("voice.speaker") ?? "",
+  const [preferences, refresh] = useState(() =>
+    voicePreferences(localStorage, project),
   );
-  useEffect(
-    () =>
-      pick(
-        localStorage.getItem(voiceKey) ??
-          localStorage.getItem("voice.speaker") ??
-          "",
-      ),
-    [voiceKey],
-  );
+  useEffect(() => refresh(voicePreferences(localStorage, project)), [project]);
+  const { speaker: preferred, lang, speed, override } = preferences;
+  function setPreference(key: VoiceSetting, value: string) {
+    localStorage.setItem(voiceKey(key, project), value);
+    refresh(voicePreferences(localStorage, project));
+  }
+  function inheritVoice() {
+    if (!project) return;
+    for (const key of ["lang", "speed", "speaker"] as const)
+      localStorage.removeItem(voiceKey(key, project));
+    refresh(voicePreferences(localStorage, project));
+  }
   const speaker =
     preferred.startsWith("kokoro:") && status.data?.kokoro === false
       ? ""
@@ -44,12 +51,6 @@ export function useVoice(
   const [phase, setPhase] = useState<Phase>("starting");
   const [playing, setPlaying] = useState<number>();
   const [error, setError] = useState("");
-  const [lang, setLang] = useState(
-    localStorage.getItem("voice.lang") ?? "auto",
-  );
-  const [speed, setSpeed] = useState(
-    Number(localStorage.getItem("voice.speed")) || 180,
-  );
   const [auto, setAuto] = useState(
     localStorage.getItem("voice.auto") === "yes",
   );
@@ -224,10 +225,9 @@ export function useVoice(
     phase,
     playing,
     speaker,
-    setSpeaker: (v: string) => {
-      pick(v);
-      localStorage.setItem(voiceKey, v);
-    },
+    override,
+    inheritVoice,
+    setSpeaker: (v: string) => setPreference("speaker", v),
     dictate,
     review,
     reviewFirst,
@@ -243,14 +243,8 @@ export function useVoice(
     cancel,
     finish: () => control.mutate(false),
     clear: () => setError(""),
-    setLang: (v: string) => {
-      localStorage.setItem("voice.lang", v);
-      setLang(v);
-    },
-    setSpeed: (v: number) => {
-      localStorage.setItem("voice.speed", String(v));
-      setSpeed(v);
-    },
+    setLang: (v: string) => setPreference("lang", v),
+    setSpeed: (v: number) => setPreference("speed", String(v)),
     setAuto: (v: boolean) => {
       localStorage.setItem("voice.auto", v ? "yes" : "no");
       setAuto(v);
