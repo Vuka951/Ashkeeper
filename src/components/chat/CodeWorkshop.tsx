@@ -1,3 +1,6 @@
+import { original, revise, type Copies } from "../../lib/utils/codeRevisions";
+import { step } from "../../lib/utils/editHistory";
+import CodeExport from "./CodeExport";
 import CodeSession from "./CodeSession";
 import { readProfile } from "../../lib/utils/inference";
 import { useMemo, useState } from "react";
@@ -30,17 +33,23 @@ export default function CodeWorkshop({
   const [index, select] = useState(0);
   const [refIndex, reference] = useState(-1);
   const [search, find] = useState(initialGoal);
-  const file = files[index];
+  const [versions, keep] = useState(() => files.map(original));
+  const history = versions[index];
+  const { source: file, number, previous } = history.present;
+  const [position, jump] = useState("");
+  function update(next: Copies) {
+    jump("");
+    keep(versions.map((old, i) => (i === index ? next : old)));
+  }
   const context = useMemo(
     () =>
       refIndex < 0
         ? undefined
-        : referenceExcerpt(files[refIndex], search, budget),
-    [files, refIndex, search, budget],
+        : referenceExcerpt(versions[refIndex].present.source, search, budget),
+    [versions, refIndex, search, budget],
   );
   const sourceBudget = refIndex < 0 ? budget : Math.floor((2 * budget) / 3);
   const source = useMemo(() => codeLines(file), [file]);
-  const [position, jump] = useState("");
   const focus = useMemo(
     () => (source.lines ? locateLine(source.lines, search) : 1),
     [source, search],
@@ -60,7 +69,7 @@ export default function CodeWorkshop({
     <Sheet
       wide
       title="Code workshop"
-      description="Review a selected source without running it. The original stays on disk."
+      description="Changes stay in this workshop until it closes. Save a ZIP to keep a copy. Nothing runs or overwrites the original."
       close={close}
     >
       <div className="space-y-3 text-sm">
@@ -104,6 +113,52 @@ export default function CodeWorkshop({
             />
           </label>
         </div>
+        {(number > 0 || history.future.length > 0) && (
+          <>
+            <div className="flex items-center flex-wrap gap-3">
+              <span role="status">
+                {number === 0 ? "Original" : "Working copy " + number}
+              </span>
+              <button
+                type="button"
+                className={BUTTON + " text-ember min-h-control"}
+                disabled={!history.past.length}
+                onClick={() => update(step(history, false))}
+              >
+                Undo change
+              </button>
+              <button
+                type="button"
+                className={BUTTON + " text-ember min-h-control"}
+                disabled={!history.future.length}
+                onClick={() => update(step(history, true))}
+              >
+                Redo change
+              </button>
+              {number > 0 && (
+                <button
+                  type="button"
+                  className={BUTTON + " min-h-control"}
+                  onClick={() => update(original(files[index]))}
+                >
+                  Discard revisions
+                </button>
+              )}
+            </div>
+            {previous && (
+              <details>
+                <summary className="cursor-pointer">
+                  Export working copy {number}
+                </summary>
+                <CodeExport
+                  file={previous.file}
+                  edits={previous.edits}
+                  disabled={false}
+                />
+              </details>
+            )}
+          </>
+        )}
         {(goal !== search || position) && (
           <button
             className={BUTTON + " text-ember min-h-control"}
@@ -174,6 +229,7 @@ export default function CodeWorkshop({
               <CodeSession
                 key={JSON.stringify([
                   index,
+                  number,
                   refIndex,
                   position,
                   goal,
@@ -182,6 +238,7 @@ export default function CodeWorkshop({
                 ])}
                 model={model}
                 file={file}
+                accept={(text, edits) => update(revise(history, text, edits))}
                 brief={{
                   goal: goal.trim(),
                   name: file.name,

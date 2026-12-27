@@ -1,3 +1,4 @@
+import type { Accept } from "../../lib/utils/codeRevisions";
 import CodeReview from "./CodeReview";
 import type { Source } from "../../lib/utils/codeSource";
 import { type Edit } from "../../lib/utils/codeEdits";
@@ -9,10 +10,12 @@ import { stop } from "../../lib/queries/desktop";
 export default function CodeSession({
   model,
   file,
+  accept,
   brief,
 }: {
   model: string;
   file: Source;
+  accept: Accept;
   brief: Brief;
 }) {
   const active = useRef<AbortController | null>(null);
@@ -122,6 +125,7 @@ export default function CodeSession({
           key={revision}
           file={file}
           initial={edits}
+          accept={accept}
           pending={!!pending}
         />
       )}

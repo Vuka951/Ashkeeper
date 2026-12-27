@@ -1,3 +1,4 @@
+import type { Accept } from "../../lib/utils/codeRevisions";
 import CodeExport from "./CodeExport";
 import { useMemo, useState } from "react";
 import { reviewEdits } from "../../lib/utils/codeChecks";
@@ -8,10 +9,12 @@ import { BUTTON, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
 export default function CodeReview({
   initial,
   file,
+  accept,
   pending,
 }: {
   initial: Edit[];
   file: Source;
+  accept: Accept;
   pending: boolean;
 }) {
   const [edits, set] = useState(initial);
@@ -106,6 +109,14 @@ export default function CodeReview({
               {review.result.text}
             </pre>
           </details>
+          <button
+            type="button"
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={pending}
+            onClick={() => accept(review.result.text, review.result.selected)}
+          >
+            Continue from revised copy
+          </button>
           <CodeExport
             file={file}
             edits={review.result.selected}
