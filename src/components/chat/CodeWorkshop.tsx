@@ -1,5 +1,6 @@
 import { original, revise, type Copies } from "../../lib/utils/codeRevisions";
 import { step } from "../../lib/utils/editHistory";
+import CodeSyntax from "./CodeSyntax";
 import CodeReview from "./CodeReview";
 import CodeExport from "./CodeExport";
 import CodeSession from "./CodeSession";
@@ -226,6 +227,7 @@ export default function CodeWorkshop({
             >
               {rows.map(([n, s]) => n + " | " + s).join("\n")}
             </pre>
+            <CodeSyntax file={file} />
             <button
               type="button"
               className={BUTTON + " text-ember min-h-control"}
