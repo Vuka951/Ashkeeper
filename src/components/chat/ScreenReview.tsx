@@ -1,3 +1,4 @@
+import ScreenLens from "./ScreenLens";
 import WindowReview from "./WindowReview";
 import ScreenText from "./ScreenText";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -157,6 +158,7 @@ export default function ScreenReview({
             >
               Clear selection
             </button>
+            <ScreenLens image={image} box={box} />
           </>
         ) : (
           <>
