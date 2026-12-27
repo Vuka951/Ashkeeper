@@ -1,3 +1,4 @@
+import { patchName } from "../../lib/utils/codeDiff";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION } from "../../lib/constants/styles";
 import type { Source } from "../../lib/utils/codeSource";
@@ -24,7 +25,9 @@ export default function CodeExport({
     <>
       <p className="text-caption text-muted">
         The ZIP contains the full revised source as revised.txt and the
-        filename, selected edits and checks in changes.json.
+        filename, selected edits and checks in changes.json. Review changes.diff
+        against <code className="wrap-anywhere">{patchName(file.name)}</code>{" "}
+        before applying it elsewhere.
       </p>
       <button
         type="button"

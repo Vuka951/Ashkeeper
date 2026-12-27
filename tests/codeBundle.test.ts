@@ -11,7 +11,14 @@ it("exports validated text and selected changes with fixed archive paths and pre
   const archive = unzipSync(
     new Uint8Array(await codeBundle(file, [edit]).arrayBuffer()),
   );
-  expect(Object.keys(archive)).toEqual(["revised.txt", "changes.json"]);
+  expect(Object.keys(archive)).toEqual([
+    "revised.txt",
+    "changes.diff",
+    "changes.json",
+  ]);
+  expect(strFromU8(archive["changes.diff"])).toContain(
+    "--- a/source.txt\n+++ b/source.txt\n@@ -1,2 +1,3 @@\n \ufeffa\r\n-b\r\n+c\r\n+d\r\n",
+  );
   expect(archive["revised.txt"].slice(0, 3)).toEqual(
     new Uint8Array([0xef, 0xbb, 0xbf]),
   );

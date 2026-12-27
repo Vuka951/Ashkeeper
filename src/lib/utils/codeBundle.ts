@@ -1,3 +1,4 @@
+import { unifiedDiff } from "./codeDiff";
 import { strToU8, zipSync } from "fflate";
 import type { Source } from "./codeSource";
 import type { Edit } from "./codeEdits";
@@ -19,6 +20,7 @@ export function codeBundle(file: Source, changes: Edit[]) {
   const zip = zipSync(
     {
       "revised.txt": strToU8((file.bom ? "\ufeff" : "") + text),
+      "changes.diff": strToU8(unifiedDiff(file, selected)),
       "changes.json": strToU8(JSON.stringify(report, null, 2)),
     },
     { level: 1 },
