@@ -2,6 +2,7 @@ export type AgendaFilter =
   "open" | "overdue" | "today" | "tomorrow" | "undated" | "done";
 export type TaskCommand =
   | { kind: "agenda"; filter: AgendaFilter | "next" }
+  | { kind: "status"; title: string; done: boolean }
   | { kind: "add"; title: string };
 
 // Match only a direct, single-line request from the composer. Titles are
@@ -30,6 +31,16 @@ export function taskCommand(text: string): TaskCommand | undefined {
     );
   if (due)
     return { kind: "agenda", filter: (due[1] ?? due[2]) as AgendaFilter };
+  const status =
+    /^(?:\/tasks (done|reopen)|(complete|reopen) (?:project )?task)[: ]+(.+)$/i.exec(
+      q,
+    );
+  if (status)
+    return {
+      kind: "status",
+      done: (status[1] ?? status[2]).toLowerCase() !== "reopen",
+      title: status[3].trim(),
+    };
   const add =
     /^(?:\/task\b|(?:add|create) (?:a |a new )?(?:project )?task\b)(?:\s*:\s*|\s+|$)(.*)$/i.exec(
       q,

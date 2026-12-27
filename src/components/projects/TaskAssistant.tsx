@@ -1,3 +1,4 @@
+import TaskReview from "./TaskReview";
 import AgendaAnswer from "./AgendaAnswer";
 import { useState } from "react";
 import { taskTiming } from "../../lib/utils/taskTiming";
@@ -71,6 +72,13 @@ export default function TaskAssistant({
           <p role="status">Reading project tasks…</p>
         ) : request.kind === "agenda" ? (
           <AgendaAnswer request={request} items={items} now={now} />
+        ) : request.kind === "status" ? (
+          <TaskReview
+            request={request}
+            items={items}
+            busy={busy}
+            submit={save.mutate}
+          />
         ) : !draft || draft.title.length > titleLimit ? (
           <p role="alert">Shorten the task title to 240 characters or fewer.</p>
         ) : (
