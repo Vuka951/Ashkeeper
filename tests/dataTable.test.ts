@@ -50,3 +50,12 @@ test("keeps a short 5000-row handoff within the workshop source budget", () => {
   expect(output.split("\n")).toHaveLength(5002);
   expect(JSON.parse(output)).toEqual(data);
 });
+test("skips blank records and requests a separator for ambiguous widths", () => {
+  expect(detectSeparator("\n\r\ngroup;name,detail\n100;ab", "test.csv")).toBe(
+    ";",
+  );
+  expect(detectSeparator("group;name,detail\n100;A,B", "test.csv")).toBe("");
+  expect(
+    detectSeparator('group;name,detail\n100;"A,\nB"\n200;next', "test.csv"),
+  ).toBe(";");
+});

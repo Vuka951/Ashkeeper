@@ -34,6 +34,11 @@ export default function TableReview({
   );
   const result = useMemo(() => {
     try {
+      if (!separator)
+        return {
+          error:
+            "Multiple field separators are possible. Choose one to review the records.",
+        };
       return { data: readTable(file.text, separator) };
     } catch (error) {
       return { error: String(error) };
@@ -53,12 +58,16 @@ export default function TableReview({
           value={separator}
           onChange={(e) => choose(e.target.value)}
         >
+          {!separator && <option value="">Choose a separator</option>}
           <option value=",">Comma</option>
           <option value=";">Semicolon</option>
           <option value={"\t"}>Tab</option>
           <option value="|">Vertical bar</option>
         </select>
       </label>
+      <p className="text-sm text-muted">
+        Changing the separator resets filters and includes every column again.
+      </p>
       {result.error && <p role="alert">{result.error}</p>}
       {result.data && (
         <View attach={attach} key={separator} table={result.data} />

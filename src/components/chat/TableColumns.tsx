@@ -14,6 +14,8 @@ export default function TableColumns({
 }) {
   const [pending, change] = useState(current);
   function set(next: ReadonlySet<number>) {
+    if (next.size === current.size && [...next].every((i) => current.has(i)))
+      next = current;
     change(next);
     block(next !== current);
   }
@@ -78,7 +80,16 @@ export default function TableColumns({
         </button>
       </div>
       {pending !== current && (
-        <p role="status">Apply your selection to update the table.</p>
+        <>
+          <p role="status">Apply your selection to update the table.</p>
+          <button
+            type="button"
+            className={BUTTON + " min-h-control"}
+            onClick={() => set(current)}
+          >
+            Discard column changes
+          </button>
+        </>
       )}
     </details>
   );

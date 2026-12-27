@@ -61,16 +61,34 @@ export function readTable(raw: string, separator: string): DataTable {
 export function detectSeparator(text: string, name: string) {
   if (/\.tsv$/i.test(name)) return "\t";
   const candidates = [",", ";", "\t", "|"];
-  let quoted = false;
-  const counts = candidates.map(() => 0);
-  for (const c of text.slice(0, 8001)) {
-    if (c === '"') quoted = !quoted;
+  // Check a few complete logical records. Never guess when multiple
+  // delimiters give consistent widths.
+  let quoted = false,
+    used = false;
+  const widths: number[][] = [];
+  let counts = candidates.map(() => 0);
+  const sample = text.slice(0, 64000);
+  for (const char of sample) {
+    if (char === '"') quoted = !quoted;
     if (quoted) continue;
-    if (c === "\n") break;
-    const i = candidates.indexOf(c);
-    if (i >= 0) counts[i]++;
+    if (char === "\n") {
+      if (used) widths.push(counts);
+      if (widths.length === 8) break;
+      counts = candidates.map(() => 0);
+      used = false;
+    } else if (char !== "\r") {
+      used = true;
+      const index = candidates.indexOf(char);
+      if (index >= 0) counts[index]++;
+    }
   }
-  return candidates[counts.indexOf(Math.max(...counts))];
+  if (used && widths.length < 8 && sample.length === text.length)
+    widths.push(counts);
+  const matching = candidates.filter(
+    (_, i) => widths[0]?.[i] && widths.every((w) => w[i] === widths[0][i]),
+  );
+  if (matching.length > 1) return "";
+  return matching[0] ?? ",";
 }
 
 export function filterRecords(rows: DataRow[], query: string, column: number) {
