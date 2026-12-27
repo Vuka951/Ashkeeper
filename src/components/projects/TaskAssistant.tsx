@@ -72,8 +72,9 @@ export default function TaskAssistant({
           <p role="status">Reading project tasks…</p>
         ) : request.kind === "agenda" ? (
           <AgendaAnswer request={request} items={items} now={now} />
-        ) : request.kind === "status" ? (
+        ) : request.kind === "status" || request.kind === "move" ? (
           <TaskReview
+            now={now}
             request={request}
             items={items}
             busy={busy}

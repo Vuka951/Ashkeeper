@@ -4,16 +4,18 @@ import type { ProjectTask } from "../../lib/utils/projectTasks";
 import { taskReview } from "../../lib/utils/taskReview";
 export default function TaskReview({
   request,
+  now,
   items,
   busy,
   submit,
 }: {
-  request: Extract<TaskCommand, { kind: "status" }>;
+  request: Extract<TaskCommand, { kind: "status" | "move" }>;
+  now: Date;
   items: ProjectTask[];
   busy: boolean;
   submit: (change: (rows: ProjectTask[]) => ProjectTask[]) => void;
 }) {
-  const review = taskReview(items, request);
+  const review = taskReview(items, request, now);
   if (!review.next) return <p role="alert">{review.error}</p>;
   return (
     <div className="space-y-3 wrap-anywhere">

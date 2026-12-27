@@ -2,6 +2,7 @@ export type AgendaFilter =
   "open" | "overdue" | "today" | "tomorrow" | "undated" | "done";
 export type TaskCommand =
   | { kind: "agenda"; filter: AgendaFilter | "next" }
+  | { kind: "move"; title: string; when: string }
   | { kind: "status"; title: string; done: boolean }
   | { kind: "add"; title: string };
 
@@ -31,6 +32,12 @@ export function taskCommand(text: string): TaskCommand | undefined {
     );
   if (due)
     return { kind: "agenda", filter: (due[1] ?? due[2]) as AgendaFilter };
+  const move =
+    /^(?:\/tasks move|(?:move|reschedule) (?:project )?task) (.+) to (.+)$/i.exec(
+      q,
+    );
+  if (move)
+    return { kind: "move", title: move[1].trim(), when: move[2].trim() };
   const status =
     /^(?:\/tasks (done|reopen)|(complete|reopen) (?:project )?task)[: ]+(.+)$/i.exec(
       q,
