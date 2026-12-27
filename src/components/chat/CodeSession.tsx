@@ -1,5 +1,7 @@
+import { reviewEdits } from "../../lib/utils/codeChecks";
+import type { Source } from "../../lib/utils/codeSource";
 import { readEdits, lineDiff, type Edit } from "../../lib/utils/codeEdits";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import {
   codeCall,
@@ -11,15 +13,21 @@ import { stop } from "../../lib/queries/desktop";
 
 export default function CodeSession({
   model,
+  file,
   brief,
 }: {
   model: string;
+  file: Source;
   brief: Brief;
 }) {
   const active = useRef<AbortController | null>(null);
   const [pending, status] = useState("");
   const [error, warn] = useState("");
   const [edits, propose] = useState<Edit[]>([]);
+  const review = useMemo(
+    () => (edits.length ? reviewEdits(file, edits) : undefined),
+    [file, edits],
+  );
   const [plan, note] = useState("");
   function cancel() {
     const controller = active.current;
@@ -113,6 +121,32 @@ export default function CodeSession({
               </pre>
             </div>
           ))}
+          {review?.error && (
+            <p role="alert" className="text-danger">
+              {review.error}
+            </p>
+          )}
+          {review?.result && (
+            <>
+              <p role="status">Passed · {review.result.checks.join(" · ")}</p>
+              {review.result.warnings.map((w) => (
+                <p key={w} className="text-ember">
+                  {w}
+                </p>
+              ))}
+              <details>
+                <summary className="cursor-pointer">
+                  Preview revised file
+                </summary>
+                <pre
+                  className="max-h-60 overflow-auto rounded-lg bg-coal p-3 text-xs select-text"
+                  tabIndex={0}
+                >
+                  {review.result.text}
+                </pre>
+              </details>
+            </>
+          )}
         </section>
       )}
       {plan && (

@@ -113,6 +113,7 @@ export default function CodeWorkshop({
               <CodeSession
                 key={JSON.stringify([index, position, goal, model])}
                 model={model}
+                file={file}
                 brief={{ goal: goal.trim(), name: file.name, source: rows }}
               />
             )}
