@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { codeCall, type Brief } from "../src/lib/queries/codeAgent";
+import {
+  proposeCode,
+  codeCall,
+  type Brief,
+} from "../src/lib/queries/codeAgent";
 import type { reply } from "../src/lib/queries/desktop";
 const input: Brief = {
   name: "math.ts",
@@ -36,4 +40,54 @@ it("never keeps cancelled or truncated drafts", async () => {
     codeCall("m", "plan", input, controller.signal, generate),
   ).rejects.toThrow("Stopped");
   expect(generate).toHaveBeenCalledTimes(1);
+});
+
+const file = {
+  name: "math.ts",
+  text: "function add(a,b){\n  return a - b;\n}",
+};
+const good = JSON.stringify({
+  edits: [{ line: 2, before: "  return a - b;", after: "  return a + b;" }],
+});
+it("repairs once with a bounded diagnostic and no discarded text", async () => {
+  const signal = new AbortController().signal;
+  const repair = vi.fn();
+  const calls: string[] = [];
+  const generate: typeof reply = async (r) => {
+    calls.push(r.messages[1].content);
+    r.emit(calls.length === 1 ? "discard this" : good);
+    return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+  };
+  const result = await proposeCode("m", file, input, signal, repair, generate);
+  expect(result[0].line).toBe(2);
+  expect(repair).toHaveBeenCalledTimes(1);
+  expect(calls[1]).toContain("correction");
+  expect(calls[1]).not.toContain("discard this");
+});
+it("does not retry after cancellation, load errors or a second validation failure", async () => {
+  const controller = new AbortController();
+  const generate = vi.fn<typeof reply>(async (r) => {
+    r.emit("bad");
+    return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+  });
+  await expect(
+    proposeCode("m", file, input, controller.signal, vi.fn(), generate),
+  ).rejects.toThrow("JSON");
+  expect(generate).toHaveBeenCalledTimes(2);
+  generate.mockRejectedValueOnce(Error("offline"));
+  await expect(
+    proposeCode("m", file, input, controller.signal, vi.fn(), generate),
+  ).rejects.toThrow("offline");
+  expect(generate).toHaveBeenCalledTimes(3);
+  await expect(
+    proposeCode(
+      "m",
+      file,
+      input,
+      controller.signal,
+      () => controller.abort(),
+      generate,
+    ),
+  ).rejects.toThrow("Stopped");
+  expect(generate).toHaveBeenCalledTimes(4);
 });

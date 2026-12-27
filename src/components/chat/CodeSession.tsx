@@ -1,14 +1,9 @@
 import { reviewEdits } from "../../lib/utils/codeChecks";
 import type { Source } from "../../lib/utils/codeSource";
-import { readEdits, lineDiff, type Edit } from "../../lib/utils/codeEdits";
+import { lineDiff, type Edit } from "../../lib/utils/codeEdits";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
-import {
-  codeCall,
-  editPrompt,
-  planCode,
-  type Brief,
-} from "../../lib/queries/codeAgent";
+import { proposeCode, planCode, type Brief } from "../../lib/queries/codeAgent";
 import { stop } from "../../lib/queries/desktop";
 
 export default function CodeSession({
@@ -28,6 +23,7 @@ export default function CodeSession({
     () => (edits.length ? reviewEdits(file, edits) : undefined),
     [file, edits],
   );
+  const [repair, retrying] = useState("");
   const [plan, note] = useState("");
   function cancel() {
     const controller = active.current;
@@ -65,7 +61,8 @@ export default function CodeSession({
   return (
     <>
       <p className="text-caption text-muted">
-        Only the goal, source filename and shown lines go to your local model.
+        The local model sees the goal, filename, shown lines and the plan if
+        present. A failed edit check allows one correction.
       </p>
       <div className="flex flex-wrap gap-3">
         <button
@@ -87,8 +84,21 @@ export default function CodeSession({
           disabled={!!pending}
           onClick={() =>
             void run("Drafting changes…", async (signal) => {
-              const text = await codeCall(model, editPrompt, brief, signal);
-              if (!signal.aborted) propose(readEdits(text, brief.source));
+              retrying("");
+              const input = plan
+                ? { ...brief, draftPlan: plan.slice(0, 400) }
+                : brief;
+              const changes = await proposeCode(
+                model,
+                file,
+                input,
+                signal,
+                (issue) => {
+                  status("Correcting changes…");
+                  retrying(issue);
+                },
+              );
+              if (!signal.aborted) propose(changes);
             })
           }
         >
@@ -101,6 +111,7 @@ export default function CodeSession({
         )}
       </div>
       {pending && <p role="status">{pending}</p>}
+      {repair && <p className="text-muted">First attempt · {repair}</p>}
       {error && (
         <p role="alert" className="wrap-anywhere text-danger">
           {error}
