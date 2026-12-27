@@ -73,12 +73,12 @@ jobs:
           ASHKEEPER_WEBKIT: '1'
         run: |
           npx playwright install webkit
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation|Keeper |Check answer|Specialists check|Organise attached|Private screenshot|Weather loop|Synthetic display picker|Voice replay|layout and Cinders"
       - name: Check forms and chat in Chromium on Windows
         if: runner.os == 'Windows'
         run: |
           npx playwright install chromium
-          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation"
+          npm run test:ui -- -g "shared form controls|chat reliability|manage chats with pin|Undo and redo chat turns|Queue follows up|Project portrait controls|Chat floors and score|Workspace and snapshots|Detached notebook controls|Chat questions and settings|Fireside|Campsite ambience|Studio searches|Studio audio feedback|Chat while rendering|Explicit stop|Recover interrupted image|Home dashboard and appearance|model controls persist|Inline creation|Keeper |Check answer|Specialists check|Organise attached|Private screenshot|Weather loop|Synthetic display picker|Voice replay|layout and Cinders"
       - name: Test chat interactions
         if: runner.os == 'Linux'
         run: |
@@ -242,11 +242,22 @@ jobs:
           mapfile -t assets < "$RUNNER_TEMP/verified-assets"
           tag="v$VERSION"
           tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          target=(--target "$GITHUB_SHA")
           if grep -Fxq "refs/tags/$tag" <<< "$tags"; then
-            echo "::error::Release tag already exists."
-            exit 1
+            # A release commit can already have an annotated or lightweight tag.
+            ref=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object | [.type, .sha] | @tsv')
+            read -r kind sha <<< "$ref"
+            if [[ "$kind" == tag ]]; then
+              ref=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object | [.type, .sha] | @tsv')
+              read -r kind sha <<< "$ref"
+            fi
+            if [[ "$kind" != commit || "$sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Release tag does not point to the verified commit."
+              exit 1
+            fi
+            target=(--verify-tag)
           fi
           sha256sum "${assets[@]}" > SHA256SUMS
-          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Ashkeeper $VERSION" \
+          gh release create "$tag" --draft "${target[@]}" --title "Ashkeeper $VERSION" \
             --notes "Detached installer signatures verified. Review the release before publishing." \
             "${assets[@]}" SHA256SUMS

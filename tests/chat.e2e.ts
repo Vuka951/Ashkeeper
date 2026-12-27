@@ -8118,3 +8118,70 @@ test("Organise attached documents before asking about code", async ({ page }) =>
   expect(sent).toMatch(/three content[\s\S]+two content/);
   expect(sent).not.toContain("one content");
 });
+test("Synthetic display picker pauses before attaching even a single screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 580, height: 520 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 200;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#3485ed";
+    context.fillRect(0, 0, 320, 200);
+    Object.defineProperty(navigator, "mediaDevices", { value: {} });
+    Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+      value: async (options: DisplayMediaStreamOptions) => {
+        if (options.audio !== false) throw Error("Unexpected audio");
+        const stream = canvas.captureStream(10);
+        const track = stream.getTracks()[0];
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          stop();
+          sessionStorage.setItem("observedStop", track.readyState);
+        };
+        const refresh = window.setInterval(() => {
+          context.fillRect(0, 0, 320, 200);
+          if (
+            stream.getTracks().every((track) => track.readyState === "ended")
+          ) {
+            clearInterval(refresh);
+            sessionStorage.setItem("ended", "yes");
+          }
+        }, 100);
+        return stream;
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Create and explore" }).click();
+  await page.getByRole("button", { name: "Screenshot", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review screenshot" });
+  await expect(review).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("observedStop")))
+    .toBe("ended");
+  await expect
+    .poll(() =>
+      review
+        .locator("canvas")
+        .evaluate(
+          (preview: HTMLCanvasElement) =>
+            Array.from(
+              preview.getContext("2d")!.getImageData(10, 10, 1, 1).data,
+            )[2],
+        ),
+    )
+    .toBeGreaterThan(180);
+  await expect(
+    page.getByRole("button", { name: "Remove image 1" }),
+  ).toHaveCount(0);
+  await review.getByRole("button", { name: "Attach screenshot" }).click();
+  await expect(
+    page.getByRole("button", { name: "Remove image 1" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).toBeNull();
+});
