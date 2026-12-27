@@ -5449,6 +5449,7 @@ for (const width of [1440, 580])
     for (const [label, value] of [
       ["Keeper personality", "Mentor"],
       ["Keeper outfit", "Ranger"],
+      ["Campsite", "Lanterns"],
     ]) {
       const field = dialog.getByRole("combobox", { name: label });
       await field.focus();
@@ -5461,6 +5462,9 @@ for (const width of [1440, 580])
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-personality", "Mentor");
     await expect(page.locator("html")).toHaveAttribute("data-outfit", "Ranger");
+    await page.getByLabel("Fireside view").click();
+    await expect(page.locator(".ck-ranger")).toBeVisible();
+    await expect(page.locator(".forest-lanterns")).toBeVisible();
     const input = page.getByLabel("Message Ashkeeper");
     await input.fill("Help me understand fractions");
     await input.press("Enter");

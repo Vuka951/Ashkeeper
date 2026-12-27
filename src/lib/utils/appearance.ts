@@ -14,6 +14,7 @@ export const choices = {
     "Pragmatist",
   ],
   outfit: ["Keeper outfit", "Classic", "Ranger", "Navigator", "Scholar"],
+  camp: ["Campsite", "Classic", "Aurora", "Lanterns"],
   start: ["Open on startup", "Chat", "Home"],
   order: [
     "Sidebar order",

@@ -196,6 +196,12 @@ export default memo(function Forest({
             <stop offset=".75" stopColor={sky[2]} />
             <stop offset="1" stopColor={sky[3]} />
           </linearGradient>
+          <linearGradient id={id + "aurora"} x1="0" y1="0" x2=".12" y2="1">
+            <stop stopColor="#77e6da" stopOpacity="0" />
+            <stop offset=".46" stopColor="#61e7bd" stopOpacity=".38" />
+            <stop offset=".7" stopColor="#ade8ff" stopOpacity=".7" />
+            <stop offset="1" stopColor="#d787f2" stopOpacity="0" />
+          </linearGradient>
           <radialGradient id={id + "halo"}>
             <stop stopColor="#ffe4a0" stopOpacity=".74" />
             <stop offset=".26" stopColor="#ffba8b" stopOpacity=".32" />
@@ -227,7 +233,14 @@ export default memo(function Forest({
             <stop offset=".44" stopColor={snow ? "#434065" : "#1f192c"} />
             <stop offset="1" stopColor="#0d0e1a" />
           </linearGradient>
-          <linearGradient id={id + "silk"} x1="0" y1=".9" x2=".8" y2=".1">
+          <linearGradient
+            className="forest-canvas"
+            id={id + "silk"}
+            x1="0"
+            y1=".9"
+            x2=".8"
+            y2=".1"
+          >
             <stop stopColor="#ffc275" />
             <stop offset=".31" stopColor="#c8604d" />
             <stop offset=".87" stopColor="#60334e" />
@@ -270,6 +283,13 @@ export default memo(function Forest({
         <path fill={paint("sky")} d="M0 0H1440V398H0Z" />
         {!day && (
           <>
+            <g className="forest-aurora" fill={paint("aurora")}>
+              <path d="M92 0H1072C888 87 792 116 744 170Q773 146 889 124Q740 195 660 185C470 156 478 66 242 157L92 214Z" />
+              <path
+                opacity=".58"
+                d="M556 0H1264V102Q1054 178 1078 217Q1035 186 1109 135Q931 217 785 237Q928 199 952 142Q1027 71 556 0Z"
+              />
+            </g>
             <path fill="#c4c0ff" opacity=".56" d={dust[0]} />
             <path fill="#ffead0" d={dust[1]} />
             <g fill="#ffdda5">
@@ -431,6 +451,37 @@ export default memo(function Forest({
           fill="#100f20"
           d="M1440 435Q1300 412 1292 536Q1250 504 1211 564L1263 639Q1141 639 1112 736L855 900H1440Z"
         />
+        <g className="forest-lanterns">
+          <path
+            d="M1009 439Q992 385 990 318Q1162 416 1382 244"
+            fill="none"
+            stroke="#362031"
+            strokeWidth="5"
+          />
+          <path d="M975 437L990 305" stroke="#492939" strokeWidth="8" />
+          {[
+            [1035, 337],
+            [1117, 350],
+            [1202, 340],
+            [1280, 308],
+            [1358, 262],
+          ].map(([x, y], i) => (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              <path d="M0 -3V21" stroke="#392231" strokeWidth="3" />
+              <circle cy="40" r="52" fill={paint("halo")} />
+              <ellipse
+                cy="40"
+                rx="17"
+                ry="22"
+                fill={i % 2 ? "#fc8c60" : "#ffd276"}
+                stroke="#7f4251"
+                strokeWidth="3"
+              />
+              <path d="M-9 19H9M-9 61H9" stroke="#512537" strokeWidth="6" />
+              <ellipse cy="40" rx="8" ry="18" fill="#ffffbf" opacity=".6" />
+            </g>
+          ))}
+        </g>
         {/* Canvas shelter. Its ridgeline and the guy ropes catch the light. */}
         <g transform="translate(1010 437)">
           <ellipse

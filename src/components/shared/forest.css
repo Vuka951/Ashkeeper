@@ -353,3 +353,30 @@ main[data-engaged="true"] .forest-greet,
     opacity: 0;
   }
 }
+
+.forest-lanterns,
+.forest-aurora {
+  display: none;
+}
+[data-camp="Aurora"] {
+  .forest-aurora {
+    display: inline;
+  }
+  .forest-canvas stop:first-child {
+    stop-color: #9ee5df;
+  }
+  .forest-canvas stop:nth-child(2) {
+    stop-color: #538495;
+  }
+  .forest-canvas stop:nth-child(3) {
+    stop-color: #383558;
+  }
+}
+[data-camp="Lanterns"] {
+  .forest-lanterns {
+    display: inline;
+  }
+  .forest-canvas stop:nth-child(2) {
+    stop-color: #da6d48;
+  }
+}
