@@ -2862,8 +2862,10 @@ for (const width of [580, 1440])
       const area = review.getByLabel("Select image area");
       await area.press("ArrowRight");
       await area.press("Shift+ArrowDown");
+      await expect(review.getByRole("status")).toContainText("x 10, y 0");
       await expect(review.getByText("Use edited copy")).toHaveCount(0);
       await review.getByRole("button", { name: "Black out" }).click();
+      await expect(area).toBeFocused();
       await expect
         .poll(() =>
           area.evaluate((canvas: HTMLCanvasElement) =>

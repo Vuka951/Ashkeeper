@@ -35,12 +35,9 @@ import {
 import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
+import ExcerptPreview from "./ExcerptPreview";
 import DocumentSelection from "./DocumentSelection";
-import {
-  documentSet,
-  attachmentText,
-  readAttachment,
-} from "../../lib/utils/files";
+import { documentSet, readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder, Panel } from "../../lib/types/chat";
 const ideas = [
   ["Image", Image, "Create an image of "],
@@ -363,11 +360,7 @@ export default function Composer({
               busy={busy || read.isPending}
             />
           )}
-          {preview && (
-            <p className="my-2 max-h-36 overflow-auto whitespace-pre-wrap wrap-anywhere">
-              {attachmentText(file, text.trim())}
-            </p>
-          )}
+          {preview && <ExcerptPreview file={file} question={text.trim()} />}
         </details>
       )}
       {(dropError || read.isError) && (

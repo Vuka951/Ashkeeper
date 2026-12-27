@@ -54,6 +54,7 @@ export default function ScreenReview({
     show(next);
     select(undefined);
     drag.current = null;
+    canvas?.focus();
   }
   const button = BUTTON + " min-h-control text-ember";
   return (
@@ -62,7 +63,7 @@ export default function ScreenReview({
       title={captured ? "Review screenshot" : "Review image"}
       description={
         (captured ? "Capture stopped. " : "") +
-        "Select private details before attaching. Drag or use arrow keys to move a box and Shift + arrows to resize."
+        "Select private details before attaching. Drag or use arrow keys to move a box and Shift + arrows to resize. Hold Alt for one pixel at a time."
       }
       close={close}
     >
@@ -113,7 +114,7 @@ export default function ScreenReview({
         {box ? (
           <>
             <span className="text-sm text-muted" role="status">
-              {box.w} × {box.h}
+              {box.w} × {box.h} · x {box.left}, y {box.top}
             </span>
             <button
               type="button"
@@ -132,7 +133,10 @@ export default function ScreenReview({
             <button
               type="button"
               className={button}
-              onClick={() => select(undefined)}
+              onClick={() => {
+                select(undefined);
+                canvas?.focus();
+              }}
             >
               Clear selection
             </button>
