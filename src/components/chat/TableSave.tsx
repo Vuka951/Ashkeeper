@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { exportFile } from "../../lib/utils/export";
 import type { Attachment } from "../../lib/types/chat";
-import type { DataRow } from "../../lib/utils/dataTable";
+import { tableJSON, type DataRow } from "../../lib/utils/dataTable";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 export default function TableSave({
   headers,
@@ -12,11 +12,10 @@ export default function TableSave({
   rows: DataRow[];
   attach: (copy: Attachment) => void;
 }) {
-  const content = () => JSON.stringify({ headers, rows }, null, 2);
   const save = useMutation({
     gcTime: 0,
     mutationFn: async (current: DataRow[]) =>
-      exportFile("json", JSON.stringify({ headers, rows: current }, null, 2)),
+      exportFile("json", tableJSON(headers, current)),
   });
   if (!rows.length) return null;
   return (
@@ -24,7 +23,8 @@ export default function TableSave({
       <p>
         Includes all {rows.length} matching records across all pages, their
         record numbers and {headers.length} columns. Closing keeps the original
-        attachment unless you replace it.
+        attachment unless you replace it. JSON is unencrypted and preserves
+        original field values, including hidden characters.
       </p>
       <div className="flex items-center flex-wrap gap-3">
         <button
@@ -42,7 +42,7 @@ export default function TableSave({
           onClick={() =>
             attach({
               name: "Filtered records.json",
-              text: content(),
+              text: tableJSON(headers, rows),
               coverage:
                 "Filtered table. This question uses up to four excerpts.",
             })

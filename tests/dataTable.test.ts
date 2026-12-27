@@ -36,3 +36,10 @@ test("projection keeps repeated headings separate and drops hidden cells", () =>
   expect(view.rows).toEqual([{ record: 2, cells: ["public"] }]);
   expect(filterRecords(view.rows, "private", -1)).toHaveLength(0);
 });
+import { tableJSON } from "../src/lib/utils/dataTable";
+test("draft and export encode hidden formatting without losing data", () => {
+  const data = readTable("name\u202e,amount\nfirst\u2066,=2+2", ",");
+  const output = tableJSON(data.headers, data.rows);
+  expect(output).not.toMatch(/[\u202e\u2066]/);
+  expect(JSON.parse(output)).toEqual(data);
+});

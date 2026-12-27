@@ -96,3 +96,12 @@ export function projectTable(
     })),
   };
 }
+
+// Preserve values for JSON readers without embedding live directional or
+// zero-width formatting in the exported text or the replacement draft.
+export function tableJSON(headers: string[], rows: DataRow[]) {
+  return JSON.stringify({ headers, rows }, null, 2).replace(
+    /[\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
