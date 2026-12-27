@@ -1,6 +1,12 @@
+import { readEdits, lineDiff, type Edit } from "../../lib/utils/codeEdits";
 import { useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
-import { planCode, type Brief } from "../../lib/queries/codeAgent";
+import {
+  codeCall,
+  editPrompt,
+  planCode,
+  type Brief,
+} from "../../lib/queries/codeAgent";
 import { stop } from "../../lib/queries/desktop";
 
 export default function CodeSession({
@@ -13,6 +19,7 @@ export default function CodeSession({
   const active = useRef<AbortController | null>(null);
   const [pending, status] = useState("");
   const [error, warn] = useState("");
+  const [edits, propose] = useState<Edit[]>([]);
   const [plan, note] = useState("");
   function cancel() {
     const controller = active.current;
@@ -55,7 +62,7 @@ export default function CodeSession({
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          className={ACTION}
+          className={BUTTON + " text-ember min-h-control"}
           disabled={!!pending}
           onClick={() =>
             void run("Planning…", async (signal) => {
@@ -65,6 +72,19 @@ export default function CodeSession({
           }
         >
           Plan change
+        </button>
+        <button
+          type="button"
+          className={ACTION}
+          disabled={!!pending}
+          onClick={() =>
+            void run("Drafting changes…", async (signal) => {
+              const text = await codeCall(model, editPrompt, brief, signal);
+              if (!signal.aborted) propose(readEdits(text, brief.source));
+            })
+          }
+        >
+          {edits.length ? "Propose again" : "Propose changes"}
         </button>
         {pending && (
           <button className={BUTTON} type="button" onClick={cancel}>
@@ -77,6 +97,23 @@ export default function CodeSession({
         <p role="alert" className="wrap-anywhere text-danger">
           {error}
         </p>
+      )}
+      {edits.length > 0 && (
+        <section className="space-y-2" aria-label="Proposed changes">
+          <h3 className="font-semibold">Proposed changes</h3>
+          <p>
+            Original lines begin with − and replacements with +. Nothing has run
+            or changed on disk.
+          </p>
+          {edits.map((edit) => (
+            <div key={edit.line}>
+              <div className="text-caption text-muted">Line {edit.line}</div>
+              <pre className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-coal p-3 text-xs select-text">
+                {lineDiff(edit)}
+              </pre>
+            </div>
+          ))}
+        </section>
       )}
       {plan && (
         <div>
