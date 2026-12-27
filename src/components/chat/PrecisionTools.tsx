@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
-import { exactArea } from "../../lib/utils/pixelSelection";
+import { connectedColor, exactArea } from "../../lib/utils/pixelSelection";
 import { surface } from "../canvas/Drawing";
 
 export default function PrecisionTools({
@@ -14,6 +14,7 @@ export default function PrecisionTools({
 }) {
   const { width, height } = image;
   const [values, set] = useState(["0", "0", String(width), String(height)]);
+  const [tolerance, change] = useState(12);
   const box = exactArea(values, width, height);
   const button = BUTTON + " min-h-control text-ember";
   function shape(ellipse: boolean) {
@@ -27,6 +28,15 @@ export default function PrecisionTools({
       ctx.ellipse(left + w / 2, top + h / 2, w / 2, h / 2, 0, 0, 2 * Math.PI);
       ctx.fill();
     } else ctx.fillRect(left, top, w, h);
+    select(mask);
+  }
+  function sample() {
+    if (!box) return;
+    const { left, top, w, h } = box;
+    const area = image.getContext("2d")!.getImageData(left, top, w, h);
+    connectedColor(area.data, w, h, tolerance);
+    const mask = surface(width, height);
+    mask.getContext("2d")!.putImageData(area, left, top);
     select(mask);
   }
   function crop() {
@@ -86,6 +96,31 @@ export default function PrecisionTools({
             onClick={crop}
           >
             Crop to coordinates
+          </button>
+        </div>
+        <p className="text-muted">
+          Sample the top-left pixel of this box. Select touching colors within
+          the box and chosen tolerance.
+        </p>
+        <div className="flex flex-wrap gap-x-3 items-center">
+          {[0, 12, 32].map((n) => (
+            <button
+              type="button"
+              className={BUTTON + " min-h-control aria-pressed:text-ember"}
+              aria-pressed={tolerance === n}
+              key={n}
+              onClick={() => change(n)}
+            >
+              Tolerance {n}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={button}
+            disabled={!box || box.w * box.h > 2048 * 2048}
+            onClick={sample}
+          >
+            Select connected color
           </button>
         </div>
       </section>

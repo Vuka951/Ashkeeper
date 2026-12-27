@@ -12,3 +12,28 @@ test("Pixel selections never silently clip or round coordinates", () => {
     expect(exactArea([x, "0", "1", "1"], 8, 10)).toBeUndefined();
   expect(exactArea(["0", "0", "8", "0"], 8, 10)).toBeUndefined();
 });
+
+test("Connected color samples stay inside edges and avoid gradients, diagonals and detached islands", async () => {
+  const { connectedColor } = await import("../src/lib/utils/pixelSelection");
+  const input = () =>
+    new Uint8ClampedArray(
+      [10, 20, 30, 10, 10, 255, 255, 255, 255, 10].flatMap((value) => [
+        value,
+        0,
+        0,
+        255,
+      ]),
+    );
+  const exact = input();
+  expect(connectedColor(exact, 5, 2, 0)).toEqual(1);
+  expect(exact.slice(0, 8)).toEqual(
+    new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 0]),
+  );
+  expect(connectedColor(input(), 5, 2, 12)).toBe(2);
+  expect(connectedColor(input(), 5, 2, 32)).toBe(6);
+  const alpha = new Uint8ClampedArray([
+    20, 20, 20, 0, 240, 240, 240, 0, 20, 20, 20, 255,
+  ]);
+  expect(connectedColor(alpha, 3, 1, 0)).toBe(2);
+  expect(() => connectedColor(input(), 4, 3, 0)).toThrow();
+});
