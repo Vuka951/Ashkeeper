@@ -34,12 +34,21 @@ export function memoryContext(items: Memory[], project?: string) {
   );
 }
 
-// Category restrictions apply when selecting notes for a new prompt.
+// A malformed audience restriction must not silently become a global note.
+// Old and imported tags may contain extra whitespace, mixed case or priority.
+export function memoryAudience(note: Pick<Memory, "tag">) {
+  const category = note.tag?.trim().replace(/^(High|Low)\s*·\s*/i, "");
+  if (!category || !/@only\b/i.test(category)) return undefined;
+  const name = category.match(/^@only[ \t]+(.+)$/i)?.[1].trim();
+  return name && !/@only\b|[\x00-\x1f\u202a-\u202e\u2066-\u2069]/i.test(name)
+    ? name.normalize("NFC").toLowerCase()
+    : null;
+}
 export function forAssistant(m: Memory, name?: string) {
-  const tag = m.tag?.replace(/^(High|Low) · /, "").trim();
+  const audience = memoryAudience(m);
   return (
-    !tag?.startsWith("@only ") ||
-    (!!name && tag.slice(6).trim().toLowerCase() === name.trim().toLowerCase())
+    audience === undefined ||
+    (!!audience && audience === name?.trim().normalize("NFC").toLowerCase())
   );
 }
 
@@ -47,14 +56,6 @@ type Review = {
   note: Memory;
   kind: "Duplicate" | "Possible conflict" | "Similar";
 };
-export function memoryAudience(note: Pick<Memory, "tag">) {
-  return note.tag
-    ?.replace(/^(High|Low) · /, "")
-    .trim()
-    .match(/^@only (.+)$/)?.[1]
-    .trim()
-    .toLowerCase();
-}
 function visible(note: Memory, project: string | null, now: number) {
   return (
     (note.project === null || note.project === project) &&

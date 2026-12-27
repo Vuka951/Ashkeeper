@@ -32,6 +32,7 @@ export default function Memories({
   const [scope, setScope] = useState(current?.id ?? "");
   const [draft, write] = useState(initial);
   const [category, setCategory] = useState("");
+  const audience = memoryAudience({ tag: category });
   const [selected, select] = useState<Memory>();
   const project = scope || null;
   const notes = useQuery({
@@ -292,6 +293,7 @@ export default function Memories({
             onSubmit={(e) => {
               e.preventDefault();
               if (
+                audience !== null &&
                 !change.isPending &&
                 notes.data &&
                 draft.trim() &&
@@ -321,10 +323,22 @@ export default function Memories({
                 onChange={(e) => write(e.target.value)}
               />
             </label>
-            <p className="text-muted">
-              <strong>@only Composer</strong> limits future use to that
-              assistant. Earlier messages stay visible.
-            </p>
+            {audience === null ? (
+              <p role="alert" className="text-danger">
+                Use @only followed by one assistant name. Fix the restriction
+                before saving.
+              </p>
+            ) : audience ? (
+              <p role="status" className="text-muted wrap-anywhere">
+                Only for the assistant named {audience}. Earlier messages stay
+                visible.
+              </p>
+            ) : (
+              <p className="text-muted">
+                <strong>@only Composer</strong> limits future use to that
+                assistant. Earlier messages stay visible.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label>
                 Category
@@ -443,7 +457,12 @@ export default function Memories({
               </button>
               <button
                 className={ACTION}
-                disabled={!notes.data || !draft.trim() || length > 800}
+                disabled={
+                  audience === null ||
+                  !notes.data ||
+                  !draft.trim() ||
+                  length > 800
+                }
               >
                 {selected ? "Save changes" : "Save memory"}
               </button>
@@ -519,6 +538,11 @@ export default function Memories({
                               </p>
                             </details>
                           ))}
+                        {memoryAudience(m) === null && (
+                          <p className="text-danger text-caption">
+                            Inactive · fix the assistant restriction
+                          </p>
+                        )}
                         {(m.tag || m.expires) && (
                           <small className="block text-muted">
                             {m.tag}{" "}
