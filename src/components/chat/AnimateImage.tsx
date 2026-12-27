@@ -15,6 +15,9 @@ import {
 } from "../../lib/utils/weatherAnimation";
 import Sheet from "../shared/Sheet";
 
+const frameMs = 1000 / fps;
+const frameCount = loopMs / frameMs;
+
 export default function AnimateImage({
   image,
   mask,
@@ -32,30 +35,49 @@ export default function AnimateImage({
     [mask, scope, direction, density],
   );
   const [effect, setEffect] = useState<Weather>("Snow");
+  const [frame, setFrame] = useState(0);
   const [playing, play] = useState(false);
   const [format] = useState(videoFormat);
   const [status, setStatus] = useState("");
   const [stage, setStage] = useState<"render" | "save">();
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
-  async function save(launch: boolean) {
-    if (job.current) return;
-    const controller = (job.current = new AbortController());
+  function pausePreview() {
+    setFrame(Math.floor(time.current / frameMs));
     play(false);
+  }
+  async function save(launch: boolean, kind: "video" | "frame" = "video") {
+    if (job.current || !screen) return;
+    const controller = (job.current = new AbortController());
+    pausePreview();
     setStage("render");
-    setStatus("Encoding silent video locally…");
+    setStatus(
+      kind === "video"
+        ? "Encoding silent video locally…"
+        : "Preparing still frame…",
+    );
     try {
-      const data = await renderVideo(image, effect, controller.signal, options);
+      const data =
+        kind === "frame"
+          ? { kind: "png", data: screen.toDataURL("image/png").split(",")[1] }
+          : await renderVideo(image, effect, controller.signal, options);
+      if (!data.data) throw Error("No rendered frame available.");
       controller.signal.throwIfAborted();
       setStage("save");
       setStatus("Choose a destination…");
       const saved = await invoke<boolean>("export_media", { ...data, launch });
-      setStatus(saved ? "Video saved." : "Save cancelled.");
+      setStatus(
+        saved
+          ? kind === "video"
+            ? "Video saved."
+            : "Frame saved."
+          : "Save cancelled.",
+      );
     } catch (error) {
       setStatus(
         controller.signal.aborted
           ? "Export stopped."
-          : "Could not export video. " + String(error),
+          : "Could not export " + kind + ". " + String(error),
       );
     } finally {
       job.current = null;
@@ -68,22 +90,24 @@ export default function AnimateImage({
   useEffect(() => {
     if (!screen) return;
     const paint = paintWeather(screen, image, effect, options);
+    if (!playing) time.current = frame * frameMs;
     paint(time.current);
     if (!playing) return;
     const start = performance.now() - time.current;
     const timer = window.setInterval(() => {
-      time.current = (performance.now() - start) % loopMs;
+      time.current =
+        Math.floor(((performance.now() - start) % loopMs) / frameMs) * frameMs;
       paint(time.current);
     }, 1000 / fps);
     function pause() {
-      if (document.hidden) play(false);
+      if (document.hidden) pausePreview();
     }
     document.addEventListener("visibilitychange", pause);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", pause);
     };
-  }, [screen, playing, effect, image, options]);
+  }, [screen, playing, effect, image, options, frame]);
   const button =
     BUTTON + " min-h-control text-muted hover:text-ink aria-pressed:text-ember";
   return (
@@ -198,7 +222,7 @@ export default function AnimateImage({
           type="button"
           className={BUTTON + " ml-auto min-h-control text-ember"}
           disabled={!!stage}
-          onClick={() => play(!playing)}
+          onClick={() => (playing ? pausePreview() : play(true))}
         >
           {playing ? "Pause animation" : "Play animation"}
         </button>
@@ -232,10 +256,50 @@ export default function AnimateImage({
           </>
         ) : (
           <span className="text-sm text-muted">
-            Preview only. This device has no supported video encoder.
+            Preview only for video. You can still save a frame.
           </span>
         )}
       </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-ember">
+          Inspect and save a frame
+        </summary>
+        <div className="flex flex-wrap gap-x-3 items-center">
+          <span aria-live="polite">
+            {playing
+              ? "Pause to inspect frames."
+              : "Frame " + (frame + 1) + " of " + frameCount}
+          </span>
+          {([-1, 0, 1] as const).map((step) => (
+            <button
+              type="button"
+              className={button}
+              key={step}
+              disabled={playing || !!stage}
+              onClick={() => {
+                setStatus("");
+                setFrame(
+                  step === 0 ? 0 : (frame + step + frameCount) % frameCount,
+                );
+              }}
+            >
+              {step === 0
+                ? "First frame"
+                : step < 0
+                  ? "Previous frame"
+                  : "Next frame"}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={button}
+            disabled={playing || !!stage || !screen}
+            onClick={() => save(false, "frame")}
+          >
+            Save frame PNG
+          </button>
+        </div>
+      </details>
       {status && (
         <p role="status" className="mt-2 text-sm text-muted">
           {status}
