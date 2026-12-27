@@ -18,3 +18,16 @@ test("OCR alignment preserves repeated lines, original ordinals and new endings"
     "120 lines",
   );
 });
+test("An expected line match is exact, with visible evidence and canonical Unicode", async () => {
+  const { expectedLines } = await import("../src/lib/utils/screenLineDiff");
+  expect(
+    expectedLines(
+      ["Not saved", "saved", "Saved later", "Saved", "Saved"],
+      " Saved ",
+    ),
+  ).toEqual([4, 5]);
+  expect(expectedLines(["Cafe\u0301"], "Café")).toEqual([1]);
+  expect(expectedLines(["Pending"], "Paid")).toEqual([]);
+  expect(expectedLines(["Paid"], "Paid\u202e")).toBeUndefined();
+  expect(expectedLines(["a"], "  ")).toBeUndefined();
+});

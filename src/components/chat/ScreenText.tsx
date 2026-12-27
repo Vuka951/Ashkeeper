@@ -1,3 +1,4 @@
+import ScreenCheck from "./ScreenCheck";
 import ScreenTable from "./ScreenTable";
 import ScreenExport from "./ScreenExport";
 import ScreenAdvice from "./ScreenAdvice";
@@ -136,6 +137,7 @@ export default function ScreenText({
             </button>
             {notice && <span role="status">{notice}</span>}
           </div>
+          <ScreenCheck second={scan.data} />
           {text && (
             <ScreenExport key={JSON.stringify([...selected])} text={text} />
           )}

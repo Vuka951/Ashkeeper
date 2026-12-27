@@ -35,3 +35,14 @@ export function screenLineDiff(first: string[], second: string[]) {
   }
   return changes;
 }
+
+// An exact line prevents e.g. "Not saved" or "Saved later" satisfying
+// "Saved". Preserve case, punctuation, duplicates and internal spaces.
+export function expectedLines(lines: string[], expected: string) {
+  const key = expected.trim().normalize("NFC");
+  if (!key || key.length > 300 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(key))
+    return;
+  return lines.flatMap((line, i) =>
+    line.normalize("NFC") === key ? [i + 1] : [],
+  );
+}

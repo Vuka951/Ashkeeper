@@ -1,3 +1,4 @@
+import ScreenCheck from "./ScreenCheck";
 import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { BUTTON } from "../../lib/constants/styles";
@@ -66,6 +67,7 @@ export default function ScreenDifferences({
           ) : (
             <p role="status">No differences in recognized lines.</p>
           )}
+          <ScreenCheck first={scan.data.before} second={scan.data.after} />
         </section>
       )}
     </>
