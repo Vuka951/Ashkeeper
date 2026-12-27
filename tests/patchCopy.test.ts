@@ -60,3 +60,16 @@ test("writes a fixed inert filename without chat or removed lines", async () => 
   });
   expect(() => patchArchive(patch, original, new Set())).toThrow();
 });
+import { reviewedSource } from "../src/lib/utils/patchCopy";
+test("workshop attachment keeps the revised text and BOM without directory names", () => {
+  const [file] = parsePatch(
+    "--- a/folder/file.ts\n+++ b/folder/file.ts\n@@ -1 +1 @@\n-a\n+b\n",
+  );
+  expect(reviewedSource(file, "\ufeffb\n")).toMatchObject({
+    name: "file.ts",
+    text: "b\n",
+    bom: true,
+  });
+  expect(reviewedSource(file, "b\u202e")).toBeUndefined();
+  expect(reviewedSource(file, "")).toBeUndefined();
+});

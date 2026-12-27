@@ -71,3 +71,26 @@ export async function readOriginal(file: File) {
   }).decode(bytes);
   return { text, name: file.name };
 }
+
+import { codeLines } from "./codeSource";
+import type { Attachment } from "../types/chat";
+// A replacement attachment is still a draft. Never submit it or import the
+// patch's directory into the file picker.
+export function reviewedSource(
+  file: FilePatch,
+  text: string,
+): Attachment | undefined {
+  const name = file.name.split("/").at(-1)!;
+  const bom = text.startsWith("\ufeff");
+  const input = {
+    name,
+    text: bom ? text.slice(1) : text,
+    ...(bom ? { bom } : {}),
+  };
+  if (codeLines(input).error) return;
+  return {
+    ...input,
+    coverage:
+      "Revised copy. Open Code workshop or ask about up to four excerpts.",
+  };
+}

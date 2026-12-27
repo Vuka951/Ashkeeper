@@ -1,15 +1,23 @@
+import type { Attachment } from "../../lib/types/chat";
 import { visibleCharacters } from "../../lib/utils/patchChecks";
 import PatchSave from "./PatchSave";
 import { useRef, useState, useMemo } from "react";
 import type { FilePatch } from "../../lib/utils/patchReview";
 import {
+  reviewedSource,
   checkCopy,
   readOriginal,
   type SourceCopy,
 } from "../../lib/utils/patchCopy";
 import { BUTTON, CHECKBOX } from "../../lib/constants/styles";
 
-export default function PatchCopy({ file }: { file: FilePatch }) {
+export default function PatchCopy({
+  attach,
+  file,
+}: {
+  attach: (copy: Attachment) => void;
+  file: FilePatch;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [message, report] = useState("");
   const [reading, load] = useState(false);
@@ -18,7 +26,8 @@ export default function PatchCopy({ file }: { file: FilePatch }) {
   const preview = useMemo(() => {
     if (!base || !parts.size) return;
     try {
-      return checkCopy(file, base, parts);
+      const revised = checkCopy(file, base, parts);
+      return { ...revised, draft: reviewedSource(file, revised.text) };
     } catch (error) {
       return { error: String(error) };
     }
@@ -109,6 +118,17 @@ export default function PatchCopy({ file }: { file: FilePatch }) {
                 </pre>
               </details>
             ))}
+          {preview && "draft" in preview && preview.draft && (
+            <button
+              className={BUTTON + " text-ember min-h-control"}
+              type="button"
+              onClick={() => {
+                if (preview.draft) attach(preview.draft);
+              }}
+            >
+              Replace patch attachment with revised source
+            </button>
+          )}
           <button
             type="button"
             className={BUTTON + " text-ember min-h-control"}

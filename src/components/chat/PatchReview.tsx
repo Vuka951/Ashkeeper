@@ -1,3 +1,4 @@
+import type { Attachment } from "../../lib/types/chat";
 import PatchCopy from "./PatchCopy";
 import { patchWarnings, visibleCharacters } from "../../lib/utils/patchChecks";
 import { useState, useMemo } from "react";
@@ -6,9 +7,11 @@ import { numberedRows, parsePatch } from "../../lib/utils/patchReview";
 import Sheet from "../shared/Sheet";
 
 export default function PatchReview({
+  attach,
   source,
   close,
 }: {
+  attach: (copy: Attachment) => void;
   source: string;
   close: () => void;
 }) {
@@ -61,7 +64,7 @@ export default function PatchReview({
           <h3 className="break-all">
             {file.name} · +{file.ins} −{file.del}
           </h3>
-          <PatchCopy file={file} />
+          <PatchCopy attach={attach} file={file} />
           {file.hunks.map((part, index) => (
             <div key={index}>
               {patchWarnings(part).map((warning) => (

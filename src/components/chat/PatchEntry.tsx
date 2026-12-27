@@ -3,9 +3,11 @@ import { BUTTON } from "../../lib/constants/styles";
 import type { Attachment } from "../../lib/types/chat";
 const Review = lazy(() => import("./PatchReview"));
 export default function PatchEntry({
+  attach,
   file,
   busy,
 }: {
+  attach: (copy: Attachment) => void;
   file: Attachment;
   busy: boolean;
 }) {
@@ -24,7 +26,11 @@ export default function PatchEntry({
       </button>
       {active === file && !busy && (
         <Suspense fallback={<span role="status">Opening…</span>}>
-          <Review source={file.text} close={() => open(undefined)} />
+          <Review
+            attach={attach}
+            source={file.text}
+            close={() => open(undefined)}
+          />
         </Suspense>
       )}
     </>
