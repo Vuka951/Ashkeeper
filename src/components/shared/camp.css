@@ -783,3 +783,60 @@ main[data-view="fireside"] [data-creation="image"] > div.flex + div.flex {
 main[data-inspecting] .camp-backdrop * {
   animation-play-state: paused !important;
 }
+
+.camp-flock,
+.camp-meteor {
+  position: absolute;
+  left: 65%;
+  top: 17%;
+  width: min(8cqw, 12cqh);
+  opacity: 0.7;
+}
+.camp-meteor {
+  opacity: 0;
+}
+main[data-engaged="true"] :is(.camp-flock, .camp-meteor) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) {
+    .camp-flock {
+      animation: camp-flight 24s linear infinite;
+    }
+    .camp-meteor {
+      animation: camp-streak 38s linear 6s infinite;
+    }
+  }
+}
+@keyframes camp-flight {
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  0% {
+    transform: translate(10cqw, 5cqh);
+  }
+  10%,
+  54% {
+    opacity: 0.7;
+  }
+  62%,
+  100% {
+    transform: translate(-13cqw, -2cqh);
+  }
+}
+@keyframes camp-streak {
+  0% {
+    opacity: 0;
+    transform: translate(-90%, -90%);
+  }
+  1% {
+    opacity: 0.86;
+  }
+  3%,
+  100% {
+    opacity: 0;
+    transform: translate(98%, 98%);
+  }
+}

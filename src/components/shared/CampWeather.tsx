@@ -20,10 +20,22 @@ function read<T extends string>(key: string, values: readonly T[]) {
     values.find((v) => v === localStorage.getItem("camp." + key)) ?? values[0]
   );
 }
-function daylight() {
-  const h = new Date().getHours();
+const period = 20 * 60 * 1000;
+function daylight(now: Date) {
+  const h = now.getHours();
   return h === 6 || h === 18 ? "twilight" : h >= 7 && h < 19 ? "day" : "night";
 }
+
+function mediaPlaying() {
+  return (
+    !!document.querySelector('[data-scene-playing="true"]') ||
+    Array.from(document.querySelectorAll("audio,video")).some(
+      (el) =>
+        el instanceof HTMLMediaElement && !el.paused && !el.ended && !el.muted,
+    )
+  );
+}
+
 export function useCampWeather(enabled: boolean, pause: boolean) {
   const [light, setLight] = useState(() => read("light", lighting));
   const [sound, setSound] = useState(() => read("sound", sounds));
@@ -32,18 +44,26 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       localStorage.getItem("camp.sky") ??
       (localStorage.getItem("camp.rain") === "on" ? "rain" : "clear"),
   );
-  // A local, shared clock keeps the same weather when the view is reopened.
-  const [interval, advance] = useState(() => Math.floor(Date.now() / 1200000));
+  // One wake-up at the next weather or local lighting change, none while hidden.
+  const [now, advance] = useState(() => new Date());
   const rotating = sky === "changing";
   useEffect(() => {
-    if (!enabled || !rotating) return;
+    if (!enabled || (!rotating && light !== "auto")) return;
     let next: number;
     function sync() {
       window.clearTimeout(next);
       if (document.hidden) return;
-      const now = Date.now();
-      advance(Math.floor(now / 1200000));
-      next = window.setTimeout(sync, 1200000 - (now % 1200000));
+      const date = new Date();
+      advance(date);
+      const hour = new Date(date);
+      hour.setMinutes(60, 0, 0);
+      next = window.setTimeout(
+        sync,
+        Math.min(
+          light === "auto" ? hour.getTime() - date.getTime() : Infinity,
+          rotating ? period - (date.getTime() % period) : Infinity,
+        ),
+      );
     }
     sync();
     document.addEventListener("visibilitychange", sync);
@@ -51,7 +71,9 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
       window.clearTimeout(next);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [enabled, rotating]);
+  }, [enabled, rotating, light]);
+  const sun = daylight(now);
+  const interval = Math.floor(now.getTime() / period);
   const currentSky = rotating
     ? ["clear", "rain", "clear", "snow"][interval % 4]
     : sky;
@@ -62,27 +84,16 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     localStorage.setItem("camp.sky", next);
     setSky(next);
   }
-  const [sun, setSun] = useState(daylight);
   const [hidden, hide] = useState(document.hidden);
   const [media, playing] = useState(false);
   useEffect(() => {
     if (!enabled) return;
     const sync = () => {
       hide(document.hidden);
-      setSun(daylight());
       check();
     };
     const check = () =>
-      playing(
-        !!document.querySelector('[data-scene-playing="true"]') ||
-          Array.from(document.querySelectorAll("audio,video")).some(
-            (el) =>
-              el instanceof HTMLMediaElement &&
-              !el.paused &&
-              !el.ended &&
-              !el.muted,
-          ),
-      );
+      playing(sound !== "off" && !document.hidden && mediaPlaying());
     const signals = [
       "ashkeeper-media",
       "play",
@@ -94,37 +105,20 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     document.addEventListener("visibilitychange", sync);
     for (const name of signals) document.addEventListener(name, check, true);
     sync();
-    const id =
-      light === "auto"
-        ? window.setInterval(() => {
-            if (!document.hidden) setSun(daylight());
-          }, 60000)
-        : undefined;
     return () => {
-      clearInterval(id);
       document.removeEventListener("visibilitychange", sync);
       for (const name of signals)
         document.removeEventListener(name, check, true);
     };
-  }, [enabled, light]);
+  }, [enabled, sound]);
   useEffect(() => {
-    if (media) {
-      const id = window.setInterval(() => {
-        if (
-          !document.querySelector('[data-scene-playing="true"]') &&
-          !Array.from(document.querySelectorAll("audio,video")).some(
-            (el) =>
-              el instanceof HTMLMediaElement &&
-              !el.paused &&
-              !el.ended &&
-              !el.muted,
-          )
-        )
-          playing(false);
-      }, 1000);
-      return () => clearInterval(id);
-    }
-  }, [media]);
+    // Removed players may never emit "ended".
+    if (!enabled || hidden || !media || sound === "off") return;
+    const id = window.setInterval(() => {
+      if (!mediaPlaying()) playing(false);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [enabled, hidden, media, sound]);
   useEffect(() => {
     if (pause) document.dispatchEvent(new Event("ashkeeper-stop-scenes"));
   }, [pause]);
@@ -278,5 +272,30 @@ export const Snow = memo(function Snow() {
         <rect width="100%" height="100%" fill="url(#camp-flurry)" />
       </svg>
     </div>
+  );
+});
+
+export const ClearSky = memo(function ClearSky({ day }: { day: boolean }) {
+  return day ? (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      className="camp-flock"
+      viewBox="0 0 94 46"
+      fill="#282541"
+    >
+      <path d="M1 22Q14 17 20 24Q22 15 38 12Q24 20 21 29Q15 23 1 22M42 8Q53 7 58 13Q63 5 75 4Q64 9 59 17Q54 11 42 8M56 35Q68 30 75 37Q79 28 93 26Q79 32 76 42Q68 36 56 35" />
+    </svg>
+  ) : (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      className="camp-meteor"
+      viewBox="0 0 114 66"
+      fill="#ffe5ab"
+    >
+      <path d="M3 3L105 56L103 60Z" opacity=".6" />
+      <path d="M104 48Q105 57 113 58Q105 59 104 66Q103 59 95 58Q103 56 104 48" />
+    </svg>
   );
 });

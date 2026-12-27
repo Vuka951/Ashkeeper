@@ -1,6 +1,6 @@
 import { ICON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
-import { Rain, Snow } from "./CampWeather";
+import { ClearSky, Rain, Snow } from "./CampWeather";
 import { memo, useId, useEffect, useRef, useState } from "react";
 import Keeper from "./Keeper";
 import Forest from "./Forest";
@@ -256,6 +256,7 @@ export default memo(function Camp({
               ? "The Keeper waves back."
               : ""}
       </span>
+      {!snow && !rain && <ClearSky day={day} />}
       {twilight && <div className="camp-twilight" aria-hidden="true" />}
       {snow && <Snow />}
       {rain && <Rain />}

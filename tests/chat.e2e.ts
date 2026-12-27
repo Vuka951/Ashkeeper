@@ -6614,9 +6614,12 @@ for (const width of [580, 1440])
     const scene = page.locator(".camp-backdrop");
     await settings.click();
     await expect(page.locator("html")).not.toHaveAttribute("data-sound", /./);
+    await expect(scene.locator(".camp-meteor")).toHaveCount(1);
     await page.getByLabel("Lighting · night").click();
+    await expect(scene.locator(".camp-flock")).toBeVisible();
     await expect(scene).toHaveAttribute("data-day", "true");
     await page.getByLabel("Rain", { exact: true }).click();
+    await expect(scene.locator(".camp-flock")).toHaveCount(0);
     await expect(scene).toHaveAttribute("data-rain", "true");
     await page.getByLabel("Camp sounds · off").click();
     await expect(page.locator("html")).toHaveAttribute("data-sound", "running");
