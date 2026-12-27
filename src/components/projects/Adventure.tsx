@@ -1,4 +1,9 @@
-import { branchStory, recordTurn } from "../../lib/utils/story";
+import {
+  branchStory,
+  recordTurn,
+  reachable,
+  previousPlace,
+} from "../../lib/utils/story";
 import Hearth from "../shared/Hearth";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -6,7 +11,7 @@ import {
   playerArtwork,
   type ProjectMedia,
 } from "../../lib/utils/adventureMedia";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useRecord } from "../../lib/queries/work";
 import { infer } from "../../lib/queries/intelligence";
@@ -64,9 +69,26 @@ export default function Adventure({
     library.audio,
     JSON.stringify([scope, index]),
   );
-  const cast = entries.filter(
-    (e) => e.id === slot.hero || place.links.includes(e.id),
+  const exits = reachable(place);
+  const cast = entries.filter((e) => e.id === slot.hero || exits.has(e.id));
+  const previous = useMemo(
+    () => previousPlace(slot.log, place.id),
+    [slot.log, place.id],
   );
+  const back = entries.find((e) => e.id === previous);
+  function visit(destination: Place, returning = false) {
+    edit({
+      place: destination.id,
+      log: recordTurn(
+        slot,
+        place.id,
+        (returning ? "Return to " : "Travel to ") + destination.name,
+        destination.description,
+        { to: destination.id, returning },
+      ),
+    });
+    move(destination.id);
+  }
   function edit(change: Partial<Slot>) {
     slots.set((items) =>
       items.map((v, i) => (i === index ? { ...v, ...change } : v)),
@@ -370,30 +392,27 @@ export default function Adventure({
         </label>
         <p>{place.description}</p>
         <div className="flex flex-wrap gap-2">
+          {back && (
+            <button
+              className={BUTTON + " min-h-control"}
+              onClick={() => visit(back, true)}
+            >
+              Return to {back.name}
+            </button>
+          )}
           {cast
             .filter(
               (e) =>
-                e.id !== place.id &&
-                place.links.includes(e.id) &&
+                e.id !== back?.id &&
+                exits.has(e.id) &&
                 ["Scene", "Location", "Map"].includes(e.type),
             )
             .map((e) => (
               <button
                 key={e.id}
                 className={BUTTON + " min-h-control text-ember"}
-                title="Travel to this linked place"
-                onClick={() => {
-                  edit({
-                    place: e.id,
-                    log: recordTurn(
-                      slot,
-                      place.id,
-                      "Travel to " + e.name,
-                      e.description,
-                    ),
-                  });
-                  move(e.id);
-                }}
+                title="Travel along a link or a revealed map pin"
+                onClick={() => visit(e)}
               >
                 Visit {e.name}
               </button>

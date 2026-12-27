@@ -5,6 +5,7 @@ type Turn = {
   action: string;
   reply: string;
   scene: string;
+  travel?: { to: string; returning: boolean };
   before?: Pick<
     AdventureSlot,
     "hero" | "inventory" | "quests" | "rules" | "recap"
@@ -31,6 +32,18 @@ export type Place = LinkedMedia & {
   fields?: Record<string, string>;
   pins?: { x: number; y: number; target: string }[];
 };
+export function visiblePin(pin: { x: number; y: number }, fog?: number[]) {
+  return (
+    Number.isFinite(pin.x) &&
+    Number.isFinite(pin.y) &&
+    pin.x >= 0 &&
+    pin.x < 100 &&
+    pin.y >= 0 &&
+    pin.y < 100 &&
+    !fog?.includes(Math.floor(pin.y / 10) * 10 + Math.floor(pin.x / 10))
+  );
+}
+
 export function playerSession(slot: AdventureSlot) {
   // Never spread workspace records into a player file. Imported adventures can
   // carry extra metadata even when the editor only displays these fields.
@@ -56,19 +69,7 @@ export function playerWorld(
   return visible.map((entry) => {
     const { id, name, type, description, dialogue } = entry;
     const pins = (entry.pins ?? [])
-      .filter(
-        (pin) =>
-          Number.isFinite(pin.x) &&
-          Number.isFinite(pin.y) &&
-          pin.x >= 0 &&
-          pin.x < 100 &&
-          pin.y >= 0 &&
-          pin.y < 100 &&
-          ids.has(pin.target) &&
-          !entry.fog?.includes(
-            Math.floor(pin.y / 10) * 10 + Math.floor(pin.x / 10),
-          ),
-      )
+      .filter((pin) => ids.has(pin.target) && visiblePin(pin, entry.fog))
       .map(({ x, y, target }) => ({ x, y, target }));
     const assets = media
       .filter(

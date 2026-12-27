@@ -1,3 +1,4 @@
+import { visiblePin } from "../../lib/utils/portableAdventure";
 import { MediaTargets } from "../chat/MediaDrag";
 import { sceneLinks } from "../../lib/utils/mediaLinks";
 import { entryFields as fields } from "../../lib/utils/world";
@@ -322,10 +323,7 @@ function Picture({
             : null}
           {!fog &&
             entry.pins.map((pin, i) =>
-              !relocate &&
-              entry.fog?.includes(
-                Math.floor(pin.y / 10) * 10 + Math.floor(pin.x / 10),
-              ) ? null : (
+              !relocate && !visiblePin(pin, entry.fog) ? null : (
                 <button
                   key={i}
                   draggable={!!relocate}
