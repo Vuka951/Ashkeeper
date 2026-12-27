@@ -60,20 +60,53 @@ export function updateWorld(
     ? entries.map((e) => (e === entry ? next : e))
     : [...entries, next];
 }
-export function family(entries: Entry[], id: string) {
-  const tree: { name: string; id: string; depth: number }[] = [],
-    seen = new Set<string>();
-  function walk(parent: string, depth: number) {
-    if (seen.has(parent)) return;
-    seen.add(parent);
-    for (const e of entries)
-      if (e.parents?.includes(parent) && !seen.has(e.id)) {
-        tree.push({ name: e.name, id: e.id, depth });
-        walk(e.id, depth + 1);
-      }
+function childrenByParent(entries: Entry[]) {
+  const children = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    for (const parent of entry.parents ?? []) {
+      const list = children.get(parent) ?? [];
+      list.push(entry);
+      children.set(parent, list);
+    }
   }
-  walk(id, 1);
-  return tree;
+  return children;
+}
+
+export function family(entries: Entry[], id: string) {
+  // Breadth first so a child reachable via multiple paths appears once,
+  // at the closest generation. Imported cycles never recurse.
+  const children = childrenByParent(entries);
+  const tree = [{ id, name: "", depth: 0 }];
+  const seen = new Set([id]);
+  for (const parent of tree) {
+    for (const e of children.get(parent.id) ?? []) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      tree.push({ id: e.id, name: e.name, depth: parent.depth + 1 });
+    }
+  }
+  return tree.slice(1);
+}
+
+function relationships(entries: Entry[]) {
+  const names = new Map(entries.map((e) => [e.id, e.name]));
+  const children = childrenByParent(entries);
+  return (entry: Entry) => {
+    const location = entry.parent && names.get(entry.parent);
+    const parents = (entry.parents ?? [])
+      .map((id) => names.get(id))
+      .filter(Boolean);
+    const offspring = (children.get(entry.id) ?? []).map((e) => e.name);
+    const links = entry.links.map((id) => names.get(id)).filter(Boolean);
+    return [
+      location && "Location · " + location,
+      parents.length && "Parents · " + parents.slice(0, 4).join(", "),
+      offspring.length && "Children · " + offspring.slice(0, 6).join(", "),
+      links.length && "Linked · " + links.slice(0, 6).join(", "),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
 }
 export type Calendar = { months: string; days: number; day: number };
 export const initialCalendar: Calendar = {
@@ -126,7 +159,11 @@ export function worldContext(
   request: string,
   ids?: string[],
 ) {
-  const names = new Map(entries.map((e) => [e.id, e.name]));
+  const related = relationships(entries);
+  const question =
+    " " +
+    (request.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ") +
+    " ";
   const terms = [
     ...new Set(request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)),
   ].filter(
@@ -140,29 +177,25 @@ export function worldContext(
       const text = [
         e.name,
         e.type,
-        e.description,
-        e.detail,
         e.date,
         e.state,
+        related(e),
+        e.description,
+        e.detail,
         ...Object.entries(e.fields ?? {}).map(([k, v]) => k + " · " + v),
-        ...(e.parents ?? []).map((id) => "Parent " + names.get(id)),
-        ...e.links.map((id) => names.get(id)),
       ]
         .filter(Boolean)
         .join(" · ");
+      const lower = text.toLowerCase();
+      const name = e.name.toLowerCase();
+      const phrase = (name.match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
       return {
         name: e.name,
         id: e.id,
         text,
         score: terms.reduce(
-          (s, t) =>
-            s +
-            (e.name.toLowerCase().includes(t)
-              ? 5
-              : text.toLowerCase().includes(t)
-                ? 1
-                : 0),
-          0,
+          (s, t) => s + (name.includes(t) ? 5 : lower.includes(t) ? 1 : 0),
+          phrase.length >= 2 && question.includes(" " + phrase + " ") ? 12 : 0,
         ),
       };
     })
@@ -248,15 +281,21 @@ function currentField(e: Entry, field: string) {
 export function campaignBrief(entries: Entry[], request: string) {
   const best: string[] = [];
   worldContext(entries, request, best);
+  const rank = new Map(best.map((id, i) => [id, i]));
   const recent = [...entries]
     .reverse()
-    .sort((a, b) => Number(best.includes(b.id)) - Number(best.includes(a.id)));
+    .sort(
+      (a, b) =>
+        (rank.get(a.id) ?? best.length) - (rank.get(b.id) ?? best.length),
+    );
   const records = recent.filter((e) => kinds.includes(e.type)).slice(0, 12);
+  const related = relationships(entries);
   const data = records.map((e, i) => ({
     index: i + 1,
     name: e.name.slice(0, 80),
     type: e.type,
     state: e.state?.slice(0, 100),
+    relationships: related(e).slice(0, 180) || undefined,
     detail: e.detail.slice(-150),
     description: e.description.slice(0, 100),
     fields: Object.fromEntries(
