@@ -154,6 +154,8 @@ export function useVoice(
     onError: (e) => setError(String(e)),
   });
   const speak = useMutation({
+    gcTime: 0,
+    networkMode: "always",
     mutationFn: async ({
       index,
       text,
@@ -178,6 +180,8 @@ export function useVoice(
     onSettled: () => setPlaying(undefined),
   });
   const exportSpeech = useMutation({
+    gcTime: 0,
+    networkMode: "always",
     mutationFn: (text: string) =>
       invoke("export_speech", {
         text: spokenText(text),

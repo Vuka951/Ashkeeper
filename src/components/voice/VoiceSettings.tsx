@@ -1,3 +1,8 @@
+import {
+  voiceSample,
+  sampleLimit,
+  defaultSample,
+} from "../../lib/utils/voiceSample";
 import ChoiceSearch, { voiceChoices } from "./ChoiceSearch";
 import { useState } from "react";
 import { Download } from "lucide-react";
@@ -29,6 +34,8 @@ export default function VoiceSettings({
   close: () => void;
 }) {
   const { status, download, kokoro, voiceBytes } = voice;
+  const [sample, typeSample] = useState("");
+  const preview = voiceSample(sample);
   const [pending, choose] = useState("");
   const needsPack = !!pending && !status.data?.kokoro;
   return (
@@ -37,6 +44,8 @@ export default function VoiceSettings({
       description="Dictation fills in your draft. You can edit it before sending. Audio stays in memory during transcription."
       close={() => {
         if (voice.speak.isPending) voice.cancel();
+        if (voice.playing === -1 || voice.speak.variables?.index === -1)
+          voice.speak.reset();
         close();
       }}
     >
@@ -184,15 +193,49 @@ export default function VoiceSettings({
             </div>
           )}
           {!needsPack && (
+            <details className="space-y-2">
+              <summary className="text-ember cursor-pointer">
+                Try your own words
+              </summary>
+              <label className="block">
+                Preview text
+                <textarea
+                  className={LABELED_FIELD}
+                  maxLength={sampleLimit}
+                  value={sample}
+                  placeholder={defaultSample}
+                  onChange={(event) => typeSample(event.target.value)}
+                />
+              </label>
+              {preview ? (
+                <p className="text-muted text-caption wrap-anywhere">
+                  Spoken version · {preview.spoken}
+                </p>
+              ) : (
+                <p role="alert">Enter a short sentence to read aloud.</p>
+              )}
+              <button
+                type="button"
+                className={BUTTON + " text-ember min-h-control"}
+                disabled={!sample}
+                onClick={() => typeSample("")}
+              >
+                Use default sample
+              </button>
+            </details>
+          )}
+          {!needsPack && (
             <button
               className={BUTTON + " text-ember min-h-control"}
-              disabled={!status.data?.playback}
+              disabled={
+                !voice.speak.isPending && (!status.data?.playback || !preview)
+              }
               onClick={() =>
                 voice.speak.isPending
                   ? voice.cancel()
                   : voice.speak.mutate({
                       index: -1,
-                      text: "Welcome to Ashkeeper. Shall we plan our next adventure?",
+                      text: preview!.text,
                     })
               }
             >
