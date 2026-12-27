@@ -51,26 +51,46 @@ export function speechFlow(
   let cancelled = false;
   let failed = false;
   let finishing: Promise<void> | undefined;
-  let queue = Promise.resolve();
+  let queue: Promise<void> | undefined;
+  const pending: string[] = [];
+  let head = 0;
   let playback = Promise.resolve();
   function fail(error: unknown) {
     if (failed || cancelled) return;
     failed = true;
     onError(error);
   }
+  // Keep the first sentence responsive. When generation outruns IPC,
+  // combine short subsequent sentences in bounded batches. One pump avoids
+  // allocating a promise chain per sentence for long replies and replays.
+  async function drain() {
+    try {
+      if (cancelled || failed) return;
+      if (!started) {
+        await invoke("speech_begin", { id });
+        started = true;
+        if (!cancelled) playback = play(id).catch(fail);
+      }
+      while (head < pending.length && !cancelled && !failed) {
+        const text = pending[head];
+        pending[head++] = "";
+        await invoke("speech_append", { id, text });
+      }
+    } catch (error) {
+      fail(error);
+    } finally {
+      pending.length = 0;
+      head = 0;
+      queue = undefined;
+    }
+  }
   const buffer = sentenceBuffer((text) => {
     if (cancelled || failed) return;
-    queue = queue
-      .then(async () => {
-        if (cancelled || failed) return;
-        if (!started) {
-          await invoke("speech_begin", { id });
-          started = true;
-          if (!cancelled) playback = play(id).catch(fail);
-        }
-        if (!cancelled) await invoke("speech_append", { id, text });
-      })
-      .catch(fail);
+    const tail = pending.length - 1;
+    if (tail - head >= 3 && pending[tail].length + 1 + text.length <= 320)
+      pending[tail] += " " + text;
+    else pending.push(text);
+    queue ??= Promise.resolve().then(drain);
   });
   async function close() {
     await queue;

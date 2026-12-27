@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import { readWork } from "../../lib/queries/work";
 import {
   readCorrections,
   correctTranscript,
@@ -11,23 +10,40 @@ import { LABELED_FIELD, BUTTON, ACTION } from "../../lib/constants/styles";
 type Props = { scope: string; text: string; change: (s: string) => void };
 const kind = "dictation-corrections-v1";
 
+async function readRules(scope: string) {
+  const raw = await invoke<string | null>("workspace_record", {
+    scope,
+    kind,
+    data: null,
+  });
+  if (raw === null) return [];
+  const data: unknown = JSON.parse(raw);
+  if (!Array.isArray(data)) throw Error("Invalid corrections list.");
+  return readCorrections(data);
+}
+
 function Rules({ scope, text, change }: Props) {
   const [from, heard] = useState(""),
     [to, replace] = useState("");
+  const [issue, report] = useState("");
   const client = useQueryClient();
   const key = [kind, scope];
   const list = useQuery({
     queryKey: key,
-    queryFn: async () => readCorrections(await readWork(scope, kind)),
+    queryFn: () => readRules(scope),
+    staleTime: Infinity,
     networkMode: "always",
     retry: false,
     gcTime: 0,
   });
   const save = useMutation({
+    scope: { id: JSON.stringify(key) },
     networkMode: "always",
     gcTime: 0,
     mutationFn: async (value: Correction[]) => {
       const rules = readCorrections(value);
+      if (JSON.stringify(await readRules(scope)) !== JSON.stringify(list.data))
+        throw Error("Saved corrections changed. Reopen them before saving.");
       await invoke("workspace_record", {
         scope,
         kind,
@@ -37,6 +53,7 @@ function Rules({ scope, text, change }: Props) {
     },
     onSuccess: (rules) => {
       client.setQueryData(key, rules);
+      report("");
       heard("");
       replace("");
     },
@@ -81,7 +98,18 @@ function Rules({ scope, text, change }: Props) {
         <button
           type="button"
           className={ACTION}
-          onClick={() => change(correctTranscript(text, rules))}
+          onClick={() => {
+            try {
+              change(correctTranscript(text, rules));
+              report("");
+            } catch (error) {
+              report(
+                error instanceof Error
+                  ? error.message
+                  : "Couldn’t apply these corrections.",
+              );
+            }
+          }}
         >
           Apply corrections
         </button>
@@ -116,6 +144,7 @@ function Rules({ scope, text, change }: Props) {
           </button>
         </>
       )}
+      {issue && <p role="alert">{issue}</p>}
       {save.error && (
         <p role="alert">
           {save.error instanceof Error

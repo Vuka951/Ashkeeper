@@ -1,3 +1,4 @@
+export const transcriptLimit = 16000;
 export type Correction = { from: string; to: string };
 export function readCorrections(value: unknown) {
   if (value === null) return [];
@@ -26,6 +27,8 @@ export function readCorrections(value: unknown) {
 // Escape literal phrases and replace once, longest first. Replacement text
 // cannot introduce another rule or a regular-expression substitution.
 export function correctTranscript(text: string, rules: Correction[]) {
+  if (text.length > transcriptLimit)
+    throw Error("Shorten this transcript before applying corrections.");
   const ordered = readCorrections(rules).sort(
     (a, b) => b.from.length - a.from.length,
   );
@@ -41,8 +44,12 @@ export function correctTranscript(text: string, rules: Correction[]) {
     "(?<!" + boundary + ")(?:" + words + ")(?!" + boundary + ")",
     "giu",
   );
-  return text.replace(
-    match,
-    (word) => replacements.get(word.toLowerCase()) ?? word,
-  );
+  let size = text.length;
+  return text.replace(match, (word) => {
+    const replacement = replacements.get(word.toLowerCase()) ?? word;
+    size += replacement.length - word.length;
+    if (size > transcriptLimit)
+      throw Error("These corrections would make the transcript too long.");
+    return replacement;
+  });
 }

@@ -27,3 +27,7 @@ test("reject malformed, duplicate or unbounded word lists", () => {
   ])
     expect(() => readCorrections(rules)).toThrow();
 });
+test("reapplying an expanding phrase cannot grow transcripts indefinitely", () => {
+  const rule = { from: "x", to: "x ".repeat(40) };
+  expect(() => correctTranscript("x ".repeat(400), [rule])).toThrow("too long");
+});

@@ -1,3 +1,4 @@
+import { transcriptLimit } from "../../lib/utils/transcriptCorrections";
 import TranscriptCorrections from "./TranscriptCorrections";
 import { spokenPunctuation } from "../../lib/utils/spokenPunctuation";
 import { useState } from "react";
@@ -14,18 +15,25 @@ export default function TranscriptEditor({
   action: string;
 }) {
   const [draft, type] = useState(review.text);
-  const punctuated = spokenPunctuation(draft);
+  const over = draft.length > transcriptLimit;
+  const punctuated = over ? draft : spokenPunctuation(draft);
   return (
     <div className="space-y-3 text-sm">
       <label className="block">
         Transcript
         <textarea
           autoFocus
+          maxLength={transcriptLimit}
           value={draft}
           className={LABELED_FIELD}
           onChange={(event) => type(event.target.value)}
         />
       </label>
+      {over && (
+        <p role="alert">
+          Shorten the transcript to 16,000 characters or fewer.
+        </p>
+      )}
       {punctuated !== draft && (
         <button
           type="button"
@@ -40,7 +48,7 @@ export default function TranscriptEditor({
         <button
           type="button"
           className={ACTION}
-          disabled={!draft.trim()}
+          disabled={over || !draft.trim()}
           onClick={() => review.accept(draft)}
         >
           {action}

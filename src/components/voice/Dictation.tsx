@@ -1,8 +1,8 @@
-import TranscriptEditor from "./TranscriptEditor";
+const TranscriptEditor = lazy(() => import("./TranscriptEditor"));
 import Sheet from "../shared/Sheet";
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { Mic, Check, X, Undo2 } from "lucide-react";
-import { ICON, BUTTON } from "../../lib/constants/styles";
+import { ICON, ACTION } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 export default function Dictation({
   voice,
@@ -31,11 +31,13 @@ export default function Dictation({
         description="Microphone off. Only approved text goes into your draft."
         close={voice.review.discard}
       >
-        <TranscriptEditor
-          scope={voice.project ?? ""}
-          review={voice.review}
-          action="Insert in draft"
-        />
+        <Suspense fallback={<p role="status">Opening transcript…</p>}>
+          <TranscriptEditor
+            scope={voice.project ?? ""}
+            review={voice.review}
+            action="Insert in draft"
+          />
+        </Suspense>
       </Sheet>
     );
   if (!voice.dictate.isPending)
@@ -93,11 +95,7 @@ export default function Dictation({
         <X size={18} />
       </button>
       {recording && (
-        <button
-          type="button"
-          className={BUTTON + " h-9 bg-ember px-3 text-coal"}
-          onClick={voice.finish}
-        >
+        <button type="button" className={ACTION} onClick={voice.finish}>
           <Check size={16} />
           Done
         </button>

@@ -6,7 +6,7 @@ import {
 import { useTranscriptReview } from "./useTranscriptReview";
 import { sameDraft, restoreCaret } from "../utils/dictationEdit";
 import { enqueue } from "./downloads";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useMemo, useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { insertSpeech, spokenText } from "../utils/speech";
@@ -27,22 +27,24 @@ export function useVoice(
 ) {
   const status = useQuery({
     queryKey: ["voice"],
+    networkMode: "always",
     queryFn: () => invoke<Status>("voice_status"),
   });
-  const [preferences, refresh] = useState(() =>
-    voicePreferences(localStorage, project),
+  const [revision, refresh] = useState(0);
+  const preferences = useMemo(
+    () => voicePreferences(localStorage, project),
+    [project, revision],
   );
-  useEffect(() => refresh(voicePreferences(localStorage, project)), [project]);
   const { speaker: preferred, lang, speed, override } = preferences;
   function setPreference(key: VoiceSetting, value: string) {
     localStorage.setItem(voiceKey(key, project), value);
-    refresh(voicePreferences(localStorage, project));
+    refresh((n) => n + 1);
   }
   function inheritVoice() {
     if (!project) return;
     for (const key of ["lang", "speed", "speaker"] as const)
       localStorage.removeItem(voiceKey(key, project));
-    refresh(voicePreferences(localStorage, project));
+    refresh((n) => n + 1);
   }
   const speaker =
     preferred.startsWith("kokoro:") && status.data?.kokoro === false
@@ -124,8 +126,16 @@ export function useVoice(
       aborted.current = false;
       setError("");
       setPhase("starting");
-      const notify = new Channel<Phase>(setPhase);
-      const text = await invoke<string | null>("dictate", { lang, notify });
+      let live = true;
+      const notify = new Channel<Phase>((phase) => {
+        if (live && !aborted.current) setPhase(phase);
+      });
+      const text = await invoke<string | null>("dictate", {
+        lang,
+        notify,
+      }).finally(() => {
+        live = false;
+      });
       if (
         !text ||
         aborted.current ||

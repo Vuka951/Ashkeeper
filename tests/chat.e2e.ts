@@ -9870,3 +9870,255 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440])
+  test("Voice review and shared controls at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.evaluate(() => {
+      localStorage.setItem("project", "pines");
+      localStorage.setItem(
+        "projects",
+        JSON.stringify([
+          {
+            id: "pines",
+            name: "Pines",
+            shelves: [],
+            studio: "",
+            canvas: "",
+            instructions: "",
+          },
+        ]),
+      );
+    });
+    await page.reload();
+    const input = page.getByLabel("Message Ashkeeper");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const click = (name: string) => button(name).click();
+    const d = page.getByRole("dialog");
+    if (width === 580) await click("Show sidebar");
+    await click("Settings");
+    await click("Voice");
+    await d.getByLabel("Review dictation before inserting").check();
+    await d.getByLabel("Reading speed").selectOption("200");
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("voice.speed.pines")),
+      )
+      .toBe("200");
+    await click("Use default voice settings for this project");
+    await expect(d.getByLabel("Reading speed")).toHaveValue("180");
+    await d.getByText("Try your own words").click();
+    const sample = d.getByLabel("Preview text");
+    await checkFormControls(d);
+    await sample.focus();
+    await checkFormControls(d);
+    await sample.fill("Hello [Pat](https://example.invalid)");
+    await expect(d.getByText("Spoken version · Hello Pat")).toBeVisible();
+    await click("Preview voice");
+    await click("Stop preview");
+    await click("Close");
+    await input.fill("Hi there");
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(3, 8),
+    );
+    await click("Dictate message");
+    await click("Done");
+    const transcript = d.getByRole("textbox", {
+      name: "Transcript",
+      exact: true,
+    });
+    await expect(transcript).toHaveValue("test sentence");
+    await checkFormControls(d);
+    await transcript.fill("test sentence comma start now full stop.");
+    await click("Format spoken punctuation");
+    await expect(transcript).toHaveValue("test sentence, start now.");
+    await d.getByText("Saved corrections").click();
+    await expect(d.getByLabel("Heard phrase")).toBeVisible();
+    await checkFormControls(d);
+    for (const control of await d
+      .locator("input:visible,textarea:visible")
+      .all()) {
+      await control.focus();
+      await checkFormControls(d);
+    }
+    await d.getByLabel("Heard phrase").fill("test sentence");
+    await d.getByLabel("Replace with").fill("Pat");
+    await click("Save correction");
+    await click("Apply corrections");
+    await expect(transcript).toHaveValue("Pat, start now.");
+    await click("Insert in draft");
+    await expect(input).toHaveValue("Hi Pat, start now.");
+    await click("Undo dictation");
+    await expect(input).toHaveValue("Hi there");
+    await expect
+      .poll(() =>
+        input.evaluate((field: HTMLTextAreaElement) => [
+          field.selectionStart,
+          field.selectionEnd,
+        ]),
+      )
+      .toEqual([3, 8]);
+    await click("Dictate message");
+    await click("Done");
+    await d.getByText("Saved corrections").click();
+    await click("Apply corrections");
+    await expect(transcript).toHaveValue("Pat");
+    await click("Restore original");
+    await expect(transcript).toHaveValue("test sentence");
+    await click("Discard transcript");
+    await expect(input).toHaveValue("Hi there");
+    await input.fill("");
+    await page.evaluate(() => localStorage.setItem("utterance", "misheard"));
+    await click("Voice chat");
+    await checkFormControls(d);
+    const mode = d.getByLabel("Conversation mode");
+    await mode.focus();
+    await checkFormControls(d);
+    await mode.selectOption("text");
+    await expect(d.getByLabel("Talk over replies")).toHaveCount(0);
+    await d.getByLabel("Review each turn").check();
+    await click("Start conversation");
+    await expect(transcript).toHaveValue("misheard");
+    await checkFormControls(d);
+    await transcript.focus();
+    await checkFormControls(d);
+    await expect(d.getByText("Review · Mic off")).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("lastRequest")),
+    ).toBeNull();
+    await transcript.fill("a quiet example");
+    await click("Use this turn");
+    await expect(d.getByText("Example reply")).toBeVisible();
+    await expect(button("Start conversation")).toBeVisible();
+    const request = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("lastRequest")!),
+    );
+    expect(request.messages.at(-1).content).toContain("a quiet example");
+    expect(JSON.stringify(request)).not.toContain("misheard");
+    expect(
+      await page.evaluate(() => localStorage.getItem("spokenChunk")),
+    ).toBeNull();
+    await click("Close");
+  });
+
+test("Voice cancellation during review and undo after a later edit", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("voice.review", "yes"));
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await input.fill("Keep");
+  await click("Dictate message");
+  await click("Done");
+  const dialog = page.getByRole("dialog", { name: "Review dictation" });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("voice-lock")));
+  await expect(dialog).toHaveCount(0);
+  await expect(input).toHaveValue("Keep");
+  await click("Dictate message");
+  await click("Done");
+  await click("Insert in draft");
+  await expect(
+    page.getByRole("button", { name: "Undo dictation" }),
+  ).toBeVisible();
+  await input.fill("Newer");
+  await expect(
+    page.getByRole("button", { name: "Undo dictation" }),
+  ).toHaveCount(0);
+  await expect(input).toHaveValue("Newer");
+});
+
+test("Voice single turn and paced replay use one local response", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("utterance", "an example");
+    const api = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (cmd: string, args: { speed: number }) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    const original = api.invoke;
+    api.invoke = async (cmd, args) => {
+      if (cmd === "speak") {
+        sessionStorage.setItem("replayRate", String(args.speed));
+        if (args.speed === 180)
+          localStorage.setItem("utterance", "please repeat that slower");
+        return;
+      }
+      if (cmd === "dictate")
+        sessionStorage.setItem(
+          "recordCount",
+          String(Number(sessionStorage.getItem("recordCount")) + 1),
+        );
+      return original(cmd, args);
+    };
+  });
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Voice chat");
+  await page.getByLabel("Conversation mode").selectOption("once");
+  await click("Start conversation");
+  await expect(
+    page.getByRole("dialog").getByText("Example reply"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Start conversation" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("recordCount"))).toBe(
+    "1",
+  );
+  await page.evaluate(() =>
+    localStorage.setItem("utterance", "another example"),
+  );
+  await page.getByLabel("Conversation mode").selectOption("continuous");
+  await click("Start conversation");
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("replayRate")))
+    .toBe("140");
+  const request = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lastRequest")!),
+  );
+  expect(JSON.stringify(request)).not.toContain("repeat that slower");
+  await click("End");
+});
+test("Voice review guards changed corrections and still works offline", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("voice.review", "yes"));
+  await page.reload();
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  const input = page.getByLabel("Message Ashkeeper");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await input.fill("Keep");
+  await click("Dictate message");
+  await click("Done");
+  const d = page.getByRole("dialog");
+  await d.getByText("Saved corrections").click();
+  await d.getByLabel("Heard phrase").fill("hello");
+  await d.getByLabel("Replace with").fill("hi");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "work..dictation-corrections-v1",
+      JSON.stringify([{ from: "x", to: "y" }]),
+    ),
+  );
+  await click("Save correction");
+  await expect(d.getByRole("alert")).toContainText("Saved corrections changed");
+  await click("Discard transcript");
+  await expect(input).toHaveValue("Keep");
+  expect(
+    JSON.parse(
+      (await page.evaluate(() =>
+        localStorage.getItem("work..dictation-corrections-v1"),
+      ))!,
+    ),
+  ).toEqual([{ from: "x", to: "y" }]);
+});
