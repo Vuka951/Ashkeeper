@@ -52,3 +52,12 @@ test("uses civil calendar days across leap years and daylight saving time", () =
   expect(() => calculate("2025-02-29 + 1 day")).toThrow();
   expect(() => calculate("9999-12-31 + 1 day")).toThrow();
 });
+test("includes the local offset on each side of a repeated hour", () => {
+  expect(calculate("2025-11-02 05:30 UTC to America/New_York").value).toBe(
+    "2025-11-02 01:30 GMT-04:00",
+  );
+  expect(calculate("2025-11-02 06:30 UTC to America/New_York").value).toBe(
+    "2025-11-02 01:30 GMT-05:00",
+  );
+  expect(() => calculate("2025-11-02 06:30 UTC to Unknown/Place")).toThrow();
+});

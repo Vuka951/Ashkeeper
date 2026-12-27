@@ -36,4 +36,47 @@ export function calendarCalculation(text: string): Answer | undefined {
       ],
     };
   }
+
+  const zone = text.match(
+    /^(\d{4}-\d\d-\d\d) ([01]\d|2[0-3]):([0-5]\d) UTC (?:to|in) ([a-z_+-]+(?:\/[a-z_+-]+){0,2})$/i,
+  );
+  if (zone) {
+    const instant =
+      midnight(zone[1]) + (Number(zone[2]) * 60 + Number(zone[3])) * 60000;
+    let clock: Intl.DateTimeFormat;
+    try {
+      clock = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone[4],
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZoneName: "longOffset",
+      });
+    } catch {
+      throw Error("Choose a supported time zone such as Europe/London.");
+    }
+    const parts = Object.fromEntries(
+      clock.formatToParts(instant).map((p) => [p.type, p.value]),
+    );
+    const date = parts.year + "-" + parts.month + "-" + parts.day;
+    if (!validDay(date)) throw Error("The converted date is out of range.");
+    return {
+      value:
+        date + " " + parts.hour + ":" + parts.minute + " " + parts.timeZoneName,
+      steps: [
+        "From " +
+          zone[1] +
+          " " +
+          zone[2] +
+          ":" +
+          zone[3] +
+          " UTC to " +
+          clock.resolvedOptions().timeZone +
+          " using this device’s time zone data.",
+      ],
+    };
+  }
 }
