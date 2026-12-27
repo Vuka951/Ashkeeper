@@ -189,9 +189,21 @@ export default function Composer({
     create(false);
     input.current?.focus();
   }
+  const codeButton = useRef<HTMLButtonElement>(null);
+  const codeRequest =
+    !during && !next && /^\/code(?:\s|$)/i.test(text.trimStart());
   function submit() {
     if (!disabled) {
       create(false);
+      if (codeRequest) {
+        if (codeButton.current) codeButton.current.click();
+        else if (!file) create(true);
+        else
+          rejectDrop(
+            "Attach a supported source file to open the code workshop.",
+          );
+        return;
+      }
       if (!during && !next && !localAction && (!model || !ready)) manage();
       else send();
     }
@@ -324,9 +336,10 @@ export default function Composer({
           )}
           {file?.coverage && !file.images && !file.audio && !during && (
             <CodeEntry
+              button={codeButton}
               model={ready ? model?.id : undefined}
               file={file}
-              question={text}
+              question={codeRequest ? text.trimStart().slice(5).trim() : text}
               busy={busy || lockDraft || listening || read.isPending}
             />
           )}
@@ -560,13 +573,26 @@ export default function Composer({
         {listening || (busy && (!next || !text.trim())) ? null : during ||
           next ||
           localAction ||
+          codeRequest ||
           (model && ready) ? (
           <button
             type="submit"
             className={ACTION + " size-10 rounded-full! px-0!"}
             disabled={disabled}
-            title={next ? "Queue message · Enter" : "Send message · Enter"}
-            aria-label={next ? "Queue message" : "Send message"}
+            title={
+              codeRequest
+                ? "Open code workshop · Enter"
+                : next
+                  ? "Queue message · Enter"
+                  : "Send message · Enter"
+            }
+            aria-label={
+              codeRequest
+                ? "Open code workshop"
+                : next
+                  ? "Queue message"
+                  : "Send message"
+            }
           >
             <ArrowUp size={21} />
           </button>
@@ -578,6 +604,12 @@ export default function Composer({
       </div>
       {!during && creating && !listening && !busy && (
         <div id={tray}>
+          {codeRequest && !file && (
+            <p role="status" className="text-sm text-muted">
+              Choose Source files, then press Enter again to review your code
+              request.
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-1 border-t border-line pt-2">
             {textOnly && (
               <button

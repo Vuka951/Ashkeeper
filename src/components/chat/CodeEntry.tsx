@@ -1,4 +1,4 @@
-import { useEffect, lazy, Suspense, useMemo, useState } from "react";
+import { type Ref, useEffect, lazy, Suspense, useMemo, useState } from "react";
 import { FileCode2 } from "lucide-react";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Attachment } from "../../lib/types/chat";
@@ -6,10 +6,12 @@ import { isSource } from "../../lib/utils/codeSource";
 const CodeWorkshop = lazy(() => import("./CodeWorkshop"));
 export default function CodeEntry({
   file,
+  button,
   model,
   question,
   busy,
 }: {
+  button: Ref<HTMLButtonElement>;
   file: Attachment;
   model?: string;
   question: string;
@@ -27,6 +29,7 @@ export default function CodeEntry({
   return (
     <>
       <button
+        ref={button}
         className={BUTTON + " text-ember min-h-control"}
         type="button"
         disabled={busy}
