@@ -26,3 +26,9 @@ test("declines names, ambiguous arithmetic, division by zero and unbounded input
   ])
     expect(() => calculate(input)).toThrow();
 });
+test("shows each reduction in calculation order without rounding subsequent input", () => {
+  const { steps, value } = calculate("1/3*3+2");
+  expect(steps[0]).toContain("(1) / (3)");
+  expect(steps).toHaveLength(3);
+  expect(value).toBe("3");
+});

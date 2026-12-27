@@ -46,6 +46,14 @@ export function calculate(text: string): Answer {
     .replaceAll("÷", "/")
     .replaceAll("−", "-");
   const tokens = input.match(/\d+(?:\.\d+)?|\.\d+|\S/g) ?? [];
+  const steps: string[] = [];
+  function reduce(x: Ratio, op: string, y: Ratio) {
+    const next = operate(x, op, y);
+    steps.push(
+      "(" + format(x) + ") " + op + " (" + format(y) + ") → " + format(next),
+    );
+    return next;
+  }
   let index = 0;
   function atom(depth: number): Ratio {
     if (depth > 20) throw Error("Use fewer nested operations.");
@@ -66,17 +74,17 @@ export function calculate(text: string): Answer {
   function product(depth: number) {
     let x = atom(depth);
     while (["*", "/"].includes(tokens[index]))
-      x = operate(x, tokens[index++], atom(depth));
+      x = reduce(x, tokens[index++], atom(depth));
     return x;
   }
   function expression(depth: number) {
     let x = product(depth);
     while (["+", "-"].includes(tokens[index]))
-      x = operate(x, tokens[index++], product(depth));
+      x = reduce(x, tokens[index++], product(depth));
     return x;
   }
   const result = expression(0);
   if (index !== tokens.length)
     throw Error("Use explicit +, −, × or ÷ between numbers.");
-  return { value: format(result), steps: [] };
+  return { value: format(result), steps };
 }
