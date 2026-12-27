@@ -119,3 +119,36 @@ export function blendSelection(
       pixels[j] = original[j] + (pixels[j] - original[j]) * alpha;
   }
 }
+
+// Two passes of a capped distance transform need one byte per pixel.
+// Feathering always stays inside the mask. Only an explicit grow reveals
+// new pixels. Edges against the image boundary need no transition.
+export function refineMask(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  mode: "grow" | "feather",
+) {
+  const limit = mode === "grow" ? 3 : 5;
+  const distance = new Uint8Array(width * height);
+  for (let i = 0; i < distance.length; i++) {
+    const inside = pixels[i * 4 + 3] > 0;
+    if (inside === (mode === "grow")) continue;
+    distance[i] = Math.min(
+      limit,
+      i % width ? distance[i - 1] + 1 : limit,
+      i >= width ? distance[i - width] + 1 : limit,
+    );
+  }
+  for (let i = distance.length - 1; i >= 0; i--) {
+    const d = (distance[i] = Math.min(
+      distance[i],
+      (i + 1) % width ? distance[i + 1] + 1 : limit,
+      i + width < distance.length ? distance[i + width] + 1 : limit,
+    ));
+    const j = i * 4;
+    if (mode === "grow") {
+      if (d < limit && pixels[j + 3] !== 255) pixels.fill(255, j, j + 4);
+    } else pixels[j + 3] *= d / limit;
+  }
+}

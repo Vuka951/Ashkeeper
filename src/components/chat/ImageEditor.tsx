@@ -41,6 +41,7 @@ import {
   patchBounds,
   blendSelection,
   removeDust,
+  refineMask,
   patchSize,
   sharpen,
   type XY,
@@ -182,6 +183,14 @@ export default function ImageEditor({
         .getImageData(0, 0, layer.width, layer.height)
         .data.some((v, i) => i % 4 === 3 && v > 0),
     );
+  }
+  function adjust(mode: "grow" | "feather") {
+    const layer = overlay.current!,
+      ctx = layer.getContext("2d")!;
+    const mask = ctx.getImageData(0, 0, layer.width, layer.height);
+    refineMask(mask.data, layer.width, layer.height, mode);
+    ctx.putImageData(mask, 0, 0);
+    mark(mask.data.some((v, i) => i % 4 === 3 && v > 0));
   }
   function clear() {
     const layer = overlay.current!;
@@ -373,7 +382,13 @@ export default function ImageEditor({
       c.stroke();
       c.globalCompositeOperation = "source-over";
       drag.current.at = [x, y];
-      mark(true);
+      mark(
+        !finish ||
+          tool !== "Eraser" ||
+          c
+            .getImageData(0, 0, layer.width, layer.height)
+            .data.some((v, i) => i % 4 === 3 && v > 0),
+      );
     }
     if (finish) drag.current = null;
   }
@@ -610,6 +625,26 @@ export default function ImageEditor({
                     />
                   </button>
                 ))}
+              {marked && (
+                <>
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    title="Extend the selection by two pixels"
+                    onClick={() => adjust("grow")}
+                  >
+                    Grow 2 px
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    title="Soften the inside edge without touching unselected pixels"
+                    onClick={() => adjust("feather")}
+                  >
+                    Feather inward
+                  </button>
+                </>
+              )}
               <button
                 className={ICON}
                 title="Select everything outside the marked area"
