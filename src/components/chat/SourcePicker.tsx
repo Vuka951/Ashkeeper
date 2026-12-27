@@ -13,6 +13,7 @@ import {
   type Candidate,
 } from "../../lib/utils/sourcePicker";
 import type { Attachment } from "../../lib/types/chat";
+import { privateLocations } from "../../lib/utils/sourcePrivacy";
 import Sheet from "../shared/Sheet";
 
 export default function SourcePicker({
@@ -69,7 +70,9 @@ function Picker({
     }
   }
   const [related, suggest] = useState<Candidate[]>();
+  const [flagged, review] = useState<{ data: Attachment; hints: string[] }>();
   function select(items: Candidate[]) {
+    review(undefined);
     choose(items);
     suggest(undefined);
     warn("");
@@ -83,7 +86,11 @@ function Picker({
       if (inspect) {
         const { nearbySources } = await import("../../lib/utils/sourceLinks");
         suggest(nearbySources(data, files));
-      } else attach(data);
+      } else {
+        const hints = privateLocations(data);
+        if (hints.length) review({ data, hints });
+        else attach(data);
+      }
     } catch (e) {
       warn(String(e));
     } finally {
@@ -240,6 +247,27 @@ function Picker({
             Find related files
           </button>
         )}
+      {flagged && (
+        <div role="alert" className="text-sm break-all">
+          <p>
+            Possible private values. Check the original files first. Excerpts
+            and filenames may appear in saved chats and exports.
+          </p>
+          <ul>
+            {flagged.hints.map((hit) => (
+              <li key={hit}>{hit}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={busy}
+            onClick={() => select([])}
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -249,9 +277,13 @@ function Picker({
         type="button"
         className={ACTION}
         disabled={!selected.length || busy}
-        onClick={() => submit()}
+        onClick={() => (flagged ? attach(flagged.data) : submit())}
       >
-        {busy ? "Reading…" : "Attach selected files"}
+        {busy
+          ? "Reading…"
+          : flagged
+            ? "Attach anyway"
+            : "Attach selected files"}
       </button>
     </Sheet>
   );
