@@ -180,6 +180,17 @@ export default function Mixer({
           />{" "}
           Crossfade loop
         </label>
+        {layer && (
+          <label className="col-span-2 flex items-center gap-2">
+            <input
+              className={CHECKBOX}
+              type="checkbox"
+              checked={!!edit.duck}
+              onChange={(e) => set({ ...edit, duck: e.target.checked })}
+            />
+            Lower the original while the layer plays
+          </label>
+        )}
         <div className="col-span-2 flex flex-wrap gap-3">
           {(["preview", "wav", "aiff"] as const).map((kind) => (
             <button
