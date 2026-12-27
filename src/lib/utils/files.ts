@@ -211,10 +211,10 @@ export function excerpt(source: string, question: string, limit = 4) {
     .join("");
 }
 
-export function attachmentText(file: Attachment, question: string) {
+export function attachmentText(file: Attachment, question: string, count = 4) {
   const pick = (name: string, text: string, limit: number) =>
     codeExcerpt(name, text, question, limit) ?? excerpt(text, question, limit);
-  if (!file.documents) return pick(file.name, file.text, 4);
+  if (!file.documents) return pick(file.name, file.text, count);
   const limit = Math.floor(4 / file.documents.length);
   return file.documents
     .map((d) => "File: " + d.name + "\n" + pick(d.name, d.text, limit))

@@ -353,6 +353,7 @@ export default function Composer({
           </summary>
           {preview && file.documents && (
             <DocumentSelection
+              question={text.trim()}
               documents={file.documents}
               attach={attach}
               busy={busy || read.isPending}

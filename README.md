@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Compare documents, inspect code and save excerpts in 0.141–0.145](docs/releases-141-145.md).
+
 [Plan, draft and review a task in chat in 0.136–0.140](docs/releases-136-140.md).
 
 [Branch a story and explore connected places in 0.131–0.135](docs/releases-131-135.md).
