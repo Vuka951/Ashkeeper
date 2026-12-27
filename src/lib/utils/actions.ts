@@ -1,3 +1,4 @@
+import { discussionOnly } from "./intent";
 import { atlasOptions, atlasRecipe } from "./atlas";
 import { requiresLayout } from "./visualIntent";
 import { buildingGrounds } from "./buildings";
@@ -28,6 +29,7 @@ function clean(s: string) {
 export function chatAction(text: string): ChatAction | undefined {
   if (/^\/do\s+/i.test(text.trim()))
     return { kind: "suggest", request: text.trim().slice(4).trim() };
+  if (discussionOnly(text)) return;
   const tasks = steps(text);
   if (tasks) return { kind: "plan", tasks };
   if (

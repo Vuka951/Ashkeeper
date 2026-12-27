@@ -1,3 +1,4 @@
+import { discussionOnly, historyCommand } from "./intent";
 import {
   canDrawLayout,
   overheadView,
@@ -293,6 +294,11 @@ export function decide(
     throw Error(
       "Invalid plan or duration. Use up to 12 steps and 120 seconds per clip.",
     );
+  if (
+    discussionOnly(input) &&
+    steps.some((s) => !["chat", "help", "recall", "clarify"].includes(s.tool))
+  )
+    return { kind: "chat" };
   // Verify a plan against the user's words before accepting a small model's
   // guess. Use each step's own subject for a mixed image + soundtrack.
   const delegated = /\nUse your best judgment[.!]?$/i.test(input);
@@ -391,7 +397,7 @@ export function decide(
         return { kind: "branches" };
       case "undo":
       case "redo":
-        return { kind: tool };
+        return historyCommand(input, tool) ? { kind: tool } : { kind: "chat" };
       case "adaptiveScore":
         return {
           kind: "plan",
