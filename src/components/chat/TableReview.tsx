@@ -1,3 +1,4 @@
+import { orderRecords } from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import {
@@ -55,9 +56,14 @@ function Grid({ table }: { table: DataTable }) {
   const { headers } = table;
   const [query, find] = useState("");
   const [column, focus] = useState(-1);
-  const rows = useMemo(
+  const [order, sort] = useState("");
+  const filtered = useMemo(
     () => filterRecords(table.rows, query, column),
     [table, query, column],
+  );
+  const rows = useMemo(
+    () => orderRecords(filtered, column, order),
+    [filtered, column, order],
   );
   const [start, jump] = useState(0);
   const page = rows.slice(start, start + 20);
@@ -84,6 +90,7 @@ function Grid({ table }: { table: DataTable }) {
             value={column}
             onChange={(e) => {
               focus(Number(e.target.value));
+              sort("");
               jump(0);
             }}
           >
@@ -96,6 +103,23 @@ function Grid({ table }: { table: DataTable }) {
           </select>
         </label>
       </div>
+      {column >= 0 && (
+        <label className="block">
+          Sort records
+          <select
+            className={LABELED_FIELD}
+            value={order}
+            onChange={(e) => {
+              sort(e.target.value);
+              jump(0);
+            }}
+          >
+            <option value="">Original order</option>
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+        </label>
+      )}
       <p role="status">
         {rows.length} records · {headers.length} columns
       </p>
