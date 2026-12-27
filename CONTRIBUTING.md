@@ -71,6 +71,10 @@ Before submitting a UI change, check keyboard focus, reduced motion, narrow wind
 
 Push and manual runs upload the DMG, NSIS installer and DEB for 14 days. Pull requests build without publishing artifacts. The workflow has read-only repository access. Check the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lockfiles before cutting a new build.
 
+After a successful run, use a clean checkout of the exact tag and download the three matching preview artifacts into a separate directory. For an unsigned preview, run `node scripts/preview-checksums.mjs /path/to/preview > /path/to/preview/SHA256SUMS`. Verify with `shasum -a 256 -c SHA256SUMS` inside that directory. The script checks filenames, container signatures and sizes before hashing. It cannot authenticate the publisher. Keep signed update artifacts in the separate release verification workflow.
+
+The macOS and Windows jobs share the DESKTOP_TESTS filter. Extend it for new interactions that need both engines. Linux also checks the bundled syntax worker, patch review, table explorer, local arithmetic and Canvas restoration against the production frontend.
+
 ### Packaging the engines
 
 `scripts/engines.mjs` pins the source archives and SHA-256 checksums for llama.cpp, whisper.cpp, stable-diffusion.cpp and its GGML submodule. Verify new digests against upstream before changing them. Build on each target OS. Run `npm run engines` to compile the tools and stage their license notices. The package script applies `src-tauri/standalone.json` so Tauri installs all three executables beside Ashkeeper. Keep the platform suffix on staged files. Tauri removes it when bundling.
