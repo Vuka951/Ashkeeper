@@ -1,4 +1,6 @@
-import { useState } from "react";
+import RecallPreview from "./RecallPreview";
+import { useCurrentNotes } from "../../lib/queries/useCurrentNotes";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { memories } from "../../lib/queries/memory";
@@ -37,7 +39,16 @@ export default function Context({
     queryKey: ["memories", c.project ?? null],
     queryFn: () => memories(c.project),
     staleTime: 0,
+    gcTime: 0,
   });
+  const current = useCurrentNotes(notes.data);
+  const uses = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const message of messages)
+      for (const id of new Set(message.memoryIds))
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  }, [messages]);
   const [name, rename] = useState(c.title);
   const stats = messages.at(-1)?.stats,
     limit = stats?.context ?? readProfile(model).runtime.context;
@@ -166,6 +177,16 @@ export default function Context({
         />{" "}
         Refresh every six exchanges using the chat model
       </label>
+      {notes.data && (
+        <RecallPreview
+          notes={current}
+          model={model}
+          project={c.project}
+          assistant={chat.cinder?.name}
+          enabled={chat.useMemory && !chat.cinder?.noMemory}
+          excluded={prefs.excluded}
+        />
+      )}
       <details>
         <summary className="cursor-pointer">
           Memory sources and exclusions
@@ -174,7 +195,7 @@ export default function Context({
           Uncheck a memory to exclude it from future replies here. Your
           conversation memory switch still applies.
         </p>
-        {notes.data?.map((n) => (
+        {current.map((n) => (
           <label key={n.id} className="block my-2">
             <input
               className={CHECKBOX}
@@ -189,9 +210,7 @@ export default function Context({
                 })
               }
             />{" "}
-            {n.text} ·{" "}
-            {messages.filter((m) => m.memoryIds?.includes(n.id)).length} replies
-            supplied
+            {n.text} · {uses.get(n.id) ?? 0} replies supplied
           </label>
         ))}
         <button
