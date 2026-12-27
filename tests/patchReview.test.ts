@@ -42,3 +42,13 @@ test("tracks missing final newlines on either side", () => {
     parsePatch(sample.replace(" keep\n", " keep\n" + marker)),
   ).toThrow();
 });
+
+import { patchWarnings, visibleCharacters } from "../src/lib/utils/patchChecks";
+test("exposes confusing text and flags private values without repeating them", () => {
+  const h = parsePatch(
+    sample.replace("+new", '+password="example-value" // \u202e'),
+  )[0].hunks[0];
+  expect(patchWarnings(h)).toHaveLength(2);
+  expect(patchWarnings(h).join(" ")).not.toContain("example-value");
+  expect(visibleCharacters("a\u202eb")).toBe("a[U+202E]b");
+});

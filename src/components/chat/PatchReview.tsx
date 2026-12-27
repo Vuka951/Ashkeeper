@@ -1,3 +1,4 @@
+import { patchWarnings, visibleCharacters } from "../../lib/utils/patchChecks";
 import { useState, useMemo } from "react";
 import { BUTTON } from "../../lib/constants/styles";
 import { numberedRows, parsePatch } from "../../lib/utils/patchReview";
@@ -43,6 +44,11 @@ export default function PatchReview({
           </summary>
           {file.hunks.map((part, index) => (
             <div key={index}>
+              {patchWarnings(part).map((warning) => (
+                <p key={warning} className="text-ember">
+                  {warning}
+                </p>
+              ))}
               {(part.oldBare || part.newBare) && (
                 <p className="text-muted">
                   No final newline in{" "}
@@ -61,7 +67,7 @@ export default function PatchReview({
                 }
                 className="overflow-auto max-h-56 text-caption"
               >
-                {numberedRows(part, changesOnly)}
+                {visibleCharacters(numberedRows(part, changesOnly))}
               </pre>
             </div>
           ))}
