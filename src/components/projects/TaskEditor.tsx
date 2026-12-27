@@ -21,6 +21,7 @@ export default function TaskEditor({
   cancel: () => void;
 }) {
   const [after, setAfter] = useState(task.after ?? "");
+  const [important, prioritise] = useState(!!task.important);
   const [title, type] = useState(task.title);
   const [linked, link] = useState(!!task.chat);
   const [due, setDue] = useState(task.due ?? "");
@@ -34,6 +35,7 @@ export default function TaskEditor({
           submit({
             ...task,
             title,
+            important,
             after: after || undefined,
             chat: linked ? task.chat : undefined,
             due: due || undefined,
@@ -49,6 +51,15 @@ export default function TaskEditor({
           maxLength={titleLimit}
           onChange={(e) => type(e.target.value)}
         />
+      </label>
+      <label className="flex items-center gap-2 min-h-control">
+        <input
+          className={CHECKBOX}
+          type="checkbox"
+          checked={important}
+          onChange={(e) => prioritise(e.target.checked)}
+        />
+        Prioritise this task
       </label>
       {items.length > 1 && (
         <label className="block">

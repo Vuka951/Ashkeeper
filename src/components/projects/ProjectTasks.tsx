@@ -1,3 +1,4 @@
+import { focusTasks } from "../../lib/utils/taskFocus";
 import type { ChatSummary } from "../../lib/types/chat";
 import {
   taskAgenda,
@@ -29,7 +30,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
   const { list, items, save, busy } = useProjectTasks(scope);
   const [title, type] = useState("");
   const [editing, edit] = useState("");
-  const [view, changeView] = useState<AgendaView>("All");
+  const [view, changeView] = useState<AgendaView | "Focus">("All");
   const [limit, showMore] = useState(40);
   const [now, tick] = useState(() => new Date());
   useEffect(() => {
@@ -46,11 +47,11 @@ function TaskBoard({ scope, match, chats, load }: Props) {
     };
   }, [now]);
   const today = localDay(now);
-  const shown = taskAgenda(
-    items.filter((t) => match(t.title)),
-    view,
-    now,
-  );
+  const focus = view === "Focus" ? focusTasks(items) : [];
+  const steps = new Map(focus.map((t) => [t.step.id, t]));
+  const shown = (
+    view === "Focus" ? focus.map((t) => t.step) : taskAgenda(items, view, now)
+  ).filter((t) => match(t.title));
   const lookup = new Map(items.map((t) => [t.id, t]));
   const overdue = items.filter((t) => !t.done && t.due && t.due < today).length;
   if (list.error)
@@ -100,7 +101,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
           aria-label="Agenda view"
           className="flex items-center gap-x-4 flex-wrap"
         >
-          {agendaViews.map((name) => (
+          {([...agendaViews, "Focus"] as const).map((name) => (
             <button
               key={name}
               className={
@@ -122,6 +123,12 @@ function TaskBoard({ scope, match, chats, load }: Props) {
           {items.filter((t) => t.done).length} of {items.length} complete ·{" "}
           {overdue} overdue · {shown.length} matching
         </p>
+        {view === "Focus" && (
+          <p className="text-caption text-muted">
+            Ready steps in order of priority and earliest deadline, including
+            work that depends on each step.
+          </p>
+        )}
         {shown.slice(0, limit).map((task) => (
           <div key={task.id} className="space-y-1">
             <div className="flex flex-wrap gap-2 items-center">
@@ -145,6 +152,9 @@ function TaskBoard({ scope, match, chats, load }: Props) {
                     (task.done ? "line-through text-muted" : "")
                   }
                 >
+                  {task.important && (
+                    <span className="text-ember">Priority · </span>
+                  )}
                   {task.title}
                 </span>
               </label>
@@ -168,6 +178,15 @@ function TaskBoard({ scope, match, chats, load }: Props) {
                 Remove
               </button>
             </div>
+            {!!steps.get(task.id)?.unlocks && (
+              <p className="text-caption text-muted">
+                Needed for {steps.get(task.id)?.unlocks} more
+                {steps.get(task.id)?.important ? " · Priority" : ""}
+                {steps.get(task.id)?.due
+                  ? " · Earliest due " + steps.get(task.id)?.due
+                  : ""}
+              </p>
+            )}
             {task.after && (
               <p className="text-caption text-muted wrap-anywhere">
                 {lookup.get(task.after)?.done ? "After" : "Waiting for"} ·{" "}

@@ -6,6 +6,7 @@ export type ProjectTask = {
   done: boolean;
   due?: string;
   after?: string;
+  important?: boolean;
   chat?: string;
 };
 export type TaskList = { revision: string; items: ProjectTask[] };
@@ -35,6 +36,7 @@ export function readTaskList(value: unknown): TaskList {
         !/^[a-zA-Z0-9-]{1,64}$/.test(item.id) ||
         ids.has(item.id) ||
         !validTitle(item.title) ||
+        (item.important !== undefined && typeof item.important !== "boolean") ||
         (item.chat !== undefined &&
           (typeof item.chat !== "string" ||
             !item.chat ||
@@ -103,7 +105,14 @@ export function editTask(
     throw Error("That task is already open.");
   return items.map((t) =>
     t === current
-      ? { ...current, title, due: next.due, after: next.after, chat: next.chat }
+      ? {
+          ...current,
+          title,
+          due: next.due,
+          after: next.after,
+          important: next.important,
+          chat: next.chat,
+        }
       : t,
   );
 }
