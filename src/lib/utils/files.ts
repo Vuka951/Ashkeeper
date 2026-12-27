@@ -1,3 +1,4 @@
+import { codeExcerpt } from "./codeExcerpt";
 import type { Picture, Attachment } from "../types/chat";
 import { invoke } from "@tauri-apps/api/core";
 export function ocr(image: string) {
@@ -211,14 +212,11 @@ export function excerpt(source: string, question: string, limit = 4) {
 }
 
 export function attachmentText(file: Attachment, question: string) {
-  if (!file.documents) return excerpt(file.text, question);
+  const pick = (name: string, text: string, limit: number) =>
+    codeExcerpt(name, text, question, limit) ?? excerpt(text, question, limit);
+  if (!file.documents) return pick(file.name, file.text, 4);
+  const limit = Math.floor(4 / file.documents.length);
   return file.documents
-    .map(
-      (d) =>
-        "File: " +
-        d.name +
-        "\n" +
-        excerpt(d.text, question, Math.floor(4 / file.documents!.length)),
-    )
+    .map((d) => "File: " + d.name + "\n" + pick(d.name, d.text, limit))
     .join("\n\n");
 }
