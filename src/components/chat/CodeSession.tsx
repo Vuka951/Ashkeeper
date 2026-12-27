@@ -4,7 +4,12 @@ import type { Source } from "../../lib/utils/codeSource";
 import { type Edit } from "../../lib/utils/codeEdits";
 import { useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
-import { proposeCode, planCode, type Brief } from "../../lib/queries/codeAgent";
+import {
+  assessCode,
+  proposeCode,
+  planCode,
+  type Brief,
+} from "../../lib/queries/codeAgent";
 import { stop } from "../../lib/queries/desktop";
 
 export default function CodeSession({
@@ -23,6 +28,7 @@ export default function CodeSession({
   const [error, warn] = useState("");
   const [edits, propose] = useState<Edit[]>([]);
   const [revision, renew] = useState(0);
+  const [assessment, report] = useState("");
   const [repair, retrying] = useState("");
   const [plan, note] = useState("");
   function cancel() {
@@ -58,6 +64,30 @@ export default function CodeSession({
       }
     }
   }
+  async function proposeDraft(
+    signal: AbortSignal,
+    draft: string,
+    review: boolean,
+  ) {
+    status("Drafting changes…");
+    retrying("");
+    const input = draft ? { ...brief, draftPlan: draft.slice(0, 400) } : brief;
+    const changes = await proposeCode(model, file, input, signal, (issue) => {
+      status("Correcting changes…");
+      retrying(issue);
+    });
+    if (!signal.aborted) {
+      report("");
+      propose(changes);
+      renew((n) => n + 1);
+    }
+
+    if (review && !signal.aborted) {
+      status("Reviewing proposed changes…");
+      const feedback = await assessCode(model, file, brief, changes, signal);
+      if (!signal.aborted) report(feedback);
+    }
+  }
   return (
     <>
       <p className="text-caption text-muted">
@@ -80,32 +110,30 @@ export default function CodeSession({
         </button>
         <button
           type="button"
-          className={ACTION}
+          className={BUTTON + " text-ember min-h-control"}
           disabled={!!pending}
           onClick={() =>
             void run("Drafting changes…", async (signal) => {
-              retrying("");
-              const input = plan
-                ? { ...brief, draftPlan: plan.slice(0, 400) }
-                : brief;
-              const changes = await proposeCode(
-                model,
-                file,
-                input,
-                signal,
-                (issue) => {
-                  status("Correcting changes…");
-                  retrying(issue);
-                },
-              );
-              if (!signal.aborted) {
-                propose(changes);
-                renew((n) => n + 1);
-              }
+              await proposeDraft(signal, plan, false);
             })
           }
         >
           {edits.length ? "Propose again" : "Propose changes"}
+        </button>
+        <button
+          type="button"
+          className={ACTION}
+          disabled={!!pending}
+          onClick={() =>
+            void run("Planning…", async (signal) => {
+              const draft = await planCode(model, brief, signal);
+              if (signal.aborted) return;
+              note(draft);
+              await proposeDraft(signal, draft, true);
+            })
+          }
+        >
+          Plan, edit and review
         </button>
         {pending && (
           <button className={BUTTON} type="button" onClick={cancel}>
@@ -123,6 +151,7 @@ export default function CodeSession({
       {edits.length > 0 && (
         <CodeReview
           key={revision}
+          assessment={assessment}
           file={file}
           initial={edits}
           accept={accept}

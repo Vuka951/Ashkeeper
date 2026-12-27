@@ -1,12 +1,9 @@
-import type { WindowLine } from "./codeSource";
+import { hiddenCode, type WindowLine } from "./codeSource";
 export type Edit = { line: number; before: string; after: string };
 export class EditProblem extends Error {}
 const invalid = (message: string): never => {
   throw new EditProblem(message);
 };
-const hidden =
-  /[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/u;
-
 // Bind every edit to the exact visible line at its original 1-based position.
 // Reject a whole batch on a bad anchor rather than guessing a nearby location.
 export function readEdits(raw: string, rows: WindowLine[]): Edit[] {
@@ -46,7 +43,7 @@ export function readEdits(raw: string, rows: WindowLine[]): Edit[] {
       invalid(
         "Copy line " + line + " exactly into before, including indentation.",
       );
-    if (hidden.test(after) || hidden.test(before))
+    if (hiddenCode.test(after) || hiddenCode.test(before) || /[\r]/.test(after))
       invalid("Hidden control characters in edit.");
     if (after.length > 4000 || after.split("\n").length > 60)
       invalid("Choose a smaller replacement.");

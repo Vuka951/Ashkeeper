@@ -6,6 +6,9 @@ export function isSource(source: Source) {
   return filePattern.test(source.name) && !!source.text;
 }
 
+// Reject control sequences that could disguise the displayed diff.
+export const hiddenCode =
+  /[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff\ud800-\udfff]/u;
 export function codeLines(source: Source) {
   if (!isSource(source) || source.text.length > 240000)
     return {
@@ -16,8 +19,16 @@ export function codeLines(source: Source) {
     (source.text.includes("\r") && /(^|[^\r])\n/.test(source.text))
   )
     return { error: "Use consistent LF or CRLF line endings." } as const;
+  if (
+    hiddenCode.test(source.text) ||
+    hiddenCode.test(source.name) ||
+    /[\t\r\n]/.test(source.name)
+  )
+    return {
+      error: "Remove hidden control characters before editing this source.",
+    } as const;
   const eol = source.text.includes("\r") ? "\r\n" : "\n";
-  const lines = source.text.split(eol);
+  const lines = source.text.split(eol, 12001);
   if (lines.length > 12000)
     return {
       error: "Choose a source file with at most 12,000 lines.",

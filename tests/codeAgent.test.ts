@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+  assessCode,
   proposeCode,
   codeCall,
   type Brief,
@@ -90,4 +91,60 @@ it("does not retry after cancellation, load errors or a second validation failur
     ),
   ).rejects.toThrow("Stopped");
   expect(generate).toHaveBeenCalledTimes(4);
+});
+
+it("reviews a validated proposal and skips oversized or invalid candidates", async () => {
+  const signal = new AbortController().signal;
+  const candidate = JSON.parse(good).edits;
+  const generate = vi.fn<typeof reply>(async (r) => {
+    expect(JSON.parse(r.messages[1].content).candidate).toEqual(candidate);
+    r.emit("Try 2 + 3.");
+    return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+  });
+  expect(
+    await assessCode("m", file, input, candidate, signal, generate),
+  ).toContain("Try");
+  await expect(
+    assessCode(
+      "m",
+      file,
+      input,
+      [{ ...candidate[0], after: "x".repeat(2000) }],
+      signal,
+      generate,
+    ),
+  ).rejects.toThrow("too large");
+  await expect(
+    assessCode(
+      "m",
+      file,
+      input,
+      [{ ...candidate[0], before: "stale" }],
+      signal,
+      generate,
+    ),
+  ).rejects.toThrow("changed");
+  expect(generate).toHaveBeenCalledTimes(1);
+});
+it("rejects off-window model review and oversized streams", async () => {
+  const signal = new AbortController().signal;
+  const generate = vi.fn<typeof reply>(async (r) => {
+    r.emit("a".repeat(11999));
+    r.emit("b".repeat(20000));
+    return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+  });
+  await expect(
+    assessCode(
+      "m",
+      file,
+      input,
+      [{ line: 3, before: "}", after: "} // end" }],
+      signal,
+      generate,
+    ),
+  ).rejects.toThrow("displayed");
+  expect(generate).not.toHaveBeenCalled();
+  await expect(codeCall("m", "plan", input, signal, generate)).rejects.toThrow(
+    "early",
+  );
 });

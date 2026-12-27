@@ -8213,3 +8213,191 @@ test("Synthetic display picker pauses before attaching even a single screen", as
     await page.evaluate(() => localStorage.getItem("lastRequest")),
   ).toBeNull();
 });
+
+async function openCodeWorkshop(page: import("@playwright/test").Page) {
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Fix addition on line 2");
+  await page.locator("form input[type=file]").setInputFiles([
+    {
+      name: "math.ts",
+      mimeType: "text/plain",
+      buffer: Buffer.from("function add(a,b) {\n  return a - b;\n}\n"),
+    },
+    {
+      name: "math.test.ts",
+      mimeType: "text/plain",
+      buffer: Buffer.from("assert(add(2, 3) === 5);"),
+    },
+  ]);
+  await page.getByRole("button", { name: "Code workshop" }).click();
+  const workshop = page.getByRole("dialog", { name: "Code workshop" });
+  await expect(workshop.getByLabel("Source lines")).toContainText(
+    "2 |   return a - b;",
+  );
+  return workshop;
+}
+for (const width of [580, 1440]) {
+  test(
+    "Code workshop shared form controls and local review at " + width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: {
+                  request: { messages: { content: string }[] };
+                  tokens: { onmessage: (text: string) => void };
+                  data: string;
+                  kind: string;
+                },
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const invoke = api.invoke;
+        let edits = 0;
+        api.invoke = async (cmd, args) => {
+          if (cmd === "export_media") {
+            if (args.kind !== "zip" || !atob(args.data).startsWith("PK"))
+              throw Error("Not a ZIP");
+            return true;
+          }
+          if (cmd !== "reply") return invoke(cmd, args);
+          const brief = JSON.parse(args.request.messages[1].content);
+          if (!brief.readOnlyReference?.lines?.includes("assert(add"))
+            throw Error("Missing requested context");
+          if (brief.candidate)
+            args.tokens.onmessage("Try positive and negative inputs.");
+          else if (!brief.draftPlan)
+            args.tokens.onmessage("Replace subtraction on line 2.");
+          else if (!edits++) args.tokens.onmessage("malformed");
+          else
+            args.tokens.onmessage(
+              JSON.stringify({
+                edits: [
+                  {
+                    line: 2,
+                    before: "  return a - b;",
+                    after: "  return a + b;",
+                  },
+                ],
+              }),
+            );
+          return { truncated: false };
+        };
+      });
+      const workshop = await openCodeWorkshop(page);
+      await checkFormControls(workshop);
+      for (const name of [
+        "Coding goal",
+        "Focus line",
+        "Source file",
+        "Read-only reference",
+      ]) {
+        await workshop.getByLabel(name).focus();
+        await checkFormControls(workshop);
+      }
+      await workshop.getByLabel("Read-only reference").selectOption("1");
+      await workshop
+        .getByRole("button", { name: "Plan, edit and review" })
+        .click();
+      await expect(
+        workshop.getByText("Try positive and negative inputs."),
+      ).toBeVisible();
+      await expect(workshop.getByText(/First attempt/)).toBeVisible();
+      await checkFormControls(workshop, true);
+      const pick = workshop.getByLabel("Include line 2");
+      await pick.focus();
+      await checkFormControls(workshop, true);
+      await pick.uncheck();
+      await expect(
+        workshop.getByText("Select at least one change."),
+      ).toBeVisible();
+      await expect(workshop.getByText("Save revised copy as ZIP")).toHaveCount(
+        0,
+      );
+      await pick.check();
+      await workshop.getByText("Revise line 2").click();
+      const replacement = workshop.getByLabel("Replacement for line 2");
+      await checkFormControls(workshop);
+      await replacement.focus();
+      await checkFormControls(workshop);
+      await replacement.fill("  return a + b + 0;");
+      await expect(
+        workshop.getByText("Try positive and negative inputs."),
+      ).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath("code-review.png") });
+      await workshop
+        .getByRole("button", { name: "Save revised copy as ZIP" })
+        .click();
+      await expect(workshop.getByText("Saved revised copy.")).toBeVisible();
+      await workshop
+        .getByRole("button", { name: "Continue from revised copy" })
+        .click();
+      const lines = workshop.getByLabel("Source lines");
+      await expect(lines).toContainText("return a + b + 0;");
+      await workshop.getByRole("button", { name: "Undo change" }).click();
+      await expect(lines).toContainText("return a - b;");
+      await workshop.getByRole("button", { name: "Redo change" }).click();
+      await expect(lines).toContainText("return a + b + 0;");
+      await page.keyboard.press("Escape");
+      await expect(workshop).toHaveCount(0);
+      await expect(page.getByLabel("Message Ashkeeper")).toHaveValue(
+        "Fix addition on line 2",
+      );
+      expect(
+        await page.evaluate(() => localStorage.getItem("savedVision")),
+      ).toBeNull();
+    },
+  );
+}
+test("Code workshop handles cancellation and unsafe model replies without exporting", async ({
+  page,
+}) => {
+  const d = await openCodeWorkshop(page);
+  await page.evaluate(() => localStorage.setItem("beforeFirst", "yes"));
+  const propose = d.getByRole("button", { name: "Propose changes" });
+  await propose.click();
+  await d.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(propose).toBeEnabled();
+  await page.evaluate(() => {
+    localStorage.removeItem("beforeFirst");
+    localStorage.setItem(
+      "sampleReply",
+      JSON.stringify({
+        edits: [{ line: 2, before: "wrong file", after: "bad" }],
+      }),
+    );
+  });
+  await propose.click();
+  await expect(d.getByRole("alert")).toContainText("Copy line 2 exactly");
+  await expect(d.getByText("Save revised copy as ZIP")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).not.toContain("math.test.ts");
+  await d.getByLabel("Source file").selectOption("1");
+  await expect(d.getByRole("alert")).toHaveCount(0);
+  await expect(d.getByLabel("Source lines")).toContainText("assert(add");
+});
+
+test("Code workshop allows a checked manual edit without a model", async ({
+  page,
+}) => {
+  await page.evaluate(() => localStorage.setItem("emptyLibrary", "yes"));
+  await page.reload();
+  const d = await openCodeWorkshop(page);
+  await d.getByRole("button", { name: "Edit line 2 manually" }).click();
+  const field = d.getByLabel("Replacement for line 2");
+  await expect(field).toHaveValue("  return a - b;");
+  await field.fill("  return a + b;");
+  await d.getByRole("button", { name: "Continue from revised copy" }).click();
+  await expect(d.getByLabel("Source lines")).toContainText("return a + b;");
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).toBeNull();
+});

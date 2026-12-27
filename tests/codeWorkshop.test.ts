@@ -39,3 +39,17 @@ it("limits read-only context to a second selected excerpt even when the main req
     referenceExcerpt({ ...file, text: "x".repeat(900) }, "", 600),
   ).toBeUndefined();
 });
+it("bounds newline-heavy sources and prevents misleading control characters in untouched lines", () => {
+  for (const text of [
+    "\n".repeat(240000),
+    "ok\n//\u202e",
+    "\u061c",
+    "\ud800",
+    "a\u200fb",
+  ])
+    expect(codeLines({ name: "app.ts", text }).error).toBeTruthy();
+  expect(
+    codeLines({ name: "app.ts", text: "// 🐦\r\nconst bird = 2;\r\n" }).lines,
+  ).toHaveLength(3);
+  expect(codeLines({ name: "bad\n.ts", text: "ok" }).error).toBeTruthy();
+});

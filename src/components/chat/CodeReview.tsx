@@ -7,12 +7,16 @@ import type { Source } from "../../lib/utils/codeSource";
 import { BUTTON, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
 
 export default function CodeReview({
+  manual,
   initial,
+  assessment,
   file,
   accept,
   pending,
 }: {
+  manual?: boolean;
   initial: Edit[];
+  assessment: string;
   file: Source;
   accept: Accept;
   pending: boolean;
@@ -52,7 +56,7 @@ export default function CodeReview({
           <pre className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-coal p-3 text-xs select-text">
             {lineDiff(edit)}
           </pre>
-          <details>
+          <details open={manual}>
             <summary className="cursor-pointer text-ember">
               Revise line {edit.line}
             </summary>
@@ -85,15 +89,27 @@ export default function CodeReview({
           skip([]);
         }}
       >
-        Restore model draft
+        {manual ? "Restore original line" : "Restore model draft"}
       </button>
-      {review?.error && (
-        <p role="alert" className="text-danger">
-          {review.error}
-        </p>
+      {manual && initial === edits && !skipped.length ? (
+        <p>Change the replacement to check it.</p>
+      ) : (
+        review?.error && (
+          <p role="alert" className="text-danger">
+            {review.error}
+          </p>
+        )
       )}
       {review?.result && (
         <>
+          {assessment && initial === edits && !skipped.length && (
+            <div>
+              <h4 className="font-semibold">
+                Model review · suggested tests only
+              </h4>
+              <p className="whitespace-pre-wrap wrap-anywhere">{assessment}</p>
+            </div>
+          )}
           <p role="status">Passed · {review.result.checks.join(" · ")}</p>
           {review.result.warnings.map((w) => (
             <p key={w} className="text-ember">

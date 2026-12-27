@@ -1,5 +1,6 @@
 import { original, revise, type Copies } from "../../lib/utils/codeRevisions";
 import { step } from "../../lib/utils/editHistory";
+import CodeReview from "./CodeReview";
 import CodeExport from "./CodeExport";
 import CodeSession from "./CodeSession";
 import { readProfile } from "../../lib/utils/inference";
@@ -37,7 +38,9 @@ export default function CodeWorkshop({
   const history = versions[index];
   const { source: file, number, previous } = history.present;
   const [position, jump] = useState("");
+  const [manual, toggle] = useState(false);
   function update(next: Copies) {
+    toggle(false);
     jump("");
     keep(versions.map((old, i) => (i === index ? next : old)));
   }
@@ -65,6 +68,11 @@ export default function CodeWorkshop({
         : [],
     [source, focus, position, sourceBudget],
   );
+  const target = position === "" ? focus : Number(position);
+  const anchor = useMemo(() => {
+    const before = source.lines?.[target - 1] ?? "";
+    return [{ line: target, before, after: before }];
+  }, [target, source]);
   return (
     <Sheet
       wide
@@ -90,6 +98,7 @@ export default function CodeWorkshop({
               onChange={(e) => {
                 select(Number(e.target.value));
                 reference(-1);
+                toggle(false);
                 jump("");
               }}
             >
@@ -217,7 +226,27 @@ export default function CodeWorkshop({
             >
               {rows.map(([n, s]) => n + " | " + s).join("\n")}
             </pre>
-            {refIndex >= 0 && !context ? (
+            <button
+              type="button"
+              className={BUTTON + " text-ember min-h-control"}
+              aria-pressed={manual}
+              onClick={() => toggle(!manual)}
+            >
+              {manual
+                ? "Discard manual draft"
+                : "Edit line " + target + " manually"}
+            </button>
+            {manual ? (
+              <CodeReview
+                key={[index, number, target].join("-")}
+                manual
+                initial={anchor}
+                assessment=""
+                pending={false}
+                file={file}
+                accept={(text, edits) => update(revise(history, text, edits))}
+              />
+            ) : refIndex >= 0 && !context ? (
               <p role="alert">
                 This reference does not fit. Choose a smaller file or None.
               </p>
