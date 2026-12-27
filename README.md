@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Read a screenshot and review one window action in 0.171–0.180](docs/releases-171-180.md).
+
 [Make and review code changes beside chat in 0.161–0.170](docs/releases-161-170.md).
 
 [Review private work, verify updates and search the refreshed guide in 0.156–0.160](docs/releases-156-160.md).

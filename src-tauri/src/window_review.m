@@ -19,6 +19,7 @@ bool ash_window_access(bool prompt) {
 @property(nonatomic,copy) NSString *title;
 @property(nonatomic,strong) id bar;
 @property(nonatomic,strong) NSNumber *position;
+@property(nonatomic,strong) NSNumber *restore;
 @property(nonatomic,copy) NSString *token;
 @property(nonatomic) NSTimeInterval expires;
 @end
@@ -102,6 +103,9 @@ static AshWindowTarget *inspectWindow(bool preview) {
     target.title = title;
     target.bar = scrollBar(window);
     target.position = scrollPosition(target.bar);
+    id current = readAX(root, kAXFocusedWindowAttribute);
+    if (!current || !CFEqual((__bridge CFTypeRef)current, (__bridge CFTypeRef)window) ||
+        ![readAX(current, kAXTitleAttribute) isEqual:title]) return nil;
     return target;
 }
 
@@ -111,17 +115,43 @@ static void forget(NSString *token) {
     }
 }
 
+// Canonical window operations, shared with WindowAction in screen.rs.
+enum { Raise = 1, ScrollUp, ScrollDown, Restore };
+
+// Pure policy. Only a verified movement can create a restore-only lease.
+// A different scrollbar position invalidates both kinds of lease.
+bool ash_next_scroll(int action, double before, double now, double restore, double *next) {
+    if (!isfinite(before) || !isfinite(now) || before < 0 || before > 1 || now < 0 || now > 1 ||
+        fabs(before - now) > 0.001) return false;
+    if (action == Restore) {
+        if (!isfinite(restore) || restore < 0 || restore > 1 || fabs(restore - now) > 0.203) return false;
+        *next = restore;
+    } else {
+        if (restore != -1 || (action != ScrollUp && action != ScrollDown)) return false;
+        *next = fmin(1.0, fmax(0.0, now + (action == ScrollUp ? -0.2 : 0.2)));
+    }
+    return fabs(*next - now) >= 0.001;
+}
+
+static bool remember(AshWindowTarget *target, const char *key, bool onlyIfFree) {
+    NSString *token = [NSString stringWithUTF8String:key];
+    target.token = token;
+    target.expires = NSDate.timeIntervalSinceReferenceDate + 45;
+    @synchronized(AshWindowTarget.class) {
+        if (selected && onlyIfFree) return false;
+        selected = target;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC),
+                   dispatch_get_main_queue(), ^{ forget(token); });
+    return true;
+}
+
 char *ash_window_inspect(bool preview, const char *key, double *position) {
     @autoreleasepool {
         @try {
             AshWindowTarget *target = inspectWindow(preview);
             if (!target) return NULL;
-            NSString *token = [NSString stringWithUTF8String:key];
-            target.token = token;
-            target.expires = NSDate.timeIntervalSinceReferenceDate + 45;
-            @synchronized(AshWindowTarget.class) { selected = target; }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC),
-                           dispatch_get_main_queue(), ^{ forget(token); });
+            remember(target, key, false);
             *position = target.position ? target.position.doubleValue : -1;
             return strdup(target.title.UTF8String);
         } @catch (NSException *exception) {
@@ -155,7 +185,7 @@ char *ash_window_describe(const char *key) {
 
 // Re-read the app's focused window after consent, then consume the lease.
 // Never fall back to another window, pointer events, app activation or keys.
-int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
+int ash_window_act(const char *key, int action, const char *undoKey, bool (*unlocked)(void)) {
     @autoreleasepool {
         @try {
             AshWindowTarget *old = lookup(key);
@@ -164,18 +194,17 @@ int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
             if (!live || ![old.app isEqual:live.app] || ![old.title isEqual:live.title] ||
                 !CFEqual((__bridge CFTypeRef)old.window, (__bridge CFTypeRef)live.window)) return 0;
             double next = 0;
-            if (action == 2 || action == 3) {
+            if (action != Raise) {
                 if (!old.position || !live.position ||
                     !CFEqual((__bridge CFTypeRef)old.bar, (__bridge CFTypeRef)live.bar) ||
-                    fabs(old.position.doubleValue - live.position.doubleValue) > 0.001) return 0;
-                next = fmin(1.0, fmax(0.0, live.position.doubleValue + (action == 2 ? -0.2 : 0.2)));
-                if (fabs(next - live.position.doubleValue) < 0.001) return 0;
-            } else if (action != 1) return 0;
+                    !ash_next_scroll(action, old.position.doubleValue, live.position.doubleValue,
+                                     old.restore ? old.restore.doubleValue : -1, &next)) return 0;
+            } else if (old.restore) return 0;
             @synchronized(AshWindowTarget.class) {
                 if (old != lookup(key) || !unlocked()) return 0;
                 selected = nil;
             }
-            if (action == 1) {
+            if (action == Raise) {
                 AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)live.window, kAXRaiseAction);
                 return result == kAXErrorSuccess ? 1 : -1;
             }
@@ -183,7 +212,11 @@ int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
                 kAXValueAttribute, (__bridge CFTypeRef)@(next));
             if (result != kAXErrorSuccess) return -1;
             NSNumber *after = scrollPosition(live.bar);
-            return after && fabs(after.doubleValue - next) <= 0.001 ? 2 : -1;
+            if (!after || fabs(after.doubleValue - next) > 0.001) return -1;
+            if (action == Restore) return 3;
+            live.restore = live.position;
+            live.position = after;
+            return unlocked() && remember(live, undoKey, true) ? 2 : -1;
         } @catch (NSException *exception) {
             return -1;
         }

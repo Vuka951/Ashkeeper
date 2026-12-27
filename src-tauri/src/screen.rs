@@ -17,7 +17,7 @@ fn valid_text(text: &str) -> bool {
         })
 }
 
-fn save_new(path: &Path, text: &str) -> Result<(), String> {
+fn save_new(path: &Path, text: &str) -> Result<std::fs::File, String> {
     let Some(dir) = path.parent() else {
         return Err("Choose a local folder.".into());
     };
@@ -29,8 +29,22 @@ fn save_new(path: &Path, text: &str) -> Result<(), String> {
     tmp.write_all(text.as_bytes())
         .map_err(|_| "Could not save this document.")?;
     tmp.persist_noclobber(path)
-        .map_err(|_| "Choose a new filename. Existing files are never replaced.")?;
-    Ok(())
+        .map_err(|_| "Choose a new filename. Existing files are never replaced.".to_owned())
+}
+
+#[cfg(target_os = "macos")]
+fn same_copy(path: &Path, file: &std::fs::File, text: &str) -> bool {
+    use std::os::unix::fs::{FileExt, MetadataExt};
+    let (Ok(original), Ok(current)) = (file.metadata(), path.symlink_metadata()) else {
+        return false;
+    };
+    let mut buffer = vec![0; text.len()];
+    current.is_file()
+        && original.dev() == current.dev()
+        && original.ino() == current.ino()
+        && current.len() == text.len() as u64
+        && file.read_exact_at(&mut buffer, 0).is_ok()
+        && buffer == text.as_bytes()
 }
 
 // The caller may supply text, never an app identifier, filename or command.
@@ -58,15 +72,13 @@ pub async fn save_screen_text(
         return Ok(false);
     };
     allowed(&window)?;
-    save_new(file.path(), &text)?;
+    let copy = save_new(file.path(), &text)?;
+    #[cfg(not(target_os = "macos"))]
+    drop(copy);
     #[cfg(target_os = "macos")]
     if open {
         let path = file.path();
-        if crate::privacy::screen_locked()
-            || !path
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() == text.len() as u64)
-        {
+        if crate::privacy::screen_locked() || !same_copy(path, &copy, &text) {
             return Err("Saved. The file or session changed before opening.".into());
         }
         let status = tokio::process::Command::new("/usr/bin/open")
@@ -189,6 +201,13 @@ pub enum WindowAction {
     Raise = 1,
     ScrollUp = 2,
     ScrollDown = 3,
+    Restore = 4,
+}
+
+#[derive(serde::Serialize)]
+pub struct ActionReceipt {
+    message: &'static str,
+    undo: Option<String>,
 }
 
 #[cfg(target_os = "macos")]
@@ -201,12 +220,13 @@ async fn confirm_action(
     window: &WebviewWindow,
     token: &str,
     action: WindowAction,
-) -> Result<String, String> {
+) -> Result<ActionReceipt, String> {
     extern "C" {
         fn ash_window_describe(key: *const std::ffi::c_char) -> *mut std::ffi::c_char;
         fn ash_window_act(
             key: *const std::ffi::c_char,
             action: i32,
+            undo_key: *const std::ffi::c_char,
             unlocked: extern "C" fn() -> bool,
         ) -> i32;
         fn free(p: *mut std::ffi::c_void);
@@ -224,6 +244,7 @@ async fn confirm_action(
         result
     };
     let effect = match action {
+        WindowAction::Restore => "Restore the previous scrollbar position once?",
         WindowAction::Raise => "Raise this window once?",
         WindowAction::ScrollUp => "Scroll up by up to 20% of the vertical scroll range once?",
         WindowAction::ScrollDown => "Scroll down by up to 20% of the vertical scroll range once?",
@@ -237,22 +258,36 @@ async fn confirm_action(
         .show()
         .await;
     if result != rfd::MessageDialogResult::Ok {
-        return Ok("Cancelled. No action taken.".into());
+        return Ok(ActionReceipt {
+            message: "Cancelled. No action taken.",
+            undo: None,
+        });
     }
     allowed(window)?;
+    let undo = uuid::Uuid::new_v4().to_string();
+    let undo_key = std::ffi::CString::new(undo.as_str()).unwrap();
     let result = tauri::async_runtime::spawn_blocking(move || {
         // The worker owns key. The bridge borrows it and calls unlocked
         // synchronously after revalidating the selected AX element.
-        unsafe { ash_window_act(key.as_ptr(), action as i32, unlocked) }
+        unsafe { ash_window_act(key.as_ptr(), action as i32, undo_key.as_ptr(), unlocked) }
     })
     .await
     .map_err(|_| "Could not verify the request. Check the window.")?;
-    match result {
-        1 => Ok("macOS accepted the raise request. Check the window order.".into()),
-        2 => Ok("The scrollbar reached the requested position. Check the document.".into()),
-        0 => Err(stale.into()),
-        _ => Err("macOS could not confirm the action. Check the window.".into()),
+    if allowed(window).is_err() {
+        forget_window(undo);
+        return Err("Chat locked. Check the window.".into());
     }
+    let message = match result {
+        1 => "macOS accepted the raise request. Check the window order.",
+        2 => "The scrollbar reached the requested position. Check the document.",
+        3 => "The scrollbar returned to its earlier position. Check the document.",
+        0 => return Err(stale.into()),
+        _ => return Err("macOS could not confirm the action. Check the window.".into()),
+    };
+    Ok(ActionReceipt {
+        message,
+        undo: (result == 2).then_some(undo),
+    })
 }
 
 #[tauri::command]
@@ -260,10 +295,14 @@ pub async fn act_on_window(
     window: WebviewWindow,
     token: String,
     action: WindowAction,
-) -> Result<String, String> {
+) -> Result<ActionReceipt, String> {
     allowed(&window)?;
     #[cfg(target_os = "macos")]
     {
+        static DIALOG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _guard = DIALOG
+            .try_lock()
+            .map_err(|_| "Finish the current window confirmation first.")?;
         let result = confirm_action(&window, &token, action).await;
         forget_window(token);
         result
@@ -294,6 +333,20 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn screen_open_rejects_replaced_or_changed_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.txt");
+        let copy = save_new(&path, "first").unwrap();
+        assert!(same_copy(&path, &copy, "first"));
+        std::fs::write(&path, "other").unwrap();
+        assert!(!same_copy(&path, &copy, "first"));
+        std::fs::rename(&path, dir.path().join("moved.txt")).unwrap();
+        save_new(&path, "first").unwrap();
+        assert!(!same_copy(&path, &copy, "first"));
+    }
+
     #[test]
     fn screen_reader_only_accepts_named_apps() {
         for name in [
@@ -318,6 +371,41 @@ mod tests {
             serde_json::json!({"Raise": "secret"}),
         ] {
             assert!(serde_json::from_value::<WindowAction>(value).is_err());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn screen_scroll_policy_is_bounded_and_rejects_stale_or_replayed_undo() {
+        extern "C" {
+            fn ash_next_scroll(
+                action: i32,
+                before: f64,
+                now: f64,
+                restore: f64,
+                next: *mut f64,
+            ) -> bool;
+        }
+        let calculate = |action: WindowAction, before, now, restore| {
+            let mut next = 0.;
+            // Pure arithmetic from the native bridge. No AX calls.
+            unsafe { ash_next_scroll(action as i32, before, now, restore, &mut next) }
+                .then_some(next)
+        };
+        use WindowAction::*;
+        assert_eq!(calculate(ScrollDown, 0.95, 0.95, -1.), Some(1.));
+        assert_eq!(calculate(ScrollUp, 0.1, 0.1, -1.), Some(0.));
+        assert_eq!(calculate(Restore, 0.6, 0.6, 0.4), Some(0.4));
+        for (action, now, restore) in [
+            (ScrollDown, 0.58, -1.),
+            (Restore, 0.6, -1.),
+            (ScrollUp, 0.6, 0.4),
+            (Raise, 0.6, -1.),
+            (Restore, 0.6, 0.95),
+            (Restore, 0.61, 0.4),
+            (ScrollUp, f64::NAN, -1.),
+        ] {
+            assert_eq!(calculate(action, 0.6, now, restore), None);
         }
     }
 }

@@ -8401,3 +8401,163 @@ test("Code workshop allows a checked manual edit without a model", async ({
     await page.evaluate(() => localStorage.getItem("lastRequest")),
   ).toBeNull();
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Screen assistant keeps OCR and window actions independent at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: Record<string, unknown>,
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const orig = api.invoke;
+        let checks = 0;
+        api.invoke = async (cmd, args) => {
+          if (cmd === "extract_text") return "File\nPassword: abc\nLocked";
+          if (cmd === "reply") {
+            sessionStorage.setItem("ocrPrompt", JSON.stringify(args.request));
+            (args.tokens as { onmessage: (s: string) => void }).onmessage(
+              JSON.stringify({
+                line: 1,
+                meaning: "This document is read-only.",
+                check: "Is a lock shown?",
+              }),
+            );
+            return { truncated: false };
+          }
+          if (cmd === "save_screen_text") {
+            sessionStorage.setItem("ocrExport", JSON.stringify(args));
+            return false;
+          }
+          if (cmd === "window_access") {
+            sessionStorage.setItem("requestedAccess", String(args.prompt));
+            return checks++ === 0 ? null : Boolean(args.prompt);
+          }
+          if (cmd === "inspect_window")
+            return {
+              app: args.app,
+              token: "lease",
+              title: "Meeting",
+              position: args.app === "Preview" ? 0 : null,
+            };
+          if (cmd === "act_on_window") {
+            sessionStorage.setItem("windowAction", JSON.stringify(args));
+            if (args.token === "receipt" && args.action === "Restore")
+              throw "Selection expired. Inspect again.";
+            if (args.action === "ScrollDown")
+              return { message: "Position confirmed.", undo: "receipt" };
+            return { message: "Cancelled. No action taken.", undo: null };
+          }
+          if (cmd === "forget_window") {
+            sessionStorage.setItem("forgot", String(args.token));
+            return;
+          }
+          return orig(cmd, args);
+        };
+      });
+      await page
+        .locator("input[type=file]")
+        .setInputFiles("public/lantern.png");
+      await page.getByRole("button", { name: "Crop or redact" }).click();
+      const review = page.getByRole("dialog", { name: "Review image" });
+      const button = (name: string) =>
+        review.getByRole("button", { name, exact: true });
+      const area = review.getByLabel("Select image area");
+      await area.press("ArrowRight");
+      await button("Read selection").click();
+      await expect(review.getByText("Check privacy")).toBeVisible();
+      await button("Select unmarked").click();
+      await expect(button("Attach text only · 2")).toBeEnabled();
+      await expect(button("Explain this line locally")).toHaveCount(0);
+      await review.getByRole("button", { name: /^File$/ }).click();
+      const explain = button("Explain this line locally");
+      await explain.focus();
+      await expect(explain).toBeFocused();
+      await explain.press("Enter");
+      await expect(
+        review.getByRole("region", { name: "Screen explanation" }),
+      ).toContainText("This document is read-only.");
+      const prompt = await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("ocrPrompt")!),
+      );
+      expect(prompt.images).toBeUndefined();
+      expect(JSON.parse(prompt.messages[1].content)).toEqual([
+        { line: 1, text: "Locked" },
+      ]);
+      await button("Export selected lines").click();
+      await expect(
+        review.getByRole("region", { name: "Export preview" }).locator("pre"),
+      ).toHaveText("Locked");
+      await button("Save new TXT").click();
+      await expect(review.getByText("Save cancelled.")).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          JSON.parse(sessionStorage.getItem("ocrExport")!),
+        ),
+      ).toEqual({ text: "Locked", open: false });
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("requestedAccess")),
+      ).toBeNull();
+      await area.press("ArrowDown");
+      await expect(button("Read selection")).toBeVisible();
+      await expect(review.getByText("Check privacy")).toHaveCount(0);
+      await button("Window tools").click();
+      await expect(
+        review.getByText(/Window controls require macOS/),
+      ).toBeVisible();
+      await button("Close window tools").click();
+      await button("Window tools").click();
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("requestedAccess")),
+      ).toBe("false");
+      await button("Request Accessibility access").click();
+      await button("Inspect Preview").click();
+      await expect(button("Scroll up…")).toBeDisabled();
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("windowAction")),
+      ).toBeNull();
+      await button("Scroll down…").click();
+      await expect(button("Raise window…")).toHaveCount(0);
+      expect(
+        await page.evaluate(() =>
+          JSON.parse(sessionStorage.getItem("windowAction")!),
+        ),
+      ).toEqual({ token: "lease", action: "ScrollDown" });
+      await button("Restore position…").click();
+      await expect(
+        review.getByText("Selection expired. Inspect again."),
+      ).toBeVisible();
+      await expect(button("Restore position…")).toHaveCount(0);
+      await button("Inspect TextEdit").click();
+      await expect(button("Scroll up…")).toHaveCount(0);
+      await button("Raise window…").click();
+      await expect(
+        review.getByText("Cancelled. No action taken."),
+      ).toBeVisible();
+      await button("Inspect TextEdit").click();
+      await button("Forget window").click();
+      await expect(button("Raise window…")).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem("forgot")))
+        .toBe("lease");
+      await button("Read selection").click();
+      await review.getByRole("button", { name: /^Locked$/ }).click();
+      await button("Attach text only · 1").click();
+      await expect(review).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Remove image 1" }),
+      ).toHaveCount(0);
+      await expect(page.getByText("Reviewed text.txt")).toBeVisible();
+    },
+  );
+}

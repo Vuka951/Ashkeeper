@@ -8,12 +8,16 @@ type Target = {
   token: string;
   title: string;
   position: number | null;
+  restoring?: boolean;
 };
-function forget(target: Target) {
-  void invoke("forget_window", { token: target.token }).catch(() => {
+type Action = "Raise" | "ScrollUp" | "ScrollDown" | "Restore";
+type Receipt = { message: string; undo: string | null };
+function forget(token: string) {
+  void invoke("forget_window", { token }).catch(() => {
     /* The native lease expires independently. */
   });
 }
+
 export default function WindowTarget() {
   const [target, select] = useState<Target>();
   const [notice, report] = useState("");
@@ -25,48 +29,66 @@ export default function WindowTarget() {
     },
     [],
   );
+  function discard(message: string) {
+    current.current++;
+    select(undefined);
+    report(message);
+    wait(false);
+  }
   useEffect(() => {
     if (!target) return;
-    const timer = window.setTimeout(() => {
-      select(undefined);
-      report("Window selection expired. Inspect again.");
-    }, 45000);
+    const timer = window.setTimeout(
+      () => discard("Window selection expired. Inspect again."),
+      45000,
+    );
     return () => {
       clearTimeout(timer);
-      forget(target);
+      forget(target.token);
     };
   }, [target]);
-  async function run(
-    app: Reader,
-    request?: Target,
-    action: "Raise" | "ScrollUp" | "ScrollDown" = "Raise",
-  ) {
+
+  async function run(choice: Reader | Action) {
     if (busy) return;
     const n = ++current.current;
     wait(true);
     report("");
     try {
-      if (request) {
-        const status = await invoke<string>("act_on_window", {
-          token: request.token,
-          action,
+      if (choice === "Preview" || choice === "TextEdit") {
+        const result = await invoke<Target>("inspect_window", { app: choice });
+        if (current.current === n) select(result);
+        else forget(result.token);
+      } else if (target) {
+        const { message, undo } = await invoke<Receipt>("act_on_window", {
+          token: target.token,
+          action: choice,
         });
-        if (current.current === n) report(status);
-        return;
+        if (current.current !== n) {
+          if (undo) forget(undo);
+          return;
+        }
+        report(message);
+        select(undo ? { ...target, token: undo, restoring: true } : undefined);
       }
-      const result = await invoke<Target>("inspect_window", { app });
-      if (current.current === n) select(result);
-      else forget(result);
     } catch (error) {
-      if (current.current === n) report(String(error));
+      if (current.current === n) discard(String(error));
     } finally {
-      if (current.current === n) {
-        if (request) select(undefined);
-        wait(false);
-      }
+      if (current.current === n) wait(false);
     }
   }
+
   const button = BUTTON + " min-h-control text-ember";
+  function choice(name: Reader | Action, label: string, disabled = false) {
+    return (
+      <button
+        type="button"
+        className={button}
+        disabled={busy || disabled}
+        onClick={() => run(name)}
+      >
+        {label}
+      </button>
+    );
+  }
   return (
     <section aria-label="Choose a window" className="space-y-1">
       {target ? (
@@ -78,46 +100,39 @@ export default function WindowTarget() {
             Selected for up to 45 seconds. The window title stays out of chat.
           </p>
           <p>
-            Review the title and action in the system dialog before approving.
+            Review the title and action in the system dialog before approving.{" "}
             {target.position != null
-              ? " Scroll position " +
-                Math.round(target.position * 100) +
-                "%. Scroll once by up to 20% of the range."
-              : " No single adjustable scrollbar found."}
+              ? target.restoring
+                ? "Restore the earlier position of " +
+                  Math.round(target.position * 100) +
+                  "% if the scrollbar is unchanged."
+                : "Scroll position " +
+                  Math.round(target.position * 100) +
+                  "%. Scroll once by up to 20% of the range."
+              : "No single adjustable scrollbar found."}
           </p>
           <div className="flex flex-wrap gap-x-3">
-            <button
-              type="button"
-              className={button}
-              disabled={busy}
-              onClick={() => run(target.app, target)}
-            >
-              Raise window…
-            </button>
-            {target.position != null && (
+            {target.restoring ? (
+              choice("Restore", "Restore position…")
+            ) : (
               <>
-                <button
-                  type="button"
-                  className={button}
-                  disabled={busy || target.position < 0.001}
-                  onClick={() => run(target.app, target, "ScrollUp")}
-                >
-                  Scroll up…
-                </button>
-                <button
-                  type="button"
-                  className={button}
-                  disabled={busy || target.position > 0.999}
-                  onClick={() => run(target.app, target, "ScrollDown")}
-                >
-                  Scroll down…
-                </button>
+                {choice("Raise", "Raise window…")}
+                {target.position != null && (
+                  <>
+                    {choice("ScrollUp", "Scroll up…", target.position < 0.001)}
+                    {choice(
+                      "ScrollDown",
+                      "Scroll down…",
+                      target.position > 0.999,
+                    )}
+                  </>
+                )}
               </>
             )}
             <button
               type="button"
               className={button}
-              onClick={() => select(undefined)}
+              onClick={() => discard("")}
             >
               Forget window
             </button>
@@ -131,17 +146,8 @@ export default function WindowTarget() {
             or suggestion.
           </p>
           <div className="flex flex-wrap gap-x-3">
-            {(["Preview", "TextEdit"] as const).map((app) => (
-              <button
-                type="button"
-                className={button}
-                key={app}
-                disabled={busy}
-                onClick={() => run(app)}
-              >
-                Inspect {app}
-              </button>
-            ))}
+            {choice("Preview", "Inspect Preview")}
+            {choice("TextEdit", "Inspect TextEdit")}
           </div>
         </>
       )}
