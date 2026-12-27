@@ -1,3 +1,6 @@
+import { reviewVoiceTurn } from "../../lib/utils/reviewVoiceTurn";
+import { useTranscriptReview } from "../../lib/queries/useTranscriptReview";
+import TranscriptEditor from "./TranscriptEditor";
 import Hearth, { type Activity } from "../shared/Hearth";
 import { useRef, useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -20,6 +23,7 @@ type Phase =
   | "starting"
   | "recording"
   | "transcribing"
+  | "review"
   | "thinking"
   | "speaking";
 const labels = {
@@ -28,6 +32,7 @@ const labels = {
   starting: "Opening microphone…",
   recording: "Listening…",
   transcribing: "Transcribing…",
+  review: "Review · Mic off",
   thinking: "Thinking…",
   speaking: "Speaking…",
 };
@@ -59,6 +64,8 @@ export default function Conversation({
   const [overlap, setOverlap] = useState(
     localStorage.getItem("voice.overlap") === "yes",
   );
+  const [reviewFirst, reviewTurns] = useState(false);
+  const { review, inspect, discard } = useTranscriptReview();
   const [continuous, keepListening] = useState(false);
   const closeLatest = useRef(close);
   closeLatest.current = close;
@@ -94,6 +101,7 @@ export default function Conversation({
   function end() {
     if (!running.current) return;
     running.current = false;
+    discard();
     if (generating.current) stop();
     if (current.current !== "working") voice.cancel();
   }
@@ -174,8 +182,15 @@ export default function Conversation({
         if (warm && current.current === "starting")
           await invoke("voice_session", { session, open: true });
         if (!running.current) break;
-        const text: string | null = captured || (await listen());
+        const heard: string | null = captured || (await listen());
         captured = null;
+        if (!running.current || !heard) break;
+        const text = await reviewVoiceTurn(heard, reviewFirst, (value) => {
+          change("review");
+          show("");
+          answer("");
+          return inspect(value);
+        });
         if (!running.current || !text) break;
         show(text);
         answer("");
@@ -316,6 +331,17 @@ export default function Conversation({
             Talk over replies
           </label>
         )}
+        {phase === "ready" && ready && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={reviewFirst}
+              onChange={(e) => reviewTurns(e.target.checked)}
+            />
+            Review each turn
+          </label>
+        )}
         {inline && allowFollowup && phase === "ready" && ready && (
           <label
             className="flex items-center gap-2"
@@ -353,7 +379,7 @@ export default function Conversation({
                   className={BUTTON + " text-ember min-h-control"}
                   onClick={voice.finish}
                 >
-                  Send now
+                  {reviewFirst ? "Review now" : "Send now"}
                 </button>
               )}
             </>
@@ -382,6 +408,13 @@ export default function Conversation({
           )}
         </div>
       </div>
+      {review && (
+        <TranscriptEditor
+          scope={voice.project ?? ""}
+          review={review}
+          action="Use this turn"
+        />
+      )}
       {heard && (!inline || phase === "ready") && (
         <p className="line-clamp-3 wrap-anywhere text-muted">{heard}</p>
       )}
@@ -391,12 +424,15 @@ export default function Conversation({
           {error || problem}
         </p>
       )}
-      {ready && phase !== "working" && (
+      {ready && !review && phase !== "working" && (
         <p className="text-caption text-muted">
           {phase === "ready"
-            ? (overlap
+            ? (reviewFirst ? "Review before sending. " : "") +
+              (overlap
                 ? "Mic stays on during replies. Use headphones. "
-                : "Pause to send. Mic off during replies. ") +
+                : reviewFirst
+                  ? "Mic off during replies. "
+                  : "Pause to send. Mic off during replies. ") +
               (continuous
                 ? "Mic resumes after saved creations within 3 minutes."
                 : "Tools end voice chat.")
@@ -415,7 +451,11 @@ export default function Conversation({
   ) : (
     <Sheet
       title="Voice chat"
-      description="Pause after speaking to send your words to this chat."
+      description={
+        reviewFirst
+          ? "Check each transcript before using it. Discarding ends this session."
+          : "Pause after speaking to send your words to this chat."
+      }
       close={leave}
     >
       {content}
