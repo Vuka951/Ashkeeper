@@ -1,3 +1,4 @@
+import { moduleSurface, compareSurface, type Statement } from "./codeSurface";
 import { parsers } from "prettier/plugins/babel";
 import type { ParserOptions } from "prettier";
 import type { Source } from "./codeSource";
@@ -6,7 +7,7 @@ type ParseIssue = {
   reasonCode?: string;
   loc?: { line: number; column: number };
 };
-type Parsed = { errors?: ParseIssue[] };
+type Parsed = { program: { body: Statement[] }; errors?: ParseIssue[] };
 
 function diagnostic(issue: ParseIssue) {
   const { loc, reasonCode } = issue;
@@ -29,16 +30,21 @@ async function parseSource(file: Source) {
   } catch (e) {
     return { issue: diagnostic((e as Error).cause as ParseIssue) };
   }
-  return { issue: ast.errors?.length ? diagnostic(ast.errors[0]) : undefined };
+  if (ast.errors?.length) return { issue: diagnostic(ast.errors[0]) };
+  return { surface: moduleSurface(ast.program.body) };
 }
 
 export type InspectionRequest = Source & { baseline?: string };
 export async function inspectSource(file: InspectionRequest) {
-  const { issue } = await parseSource(file);
-  const originalIssue =
+  const current = await parseSource(file);
+  const original =
     file.baseline === undefined
       ? undefined
-      : (await parseSource({ ...file, text: file.baseline })).issue;
-  return { issue, originalIssue };
+      : await parseSource({ ...file, text: file.baseline });
+  return {
+    issue: current.issue,
+    originalIssue: original?.issue,
+    notes: compareSurface(original?.surface, current.surface),
+  };
 }
 export type Inspection = Awaited<ReturnType<typeof inspectSource>>;

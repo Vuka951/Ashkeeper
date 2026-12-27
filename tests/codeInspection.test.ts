@@ -33,3 +33,24 @@ it("compares revised syntax with the original independently", async () => {
   expect(regression.issue).toContain("unexpected token");
   expect(regression.originalIssue).toBeUndefined();
 });
+it("compares public names and static module references without resolving modules", async () => {
+  const result = await inspectSource({
+    name: "x.ts",
+    baseline: "import 'old'; export const x=1; export default x;",
+    text: "import 'new'; export {x as y} from './x';",
+  });
+  expect(result.notes).toEqual([
+    "Removed exports (2) · x, default",
+    "Added exports (1) · y",
+    "New module references (2) · new, ./x",
+    "Removed module references (1) · old",
+  ]);
+  const suspicious = await inspectSource({
+    name: "x.ts",
+    baseline: "export {};",
+    text: "import '\\u202e';",
+  });
+  expect(suspicious.notes).toEqual([
+    "New module references (1) · (hidden characters)",
+  ]);
+});

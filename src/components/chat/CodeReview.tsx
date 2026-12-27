@@ -147,6 +147,11 @@ export default function CodeReview({
                     Babel parsed the revision. Types and behavior are unchecked.
                   </p>
                 )}
+                {result.notes.map((note) => (
+                  <p key={note} className="text-ember wrap-anywhere">
+                    {note}
+                  </p>
+                ))}
                 {result.originalIssue && (
                   <p className="text-muted">
                     Original syntax · {result.originalIssue}
