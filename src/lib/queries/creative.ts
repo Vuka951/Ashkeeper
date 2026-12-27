@@ -361,6 +361,10 @@ export async function runTask(
   cancelled: () => boolean = () => false,
   thinking = false,
 ): Promise<Output> {
+  const checkActive = () => {
+    if (cancelled()) throw Error("Stopped before the next operation.");
+  };
+  checkActive();
   // Also cover user-edited plans and jobs restored from an older version.
   if (t.type === "map" && !canDrawLayout(t.prompt) && !t.design)
     t = {
@@ -403,6 +407,7 @@ export async function runTask(
         "Requested: " + prompt + "\nBrief: " + brief,
       );
   }
+  checkActive();
   if (!prompt) throw Error("Give this step a prompt.");
   if (linked && !prompt.includes(linked.subject))
     prompt += " · " + linked.subject;
@@ -420,6 +425,7 @@ export async function runTask(
     )
       throw Error("Choose a unique project name up to 70 characters.");
     const id = crypto.randomUUID();
+    checkActive();
     await invoke("save_project", {
       project: {
         id,
@@ -440,6 +446,7 @@ export async function runTask(
     await flushWork();
     const old = await readWork<{ value: Entry[] }>(project, "world"),
       calendar = await readWork<{ value: Calendar }>(project, "calendar");
+    checkActive();
     if (t.days) {
       if (!Number.isInteger(t.days) || t.days < 1 || t.days > 365)
         throw Error("Advance between 1 and 365 days.");
@@ -567,6 +574,7 @@ export async function runTask(
       );
       if (cancelled()) throw Error("Image cancelled.");
     }
+    checkActive();
     const portrait =
       !t.edit && refs.length && project
         ? await characterReference(
@@ -706,6 +714,7 @@ export async function runTask(
       ? await toolCatalogue()
       : undefined,
   );
+  checkActive();
   if (t.type === "music" && !instrumental) {
     const extras = [t.tempo && t.tempo + " BPM", t.key].filter(
       (x): x is string =>
@@ -725,6 +734,7 @@ export async function runTask(
     throw Error(
       "ACE-Step is missing. Install the optional engine and weights or choose Stable Audio for music.",
     );
+  checkActive();
   const lyrics =
     song && !t.lyrics?.trim()
       ? await write(
@@ -737,6 +747,7 @@ export async function runTask(
           prompt,
         )
       : t.lyrics;
+  checkActive();
   const take = t.recording
     ? await invoke<RecordTake>("edit_take", {
         request,

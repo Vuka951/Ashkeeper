@@ -197,6 +197,7 @@ export default function CreativePlan({
         if (result.projectId)
           await client.invalidateQueries({ queryKey: ["projects"] });
       }
+      if (cancel.current && mix) throw Error("Stopped before mixing.");
       if (mix && scope !== undefined) {
         const location = results[0]?.projectId ?? scope;
         const mixes = await readWork<{ value: unknown[] }>(location, "mixes");
@@ -218,6 +219,7 @@ export default function CreativePlan({
             fadeOut: 0.4,
           };
         });
+        if (cancel.current) throw Error("Stopped before saving the mix.");
         if (tracks.length)
           await writeWork(location, "mixes", {
             value: [
