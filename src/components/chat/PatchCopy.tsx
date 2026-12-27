@@ -1,17 +1,35 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useMemo } from "react";
 import type { FilePatch } from "../../lib/utils/patchReview";
-import { checkCopy, readOriginal } from "../../lib/utils/patchCopy";
-import { BUTTON } from "../../lib/constants/styles";
+import {
+  checkCopy,
+  readOriginal,
+  type SourceCopy,
+} from "../../lib/utils/patchCopy";
+import { BUTTON, CHECKBOX } from "../../lib/constants/styles";
 
 export default function PatchCopy({ file }: { file: FilePatch }) {
   const input = useRef<HTMLInputElement>(null);
   const [message, report] = useState("");
   const [reading, load] = useState(false);
+  const [base, setBase] = useState<SourceCopy>();
+  const [parts, select] = useState<Set<number>>(new Set());
+  const preview = useMemo(() => {
+    if (!base || !parts.size) return;
+    try {
+      return checkCopy(file, base, parts);
+    } catch (error) {
+      return { error: String(error) };
+    }
+  }, [file, base, parts]);
   async function check(original: File) {
     load(true);
+    setBase(undefined);
+    report("");
     try {
       const copy = await readOriginal(original);
       checkCopy(file, copy);
+      setBase(copy);
+      select(new Set(file.hunks.map((_, i) => i)));
       report(
         "All original lines in the patch match. Other lines were not checked.",
       );
@@ -43,6 +61,57 @@ export default function PatchCopy({ file }: { file: FilePatch }) {
         {reading ? "Checking…" : "Check against original"}
       </button>
       {message && <p role="status">{message}</p>}
+      {base && (
+        <>
+          <fieldset>
+            <legend>Select sections for a local copy</legend>
+            <div className="flex flex-wrap gap-x-3">
+              {file.hunks.map((part, index) => (
+                <label
+                  className="flex min-h-control items-center gap-2"
+                  key={index}
+                >
+                  <input
+                    type="checkbox"
+                    className={CHECKBOX}
+                    checked={parts.has(index)}
+                    onChange={(event) => {
+                      const next = new Set(parts);
+                      if (event.target.checked) next.add(index);
+                      else next.delete(index);
+                      select(next);
+                    }}
+                  />
+                  Section {index + 1} · line {part.from}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {preview &&
+            ("error" in preview ? (
+              <p role="alert">{preview.error}</p>
+            ) : (
+              <details>
+                <summary className="cursor-pointer">
+                  Preview revised copy · {parts.size} selected
+                </summary>
+                <pre tabIndex={0} className="max-h-60 overflow-auto">
+                  {preview.text}
+                </pre>
+              </details>
+            ))}
+          <button
+            type="button"
+            className={BUTTON + " text-ember min-h-control"}
+            onClick={() => {
+              setBase(undefined);
+              report("");
+            }}
+          >
+            Forget original
+          </button>
+        </>
+      )}
     </div>
   );
 }

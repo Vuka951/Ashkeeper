@@ -28,3 +28,18 @@ test("refuses ambiguous insertion and mixed endings", () => {
     checkCopy(patch, { ...original, text: "first\r\nsecond\n" }),
   ).toThrow("Mixed");
 });
+test("selection computes against the original coordinates and validates omitted sections", () => {
+  const file = parsePatch(
+    "--- a/sum.ts\n+++ b/sum.ts\n@@ -1 +1,2 @@\n-first\n+one\n+two\n@@ -3 +4 @@\n-third\n+end\n",
+  )[0];
+  expect(checkCopy(file, original, new Set([1])).text).toBe(
+    "first\r\nsecond\r\nend\r\n",
+  );
+  expect(() =>
+    checkCopy(
+      file,
+      { ...original, text: "conflict\nsecond\nthird\n" },
+      new Set([1]),
+    ),
+  ).toThrow("line 1");
+});
