@@ -59,3 +59,31 @@ export function checkCriteria(
     return { rule, error: "Use a supported acceptance check." };
   });
 }
+
+// Suggest only complete assertions already visible in the selected reference.
+// No import resolution, expression evaluation or automatic changes to criteria.
+export function referenceChecks(excerpt: string, existing: string) {
+  const prior = new Set(
+    existing
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
+  if (prior.size >= 12) return [];
+  const found = new Set<string>();
+  for (const row of excerpt.split("\n").slice(0, 48)) {
+    const match = row.match(
+      /^\d+ \| \s*assert\(([A-Za-z_$][\w$]*\([\d, \t-]*\))\s*===\s*(-?\d+)\);?\s*$/,
+    );
+    if (!match) continue;
+    const rule = match[1] + " = " + match[2];
+    if (
+      rule.length <= 120 &&
+      existing.length + rule.length + 1 <= 1200 &&
+      !prior.has(rule)
+    )
+      found.add(rule);
+    if (found.size === 4) break;
+  }
+  return [...found];
+}

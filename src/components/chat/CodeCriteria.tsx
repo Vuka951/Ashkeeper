@@ -1,7 +1,13 @@
-import { LABELED_FIELD } from "../../lib/constants/styles";
-import type { Criterion } from "../../lib/utils/codeCriteria";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
+import { type Criterion, referenceChecks } from "../../lib/utils/codeCriteria";
 
-export function CriteriaResults({ items }: { items: Criterion[] }) {
+export function CriteriaResults({
+  items,
+  previous,
+}: {
+  items: Criterion[];
+  previous: Criterion[];
+}) {
   if (!items.length) return null;
   return (
     <ul aria-label="Acceptance results" aria-live="polite">
@@ -11,6 +17,12 @@ export function CriteriaResults({ items }: { items: Criterion[] }) {
           key={index}
         >
           {error ?? "Passed"} · <code>{rule}</code>
+          {previous[index] && !error && previous[index].error
+            ? " · now passes"
+            : ""}
+          {previous[index] && error && !previous[index].error
+            ? " · regression"
+            : ""}
         </li>
       ))}
     </ul>
@@ -18,10 +30,12 @@ export function CriteriaResults({ items }: { items: Criterion[] }) {
 }
 export default function CodeCriteria({
   filename,
+  reference,
   value,
   change,
 }: {
   filename: string;
+  reference?: string;
   value: string;
   change: (input: string) => void;
 }) {
@@ -49,6 +63,20 @@ export default function CodeCriteria({
           This compares the expression without calling the function.
         </p>
       )}
+      {reference &&
+        /\.[cm]?[jt]sx?$/i.test(filename) &&
+        referenceChecks(reference, value).map((rule) => (
+          <button
+            type="button"
+            className={BUTTON + " text-ember min-h-control wrap-anywhere"}
+            key={rule}
+            onClick={() =>
+              change([value.trimEnd(), rule].filter(Boolean).join("\n"))
+            }
+          >
+            Add from reference · {rule}
+          </button>
+        ))}
       <label className="block mt-2">
         Requirements for revised code
         <textarea

@@ -42,3 +42,13 @@ it("refuses dynamic behavior, unsafe arithmetic, global access and ambiguous inp
   ])
     expect((await example(source)).error).toBeTruthy();
 });
+it("compares baseline and revision on the identical example", async () => {
+  const result = await inspectSource({
+    name: "x.ts",
+    criteria: "add(2,3) = 5",
+    baseline: "function add(a,b){return a-b;}",
+    text: "function add(a,b){return a+b;}",
+  });
+  expect(result.previousExamples?.[0].comparison?.value).toBe(-1);
+  expect(result.examples?.[0].comparison?.value).toBe(5);
+});

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checkCriteria } from "../src/lib/utils/codeCriteria";
+import { checkCriteria, referenceChecks } from "../src/lib/utils/codeCriteria";
 const file = { name: "lib.rs", text: "fn sum() {\n  42\n}" };
 it("checks literal requirements anywhere in complete source, without regular expressions", () => {
   expect(checkCriteria(file, "+ fn sum()\n- TODO")).toEqual([
@@ -44,4 +44,13 @@ it("checks escaped JSON keys, exact scalar types and array items without prototy
   expect(checkCriteria({ ...file, text: "{" }, "at /x = null")[0].error).toBe(
     "Invalid JSON.",
   );
+});
+it("suggests plain numeric assertions from visible reference rows only", () => {
+  const excerpt =
+    "3 | assert(sum(2, 3) === 5);\n4 | assert(sum(-1,1) === 0);\n5 | assert(process() === other());\n6 | assert(bad() === 2); run();\n7 | assert(sum(2, 3) === 5);";
+  expect(referenceChecks(excerpt, "")).toEqual([
+    "sum(2, 3) = 5",
+    "sum(-1,1) = 0",
+  ]);
+  expect(referenceChecks(excerpt, "sum(2, 3) = 5")).toEqual(["sum(-1,1) = 0"]);
 });

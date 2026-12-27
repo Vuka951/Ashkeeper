@@ -59,6 +59,10 @@ export default function CodeReview({
         : [],
     [review, file, criteria, request, result],
   );
+  const prior = useMemo(
+    () => checkCriteria(file, criteria, result?.previousExamples),
+    [file, criteria, result],
+  );
   const blocked =
     items.some((item) => !!item.error) ||
     pending ||
@@ -183,7 +187,7 @@ export default function CodeReview({
                 )}
               </>
             ))}
-          <CriteriaResults items={items} />
+          <CriteriaResults items={items} previous={prior} />
           {review.result.warnings.map((w) => (
             <p key={w} className="text-ember">
               {w}

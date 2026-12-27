@@ -50,6 +50,7 @@ export async function inspectSource(file: InspectionRequest) {
       : await parseSource({ ...file, text: file.baseline });
   return {
     examples: current.examples,
+    previousExamples: original?.examples,
     issue: current.issue,
     originalIssue: original?.issue,
     notes: compareSurface(original?.surface, current.surface),

@@ -232,6 +232,7 @@ export default function CodeWorkshop({
             <CodeSyntax file={file} />
             <CodeCriteria
               filename={file.name}
+              reference={context?.lines}
               value={rules[index]}
               change={(value) =>
                 setRules(rules.map((old, i) => (index === i ? value : old)))
