@@ -1,6 +1,7 @@
+import { useCurrentNotes, findNotes } from "../../lib/queries/useCurrentNotes";
 import Versions from "../shared/Versions";
 import { exportFile } from "../../lib/utils/export";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 import { Pencil, Trash2, Plus } from "lucide-react";
@@ -41,14 +42,36 @@ export default function Memories({
     gcTime: 0,
     retry: false,
   });
-  const rows = (notes.data ?? []).filter((m) => m.project === project);
-  const inherited = project
-    ? (notes.data ?? []).filter((n) => n.project === null)
-    : [];
+  const active = useCurrentNotes(notes.data);
+  const rows = useMemo(
+    () => active.filter((n) => n.project === project),
+    [active, project],
+  );
+  const [query, search] = useState("");
+  const [filter, show] = useState("");
+  function scopeChange(next: string) {
+    setScope(next);
+    search("");
+    show("");
+  }
+  const visible = findNotes(rows, query, filter);
+  const matches = useMemo(
+    () =>
+      new Map(
+        rows.map((n) => [
+          n.id,
+          memoryReview(n, active)
+            .filter((r) => r.kind !== "Similar")
+            .slice(0, 1),
+        ]),
+      ),
+    [rows, active],
+  );
+  const inherited = project ? active.filter((n) => n.project === null) : [];
   const warnings = draft
     ? memoryReview(
         { id: selected?.id ?? -1, project, text: draft, tag: category },
-        notes.data ?? [],
+        active,
       )
     : [];
   const used = rows.map((m) => m.text).join("\n");
@@ -152,7 +175,7 @@ export default function Memories({
               change.reset();
               review([]);
               transfer.reset();
-              setScope(e.target.value);
+              scopeChange(e.target.value);
             }}
           >
             <option value="">Global · All chats</option>
@@ -195,7 +218,7 @@ export default function Memories({
               onClick={() => {
                 review([]);
                 transfer.reset();
-                setScope("");
+                scopeChange("");
               }}
             >
               Manage global notes
@@ -510,34 +533,81 @@ export default function Memories({
                     often repeat.
                   </p>
                 )}
+                {rows.length > 0 && (
+                  <details>
+                    <summary className="cursor-pointer text-ember">
+                      Find memories
+                      {query || filter
+                        ? " · " + visible.length + " of " + rows.length
+                        : ""}
+                    </summary>
+                    <div className="grid gap-3 grid-cols-2 mt-2">
+                      <label>
+                        Text or category
+                        <input
+                          type="search"
+                          value={query}
+                          maxLength={120}
+                          className={LABELED_FIELD}
+                          onChange={(event) => search(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Show notes
+                        <select
+                          className={LABELED_FIELD}
+                          value={filter}
+                          onChange={(event) => show(event.target.value)}
+                        >
+                          <option value="">All</option>
+                          <option value="priority">High importance</option>
+                          <option value="restricted">Assistant only</option>
+                          <option value="expiring">Expire within a week</option>
+                        </select>
+                      </label>
+                    </div>
+                    {(query || filter) && (
+                      <button
+                        type="button"
+                        className={BUTTON + " text-ember min-h-control"}
+                        onClick={() => {
+                          search("");
+                          show("");
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </details>
+                )}
+                {!!rows.length && !visible.length && (
+                  <p role="status">No matching memories.</p>
+                )}
                 <ul className="max-h-[42dvh] overflow-y-auto">
-                  {rows.map((m, i) => (
+                  {visible.map((m, i) => (
                     <li
                       className="flex items-start gap-1 border-t border-line py-2"
                       key={m.id}
                     >
                       <div className="flex-1 py-2 whitespace-pre-wrap wrap-anywhere">
                         {m.text}
-                        {memoryReview(m, notes.data ?? [])
-                          .filter((r) => r.kind !== "Similar")
-                          .slice(0, 1)
-                          .map(({ note, kind }) => (
-                            <details
-                              key={note.id}
-                              className="text-caption text-ember"
+                        {matches.get(m.id)?.map(({ note, kind }) => (
+                          <details
+                            key={note.id}
+                            className="text-caption text-ember"
+                          >
+                            <summary
+                              className="cursor-pointer"
+                              title="Compare with another saved note"
                             >
-                              <summary
-                                className="cursor-pointer"
-                                title="Compare with another saved note"
-                              >
-                                {kind} ·{" "}
-                                {note.project === null ? "Global" : "Project"}
-                              </summary>
-                              <p className="text-muted">
-                                {note.text} {note.tag}
-                              </p>
-                            </details>
-                          ))}
+                              {kind} ·{" "}
+                              {note.project === null ? "Global" : "Project"}
+                            </summary>
+                            <p className="text-muted">
+                              {note.text} {note.tag}
+                            </p>
+                          </details>
+                        ))}
                         {memoryAudience(m) === null && (
                           <p className="text-danger text-caption">
                             Inactive · fix the assistant restriction
