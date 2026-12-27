@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
-import { readTable, type DataTable } from "../../lib/utils/dataTable";
+import {
+  detectSeparator,
+  readTable,
+  type DataTable,
+} from "../../lib/utils/dataTable";
 import { visibleCharacters } from "../../lib/utils/patchChecks";
-import { BUTTON } from "../../lib/constants/styles";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 export default function TableReview({
   file,
@@ -11,7 +15,9 @@ export default function TableReview({
   file: Attachment;
   close: () => void;
 }) {
-  const separator = /\.tsv$/i.test(file.name) ? "\t" : ",";
+  const [separator, choose] = useState(() =>
+    detectSeparator(file.text, file.name),
+  );
   const result = useMemo(() => {
     try {
       return { data: readTable(file.text, separator) };
@@ -26,8 +32,21 @@ export default function TableReview({
       close={close}
       wide
     >
+      <label className="block text-sm mb-3">
+        Field separator
+        <select
+          className={LABELED_FIELD}
+          value={separator}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value=",">Comma</option>
+          <option value=";">Semicolon</option>
+          <option value={"\t"}>Tab</option>
+          <option value="|">Vertical bar</option>
+        </select>
+      </label>
       {result.error && <p role="alert">{result.error}</p>}
-      {result.data && <Grid table={result.data} />}
+      {result.data && <Grid key={separator} table={result.data} />}
     </Sheet>
   );
 }

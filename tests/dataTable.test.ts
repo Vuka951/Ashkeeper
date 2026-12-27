@@ -17,3 +17,8 @@ test("rejects malformed or oversized data", () => {
   ])
     expect(() => readTable(data, ",")).toThrow();
 });
+import { detectSeparator } from "../src/lib/utils/dataTable";
+test("recognizes semicolons without counting commas inside quoted labels", () => {
+  expect(detectSeparator('"a,b,c";first\n1;2', "data.csv")).toBe(";");
+  expect(detectSeparator("a,b,c", "data.tsv")).toBe("\t");
+});

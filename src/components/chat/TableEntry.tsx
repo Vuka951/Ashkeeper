@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import { BUTTON } from "../../lib/constants/styles";
 const Review = lazy(() => import("./TableReview"));
@@ -9,7 +9,10 @@ export default function TableEntry({
   file: Attachment;
   busy: boolean;
 }) {
-  const [active, open] = useState(false);
+  const [active, open] = useState<Attachment>();
+  useEffect(() => {
+    if (active !== file || busy) open(undefined);
+  }, [active, file, busy]);
   if (!/\.(csv|tsv)$/i.test(file.name) || file.documents || !file.text)
     return null;
   return (
@@ -18,13 +21,13 @@ export default function TableEntry({
         className={BUTTON + " text-ember min-h-control"}
         type="button"
         disabled={busy}
-        onClick={() => open(true)}
+        onClick={() => open(file)}
       >
         Explore table
       </button>
-      {active && !busy && (
+      {active === file && !busy && (
         <Suspense fallback={<span role="status">Reading table…</span>}>
-          <Review file={file} close={() => open(false)} />
+          <Review file={file} close={() => open(undefined)} />
         </Suspense>
       )}
     </>

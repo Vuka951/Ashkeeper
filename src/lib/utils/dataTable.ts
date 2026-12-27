@@ -57,3 +57,18 @@ export function readTable(raw: string, separator: string): DataTable {
     rows: lines.slice(1).map((cells, i) => ({ record: i + 2, cells })),
   };
 }
+
+export function detectSeparator(text: string, name: string) {
+  if (/\.tsv$/i.test(name)) return "\t";
+  const candidates = [",", ";", "\t", "|"];
+  let quoted = false;
+  const counts = candidates.map(() => 0);
+  for (const c of text.slice(0, 8001)) {
+    if (c === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (c === "\n") break;
+    const i = candidates.indexOf(c);
+    if (i >= 0) counts[i]++;
+  }
+  return candidates[counts.indexOf(Math.max(...counts))];
+}
