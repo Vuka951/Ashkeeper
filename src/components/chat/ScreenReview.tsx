@@ -1,3 +1,4 @@
+import ScreenText from "./ScreenText";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import {
@@ -21,6 +22,7 @@ export default function ScreenReview({
   captured?: boolean;
 }) {
   const [image, show] = useState(frame);
+  const [revision, advance] = useState(0);
   const [box, select] = useState<Box>();
   const { width, height } = image;
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -51,6 +53,7 @@ export default function ScreenReview({
       select(screenBox(width, height, start.x, start.y, x, y));
   }
   function apply(next: HTMLCanvasElement) {
+    advance((n) => n + 1);
     show(next);
     select(undefined);
     drag.current = null;
@@ -169,6 +172,11 @@ export default function ScreenReview({
           </>
         )}
       </div>
+      <ScreenText
+        key={revision + "-" + JSON.stringify(box)}
+        image={image}
+        box={box}
+      />
     </Sheet>
   );
 }
