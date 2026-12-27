@@ -1,3 +1,4 @@
+import ConversationApproach from "./ConversationApproach";
 import RecallPreview from "./RecallPreview";
 import { useCurrentNotes } from "../../lib/queries/useCurrentNotes";
 import { useMemo, useState } from "react";
@@ -110,6 +111,7 @@ export default function Context({
             : "Available after sending a message in this session."}
         </pre>
       </details>
+      <ConversationApproach prefs={prefs} change={set} />
       <div className="grid gap-3 grid-cols-2">
         <label>
           Conversation name
