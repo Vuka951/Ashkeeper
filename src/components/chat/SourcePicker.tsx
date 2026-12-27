@@ -55,7 +55,7 @@ function Picker({
   function open(input: HTMLInputElement) {
     if (!input.files?.length) return;
     warn("");
-    choose([]);
+    select([]);
     filter("");
     more(40);
     list([]);
@@ -68,12 +68,22 @@ function Picker({
       input.value = "";
     }
   }
-  async function submit() {
+  const [related, suggest] = useState<Candidate[]>();
+  function select(items: Candidate[]) {
+    choose(items);
+    suggest(undefined);
+    warn("");
+  }
+  async function submit(inspect = false) {
     read(true);
     warn("");
     try {
       const data = await selectedSources(selected);
-      if (picker.current) attach(data);
+      if (!picker.current) return;
+      if (inspect) {
+        const { nearbySources } = await import("../../lib/utils/sourceLinks");
+        suggest(nearbySources(data, files));
+      } else attach(data);
     } catch (e) {
       warn(String(e));
     } finally {
@@ -170,7 +180,7 @@ function Picker({
               }
               checked={selected.includes(item)}
               onChange={(e) =>
-                choose(
+                select(
                   e.target.checked
                     ? [...selected, item]
                     : selected.filter((f) => f !== item),
@@ -199,6 +209,37 @@ function Picker({
             .join(", ")}
         </p>
       )}
+      {related && (
+        <div className="text-sm break-all">
+          <p role="status">
+            {related.length
+              ? "Possible direct imports"
+              : "No new relative imports found in the first 32,000 characters of selected JavaScript or TypeScript."}
+          </p>
+          {related.map((item) => (
+            <button
+              type="button"
+              className={BUTTON + " min-h-control text-ember"}
+              key={item.path}
+              disabled={busy || selected.length >= 4}
+              onClick={() => select([...selected, item])}
+            >
+              Add {item.path}
+            </button>
+          ))}
+        </div>
+      )}
+      {selected.some((f) => /\.[cm]?[jt]sx?$/i.test(f.path)) &&
+        selected.length < 4 && (
+          <button
+            type="button"
+            className={BUTTON + " min-h-control text-ember mr-3"}
+            disabled={busy}
+            onClick={() => submit(true)}
+          >
+            Find related files
+          </button>
+        )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -208,7 +249,7 @@ function Picker({
         type="button"
         className={ACTION}
         disabled={!selected.length || busy}
-        onClick={submit}
+        onClick={() => submit()}
       >
         {busy ? "Reading…" : "Attach selected files"}
       </button>
