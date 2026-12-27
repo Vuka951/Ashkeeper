@@ -1,3 +1,4 @@
+import ScreenCapture from "./ScreenCapture";
 import {
   checkFileDrop,
   takeDrag,
@@ -593,6 +594,16 @@ export default function Composer({
                 {name}
               </button>
             ))}
+            {!file && !dropLocked && (
+              <ScreenCapture
+                key={chatId}
+                attach={(picture) => {
+                  attach({ name: picture.name, text: "", images: [picture] });
+                  create(false);
+                  input.current?.focus();
+                }}
+              />
+            )}
           </div>
           {open && (
             <div className="flex flex-wrap gap-1">
