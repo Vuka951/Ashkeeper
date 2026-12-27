@@ -18,6 +18,7 @@ mod power;
 mod privacy;
 mod project_file;
 mod retention;
+mod screen;
 mod setup;
 mod sound;
 mod soundscape;
@@ -146,6 +147,7 @@ fn main() {
             vision::vision_status,
             vision::install_vision,
             vision::extract_text,
+            screen::save_screen_text,
             sound::listen,
             sound::chat_audio,
             studio::studio_status,

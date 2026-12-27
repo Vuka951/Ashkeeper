@@ -1,3 +1,4 @@
+import ScreenExport from "./ScreenExport";
 import ScreenAdvice from "./ScreenAdvice";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
@@ -134,6 +135,9 @@ export default function ScreenText({
             </button>
             {notice && <span role="status">{notice}</span>}
           </div>
+          {text && (
+            <ScreenExport key={JSON.stringify([...selected])} text={text} />
+          )}
           {text && model && (
             <ScreenAdvice
               key={JSON.stringify([model, ...selected])}
