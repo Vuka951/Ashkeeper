@@ -9336,3 +9336,57 @@ test("Task requests preserve a failed agenda query in automatic mode", async ({
   await dialog.getByRole("button", { name: "Back to chat" }).click();
   await expect(input).toHaveValue("");
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Unified patch shared form controls and selective source handoff at " +
+      width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const file = (name: string, text: string) => ({
+        name,
+        mimeType: "text/plain",
+        buffer: Buffer.from(text),
+      });
+      const sample =
+        "--- a/sum.ts\n+++ b/sum.ts\n@@ -1 +1 @@\n-x\n+one\n@@ -3 +3 @@\n-z\n+three\n";
+      await page
+        .locator("form input[type=file]")
+        .setInputFiles(
+          file("example.diff", sample + sample.replaceAll("sum", "prod")),
+        );
+      await page.getByRole("button", { name: "Review patch" }).click();
+      const review = page.getByRole("dialog", { name: "Review patch" });
+      await checkFormControls(review);
+      const menu = review.getByRole("combobox");
+      await menu.focus();
+      await checkFormControls(review);
+      await menu.selectOption("1");
+      const original = review.getByLabel("Choose original for prod.ts");
+      await original.setInputFiles(file("prod.ts", "x\ny\nstale\n"));
+      await expect(review.getByText(/differs at line 3/)).toBeVisible();
+      await original.setInputFiles(file("prod.ts", "x\ny\nz\n"));
+      const section = review.getByRole("checkbox").first();
+      await checkFormControls(review, true);
+      await section.focus();
+      await checkFormControls(review, true);
+      await section.uncheck();
+      await expect(review.getByText(/1 added · 1 removed/)).toBeVisible();
+      await review.getByText("Preview revised copy", { exact: false }).click();
+      await expect(review.locator("details pre")).toHaveText("x\ny\nthree\n");
+      await review
+        .getByText("Replace patch attachment with revised source")
+        .click();
+      await expect(review).toHaveCount(0);
+      await page.getByRole("button", { name: "Code workshop" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Code workshop" }),
+      ).toContainText("three");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+}

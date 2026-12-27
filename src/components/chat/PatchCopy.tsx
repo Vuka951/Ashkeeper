@@ -1,5 +1,5 @@
 import type { Attachment } from "../../lib/types/chat";
-import { visibleCharacters } from "../../lib/utils/patchChecks";
+import { selectedChecks, visibleCharacters } from "../../lib/utils/patchChecks";
 import PatchSave from "./PatchSave";
 import { useRef, useState, useMemo } from "react";
 import type { FilePatch } from "../../lib/utils/patchReview";
@@ -32,6 +32,7 @@ export default function PatchCopy({
       return { error: String(error) };
     }
   }, [file, base, parts]);
+  const counts = selectedChecks(file.hunks, parts);
   async function check(original: File) {
     load(true);
     setBase(undefined);
@@ -98,6 +99,17 @@ export default function PatchCopy({
               ))}
             </div>
           </fieldset>
+          <p role="status">
+            {parts.size
+              ? "Selected changes · " +
+                counts.inserted +
+                " added · " +
+                counts.deleted +
+                " removed · " +
+                counts.context +
+                " context lines"
+              : "Select at least one section to save a copy."}
+          </p>
           {preview && !("error" in preview) && (
             <PatchSave file={file} base={base} parts={parts} />
           )}

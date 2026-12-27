@@ -73,3 +73,9 @@ test("workshop attachment keeps the revised text and BOM without directory names
   expect(reviewedSource(file, "b\u202e")).toBeUndefined();
   expect(reviewedSource(file, "")).toBeUndefined();
 });
+import { selectedChecks } from "../src/lib/utils/patchChecks";
+test("review counts selected context separately from edits", () => {
+  expect(
+    selectedChecks([...patch.hunks, ...patch.hunks], new Set([0])),
+  ).toEqual({ inserted: 2, deleted: 1, context: 1 });
+});

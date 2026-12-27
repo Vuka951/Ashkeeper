@@ -24,3 +24,18 @@ export function patchWarnings(part: Hunk) {
     warnings.push("Possible private value. Inspect before sharing.");
   return warnings;
 }
+
+export function selectedChecks(hunks: Hunk[], selection: ReadonlySet<number>) {
+  let inserted = 0,
+    deleted = 0,
+    context = 0;
+  for (const [i, h] of hunks.entries()) {
+    if (!selection.has(i)) continue;
+    for (const row of h.rows) {
+      if (row[0] === "+") inserted++;
+      else if (row[0] === "-") deleted++;
+      else context++;
+    }
+  }
+  return { inserted, deleted, context };
+}

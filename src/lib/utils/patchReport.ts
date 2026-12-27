@@ -1,3 +1,4 @@
+import { selectedChecks } from "./patchChecks";
 import { strToU8, zipSync } from "fflate";
 import type { FilePatch } from "./patchReview";
 import { checkCopy, type SourceCopy } from "./patchCopy";
@@ -15,6 +16,7 @@ export function patchArchive(
   const revised = checkCopy(file, original, parts);
   const report = {
     source: file.name,
+    lines: selectedChecks(file.hunks, parts),
     sections: [...parts].sort((a, b) => a - b).map((i) => i + 1),
     checked: "Context and removed lines at the given positions",
     executed: false,
