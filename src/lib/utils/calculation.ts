@@ -103,6 +103,23 @@ export function calculate(text: string): Answer {
     const answer = calculate("((" + b + ") - " + a + ") * 100 / " + a);
     return { ...answer, value: "(" + answer.value + ")%" };
   }
+  const sides = text.split("=");
+  if (sides.length === 1) return evaluate(text);
+  if (sides.length !== 2)
+    throw Error("Compare two arithmetic expressions with one equals sign.");
+  const [left, right] = sides.map(evaluate);
+  return {
+    value: left.value === right.value ? "Equal" : "Different",
+    steps: [
+      "Left · " + left.value,
+      ...left.steps,
+      "Right · " + right.value,
+      ...right.steps,
+    ],
+  };
+}
+
+function evaluate(text: string): Answer {
   const input = text
     .replaceAll("×", "*")
     .replaceAll("÷", "/")

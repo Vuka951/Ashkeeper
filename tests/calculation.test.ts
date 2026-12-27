@@ -83,3 +83,9 @@ test("routes whole direct questions while preserving prose and pasted instructio
   ])
     expect(calculationRequest(draft)).toBeUndefined();
 });
+test("compares exact results even if their rounded approximations match", () => {
+  expect(calculate("0.1+0.2=0.3").value).toBe("Equal");
+  expect(calculate("1/3=0.333333333333").value).toBe("Different");
+  expect(calculate("1/3=7/21").value).toBe("Equal");
+  expect(() => calculate("2=2=2")).toThrow();
+});

@@ -10122,3 +10122,36 @@ test("Voice review guards changed corrections and still works offline", async ({
     ),
   ).toEqual([{ from: "x", to: "y" }]);
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Local calculation checks values without sending the draft at " + width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const draft = page.getByLabel("Message Ashkeeper");
+      await draft.fill("What is 12.5% of 80?");
+      await draft.press("Enter");
+      const calc = page.getByRole("dialog", { name: "Local calculation" });
+      await expect(calc.locator("output")).toHaveText("10");
+      await calc.getByText("Show calculation steps").click();
+      await expect(calc.getByRole("listitem")).toHaveCount(2);
+      await calc.getByText("Replace draft with result").click();
+      await expect(draft).toHaveValue("10");
+      await draft.fill("/calc 0.1 + 0.2 = 0.3");
+      await draft.press("Enter");
+      await expect(calc.locator("output")).toHaveText("Equal");
+      await page.keyboard.press("Escape");
+      await expect(calc).toHaveCount(0);
+      await draft.fill("/calc 33 / 0");
+      await draft.press("Enter");
+      await expect(calc.getByRole("alert")).toContainText("Division by zero");
+      await page.keyboard.press("Escape");
+      await expect(draft).toHaveValue("/calc 33 / 0");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+}
