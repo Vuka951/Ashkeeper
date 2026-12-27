@@ -1,4 +1,4 @@
-import { canvasSize } from "./canvasSize";
+import { canvasSize, validCanvasSize } from "./canvasSize";
 import {
   canvasPrompt,
   imageModels,
@@ -28,6 +28,9 @@ const styles = {
 } as const;
 
 export type ImageOptions = {
+  // Derived from a selected source only. Never accepted by mediaSettings.
+  sourceSize?: [number, number];
+  sourceModel?: string;
   model?: ImageModel;
   style?: keyof typeof styles;
   frame?: "wide" | "tall" | "square";
@@ -96,7 +99,13 @@ export function mediaSettings(
 // Keep trusted framing and style for single-source edits. Imported metadata
 // is untrusted. Do not copy model paths, references, masks or raw controls.
 export function editSettings(source: Scene, overrides: Parameters): Parameters {
-  const size = source.controls?.size;
+  const size =
+    source.controls?.size ??
+    canvasSize(
+      typeof source.checkpoint === "string" &&
+        source.checkpoint.startsWith("sdxl-"),
+      source.controls ?? {},
+    );
   const frame: ImageOptions["frame"] =
     Array.isArray(size) &&
     size.length === 2 &&
@@ -123,7 +132,14 @@ export function editSettings(source: Scene, overrides: Parameters): Parameters {
     },
     "",
   );
-  return { ...overrides, image: { ...defaults.image, ...overrides.image } };
+  const image = { ...defaults.image, ...overrides.image };
+  if (validCanvasSize(size) && image.frame === frame) image.sourceSize = size;
+  if (
+    typeof source.checkpoint === "string" &&
+    /^sd(?:15|xl)-[\w-]{1,128}$/.test(source.checkpoint)
+  )
+    image.sourceModel = source.checkpoint;
+  return { ...overrides, image };
 }
 // Bind single-image follow-ups to the selected picture. Preserve explicit
 // continuity constraints even when the planner guessed a conflicting preset.
@@ -154,9 +170,26 @@ export function followupSettings(
     image.frame = prior.frame;
     if (prior.style === "overhead") image.style = prior.style;
   }
+  if (image.frame !== prior.frame) delete image.sourceSize;
+  if (
+    !keepStyle &&
+    settings.image?.model &&
+    settings.image.model !== prior.model
+  )
+    delete image.sourceModel;
   if (image.denoise === undefined && (keepCast || keepLayout))
     image.denoise = keepLayout ? 32 : 38;
-  return { ...settings, image };
+  const sameSeed =
+    /\b(?:same|original) seed\b|\bkeep (?:the |its )?seed\b/i.test(request);
+  return {
+    ...settings,
+    ...(sameSeed &&
+    settings.seed === undefined &&
+    bounded(source.seed, 0, 2147483647)
+      ? { seed: source.seed }
+      : {}),
+    image,
+  };
 }
 
 export function imageScene(
@@ -177,8 +210,11 @@ export function imageScene(
     );
   // Automatic mode prefers the lighter family when only custom models
   // are installed. Never change a pinned engine or enlarge an automatic job.
+  const source = t.edit && !t.additionalImageIds?.length ? t.image : undefined;
+  const original = choices.find((m) => m.id === source?.sourceModel);
   const custom =
     pinned ??
+    original ??
     (!installed.length
       ? (choices.find((m) => m.id.startsWith("sd15-")) ?? choices[0])
       : undefined);
@@ -199,10 +235,12 @@ export function imageScene(
         : installed[0];
   const selected = imageModels.find((m) => m.id === variant);
   if (!selected) throw Error("Install a Canvas image model first.");
-  const size = canvasSize(!!pinned?.id.startsWith("sdxl-"), {
-    landscape: frame === "wide",
-    portrait: frame === "tall",
-  });
+  const size = validCanvasSize(source?.sourceSize)
+    ? source.sourceSize
+    : canvasSize(!!pinned?.id.startsWith("sdxl-"), {
+        landscape: frame === "wide",
+        portrait: frame === "tall",
+      });
   return {
     description,
     prompt: canvasPrompt(description, preset),

@@ -365,7 +365,6 @@ export async function runTask(
       expert: "Artist",
       image: { ...t.image, style: "overhead" },
     };
-  const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   let prompt = t.prompt.trim();
   const linked = stepContext(t, prior);
   if (linked?.png) {
@@ -373,9 +372,14 @@ export async function runTask(
     if (linked.scene)
       t = {
         ...t,
-        ...followupSettings(linked.scene, { image: t.image }, prompt),
+        ...followupSettings(
+          linked.scene,
+          { image: t.image, seed: t.seed },
+          prompt,
+        ),
       };
   }
+  const seed = t.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
   const brief = prior
     .filter((r) => !r.media && !r.map && !r.projectId)
     .map((r) => r.content)

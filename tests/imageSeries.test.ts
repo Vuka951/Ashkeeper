@@ -47,3 +47,77 @@ test("Automatic image selection prefers a lighter installed model and never expa
     "turbo",
   );
 });
+
+import {
+  editSettings,
+  followupSettings,
+  mediaSettings,
+} from "../src/lib/utils/mediaPlan";
+import { validCanvasSize } from "../src/lib/utils/canvasSize";
+const source = {
+  ...imageScene({ ...task, engine: "sd15-fern" }, task.prompt, 42, [], models),
+  controls: { size: [896, 448] as [number, number] },
+};
+test("Single-image edits keep the original checkpoint, custom size and requested seed without defeating explicit controls", () => {
+  const inherited = followupSettings(
+    source,
+    { image: { frame: "tall", model: "turbo" } },
+    "same style, layout and original seed, same framing",
+  );
+  expect(inherited.seed).toBe(42);
+  const edit = { ...task, ...inherited, edit: true };
+  expect(imageScene(edit, task.prompt, 42, ["turbo"], models)).toMatchObject({
+    checkpoint: "sd15-fern",
+    controls: { size: [896, 448] },
+  });
+  expect(
+    imageScene({ ...edit, engine: "turbo" }, task.prompt, 42, ["turbo"], models)
+      .variant,
+  ).toBe("turbo");
+  expect(imageScene(edit, task.prompt, 42, ["turbo"], []).variant).toBe(
+    "turbo",
+  );
+  const changed = followupSettings(
+    source,
+    { seed: 12, image: { frame: "tall", model: "turbo" } },
+    "make this a photograph with seed 12",
+  );
+  expect(changed.seed).toBe(12);
+  expect(
+    imageScene(
+      { ...task, ...changed, edit: true },
+      task.prompt,
+      12,
+      ["turbo"],
+      models,
+    ),
+  ).toMatchObject({ variant: "turbo", controls: { size: [512, 768] } });
+  expect(
+    editSettings({ ...source, controls: { landscape: true } }, {}).image?.frame,
+  ).toBe("wide");
+});
+test("Untrusted planner data and invalid sizes cannot set source model or dimensions", () => {
+  for (const size of [
+    [],
+    [512],
+    ["512", 512],
+    [128, 128],
+    [256, 1600],
+    [1536, 1536],
+    [300, 512],
+    [NaN, 512],
+    null,
+  ])
+    expect(validCanvasSize(size)).toBe(false);
+  expect(
+    mediaSettings(
+      "image",
+      { image: { sourceModel: "sdxl-oak", sourceSize: [1024, 1024] } },
+      "",
+    ),
+  ).toEqual({ image: {} });
+  expect(
+    editSettings({ ...source, checkpoint: "sdxl-../../evil" }, {}).image
+      ?.sourceModel,
+  ).toBeUndefined();
+});
