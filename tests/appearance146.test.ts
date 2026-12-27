@@ -3,6 +3,7 @@ import {
   choices,
   keeperStyle,
   keeperDefaults,
+  keeperCommand,
 } from "../src/lib/utils/appearance";
 
 it("keeps classic chats unchanged and limits Keeper styles to built-in instructions", () => {
@@ -37,4 +38,20 @@ it("uses the last chosen reply defaults while preserving per-chat and spoken set
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("accepts only explicit commands with one known value", () => {
+  expect(keeperCommand(" /KEEPER OUTFIT ranger ")).toMatchObject({
+    key: "outfit",
+    value: "Ranger",
+  });
+  for (const text of [
+    "/keeper outfit Ranger run",
+    "/keeper __proto__ x",
+    "/keeper outfit Mint",
+    "/keeper theme Light",
+  ]) {
+    expect(keeperCommand(text)?.key).toBeUndefined();
+  }
+  expect(keeperCommand("Explain /keeper personality Mentor")).toBeUndefined();
 });

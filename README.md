@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Choose a personality, outfit and campsite in 0.146–0.150](docs/releases-146-150.md).
+
 [Compare documents, inspect code and save excerpts in 0.141–0.145](docs/releases-141-145.md).
 
 [Plan, draft and review a task in chat in 0.136–0.140](docs/releases-136-140.md).

@@ -199,18 +199,23 @@ export default memo(function Camp({
 }) {
   const lastRest = useRef({ result, chatId });
   const pending = useRef<string | undefined>(undefined);
-  const [delivered, celebrate] = useState<number>();
-  const [visitor, greet] = useState<"owl" | "fox" | "keeper">();
+  const [delivered, celebrate] = useState<{
+    result: number;
+    chatId?: string;
+  }>();
+  const [greeting, greet] = useState<"owl" | "fox" | "keeper">();
+  const canGreet = !quiet && !hidden && activity === "rest" && !chatId;
+  const visitor = canGreet ? greeting : undefined;
   const creation = reply?.map ? "map" : reply?.media?.kind;
   useEffect(() => {
-    if (!visitor) return;
-    if (quiet || hidden || activity !== "rest" || chatId) {
+    if (!greeting) return;
+    if (!canGreet) {
       greet(undefined);
       return;
     }
     const timer = setTimeout(() => greet(undefined), 2000);
     return () => clearTimeout(timer);
-  }, [visitor, hidden, activity, chatId, quiet]);
+  }, [greeting, canGreet]);
   useEffect(() => {
     const previous = lastRest.current;
     // A reply timestamp records the start of generation. Even a long first
@@ -234,14 +239,19 @@ export default memo(function Camp({
       celebrate(undefined);
       return;
     }
-    celebrate(result);
+    celebrate({ result, chatId });
     const timer = setTimeout(
       () => celebrate(undefined),
       creation ? 4100 : 2200,
     );
     return () => clearTimeout(timer);
   }, [activity, result, chatId, hidden, creation]);
-  const fresh = activity === "rest" && !!result && delivered === result;
+  const fresh =
+    !hidden &&
+    activity === "rest" &&
+    !!result &&
+    delivered?.result === result &&
+    delivered.chatId === chatId;
   const pleased = (fresh && !!creation) || !!visitor;
   const response =
     fresh && !creation && !idle ? (question ? "curious" : "nod") : idle;
@@ -249,7 +259,7 @@ export default memo(function Camp({
     <div
       className="camp-backdrop"
       data-paused={hidden}
-      data-quiet={quiet || hidden}
+      data-quiet={!canGreet}
       data-twilight={twilight}
       data-presenting={fresh ? creation : undefined}
       data-visitor={visitor}

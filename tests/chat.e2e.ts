@@ -5434,6 +5434,40 @@ for (const width of [580, 1440])
     await expect(d.locator("audio")).toHaveCount(1);
   });
 
+test("Keeper commands preserve temporary drafts and never change persistent preferences", async ({page}) => {
+  await page.getByLabel("Temporary chat").click();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("/keeper personality Mentor");
+  await input.press("Enter");
+  await expect(page.getByText("Change Keeper settings outside temporary chat.")).toBeVisible();
+  await expect(input).toHaveValue("/keeper personality Mentor");
+  expect(await page.evaluate(() => localStorage.getItem("appearance.personality"))).toBeNull();
+});
+
+test("Keeper changes the scene in chat without a model or a saved turn", async ({ page }, info) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    localStorage.removeItem("chat.view");
+    localStorage.setItem("emptyLibrary", "yes");
+  });
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("/keeper outfit Navigator");
+  await input.press("Enter");
+  await expect(page.locator(".ck-navigator")).toBeVisible();
+  await expect(input).toHaveValue("");
+  await input.fill("/keeper camp Aurora");
+  await input.press("Enter");
+  await expect(page.locator(".forest-aurora")).toBeVisible();
+  await expect(page.getByText("Campsite · Aurora saved on this device.")).toBeVisible();
+  await page.screenshot({path: info.outputPath("keeper-aurora.png")});
+  await input.fill("/keeper camp Aurora and open settings");
+  await input.press("Enter");
+  await expect(input).toHaveValue("/keeper camp Aurora and open settings");
+  expect(await page.evaluate(() => localStorage.getItem("savedVision"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("lastRequest"))).toBeNull();
+});
+
 for (const width of [1440, 580])
   test("Keeper shared form controls at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -6546,6 +6580,49 @@ for (const width of [580, 1440])
       0,
     );
   });
+
+test("Fireside reacts to complete questions without echoing text or cheering for a cutoff", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    localStorage.removeItem("chat.view");
+    localStorage.setItem("sampleReply", "Which private orchard？");
+  });
+  await page.reload();
+  const keeper = page.locator(".camp-keeper");
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("Tell me more");
+  await input.press("Enter");
+  await expect(keeper).toHaveAttribute("data-idle", "curious");
+  expect(await keeper.evaluate(el => el.outerHTML)).not.toContain("private orchard");
+  await page.evaluate(() => localStorage.setItem("limited", "yes"));
+  await input.fill("Try again");
+  await input.press("Enter");
+  await expect(page.getByText("Incomplete", { exact: true })).toBeVisible();
+  await expect(keeper).toHaveAttribute("data-activity", "rest");
+  await expect(keeper).not.toHaveAttribute("data-idle", /./);
+  await expect(page.locator(".camp-heart")).toHaveCount(0);
+});
+
+test("Fireside follows local light and weather across a clock boundary", async ({ page }) => {
+  await page.evaluate(() => {
+    sessionStorage.setItem("test-fireside", "1");
+    localStorage.removeItem("chat.view");
+    localStorage.setItem("camp.light", "auto");
+    localStorage.setItem("camp.sky", "changing");
+  });
+  await page.clock.install({ time: new Date(2026, 3, 10, 6, 59, 35) });
+  await page.reload();
+  const scene = page.locator(".camp-backdrop");
+  await expect(scene).toHaveAttribute("data-twilight", "true");
+  const precipitating = () => scene.evaluate(el =>
+    el.getAttribute("data-rain") === "true" || el.getAttribute("data-snow") === "true"
+  );
+  await page.clock.fastForward(30_000);
+  await expect(scene).toHaveAttribute("data-day", "true");
+  const before = await precipitating();
+  await page.clock.fastForward(20 * 60_000);
+  await expect.poll(precipitating).toBe(!before);
+});
 
 for (const width of [580, 1440])
   test("Fireside conversation at " + width, async ({ page }, info) => {

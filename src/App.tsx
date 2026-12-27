@@ -43,6 +43,7 @@ import {
   chatAction,
 } from "./lib/utils/actions";
 import { openRequest, helpQuestion } from "./lib/utils/guide";
+import { useKeeperCommand } from "./lib/queries/useKeeperCommand";
 import Appearance, { preference } from "./components/shared/Appearance";
 import type { Navigation } from "./components/shared/Home";
 import Reader from "./components/library/Reader";
@@ -575,6 +576,11 @@ export default function App() {
     },
     onError: (e) => chat.setError(String(e)),
   });
+  const keeper = useKeeperCommand(
+    chat.text,
+    chat.temporary,
+    !chat.file && !clarification && !blocked,
+  );
   const offline = !ready.data || !model;
   const destination = offline && !chat.file && openRequest(chat.text);
   const action = recovered
@@ -2298,6 +2304,11 @@ export default function App() {
                         </details>
                       </div>
                     )}
+                    {keeper.notice && (
+                      <p role="status" className="mb-2 text-sm text-ink">
+                        {keeper.notice}
+                      </p>
+                    )}
                     {chat.warning && <p role="alert">{chat.warning}</p>}
                     {chat.failedQuestion &&
                       chat.failedQuestion !== chat.text.trim() && (
@@ -2554,7 +2565,7 @@ export default function App() {
                     }
                     dropAllowed={!chat.books.length}
                     open={nav.open}
-                    localAction={!!action || !!destination}
+                    localAction={!!action || !!destination || keeper.matched}
                     key={chat.draftId}
                     voice={voice}
                     talk={() => setPanel("conversation")}
@@ -2575,7 +2586,12 @@ export default function App() {
                     think={setThinking}
                     stop={routing ? stopPlan : chat.stop}
                     send={() => {
-                      if (composingDuring) void sendDuring();
+                      if (keeper.matched)
+                        keeper.submit(() => {
+                          chat.setError("");
+                          chat.setText("");
+                        });
+                      else if (composingDuring) void sendDuring();
                       else if (chat.send.isPending && !chat.file) {
                         queue.enqueue(chat.text);
                         chat.setText("");

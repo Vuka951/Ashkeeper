@@ -82,7 +82,7 @@ export default function Appearance({ close }: { close: () => void }) {
               <p className="col-span-2 text-caption text-muted">
                 Personality and reply length apply to regular chats. Individual
                 chat settings take priority. Temporary chats and Cinders keep
-                their own instructions.
+                their own instructions. In chat, try /keeper outfit Ranger.
               </p>
             )}
             {fields.map((k) => (

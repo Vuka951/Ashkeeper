@@ -78,3 +78,26 @@ export function keeperDefaults(
     personality + (length === "Classic" ? "" : "\nResponse length: " + length)
   );
 }
+
+const keeperKeys = ["personality", "outfit", "camp", "replies"] as const;
+// Parse explicit composer commands only. Never treat model output as a setting.
+export function keeperCommand(text: string) {
+  if (!/^\s*\/keeper(?:\s|$)/i.test(text)) return;
+  if (text.length > 128 || /[\r\n]/.test(text))
+    return { hint: "Use one Keeper setting per message." };
+  const [, field, value, extra] = text.trim().toLowerCase().split(/\s+/, 4);
+  const key = keeperKeys.find((k) => k === field);
+  if (!key)
+    return {
+      hint:
+        "Try /keeper outfit Ranger or choose " + keeperKeys.join(", ") + ".",
+    };
+  const options = choices[key].slice(1);
+  const option = !extra && options.find((v) => v.toLowerCase() === value);
+  if (!option) return { hint: "/keeper " + key + " · " + options.join(", ") };
+  return {
+    key,
+    value: option,
+    hint: choices[key][0] + " · " + option + " saved on this device.",
+  };
+}

@@ -482,10 +482,10 @@
   }
 }
 
-.camp-wave::before {
+.forest-greet.camp-wave::before {
   inset: -4cqh;
 }
-.camp-wave span {
+.forest-greet.camp-wave span {
   left: calc(50% + 6cqh);
 }
 .camp-wave:focus-visible {

@@ -94,14 +94,17 @@ export function useCampWeather(enabled: boolean, pause: boolean) {
     };
     const check = () =>
       playing(sound !== "off" && !document.hidden && mediaPlaying());
-    const signals = [
-      "ashkeeper-media",
-      "play",
-      "pause",
-      "ended",
-      "volumechange",
-      "emptied",
-    ];
+    const signals =
+      sound === "off"
+        ? []
+        : [
+            "ashkeeper-media",
+            "play",
+            "pause",
+            "ended",
+            "volumechange",
+            "emptied",
+          ];
     document.addEventListener("visibilitychange", sync);
     for (const name of signals) document.addEventListener(name, check, true);
     sync();
