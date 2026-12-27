@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Talk beside a more expressive fire in 0.116–0.120](docs/releases-116-120.md).
+
 [Check an answer and recall earlier decisions in 0.111–0.115](docs/releases-111-115.md).
 
 [Fix a picture, view maps fullscreen and resume creative work in 0.107–0.110](docs/releases-107-110.md).

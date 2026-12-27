@@ -6556,6 +6556,8 @@ for (const width of [580, 1440])
     await expect(
       page.getByText("Example reply", { exact: true }),
     ).toBeVisible();
+    await expect(keeper).toHaveAttribute("data-idle", "nod");
+    await expect(scene.locator(".camp-heart")).toHaveCount(0);
     await expect(page.locator("[data-inline]:empty")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("reply.png") });
     const bubble = page.locator('[data-speaker="keeper"]').last();

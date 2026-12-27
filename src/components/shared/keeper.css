@@ -508,3 +508,20 @@
     transform: rotate(10deg);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"])
+    .camp-backdrop[data-activity="rest"]
+    .camp-keeper[data-idle="nod"]
+    .ck-breathe {
+    animation: ck-answer 0.78s ease-in-out;
+  }
+}
+@keyframes ck-answer {
+  30% {
+    transform: translateY(9px) rotate(2deg);
+  }
+  70% {
+    transform: translateY(-2px);
+  }
+}

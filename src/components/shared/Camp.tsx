@@ -182,6 +182,7 @@ export default memo(function Camp({
   snow = false,
   hidden,
   result,
+  question,
 }: {
   activity: Activity | "read";
   idle?: "asleep" | "attentive";
@@ -194,8 +195,10 @@ export default memo(function Camp({
   snow?: boolean;
   hidden: boolean;
   result?: number;
+  question?: boolean;
 }) {
   const lastRest = useRef({ result, chatId });
+  const pending = useRef<string | undefined>(undefined);
   const [delivered, celebrate] = useState<number>();
   const [visitor, greet] = useState<"owl" | "fox" | "keeper">();
   const creation = reply?.map ? "map" : reply?.media?.kind;
@@ -210,15 +213,23 @@ export default memo(function Camp({
   }, [visitor, hidden, activity, chatId, quiet]);
   useEffect(() => {
     const previous = lastRest.current;
+    // A reply timestamp records the start of generation. Even a long first
+    // answer deserves a nod when we watched this chat being written.
+    if (!hidden && (activity === "think" || activity === "write"))
+      pending.current = chatId;
     const finished =
       activity === "rest" &&
       result &&
       !hidden &&
-      result !== previous.result &&
+      (!previous.result || result > previous.result) &&
       (chatId === previous.chatId ||
+        (!!chatId && chatId === pending.current) ||
         (!previous.chatId && Math.abs(Date.now() - result) < 5000));
     // Reopening a thread or tab is not a new performance.
-    if (activity === "rest" || hidden) lastRest.current = { result, chatId };
+    if (activity === "rest" || hidden) {
+      lastRest.current = { result, chatId };
+      pending.current = undefined;
+    }
     if (!finished) {
       celebrate(undefined);
       return;
@@ -231,7 +242,9 @@ export default memo(function Camp({
     return () => clearTimeout(timer);
   }, [activity, result, chatId, hidden, creation]);
   const fresh = activity === "rest" && !!result && delivered === result;
-  const pleased = fresh || !!visitor;
+  const pleased = (fresh && !!creation) || !!visitor;
+  const response =
+    fresh && !creation && !idle ? (question ? "curious" : "nod") : idle;
   return (
     <div
       className="camp-backdrop"
@@ -264,7 +277,7 @@ export default memo(function Camp({
         <div className="camp-seat" />
         <Keeper
           activity={activity}
-          idle={idle}
+          idle={response}
           pleased={pleased}
           reply={fresh && creation ? reply : undefined}
           visitor={visitor}

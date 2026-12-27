@@ -17,13 +17,18 @@ const gradients = {
   hem: ["#d86442", "#742e44", "#e36d42"],
   gold: ["#fff5ba", "#ffcb58", "#ed6f2e"],
 };
+type Idle = "asleep" | "attentive" | "curious" | "nod";
 function headPose(
-  state: Activity | "read" | "fox" | "owl" | "keeper" | "asleep" | "attentive",
+  state: Activity | "read" | "fox" | "owl" | "keeper" | Idle,
   pleased: boolean,
 ): [number, string] {
   switch (state) {
     case "asleep":
       return [-12, "0 0"];
+    case "curious":
+      return [10, "7 -3"];
+    case "nod":
+      return [-4, "6 1"];
     case "attentive":
       return [5, "4 9"];
     case "keeper":
@@ -57,7 +62,7 @@ export default memo(function Keeper({
   visitor,
 }: {
   activity: Activity | "read";
-  idle?: "asleep" | "attentive";
+  idle?: Idle;
   pleased: boolean;
   reply?: Message;
   visitor?: "fox" | "owl" | "keeper";
@@ -78,7 +83,7 @@ export default memo(function Keeper({
   const pose =
     activity === "rest" && !pleased && !reply && !visitor ? idle : undefined;
   const asleep = pose === "asleep";
-  const attentive = pose === "attentive";
+  const attentive = pose === "attentive" || pose === "curious";
   const [tilt, gaze] = headPose(visitor ?? pose ?? activity, pleased);
   const waving = visitor === "keeper";
   const gesture = listen || activity === "speak" || waving;
@@ -630,6 +635,13 @@ export default memo(function Keeper({
               fill="none"
             />
           ))}
+        </g>
+      )}
+      {pose === "curious" && (
+        <g fill="#28203e" stroke="#ffe2a0" strokeWidth="4">
+          <circle cx="60" cy="72" r="26" />
+          <path d="M50 66a10 10 0 1 1 15 7q-5 2-5 6" fill="none" />
+          <circle cx="60" cy="87" r="1" />
         </g>
       )}
       {asleep && (

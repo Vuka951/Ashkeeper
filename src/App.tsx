@@ -1701,8 +1701,13 @@ export default function App() {
                 rain={weather.rain}
                 snow={weather.snow}
                 hidden={weather.hidden}
+                question={
+                  lastReply?.role === "assistant" &&
+                  /[?？؟][”’"')*\s]*$/u.test(lastReply.content.slice(-40))
+                }
                 result={
                   lastReply?.role === "assistant" &&
+                  !lastReply.truncated &&
                   (lastReply.content || lastReply.map || lastReply.media) &&
                   !lastReply.interrupted &&
                   !lastReply.stopped

@@ -33,3 +33,14 @@ it("distinguishes the direction of speech with still poses", () => {
   expect(listen).toContain("ck-cup-ear");
   expect(listen).not.toContain("ck-voice");
 });
+
+it("answers with a nod or raised eyebrows and keeps celebration for creations", () => {
+  for (const idle of ["nod", "curious"] as const) {
+    const pose = renderToStaticMarkup(
+      <Keeper activity="rest" idle={idle} pleased={false} />,
+    );
+    expect(pose).toContain('data-idle="' + idle + '"');
+    expect(pose).not.toContain("ck-delight");
+    expect(pose).not.toContain("ck-tada");
+  }
+});
