@@ -1,0 +1,82 @@
+export type Answer = { value: string; steps: string[] };
+type Ratio = { n: bigint; d: bigint };
+function ratio(n: bigint, d = 1n): Ratio {
+  if (!d) throw Error("Division by zero has no defined result.");
+  if (d < 0n) {
+    n = -n;
+    d = -d;
+  }
+  let a = n < 0n ? -n : n,
+    b = d;
+  while (b) [a, b] = [b, a % b];
+  return { n: n / a, d: d / a };
+}
+
+function operate(x: Ratio, op: string, y: Ratio) {
+  if (op === "+") return ratio(x.n * y.d + y.n * x.d, x.d * y.d);
+  if (op === "-") return ratio(x.n * y.d - y.n * x.d, x.d * y.d);
+  if (op === "*") return ratio(x.n * y.n, x.d * y.d);
+  return ratio(x.n * y.d, x.d * y.n);
+}
+
+function literal(text: string) {
+  const [whole, part = ""] = text.split(".");
+  return ratio(BigInt(whole + part), 10n ** BigInt(part.length));
+}
+
+function format({ n, d }: Ratio) {
+  if (d === 1n) return n.toString();
+  const numerator = (n < 0n ? -n : n) * 1000000000000n;
+  const digits = ((numerator + d / 2n) / d).toString().padStart(13, "0");
+  const fraction = digits.slice(-12).replace(/0+$/, "");
+  const result =
+    (n < 0n ? "-" : "") +
+    digits.slice(0, -12) +
+    (fraction ? "." + fraction : "");
+  return numerator % d ? n + "/" + d + " ≈ " + result : result;
+}
+
+// Arithmetic only. No interpreter, functions, external data or implicit
+// multiplication. The total input bound also limits intermediate digit counts.
+export function calculate(text: string): Answer {
+  if (!text.trim()) throw Error("Try /calc 32 * (7 + 4).");
+  if (text.length > 240) throw Error("Use at most 240 characters.");
+  const input = text
+    .replaceAll("×", "*")
+    .replaceAll("÷", "/")
+    .replaceAll("−", "-");
+  const tokens = input.match(/\d+(?:\.\d+)?|\.\d+|\S/g) ?? [];
+  let index = 0;
+  function atom(depth: number): Ratio {
+    if (depth > 20) throw Error("Use fewer nested operations.");
+    const token = tokens[index++];
+    if (token === "-") {
+      const r = atom(depth + 1);
+      return ratio(-r.n, r.d);
+    }
+    if (token === "(") {
+      const nested = expression(depth + 1);
+      if (tokens[index++] !== ")") throw Error("Missing closing parenthesis.");
+      return nested;
+    }
+    if (!token || !/[0-9]/.test(token))
+      throw Error("Expected a decimal number or parentheses.");
+    return literal(token);
+  }
+  function product(depth: number) {
+    let x = atom(depth);
+    while (["*", "/"].includes(tokens[index]))
+      x = operate(x, tokens[index++], atom(depth));
+    return x;
+  }
+  function expression(depth: number) {
+    let x = product(depth);
+    while (["+", "-"].includes(tokens[index]))
+      x = operate(x, tokens[index++], product(depth));
+    return x;
+  }
+  const result = expression(0);
+  if (index !== tokens.length)
+    throw Error("Use explicit +, −, × or ÷ between numbers.");
+  return { value: format(result), steps: [] };
+}

@@ -13,7 +13,15 @@ import {
 import ImageTools, { useVision } from "./ImageTools";
 import Dictation from "../voice/Dictation";
 import type { Voice } from "../../lib/queries/useVoice";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Plus,
   Image,
@@ -43,6 +51,7 @@ import CodeEntry from "./CodeEntry";
 import DocumentSelection from "./DocumentSelection";
 import { documentSet, readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder, Panel } from "../../lib/types/chat";
+const Calculation = lazy(() => import("./Calculation"));
 const ideas = [
   ["Image", Image, "Create an image of "],
   ["Map", Map, "Generate a top-down map of "],
@@ -191,12 +200,22 @@ export default function Composer({
     create(false);
     input.current?.focus();
   }
+  const [calculation, review] = useState<string>();
+  const calcRequest =
+    !during && !next && !file && /^\/calc(?:\s|$)/i.test(text.trimStart());
+  useEffect(() => {
+    if (busy || !calcRequest || text !== calculation) review(undefined);
+  }, [busy, calcRequest, calculation, text]);
   const codeButton = useRef<HTMLButtonElement>(null);
   const codeRequest =
     !during && !next && /^\/code(?:\s|$)/i.test(text.trimStart());
   function submit() {
     if (!disabled) {
       create(false);
+      if (calcRequest) {
+        review(text);
+        return;
+      }
       if (codeRequest) {
         if (codeButton.current) codeButton.current.click();
         else if (!file) create(true);
@@ -589,6 +608,7 @@ export default function Composer({
         {listening || (busy && (!next || !text.trim())) ? null : during ||
           next ||
           localAction ||
+          calcRequest ||
           codeRequest ||
           (model && ready) ? (
           <button
@@ -596,18 +616,22 @@ export default function Composer({
             className={ACTION + " size-10 rounded-full! px-0!"}
             disabled={disabled}
             title={
-              codeRequest
-                ? "Open code workshop · Enter"
-                : next
-                  ? "Queue message · Enter"
-                  : "Send message · Enter"
+              calcRequest
+                ? "Calculate locally"
+                : codeRequest
+                  ? "Open code workshop · Enter"
+                  : next
+                    ? "Queue message · Enter"
+                    : "Send message · Enter"
             }
             aria-label={
-              codeRequest
-                ? "Open code workshop"
-                : next
-                  ? "Queue message"
-                  : "Send message"
+              calcRequest
+                ? "Calculate locally"
+                : codeRequest
+                  ? "Open code workshop"
+                  : next
+                    ? "Queue message"
+                    : "Send message"
             }
           >
             <ArrowUp size={21} />
@@ -709,6 +733,14 @@ export default function Composer({
             </div>
           )}
         </div>
+      )}
+      {calcRequest && !busy && calculation === text && (
+        <Suspense fallback={<span role="status">Calculating…</span>}>
+          <Calculation
+            request={text.trimStart().slice(5).trim()}
+            close={() => review(undefined)}
+          />
+        </Suspense>
       )}
     </form>
   );

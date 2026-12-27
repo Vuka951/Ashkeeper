@@ -1,0 +1,28 @@
+import { test, expect } from "vitest";
+import { calculate } from "../src/lib/utils/calculation";
+test("chat calculations preserve entered decimal precision and operator order", () => {
+  for (const [text, expected] of [
+    ["0.1+0.2", "0.3"],
+    ["-2 * (3+4) + 10 ÷ 2", "-9"],
+    [".5×-2", "-1"],
+    ["1/3", "1/3 ≈ 0.333333333333"],
+    ["9007199254740993 + 1", "9007199254740994"],
+  ]) {
+    expect(calculate(text).value).toBe(expected);
+  }
+});
+test("declines names, ambiguous arithmetic, division by zero and unbounded input", () => {
+  for (const input of [
+    "1 1",
+    "1/0",
+    "()",
+    "1.1.1",
+    "12(3)",
+    "eval(1)",
+    "1e3",
+    "2**5",
+    "(".repeat(22) + "1" + ")".repeat(22),
+    "1".repeat(241),
+  ])
+    expect(() => calculate(input)).toThrow();
+});
