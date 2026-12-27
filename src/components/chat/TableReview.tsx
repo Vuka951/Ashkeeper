@@ -1,3 +1,4 @@
+import { inspectColumn } from "../../lib/utils/dataAnalysis";
 import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
@@ -57,13 +58,14 @@ function Grid({ table }: { table: DataTable }) {
   const [query, find] = useState("");
   const [column, focus] = useState(-1);
   const [order, sort] = useState("");
+  const [mode, show] = useState("");
   const filtered = useMemo(
     () => filterRecords(table.rows, query, column),
     [table, query, column],
   );
   const rows = useMemo(
-    () => orderRecords(filtered, column, order),
-    [filtered, column, order],
+    () => orderRecords(inspectColumn(filtered, column, mode), column, order),
+    [filtered, column, order, mode],
   );
   const stats = useMemo(
     () => (column < 0 ? undefined : profileColumn(rows, column)),
@@ -95,6 +97,7 @@ function Grid({ table }: { table: DataTable }) {
             onChange={(e) => {
               focus(Number(e.target.value));
               sort("");
+              show("");
               jump(0);
             }}
           >
@@ -121,6 +124,25 @@ function Grid({ table }: { table: DataTable }) {
             <option value="">Original order</option>
             <option value="asc">Ascending</option>
             <option value="desc">Descending</option>
+          </select>
+        </label>
+      )}
+      {column >= 0 && (
+        <label className="block">
+          Show values
+          <select
+            className={LABELED_FIELD}
+            value={mode}
+            onChange={(e) => {
+              show(e.target.value);
+              jump(0);
+            }}
+          >
+            <option value="">All matches</option>
+            <option value="repeat">Repeated nonblank values</option>
+            <option value="blank">Blanks</option>
+            <option value="number">Plain decimals</option>
+            <option value="text">Other nonblank values</option>
           </select>
         </label>
       )}

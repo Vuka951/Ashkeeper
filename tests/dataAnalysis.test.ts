@@ -26,3 +26,12 @@ test("reports blanks and exact decimal statistics separately from text", () => {
     profileColumn(readTable("a,b\nx,0\ny,0\nz,-1", ",").rows, 1),
   ).toMatchObject({ mean: "-0.333333333", rounded: true });
 });
+import { inspectColumn } from "../src/lib/utils/dataAnalysis";
+test("retains every exact repeated nonblank key, including __proto__", () => {
+  const data = readTable("a,b\na,__proto__\nb,\nc, __proto__\nd, \ne,3", ",");
+  expect(inspectColumn(data.rows, 1, "repeat").map((r) => r.record)).toEqual([
+    2, 4,
+  ]);
+  expect(inspectColumn(data.rows, 1, "blank")).toHaveLength(2);
+  expect(inspectColumn(data.rows, 1, "text")).toHaveLength(2);
+});

@@ -69,3 +69,24 @@ export function profileColumn(rows: DataRow[], column: number) {
       : "",
   };
 }
+
+export function frequencies(rows: DataRow[], column: number) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = row.cells[column].trim();
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function inspectColumn(rows: DataRow[], column: number, mode: string) {
+  if (column < 0 || !mode) return rows;
+  const counts = mode === "repeat" ? frequencies(rows, column) : null;
+  return rows.filter((row) => {
+    const key = row.cells[column].trim();
+    if (counts) return (counts.get(key) ?? 0) > 1;
+    if (mode === "blank") return !key;
+    if (mode === "text") return !!key && decimal(key) === null;
+    return decimal(key) !== null;
+  });
+}
