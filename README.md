@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Branch a story and explore connected places in 0.131–0.135](docs/releases-131-135.md).
+
 [Replay speech and balance local recordings in 0.126–0.130](docs/releases-126-130.md).
 
 [Keep visual references consistent and refine edits in 0.121–0.125](docs/releases-121-125.md).

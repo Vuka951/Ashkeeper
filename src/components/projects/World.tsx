@@ -1,3 +1,4 @@
+import WorldIssues from "./WorldIssues";
 import { visiblePin } from "../../lib/utils/portableAdventure";
 import { MediaTargets } from "../chat/MediaDrag";
 import { sceneLinks } from "../../lib/utils/mediaLinks";
@@ -755,6 +756,15 @@ function WorldEditor({
                         </button>
                       ))}
                   </details>
+                  <WorldIssues
+                    entries={entries}
+                    current={current}
+                    update={update}
+                    move={(id) => {
+                      search("");
+                      move(id);
+                    }}
+                  />
                   <button
                     className={BUTTON}
                     disabled={!model || review.isPending}
