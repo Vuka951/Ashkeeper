@@ -601,6 +601,7 @@ export default function Composer({
             ))}
             {!file && !dropLocked && (
               <ScreenCapture
+                model={model?.id}
                 key={chatId}
                 attachText={(text) => {
                   attach({ name: "Reviewed text.txt", text, asText: true });

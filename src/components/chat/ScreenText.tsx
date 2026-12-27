@@ -1,3 +1,4 @@
+import ScreenAdvice from "./ScreenAdvice";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { BUTTON, ROW } from "../../lib/constants/styles";
@@ -14,9 +15,11 @@ export default function ScreenText({
   image,
   box,
   attachText,
+  model,
 }: {
   image: HTMLCanvasElement;
   box?: Box;
+  model?: string;
   attachText: (text: string) => void;
 }) {
   const [notice, report] = useState("");
@@ -131,6 +134,13 @@ export default function ScreenText({
             </button>
             {notice && <span role="status">{notice}</span>}
           </div>
+          {text && model && (
+            <ScreenAdvice
+              key={JSON.stringify([model, ...selected])}
+              model={model}
+              text={text}
+            />
+          )}
         </>
       )}
     </section>

@@ -253,6 +253,7 @@ export default function ImageTools({
                 )}
                 {review.data && !busy && (
                   <ScreenReview
+                    model={id}
                     frame={review.data}
                     attachText={(text) => {
                       review.reset();

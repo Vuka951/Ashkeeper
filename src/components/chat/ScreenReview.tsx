@@ -14,10 +14,12 @@ export default function ScreenReview({
   frame,
   attach,
   attachText,
+  model,
   close,
   captured = false,
 }: {
   frame: HTMLCanvasElement;
+  model?: string;
   attachText: (text: string) => void;
   attach: (picture: Picture) => void;
   close: () => void;
@@ -175,6 +177,7 @@ export default function ScreenReview({
         )}
       </div>
       <ScreenText
+        model={model}
         attachText={attachText}
         key={revision + "-" + JSON.stringify(box)}
         image={image}

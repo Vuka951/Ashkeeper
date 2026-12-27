@@ -8,7 +8,9 @@ import ScreenReview from "./ScreenReview";
 export default function ScreenCapture({
   attach,
   attachText,
+  model,
 }: {
+  model?: string;
   attachText: (text: string) => void;
   attach: (p: Picture) => void;
 }) {
@@ -59,6 +61,7 @@ export default function ScreenCapture({
         <ScreenReview
           captured
           frame={frame}
+          model={model}
           attachText={attachText}
           attach={attach}
           close={() => setFrame(undefined)}
