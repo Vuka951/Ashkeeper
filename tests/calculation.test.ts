@@ -89,3 +89,20 @@ test("compares exact results even if their rounded approximations match", () => 
   expect(calculate("1/3=7/21").value).toBe("Equal");
   expect(() => calculate("2=2=2")).toThrow();
 });
+test("respects SI prefix case and rejects ambiguous ISO arithmetic", () => {
+  for (const bad of [
+    "1 Mg to kg",
+    "1 ML to L",
+    "1 Ms to min",
+    "2025-03-02 + 1",
+  ]) {
+    expect(() => calculate(bad)).toThrow();
+    expect(calculationRequest("Calculate " + bad)).toBeUndefined();
+  }
+  expect(calculate("1 mL to L").value).toBe("0.001 L");
+  expect(calculationRequest("Calculate 7-5")).toBe("7-5");
+  expect(calculationRequest("Calculate (2)*3")).toBe("(2)*3");
+  expect(
+    calculate("percent change from " + "1".repeat(120) + " to 2").value,
+  ).toContain("%");
+});

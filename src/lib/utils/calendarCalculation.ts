@@ -38,7 +38,7 @@ export function calendarCalculation(text: string): Answer | undefined {
   }
 
   const zone = text.match(
-    /^(\d{4}-\d\d-\d\d) ([01]\d|2[0-3]):([0-5]\d) UTC (?:to|in) ([a-z_+-]+(?:\/[a-z_+-]+){0,2})$/i,
+    /^(\d{4}-\d\d-\d\d) ([01]\d|2[0-3]):([0-5]\d) UTC (?:to|in) ([a-z0-9_+-]+(?:\/[a-z0-9_+-]+){0,2})$/i,
   );
   if (zone) {
     const instant =

@@ -58,18 +58,20 @@ const units = new Map<string, readonly [number, string]>([
   ["h", [2, "3600"]],
   ["ms", [2, "0.001"]],
   ["days", [2, "86400"]],
+  ["L", [3, "1"]],
+  ["mL", [3, "0.001"]],
   ["l", [3, "1"]],
   ["ml", [3, "0.001"]],
 ] as const);
 
 function convert(value: string, from: string, to: string): Answer {
-  const a = units.get(from.toLowerCase());
-  const b = units.get(to.toLowerCase());
+  const a = units.get(from);
+  const b = units.get(to);
   if (!a || !b || a[0] !== b[0])
     throw Error(
       "Choose matching units, such as km to mi, kg to lb, ml to l or min to h.",
     );
-  const result = calculate(value + " * " + a[1] + " / " + b[1]);
+  const result = evaluate(value + " * " + a[1] + " / " + b[1]);
   return { ...result, value: result.value + " " + to };
 }
 
@@ -80,6 +82,8 @@ export function calculate(text: string): Answer {
   if (text.length > 240) throw Error("Use at most 240 characters.");
   const date = calendarCalculation(text.trim()) ?? duration(text.trim());
   if (date) return date;
+  if (/\b\d{4}-\d{2}-\d{2}\b/.test(text))
+    throw Error("For a calendar shift, try 2028-02-28 + 1 day.");
   const conversion = text
     .trim()
     .match(/^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)$/i);
@@ -91,7 +95,7 @@ export function calculate(text: string): Answer {
     const [, amount, kind, base] = percent;
     const factor =
       kind.toLowerCase() === "off" ? "(100 - (" + amount + "))" : amount;
-    return calculate("(" + base + ") * " + factor + " / 100");
+    return evaluate("(" + base + ") * " + factor + " / 100");
   }
   const delta = text
     .trim()
@@ -100,7 +104,7 @@ export function calculate(text: string): Answer {
     const [, a, b] = delta;
     if (a.startsWith("-") || literal(a).n === 0n)
       throw Error("Choose a positive starting value for percent change.");
-    const answer = calculate("((" + b + ") - " + a + ") * 100 / " + a);
+    const answer = evaluate("((" + b + ") - " + a + ") * 100 / " + a);
     return { ...answer, value: "(" + answer.value + ")%" };
   }
   const sides = text.split("=");
