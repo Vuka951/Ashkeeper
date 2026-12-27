@@ -57,7 +57,10 @@ function arithmetic(
   }
   return Number.isSafeInteger(result) ? result : undefined;
 }
-function compare(body: Statement[], rule: string) {
+function compare(
+  functions: Map<string, FunctionNode | undefined>,
+  rule: string,
+) {
   const match = rule.match(/^([A-Za-z_$][\w$]*)\(([^()]*)\)\s*=\s*(-?\d+)$/);
   if (!match) return;
   const args = match[2].trim() ? match[2].split(",").map((s) => s.trim()) : [];
@@ -67,13 +70,8 @@ function compare(body: Statement[], rule: string) {
     !Number.isSafeInteger(Number(match[3]))
   )
     return;
-  const matches = body
-    .map((item) => item.declaration ?? item)
-    .filter(
-      (fn) => fn.type === "FunctionDeclaration" && fn.id?.name === match[1],
-    );
-  if (matches.length !== 1) return;
-  const fn: FunctionNode = matches[0];
+  const fn = functions.get(match[1]);
+  if (!fn) return;
   const statements = fn.body?.body;
   if (
     fn.generator ||
@@ -100,6 +98,15 @@ export function compareExamples(body: Statement[], criteria = "") {
     .map((line) => line.trim())
     .filter((line) => /^[A-Za-z_$][\w$]*\(/.test(line))
     .slice(0, 12);
-  return rules.map((rule) => ({ rule, comparison: compare(body, rule) }));
+  const functions = new Map<string, FunctionNode | undefined>();
+  if (rules.length)
+    for (const entry of body) {
+      const fn = entry.declaration ?? entry;
+      if (fn.type === "FunctionDeclaration" && fn.id?.name) {
+        const name = fn.id.name;
+        functions.set(name, functions.has(name) ? undefined : fn);
+      }
+    }
+  return rules.map((rule) => ({ rule, comparison: compare(functions, rule) }));
 }
 export type ExampleResults = ReturnType<typeof compareExamples>;

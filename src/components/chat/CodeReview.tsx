@@ -1,3 +1,4 @@
+import { evidence } from "../../lib/utils/codeEvidence";
 import { checkCriteria } from "../../lib/utils/codeCriteria";
 import { CriteriaResults } from "./CodeCriteria";
 import type { Accept } from "../../lib/utils/codeRevisions";
@@ -36,6 +37,12 @@ export default function CodeReview({
   );
   const review = useMemo(() => reviewEdits(file, included), [file, included]);
   const [attempt, later] = useState(0);
+  // Text-only rules never need another parse. Keep them out of the worker.
+  const examples = criteria
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^[A-Za-z_$][\w$]*\(/.test(line))
+    .join("\n");
   const request = useMemo(
     () =>
       review.result && hasParser(file)
@@ -43,11 +50,11 @@ export default function CodeReview({
             ...file,
             baseline: file.text,
             text: review.result.text,
-            criteria,
+            criteria: examples,
             attempt,
           }
         : undefined,
-    [file, review, criteria, attempt],
+    [file, review, examples, attempt],
   );
   const result = useInspection(request);
   const items = useMemo(
@@ -74,6 +81,13 @@ export default function CodeReview({
     items.some((item) => !!item.error) ||
     pending ||
     !!(request && (!result || result.issue));
+  const proof = useMemo(
+    () =>
+      !blocked && review.result
+        ? evidence(review.result.text, items, prior, result ?? undefined)
+        : undefined,
+    [blocked, review, items, prior, result],
+  );
   return (
     <section className="space-y-2" aria-label="Proposed changes">
       <h3 className="font-semibold">Proposed changes</h3>
@@ -234,13 +248,16 @@ export default function CodeReview({
             type="button"
             className={BUTTON + " min-h-control text-ember"}
             disabled={blocked}
-            onClick={() => accept(review.result.text, review.result.selected)}
+            onClick={() =>
+              accept(review.result.text, review.result.selected, proof)
+            }
           >
             Continue from revised copy
           </button>
           <CodeExport
             file={file}
             edits={review.result.selected}
+            proof={proof}
             disabled={blocked}
           />
         </>

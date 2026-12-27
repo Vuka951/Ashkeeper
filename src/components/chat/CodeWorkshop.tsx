@@ -165,6 +165,7 @@ export default function CodeWorkshop({
                 <CodeExport
                   file={previous.file}
                   edits={previous.edits}
+                  proof={previous.proof}
                   disabled={false}
                 />
               </details>
@@ -257,7 +258,9 @@ export default function CodeWorkshop({
                 assessment=""
                 pending={false}
                 file={file}
-                accept={(text, edits) => update(revise(history, text, edits))}
+                accept={(text, edits, proof) =>
+                  update(revise(history, text, edits, proof))
+                }
               />
             ) : refIndex >= 0 && !context ? (
               <p role="alert">
@@ -281,7 +284,9 @@ export default function CodeWorkshop({
                 ])}
                 model={model}
                 file={file}
-                accept={(text, edits) => update(revise(history, text, edits))}
+                accept={(text, edits, proof) =>
+                  update(revise(history, text, edits, proof))
+                }
                 brief={{
                   goal: goal.trim(),
                   name: file.name,

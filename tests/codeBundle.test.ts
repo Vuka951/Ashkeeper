@@ -30,3 +30,40 @@ it("exports validated text and selected changes with fixed archive paths and pre
   });
   expect(() => codeBundle(file, [{ ...edit, before: "stale" }])).toThrow();
 });
+
+it("binds verification to the exact accepted revision and omits local rules", async () => {
+  const { evidence } = await import("../src/lib/utils/codeEvidence");
+  const { original, revise } = await import("../src/lib/utils/codeRevisions");
+  const file = { name: "a.ts", text: "export const a=0;" };
+  const edit = { line: 1, before: file.text, after: "export const a=1;" };
+  const rule = "- private value";
+  const proof = evidence(edit.after, [{ rule }], [{ rule, error: "missing" }], {
+    issue: undefined,
+    originalIssue: undefined,
+    examples: [],
+    previousExamples: [],
+    notes: ["Added exports (1) · a"],
+  });
+  const copy = revise(original(file), edit.after, [edit], proof).present
+    .previous!;
+  const zip = unzipSync(
+    new Uint8Array(
+      await codeBundle(copy.file, copy.edits, copy.proof).arrayBuffer(),
+    ),
+  );
+  const json = strFromU8(zip["changes.json"]);
+  expect(json).not.toContain("private value");
+  expect(JSON.parse(json).verification).toMatchObject({
+    acceptanceChecksPassed: 1,
+    previouslyFailing: 1,
+    executed: false,
+    typeChecked: false,
+    syntax: "Babel parsed the revision",
+  });
+  expect(() =>
+    codeBundle(file, [{ ...edit, after: "export const a=2;" }], proof),
+  ).toThrow("stale");
+  expect(() => evidence(edit.after, [{ rule, error: "no" }], [])).toThrow(
+    "failed",
+  );
+});

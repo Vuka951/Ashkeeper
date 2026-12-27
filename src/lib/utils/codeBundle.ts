@@ -1,3 +1,4 @@
+import type { Evidence } from "./codeEvidence";
 import { unifiedDiff } from "./codeDiff";
 import { strToU8, zipSync } from "fflate";
 import type { Source } from "./codeSource";
@@ -6,11 +7,14 @@ import { reviewEdits } from "./codeChecks";
 
 // Keep model text and filenames out of archive paths. Export the revised copy
 // as inert text, with machine-readable replacements for independent review.
-export function codeBundle(file: Source, changes: Edit[]) {
+export function codeBundle(file: Source, changes: Edit[], proof?: Evidence) {
   const checked = reviewEdits(file, changes);
   if (!checked.result) throw Error(checked.error);
   const { selected, text, checks, warnings } = checked.result;
+  if (proof && proof.text !== text)
+    throw Error("The verification report is stale.");
   const report = {
+    verification: proof?.report,
     filename: file.name,
     edits: selected,
     checks,

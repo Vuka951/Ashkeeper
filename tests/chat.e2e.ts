@@ -8828,3 +8828,133 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440])
+  test(
+    "Code verification runs static examples and checks focused controls at " +
+      width,
+    async ({ page }, info) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const d = await openCodeWorkshop(page);
+      await d.getByRole("button", { name: "Check source syntax" }).click();
+      await expect(d.getByText(/Babel parsed the source/)).toBeVisible();
+      await d.getByLabel("Read-only reference").selectOption("1");
+      await d.getByText("Acceptance checks (optional)").click();
+      await checkFormControls(d);
+      const field = d.getByLabel("Requirements for revised code");
+      await field.focus();
+      await checkFormControls(d);
+      await d
+        .getByRole("button", { name: "Add from reference · add(2, 3) = 5" })
+        .click();
+      await expect(field).toHaveValue("add(2, 3) = 5");
+      await d.getByRole("button", { name: "Edit line 2 manually" }).click();
+      const after = d.getByLabel("Replacement for line 2");
+      const save = d.getByRole("button", { name: "Save revised copy as ZIP" });
+      await after.fill("  return a + ;");
+      await expect(d.getByRole("alert")).toContainText(
+        "Revised syntax · Line 2",
+      );
+      await expect(save).toBeDisabled();
+      await after.fill("  return a * b;");
+      const results = d.getByLabel("Acceptance results");
+      await expect(results).toContainText("Calculated 6 instead of 5.");
+      await expect(save).toBeDisabled();
+      await after.fill("  return a + b;");
+      await expect(results).toContainText("now passes");
+      await expect(save).toBeEnabled();
+      await field.fill("+ missing text");
+      await expect(save).toBeDisabled();
+      await expect(results).toContainText("Required text is missing.");
+      await field.fill("+ return a + b;\nadd(2, 3) = 5");
+      await expect(save).toBeEnabled();
+      await save.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("code-verification.png") });
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+test("Code verification shares only one visible failing check on explicit repair", async ({
+  page,
+}) => {
+  const d = await openCodeWorkshop(page);
+  await d.getByText("Acceptance checks (optional)").click();
+  await d
+    .getByLabel("Requirements for revised code")
+    .fill("add(2, 3) = 5\n- private example");
+  const draft = (after: string) =>
+    page.evaluate(
+      (after) =>
+        localStorage.setItem(
+          "sampleReply",
+          JSON.stringify({
+            edits: [{ line: 2, before: "  return a - b;", after }],
+          }),
+        ),
+      after,
+    );
+  await draft("  return a * b;");
+  await d.getByRole("button", { name: "Propose changes" }).click();
+  const repair = d.getByRole("button", { name: "Repair failed check" });
+  await expect(repair).toBeVisible();
+  const request = () =>
+    page.evaluate(() => localStorage.getItem("lastRequest"));
+  expect(await request()).not.toContain("add(2, 3) = 5");
+  await draft("  return a + b;");
+  await repair.click();
+  await expect(d.getByLabel("Acceptance results")).toContainText("now passes");
+  expect(await request()).toContain("Calculated 6 instead of 5.");
+  expect(await request()).not.toContain("private example");
+  await expect(
+    d.getByRole("button", { name: "Continue from revised copy" }),
+  ).toBeEnabled();
+});
+test("Code verification blocks export while worker startup fails and recovers on retry", async ({
+  page,
+}) => {
+  const d = await openCodeWorkshop(page);
+  await d.getByRole("button", { name: "Edit line 2 manually" }).click();
+  await page.evaluate(() => {
+    const real = window.Worker;
+    window.Worker = new Proxy(real, {
+      construct() {
+        window.Worker = real;
+        throw Error("Worker unavailable");
+      },
+    });
+  });
+  await d.getByLabel("Replacement for line 2").fill("  return a + b;");
+  await expect(d.getByRole("alert")).toContainText(
+    "Could not check the revised syntax",
+  );
+  const save = d.getByRole("button", { name: "Save revised copy as ZIP" });
+  await expect(save).toBeDisabled();
+  await d.getByRole("button", { name: "Retry syntax check" }).click();
+  await expect(save).toBeEnabled();
+});
+test("Code verification checks a JSON pointer across the complete revision", async ({
+  page,
+}) => {
+  await page
+    .locator("form input[type=file]")
+    .setInputFiles({
+      name: "config.json",
+      mimeType: "application/json",
+      buffer: Buffer.from('{"items":[{"x":1}]}'),
+    });
+  await page.getByRole("button", { name: "Code workshop" }).click();
+  const d = page.getByRole("dialog", { name: "Code workshop" });
+  await d.getByText("Acceptance checks (optional)").click();
+  await d.getByLabel("Requirements for revised code").fill("at /items/0/x = 2");
+  await d.getByRole("button", { name: "Edit line 1 manually" }).click();
+  const after = d.getByLabel("Replacement for line 1");
+  await after.fill('{"items":[{"x":"2"}]}');
+  await expect(d.getByLabel("Acceptance results")).toContainText(
+    "Value does not match.",
+  );
+  await after.fill('{"items":[{"x":2}]}');
+  await expect(d.getByLabel("Acceptance results")).toContainText("now passes");
+});
