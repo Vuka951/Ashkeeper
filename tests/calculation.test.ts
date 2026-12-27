@@ -61,3 +61,9 @@ test("includes the local offset on each side of a repeated hour", () => {
   );
   expect(() => calculate("2025-11-02 06:30 UTC to Unknown/Place")).toThrow();
 });
+test("adds elapsed time without wrapping at midnight", () => {
+  expect(calculate("duration 23:59:58 + 0:00:03 + 1:15").value).toBe(
+    "25:15:01",
+  );
+  expect(() => calculate("duration 1:70")).toThrow();
+});

@@ -1,3 +1,4 @@
+import { duration } from "./duration";
 import { calendarCalculation } from "./calendarCalculation";
 export type Answer = { value: string; steps: string[] };
 type Ratio = { n: bigint; d: bigint };
@@ -77,7 +78,7 @@ function convert(value: string, from: string, to: string): Answer {
 export function calculate(text: string): Answer {
   if (!text.trim()) throw Error("Try /calc 32 * (7 + 4).");
   if (text.length > 240) throw Error("Use at most 240 characters.");
-  const date = calendarCalculation(text.trim());
+  const date = calendarCalculation(text.trim()) ?? duration(text.trim());
   if (date) return date;
   const conversion = text
     .trim()
