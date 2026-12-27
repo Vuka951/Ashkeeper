@@ -150,6 +150,7 @@ pub async fn offline_example(
 pub async fn latest_release() -> Result<crate::installer::metadata::Release, String> {
     let response = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
+        .https_only(true)
         .user_agent("Ashkeeper release check")
         .build()
         .map_err(|e| e.to_string())?
@@ -160,12 +161,22 @@ pub async fn latest_release() -> Result<crate::installer::metadata::Release, Str
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err("No published release available.".into());
     }
-    let body = response
+    let mut response = response
         .error_for_status()
-        .map_err(|_| "GitHub could not check for releases. Try again later.")?
-        .json::<serde_json::Value>()
+        .map_err(|_| "GitHub could not check for releases. Try again later.")?;
+    const MAX_METADATA: usize = 512 * 1024;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| "Invalid release information.")?;
+        .map_err(|_| "Incomplete release information.")?
+    {
+        if chunk.len() > MAX_METADATA - bytes.len() {
+            return Err("Release information exceeds the size limit.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body = serde_json::from_slice(&bytes).map_err(|_| "Invalid release information.")?;
     crate::installer::metadata::release_info(&body)
 }
 

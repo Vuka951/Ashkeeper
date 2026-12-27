@@ -314,7 +314,7 @@ export default function Settings({
           <Download size={16} />{" "}
           {release.isFetching ? "Checking…" : "Check GitHub Releases"}
         </button>
-        {release.data && (
+        {release.data && !release.isFetching && !release.error && (
           <div className="my-2 space-y-2">
             <p role="status">
               {newer ? "Update available" : "No newer release"} · v
@@ -361,6 +361,12 @@ export default function Settings({
                       <p role="status">
                         Signature verified. Back up your data and open the saved
                         installer to update.
+                      </p>
+                    )}
+                  {download.variables === release.data.version &&
+                    download.data === false && (
+                      <p role="status">
+                        Download cancelled. No installer was saved.
                       </p>
                     )}
                   {download.variables === release.data.version &&

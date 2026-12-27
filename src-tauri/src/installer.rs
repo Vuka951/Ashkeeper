@@ -95,6 +95,9 @@ async fn download(
     let mut tmp = tempfile::NamedTempFile::new_in(folder.path()).map_err(|e| e.to_string())?;
     let mut resp = get(&client, &url).await?;
     let expected = resp.content_length();
+    if expected.is_some_and(|size| size == 0 || size > 2 * 1024 * 1024 * 1024) {
+        return Err("Invalid installer size.".into());
+    }
     let mut notified = 0;
     let mut bytes = 0u64;
     let _ = progress.send((0, expected));
@@ -117,6 +120,9 @@ async fn download(
     verifier
         .finalize()
         .map_err(|_| "Signature check failed. Installer discarded.")?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|_| "Could not finish saving the installer.")?;
     tmp.persist_noclobber(path)
         .map_err(|e| e.error.to_string())?;
     Ok(true)

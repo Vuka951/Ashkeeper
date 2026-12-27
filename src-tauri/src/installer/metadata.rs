@@ -10,6 +10,12 @@ pub struct Release {
 }
 
 pub fn release_info(body: &Value) -> Result<Release, String> {
+    if ["draft", "prerelease"]
+        .iter()
+        .any(|field| body.get(field).is_some_and(|value| value != false))
+    {
+        return Err("Choose a published stable release.".into());
+    }
     let tag = body["tag_name"].as_str().ok_or("Missing release tag")?;
     let release = tag.strip_prefix('v').unwrap_or(tag);
     version(release).map_err(|_| "Unrecognised release version")?;
@@ -43,6 +49,19 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn only_published_stable_releases() {
+        for field in ["draft", "prerelease"] {
+            for value in [json!(true), json!("false"), json!(null)] {
+                let mut body = json!({"tag_name":"v0.160.0"});
+                body[field] = value;
+                assert!(release_info(&body).is_err());
+            }
+        }
+        assert!(
+            release_info(&json!({"tag_name":"v0.160.0","draft":false,"prerelease":false})).is_ok()
+        );
+    }
     #[test]
     fn exact_tags_and_paired_assets() {
         for tag in ["v0.98.00", "vv0.98.0", "v+1.0.0", "v1.0.0-rc", "v1/2.0"] {

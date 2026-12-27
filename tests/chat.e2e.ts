@@ -1308,6 +1308,7 @@ for (const width of [1440, 580]) {
       "1048576",
     );
     await settings.getByText("Cancel download").click();
+    await expect(settings.getByText("Download cancelled. No installer was saved.")).toBeVisible();
     await expect(settings.getByText("Save verified installer")).toBeEnabled();
     await startup.focus();
     await expect(startup).toBeFocused();
