@@ -1,3 +1,4 @@
+import { calculationRequest } from "../../lib/utils/calculationRequest";
 import TableEntry from "./TableEntry";
 import ScreenCapture from "./ScreenCapture";
 import PatchEntry from "./PatchEntry";
@@ -201,8 +202,9 @@ export default function Composer({
     input.current?.focus();
   }
   const [calculation, review] = useState<string>();
-  const calcRequest =
-    !during && !next && !file && /^\/calc(?:\s|$)/i.test(text.trimStart());
+  const expression =
+    !during && !next && !file ? calculationRequest(text) : undefined;
+  const calcRequest = expression !== undefined;
   useEffect(() => {
     if (busy || !calcRequest || text !== calculation) review(undefined);
   }, [busy, calcRequest, calculation, text]);
@@ -736,10 +738,7 @@ export default function Composer({
       )}
       {calcRequest && !busy && calculation === text && (
         <Suspense fallback={<span role="status">Calculating…</span>}>
-          <Calculation
-            request={text.trimStart().slice(5).trim()}
-            close={() => review(undefined)}
-          />
+          <Calculation request={expression} close={() => review(undefined)} />
         </Suspense>
       )}
     </form>

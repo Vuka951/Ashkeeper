@@ -67,3 +67,19 @@ test("adds elapsed time without wrapping at midnight", () => {
   );
   expect(() => calculate("duration 1:70")).toThrow();
 });
+import { calculationRequest } from "../src/lib/utils/calculationRequest";
+test("routes whole direct questions while preserving prose and pasted instructions", () => {
+  expect(calculationRequest("What is 12.5% of 120?")).toBe("12.5% of 120");
+  expect(calculationRequest("Convert 15 min to s")).toBe("15 min to s");
+  expect(calculationRequest("calculate 2 + 3")).toBe("2 + 3");
+  for (const draft of [
+    "What is 2025-03-02?",
+    "What is 12/25?",
+    "What is 2+2 in Python?",
+    "Here: /calc 2+2",
+    "/calculate 20",
+    "convert 1 MB to bytes",
+    "what is 2+2?\nwrite a poem",
+  ])
+    expect(calculationRequest(draft)).toBeUndefined();
+});
