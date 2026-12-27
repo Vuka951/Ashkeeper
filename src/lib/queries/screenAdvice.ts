@@ -12,6 +12,7 @@ export function screenAdvice(raw: string, lines: string[]) {
     return;
   }
   if (
+    lines.length !== 1 ||
     !Number.isInteger(value?.line) ||
     value.line < 1 ||
     value.line > lines.length ||
@@ -43,8 +44,8 @@ export async function explainScreen(
   generate = reply,
 ) {
   const lines = text.split("\n");
-  if (!text.trim() || lines.length > 12 || text.length > 900)
-    throw Error("Choose up to 12 short lines (900 characters).");
+  if (!text.trim() || lines.length !== 1 || text.length > 900)
+    throw Error("Choose one line up to 900 characters.");
   const { instructions: _user, ...profile } = readProfile(model);
   let raw = "";
   const result = await generate({
@@ -67,8 +68,6 @@ export async function explainScreen(
   if (!result) return null;
   const answer = !result.truncated && screenAdvice(raw, lines);
   if (!answer)
-    throw Error(
-      "No grounded explanation. Select fewer lines or attach text to ask in chat.",
-    );
+    throw Error("No grounded explanation. Attach text to ask in chat.");
   return answer;
 }

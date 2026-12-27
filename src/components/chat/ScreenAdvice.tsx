@@ -24,9 +24,7 @@ export default function ScreenAdvice({
         disabled={cancel.isPending}
         onClick={() => (advice.isPending ? cancel.mutate() : advice.mutate())}
       >
-        {advice.isPending
-          ? "Stop explanation"
-          : "Explain selected lines locally"}
+        {advice.isPending ? "Stop explanation" : "Explain this line locally"}
       </button>
       {answer && (
         <section
@@ -39,7 +37,8 @@ export default function ScreenAdvice({
           <p>{answer.meaning}</p>
           <p>{answer.check}</p>
           <p className="text-muted">
-            Check this suggestion against your screen. No action was taken.
+            The model can misread this line. Check your screen before acting. No
+            action was taken.
           </p>
         </section>
       )}

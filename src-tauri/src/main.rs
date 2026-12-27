@@ -148,6 +148,7 @@ fn main() {
             vision::install_vision,
             vision::extract_text,
             screen::save_screen_text,
+            screen::window_access,
             sound::listen,
             sound::chat_audio,
             studio::studio_status,

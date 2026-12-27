@@ -138,7 +138,12 @@ export default function ScreenText({
           {text && (
             <ScreenExport key={JSON.stringify([...selected])} text={text} />
           )}
-          {text && model && (
+          {model && selected.size !== 1 && (
+            <p className="text-muted">
+              Select one line for a local explanation.
+            </p>
+          )}
+          {selected.size === 1 && model && (
             <ScreenAdvice
               key={JSON.stringify([model, ...selected])}
               model={model}

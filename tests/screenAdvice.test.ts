@@ -1,19 +1,19 @@
 import { expect, vi, test } from "vitest";
 import { screenAdvice, explainScreen } from "../src/lib/queries/screenAdvice";
 const explanation = {
-  line: 2,
+  line: 1,
   meaning: "This document is read-only.",
   check: "Is there a lock icon?",
 };
 test("Screen observations cite actual selected content, rejecting extra fields, links and out of range references", () => {
-  const lines = ["Open", "Locked"];
+  const lines = ["Locked"];
   expect(screenAdvice(JSON.stringify(explanation), lines)).toMatchObject({
     evidence: "Locked",
   });
   for (const changes of [
     { line: "1" },
     { line: 0 },
-    { line: 3 },
+    { line: 2 },
     { check: "https://site" },
     { action: "press" },
     { meaning: "\u202ehello" },
@@ -30,7 +30,10 @@ test("A single bounded local call receives only the explicitly selected OCR line
       return { truncated: false } as never;
     },
   );
-  expect(await explainScreen("local", "Open\nLocked", generate)).toMatchObject({
+  await expect(
+    explainScreen("local", "Open\nLocked", generate),
+  ).rejects.toThrow("one line");
+  expect(await explainScreen("local", "Locked", generate)).toMatchObject({
     evidence: "Locked",
   });
   const req = generate.mock.calls[0][0];
@@ -38,8 +41,7 @@ test("A single bounded local call receives only the explicitly selected OCR line
   expect(req.messages).toHaveLength(2);
   expect(req.settings?.max_tokens).toBe(160);
   expect(JSON.parse(req.messages[1].content)).toEqual([
-    { line: 1, text: "Open" },
-    { line: 2, text: "Locked" },
+    { line: 1, text: "Locked" },
   ]);
   await expect(
     explainScreen("local", "too long".repeat(200), generate),

@@ -3,7 +3,11 @@ fn main() {
         println!("cargo:rerun-if-changed=src/ocr.m");
         println!("cargo:rerun-if-changed=src/sound.m");
         println!("cargo:rustc-link-lib=framework=SoundAnalysis");
+        println!("cargo:rerun-if-changed=src/window_review.m");
+        println!("cargo:rustc-link-lib=framework=ApplicationServices");
+        println!("cargo:rustc-link-lib=framework=AppKit");
         cc::Build::new()
+            .file("src/window_review.m")
             .file("src/sound.m")
             .file("src/ocr.m")
             .flag("-fobjc-arc")

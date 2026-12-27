@@ -1,3 +1,4 @@
+import WindowReview from "./WindowReview";
 import ScreenText from "./ScreenText";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
@@ -192,6 +193,7 @@ export default function ScreenReview({
         image={image}
         box={box}
       />
+      <WindowReview />
     </Sheet>
   );
 }

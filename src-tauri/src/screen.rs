@@ -102,3 +102,21 @@ mod tests {
         }
     }
 }
+
+#[tauri::command]
+pub fn window_access(window: WebviewWindow, prompt: bool) -> Result<Option<bool>, String> {
+    allowed(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn ash_window_access(prompt: bool) -> bool;
+        }
+        // No pointers cross this boundary. Only an explicit UI request can prompt.
+        Ok(Some(unsafe { ash_window_access(prompt) }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = prompt;
+        Ok(None)
+    }
+}
