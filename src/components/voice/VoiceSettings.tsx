@@ -79,6 +79,15 @@ export default function VoiceSettings({
           Hold Alt or Option + Space in chat to dictate.{" "}
           {voice.project ? "Voice selection applies to this project." : ""}
         </p>
+        <label className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            className={CHECKBOX}
+            checked={voice.reviewFirst}
+            onChange={(e) => voice.setReviewFirst(e.target.checked)}
+          />
+          Review dictation before inserting
+        </label>
         <ChoiceSearch
           label="Dictation language"
           choices={Object.entries(languages).map(([value, name]) => ({

@@ -1,3 +1,4 @@
+import { useTranscriptReview } from "./useTranscriptReview";
 import { sameDraft, restoreCaret } from "../utils/dictationEdit";
 import { enqueue } from "./downloads";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -53,6 +54,10 @@ export function useVoice(
     localStorage.getItem("voice.auto") === "yes",
   );
   const [progress, setProgress] = useState(0);
+  const [reviewFirst, setReviewFirst] = useState(
+    localStorage.getItem("voice.review") === "yes",
+  );
+  const { review, inspect, discard } = useTranscriptReview();
   const aborted = useRef(false);
   const [last, remember] = useState<{
     field: HTMLTextAreaElement;
@@ -104,6 +109,7 @@ export function useVoice(
     },
   });
   const control = useMutation({
+    networkMode: "always",
     mutationFn: (cancel: boolean) => invoke("voice_control", { cancel }),
     onError: (e) => setError(String(e)),
   });
@@ -126,7 +132,15 @@ export function useVoice(
         document.hidden
       )
         return;
-      const next = insertSpeech(value, text, selectionStart, selectionEnd);
+      const words = reviewFirst ? await inspect(text) : text;
+      if (
+        !words?.trim() ||
+        aborted.current ||
+        document.hidden ||
+        !sameDraft(field, input.current, value)
+      )
+        return;
+      const next = insertSpeech(value, words, selectionStart, selectionEnd);
       change(next.value);
       remember({
         field,
@@ -172,17 +186,26 @@ export function useVoice(
   });
   const cancel = () => {
     aborted.current = true;
+    discard();
     control.mutate(true);
   };
   useEffect(() => {
     function lock() {
       remember(undefined);
+      discard();
       aborted.current = true;
       void invoke("voice_control", { cancel: true }).catch(() => {});
     }
+    function hide() {
+      if (document.hidden) discard();
+    }
     window.addEventListener("voice-lock", lock);
-    return () => window.removeEventListener("voice-lock", lock);
-  }, []);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("voice-lock", lock);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [discard]);
   return {
     status,
     exportSpeech,
@@ -200,6 +223,12 @@ export function useVoice(
       localStorage.setItem(voiceKey, v);
     },
     dictate,
+    review,
+    reviewFirst,
+    setReviewFirst: (value: boolean) => {
+      localStorage.setItem("voice.review", value ? "yes" : "no");
+      setReviewFirst(value);
+    },
     undoDictation: last ? undoDictation : undefined,
     speak,
     auto,

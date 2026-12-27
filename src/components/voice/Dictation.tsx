@@ -1,3 +1,5 @@
+import TranscriptEditor from "./TranscriptEditor";
+import Sheet from "../shared/Sheet";
 import { useState, useEffect } from "react";
 import { Mic, Check, X, Undo2 } from "lucide-react";
 import { ICON, BUTTON } from "../../lib/constants/styles";
@@ -22,6 +24,16 @@ export default function Dictation({
     );
     return () => clearInterval(timer);
   }, [recording]);
+  if (voice.review)
+    return (
+      <Sheet
+        title="Review dictation"
+        description="Microphone off. Only approved text goes into your draft."
+        close={voice.review.discard}
+      >
+        <TranscriptEditor review={voice.review} action="Insert in draft" />
+      </Sheet>
+    );
   if (!voice.dictate.isPending)
     return (
       <>
