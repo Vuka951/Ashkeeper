@@ -1,3 +1,4 @@
+import { branchStory, recordTurn } from "../../lib/utils/story";
 import Hearth from "../shared/Hearth";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -72,16 +73,7 @@ export default function Adventure({
     );
   }
   function branch(count: number) {
-    const copy = {
-      ...slot,
-      log: slot.log.slice(0, count),
-      name: slot.name + " · " + count,
-      recap: count === slot.log.length ? slot.recap : "",
-      place:
-        count === slot.log.length
-          ? place.id
-          : (slot.log[count]?.scene ?? place.id),
-    };
+    const copy = branchStory(slot, count, place.id);
     pick(slots.value.length);
     slots.set([...slots.value, copy]);
     type("");
@@ -227,7 +219,7 @@ export default function Adventure({
       else {
         audio.react("turn");
         edit({
-          log: [...slot.log, { action, reply: answer, scene: place.id }],
+          log: recordTurn(slot, place.id, action, answer),
           place: place.id,
         });
         type("");
@@ -393,14 +385,12 @@ export default function Adventure({
                 onClick={() => {
                   edit({
                     place: e.id,
-                    log: [
-                      ...slot.log,
-                      {
-                        action: "Travel to " + e.name,
-                        scene: place.id,
-                        reply: e.description,
-                      },
-                    ],
+                    log: recordTurn(
+                      slot,
+                      place.id,
+                      "Travel to " + e.name,
+                      e.description,
+                    ),
                   });
                   move(e.id);
                 }}
@@ -426,7 +416,15 @@ export default function Adventure({
               {i + 1} · {t.action}
             </summary>
             <p className="whitespace-pre-wrap">{t.reply}</p>
-            <button className={BUTTON} onClick={() => branch(i)}>
+            <button
+              className={BUTTON + " min-h-control"}
+              title={
+                t.before
+                  ? "Restore the character, inventory, quests, rules and recap from this turn"
+                  : "Older turn. Keep the current character, inventory, quests and rules."
+              }
+              onClick={() => branch(i)}
+            >
               Branch before this turn
             </button>
           </details>

@@ -1,7 +1,15 @@
 import template from "./adventurePlayer.html?raw";
 import type { LinkedMedia, MediaLink } from "./adventureMedia";
 
-type Turn = { action: string; reply: string; scene: string };
+type Turn = {
+  action: string;
+  reply: string;
+  scene: string;
+  before?: Pick<
+    AdventureSlot,
+    "hero" | "inventory" | "quests" | "rules" | "recap"
+  >;
+};
 export type AdventureSlot = {
   name: string;
   hero: string;
