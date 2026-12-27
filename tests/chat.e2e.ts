@@ -6532,6 +6532,12 @@ for (const width of [580, 1440])
     await page.screenshot({ path: info.outputPath("camp.png") });
     const input = page.getByLabel("Message Ashkeeper");
     const scene = page.locator(".camp-backdrop");
+    const wave = page.getByRole("button", { name: "Wave to the Keeper" });
+    if (width === 580) await wave.click();
+    else await wave.press("Enter");
+    await expect(keeper.locator(".ck-hello")).toBeVisible();
+    await expect(scene.getByRole("status")).toHaveText("The Keeper waves back.");
+    await expect(input).toHaveValue("");
     await page
       .getByRole("button", { name: "Pet the fox" })
       .click({ timeout: 4000 });
@@ -6542,6 +6548,7 @@ for (const width of [580, 1440])
     await expect(scene).toHaveAttribute("data-visitor", "owl");
     await input.fill("Hi, how is your evening?");
     await expect(keeper).toHaveAttribute("data-idle", "attentive");
+    await expect(wave).toBeHidden();
     await expect(
       page.getByRole("button", { name: "Greet the owl" }),
     ).toHaveCount(0);

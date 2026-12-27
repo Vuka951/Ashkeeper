@@ -1,3 +1,4 @@
+import { ICON } from "../../lib/constants/styles";
 import type { Message } from "../../lib/types/chat";
 import { Rain, Snow } from "./CampWeather";
 import { memo, useId, useEffect, useRef, useState } from "react";
@@ -196,7 +197,7 @@ export default memo(function Camp({
 }) {
   const lastRest = useRef({ result, chatId });
   const [delivered, celebrate] = useState<number>();
-  const [visitor, greet] = useState<"owl" | "fox">();
+  const [visitor, greet] = useState<"owl" | "fox" | "keeper">();
   const creation = reply?.map ? "map" : reply?.media?.kind;
   useEffect(() => {
     if (!visitor) return;
@@ -251,12 +252,14 @@ export default memo(function Camp({
           ? "The fox leans into your hand."
           : visitor === "owl"
             ? "The owl nods hello."
-            : ""}
+            : visitor === "keeper"
+              ? "The Keeper waves back."
+              : ""}
       </span>
       {twilight && <div className="camp-twilight" aria-hidden="true" />}
       {snow && <Snow />}
       {rain && <Rain />}
-      <div className="camp-actor" aria-hidden="true">
+      <div className="camp-actor">
         <div className="camp-seat" />
         <Keeper
           activity={activity}
@@ -266,9 +269,20 @@ export default memo(function Camp({
           visitor={visitor}
         />
         {pleased && (!fresh || reply?.media?.check?.match !== false) && (
-          <span className="camp-heart">♥</span>
+          <span aria-hidden="true" className="camp-heart">
+            ♥
+          </span>
         )}
         <Fire />
+        <button
+          type="button"
+          className={ICON + " forest-greet camp-wave"}
+          aria-label="Wave to the Keeper"
+          title="Wave to the Keeper"
+          onClick={() => greet("keeper")}
+        >
+          <span aria-hidden="true">♥</span>
+        </button>
       </div>
     </div>
   );

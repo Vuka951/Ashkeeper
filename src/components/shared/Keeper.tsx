@@ -18,7 +18,7 @@ const gradients = {
   gold: ["#fff5ba", "#ffcb58", "#ed6f2e"],
 };
 function headPose(
-  state: Activity | "read" | "fox" | "owl" | "asleep" | "attentive",
+  state: Activity | "read" | "fox" | "owl" | "keeper" | "asleep" | "attentive",
   pleased: boolean,
 ): [number, string] {
   switch (state) {
@@ -26,6 +26,8 @@ function headPose(
       return [-12, "0 0"];
     case "attentive":
       return [5, "4 9"];
+    case "keeper":
+      return [-8, "0 0"];
     case "fox":
       return [9, "5 4"];
     case "owl":
@@ -58,7 +60,7 @@ export default memo(function Keeper({
   idle?: "asleep" | "attentive";
   pleased: boolean;
   reply?: Message;
-  visitor?: "fox" | "owl";
+  visitor?: "fox" | "owl" | "keeper";
 }) {
   const base = useId().replace(/:/g, "");
   const fill = (
@@ -78,7 +80,8 @@ export default memo(function Keeper({
   const asleep = pose === "asleep";
   const attentive = pose === "attentive";
   const [tilt, gaze] = headPose(visitor ?? pose ?? activity, pleased);
-  const gesture = listen || activity === "speak";
+  const waving = visitor === "keeper";
+  const gesture = listen || activity === "speak" || waving;
   const presenting = !!reply && pleased;
   const reviewing = presenting && reply?.media?.check?.match === false;
   const humming = music && !pleased;
@@ -557,7 +560,11 @@ export default memo(function Keeper({
               </g>
             )}
             {right && gesture && (
-              <g className={listen ? "ck-cup-ear" : "ck-gesture"}>
+              <g
+                className={
+                  listen ? "ck-cup-ear" : waving ? "ck-hello" : "ck-gesture"
+                }
+              >
                 <Glove x={149} y={260} />
               </g>
             )}

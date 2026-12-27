@@ -481,3 +481,30 @@
     opacity: 0;
   }
 }
+
+.camp-wave::before {
+  inset: -4cqh;
+}
+.camp-wave span {
+  left: calc(50% + 6cqh);
+}
+.camp-wave:focus-visible {
+  outline-color: #fff3ae;
+}
+.ck-hello {
+  transform-origin: 126px 258px;
+  transform: rotate(30deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .ck-hello {
+    animation: ck-hello 0.56s ease-in-out 3;
+  }
+}
+@keyframes ck-hello {
+  30% {
+    transform: rotate(57deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+}
