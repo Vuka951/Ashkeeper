@@ -41,6 +41,25 @@ function format({ n, d }: Ratio) {
 export function calculate(text: string): Answer {
   if (!text.trim()) throw Error("Try /calc 32 * (7 + 4).");
   if (text.length > 240) throw Error("Use at most 240 characters.");
+  const percent = text
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?)\s*%\s+(of|off)\s+(-?\d+(?:\.\d+)?)$/i);
+  if (percent) {
+    const [, amount, kind, base] = percent;
+    const factor =
+      kind.toLowerCase() === "off" ? "(100 - (" + amount + "))" : amount;
+    return calculate("(" + base + ") * " + factor + " / 100");
+  }
+  const delta = text
+    .trim()
+    .match(/^percent change from (-?\d+(?:\.\d+)?) to (-?\d+(?:\.\d+)?)$/i);
+  if (delta) {
+    const [, a, b] = delta;
+    if (a.startsWith("-") || literal(a).n === 0n)
+      throw Error("Choose a positive starting value for percent change.");
+    const answer = calculate("((" + b + ") - " + a + ") * 100 / " + a);
+    return { ...answer, value: "(" + answer.value + ")%" };
+  }
   const input = text
     .replaceAll("×", "*")
     .replaceAll("÷", "/")

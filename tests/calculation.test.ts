@@ -32,3 +32,9 @@ test("shows each reduction in calculation order without rounding subsequent inpu
   expect(steps).toHaveLength(3);
   expect(value).toBe("3");
 });
+test("distinguishes percent of, discounts and signed relative change", () => {
+  expect(calculate("12.5% of 80").value).toBe("10");
+  expect(calculate("12.5% off 80").value).toBe("70");
+  expect(calculate("percent change from 20 to 15").value).toBe("(-25)%");
+  expect(() => calculate("percent change from 0 to 1")).toThrow();
+});
