@@ -1,10 +1,13 @@
+import { ACTION } from "../../lib/constants/styles";
 import { calculate } from "../../lib/utils/calculation";
 import Sheet from "../shared/Sheet";
 export default function Calculation({
   request,
+  replace,
   close,
 }: {
   request: string;
+  replace: (value: string) => void;
   close: () => void;
 }) {
   function solve() {
@@ -36,6 +39,15 @@ export default function Calculation({
             ))}
           </ol>
         </details>
+      )}
+      {"value" in result && (
+        <button
+          type="button"
+          className={ACTION + " mt-4"}
+          onClick={() => replace(result.value)}
+        >
+          Replace draft with result
+        </button>
       )}
     </Sheet>
   );

@@ -738,7 +738,15 @@ export default function Composer({
       )}
       {calcRequest && !busy && calculation === text && (
         <Suspense fallback={<span role="status">Calculating…</span>}>
-          <Calculation request={expression} close={() => review(undefined)} />
+          <Calculation
+            request={expression}
+            replace={(value) => {
+              review(undefined);
+              change(value);
+              input.current?.focus();
+            }}
+            close={() => review(undefined)}
+          />
         </Suspense>
       )}
     </form>
