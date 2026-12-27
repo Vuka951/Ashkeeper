@@ -100,6 +100,11 @@ jobs:
         env:
           ASHKEEPER_UPDATE_PUBLIC_KEY: ${{ vars.ASHKEEPER_UPDATE_PUBLIC_KEY }}
         run: npm run package -- --bundles ${{ matrix.format }} --ci
+      - name: Check legacy image comparisons against the production frontend
+        if: runner.os == 'Linux'
+        env:
+          ASHKEEPER_PREVIEW: '1'
+        run: npm run test:ui -- -g "Canvas only restores"
       - name: Inspect installer before signing
         shell: bash
         env:

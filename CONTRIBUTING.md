@@ -50,6 +50,8 @@ cargo test --locked
 
 The Playwright tests use a test-only IPC implementation. They check chat interaction at desktop and narrow widths without downloading a model. To use an installed Chrome on macOS or Linux, run `CHROME_CHANNEL=chrome npm run test:ui`.
 
+After `npm run build`, check the packaged frontend with `ASHKEEPER_PREVIEW=1 npm run test:ui -- -g "Canvas only restores"`. This starts a separate preview server on port 4173. The full preview suite uses `--grep-invert "Portable adventure checkpoint"` because those two cases import TypeScript through the development server.
+
 Follow the [shared control sizing rule](AGENTS.md#keep-form-controls-consistent) for UI changes. Run the form checks in WebKit as well. This catches native dropdown sizing differences on macOS.
 
 ```sh

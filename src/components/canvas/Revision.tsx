@@ -69,7 +69,9 @@ export default function Revision({ canvas, input, close }: Props) {
   const previewOnly = !!result && !editing;
   const size = previewOnly ? "max-h-[48dvh]" : "max-h-[28dvh]";
   const scene = reference.data?.scene;
-  const status = canvas.status.data;
+  // Subscribe before the image resolves. On reopen the status can refresh
+  // with identical data, so only the fetching flag changes.
+  const { data: status, isFetching: checkingModel } = canvas.status;
   const missing =
     scene &&
     status &&
@@ -117,7 +119,7 @@ export default function Revision({ canvas, input, close }: Props) {
     status?.ready &&
     !missing &&
     !busy &&
-    !canvas.status.isFetching &&
+    !checkingModel &&
     !!text.trim();
   const uri = (png: string) => "data:image/png;base64," + png;
   return (
