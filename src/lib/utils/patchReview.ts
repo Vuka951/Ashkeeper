@@ -101,3 +101,16 @@ export function parsePatch(text: string): FilePatch[] {
   if (!files.length) throw Error("No changes to review.");
   return files;
 }
+
+export function numberedRows(hunk: Hunk, changesOnly = false) {
+  let before = hunk.from,
+    after = hunk.to;
+  const rows: string[] = [];
+  for (const text of hunk.rows) {
+    const old = text.startsWith("+") ? "" : String(before++);
+    const next = text.startsWith("-") ? "" : String(after++);
+    if (!changesOnly || text[0] !== " ")
+      rows.push(old.padStart(5) + " " + next.padStart(5) + "  " + text);
+  }
+  return rows.join("\n");
+}

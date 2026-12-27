@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parsePatch } from "../src/lib/utils/patchReview";
+import { numberedRows, parsePatch } from "../src/lib/utils/patchReview";
 const sample =
   "--- a/src/sum.ts\n+++ b/src/sum.ts\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
 test("reads only complete, bounded changes for existing files", () => {
@@ -22,4 +22,13 @@ test("reads only complete, bounded changes for existing files", () => {
     sample.replace("old", "a".repeat(5001)),
   ])
     expect(() => parsePatch(invalid)).toThrow();
+});
+
+test("numbering keeps separate positions after inserting lines", () => {
+  const h = parsePatch(sample.replace("+1,2", "+1,3") + "+tail\n")[0].hunks[0];
+  expect(
+    numberedRows(h, true)
+      .split("\n")
+      .map((row) => row.trim()),
+  ).toEqual(["2        -old", "2  +new", "3  +tail"]);
 });
