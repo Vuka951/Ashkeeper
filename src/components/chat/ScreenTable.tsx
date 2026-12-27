@@ -1,11 +1,28 @@
 import { useState } from "react";
-import { BUTTON } from "../../lib/constants/styles";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { screenTable } from "../../lib/utils/screenTable";
 
 export default function ScreenTable({ text }: { text: string }) {
   const [active, toggle] = useState(false);
-  const [rows] = useState(() => screenTable(text));
-  if (!rows) return null;
+  const [original] = useState(() => screenTable(text));
+  const [rows, change] = useState(original);
+  const [index, edit] = useState(0);
+  if (!rows || !original) return null;
+  const width = rows[0].length;
+  const idx = Math.floor(index / width),
+    column = index % width;
+  function update(value: string) {
+    change((rows) =>
+      rows?.map((cells, r) =>
+        r === idx
+          ? cells.map((cell, c) => (c === column ? value : cell))
+          : cells,
+      ),
+    );
+  }
+  const dirty = rows.some((cells, r) =>
+    cells.some((cell, c) => original[r][c] !== cell),
+  );
   const button = BUTTON + " min-h-control text-ember";
   return (
     <section aria-label="Recognized table">
@@ -48,8 +65,19 @@ export default function ScreenTable({ text }: { text: string }) {
                   <tr key={r} className="border-t border-line">
                     <th scope="row">{r + 1}</th>
                     {row.map((cell, c) => (
-                      <td key={c} className="px-2 py-1 whitespace-nowrap">
-                        {cell}
+                      <td
+                        key={c}
+                        className={
+                          "px-2 py-1 whitespace-nowrap " +
+                          (idx === r && column === c
+                            ? "bg-hover text-ember"
+                            : "")
+                        }
+                      >
+                        {cell || "—"}
+                        {cell !== original[r][c] && (
+                          <span className="text-muted"> (edited)</span>
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -57,6 +85,57 @@ export default function ScreenTable({ text }: { text: string }) {
               </tbody>
             </table>
           </div>
+          <div className="grid gap-3 mt-2 sm:grid-cols-2">
+            <label className="block min-w-0">
+              Cell to correct
+              <select
+                className={LABELED_FIELD}
+                value={index}
+                onChange={(e) => edit(Number(e.target.value))}
+              >
+                {original.flatMap((cells, r) =>
+                  cells.map((cell, c) => (
+                    <option key={r * width + c} value={r * width + c}>
+                      {r + 1}, {c + 1} · {cell.slice(0, 40)}
+                    </option>
+                  )),
+                )}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              Cell text
+              <input
+                type="text"
+                className={LABELED_FIELD}
+                value={rows[idx][column]}
+                maxLength={300}
+                onChange={(e) => update(e.target.value)}
+              />
+            </label>
+          </div>
+          {dirty && (
+            <div className="flex flex-wrap gap-x-3 items-center">
+              <button
+                className={button}
+                type="button"
+                onClick={() => update(original[idx][column])}
+                disabled={rows[idx][column] === original[idx][column]}
+              >
+                Restore cell
+              </button>
+              <button
+                className={button}
+                type="button"
+                onClick={() => change(original)}
+              >
+                Reset table
+              </button>
+              <span role="status">
+                Edits affect only this table. Changing the selected lines clears
+                them.
+              </span>
+            </div>
+          )}
         </>
       )}
     </section>
