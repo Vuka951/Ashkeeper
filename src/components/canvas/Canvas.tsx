@@ -90,7 +90,19 @@ export default function Canvas({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-canvas" />
-        <Dialog.Content className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none">
+        <Dialog.Content
+          onEscapeKeyDown={(event) => {
+            // A nested panel may still be mounting its own Escape handler.
+            // Never let that keystroke also close the workspace underneath it.
+            if (loras || library || painting || gallery) {
+              event.preventDefault();
+              if (loras) setLoras(false);
+              else if (library) setLibrary(false);
+              else if (gallery) setGallery(false);
+            }
+          }}
+          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas text-ink outline-none"
+        >
           <header className="flex flex-wrap shrink-0 items-center gap-1 md:gap-4 border-b border-line px-4 py-2 md:px-8 md:py-3">
             <button
               className={BUTTON + " min-h-control text-muted hover:text-ink"}
