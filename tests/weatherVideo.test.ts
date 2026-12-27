@@ -59,3 +59,23 @@ test("An already-hidden window never captures a video stream", async () => {
     renderVideo({} as HTMLCanvasElement, "Rain", new AbortController().signal),
   ).rejects.toThrow("visible");
 });
+test("Stopping while encoding transfer data aborts the reader and withholds output", async () => {
+  const { animationData } = await import("../src/lib/utils/weatherVideo");
+  const job = new AbortController();
+  const abort = vi.fn();
+  vi.stubGlobal(
+    "FileReader",
+    class {
+      onabort?: () => void;
+      abort() {
+        abort();
+        this.onabort?.();
+      }
+      readAsDataURL() {}
+    },
+  );
+  const pending = animationData(new Blob(["pixels"]), job.signal);
+  job.abort(new Error("Cancelled"));
+  await expect(pending).rejects.toThrow("Cancelled");
+  expect(abort).toHaveBeenCalledOnce();
+});

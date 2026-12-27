@@ -103,16 +103,35 @@ export async function renderVideo(
       }
     });
     signal.throwIfAborted();
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",")[1]);
-      reader.onerror = () => reject(Error("Could not read the recorded clip."));
-      reader.readAsDataURL(new Blob(chunks, { type: format.mimeType }));
-    });
+    const data = await animationData(
+      new Blob(chunks, { type: format.mimeType }),
+      signal,
+    );
     signal.throwIfAborted();
     return { kind: format.kind, data };
   } finally {
     for (const track of stream.getTracks()) track.stop();
     output.width = output.height = 0;
+  }
+}
+
+// Both encoders can be cancelled during the final IPC conversion.
+export async function animationData(blob: Blob, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const reader = new FileReader();
+  const cancel = () => reader.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const data = await new Promise<string>((resolve, reject) => {
+      reader.onabort = () => reject(signal.reason);
+      reader.onerror = () => reject(Error("Could not read the animation."));
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.readAsDataURL(blob);
+    });
+    signal.throwIfAborted();
+    if (!data) throw Error("No animation data.");
+    return data;
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
 }

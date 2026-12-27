@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Edit a picture and animate selected details in 0.261–0.270](docs/releases-261-270.md).
+
 [Control which personal details the Keeper remembers in 0.251–0.260](docs/releases-251-260.md).
 
 [Explore local records in 0.241–0.250](docs/releases-241-250.md).

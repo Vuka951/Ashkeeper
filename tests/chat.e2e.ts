@@ -9669,3 +9669,204 @@ test("Memory continuity refuses invented preferences and keeps summaries intact 
     ),
   ).toBe(2);
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Precise editor checks mask, generated seed and animated PNG at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 320;
+        canvas.height = 240;
+        const c = canvas.getContext("2d")!;
+        c.fillStyle = "black";
+        c.fillRect(0, 0, 320, 240);
+        c.fillStyle = "red";
+        c.fillRect(0, 0, 160, 240);
+        const thumb = canvas.toDataURL();
+        localStorage.setItem("art-1", thumb.split(",")[1]);
+        localStorage.setItem("art", JSON.stringify(["dreamshaper"]));
+        localStorage.setItem(
+          "priorChats",
+          JSON.stringify([
+            {
+              id: "art",
+              title: "Two tones",
+              messages: [
+                {
+                  role: "assistant",
+                  content: "",
+                  tool: true,
+                  media: { kind: "image", id: 1, prompt: "Trees", seed: 1 },
+                  images: [{ id: "1", name: "drawing", thumb }],
+                },
+              ],
+            },
+          ]),
+        );
+      });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: { kind: string; data: string },
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const orig = api.invoke;
+        api.invoke = async (cmd, args) => {
+          if (cmd !== "export_media") return orig(cmd, args);
+          if (args.kind !== "png") throw Error("Expected PNG");
+          const image = new Image();
+          image.src = "data:image/png;base64," + args.data;
+          await image.decode();
+          const raw = atob(args.data);
+          sessionStorage.setItem(
+            "animationExport",
+            JSON.stringify({
+              animated: raw.includes("acTL") && raw.includes("fdAT"),
+              width: image.naturalWidth,
+              height: image.naturalHeight,
+            }),
+          );
+          return true;
+        };
+      });
+      if (width === 580)
+        await page.getByRole("button", { name: "Show sidebar" }).click();
+      await page.getByText("Two tones", { exact: true }).click();
+      await page
+        .getByRole("button", { name: "Edit image", exact: true })
+        .click();
+      const editor = page.getByRole("region", { name: "Image editor" });
+      const button = (name: string) =>
+        editor.getByRole("button", { name, exact: true });
+      const mask = editor.getByLabel("Paint selection");
+      const alpha = (x: number, y: number) =>
+        mask.evaluate(
+          (canvas: HTMLCanvasElement, [x, y]) =>
+            canvas.getContext("2d")!.getImageData(x, y, 1, 1).data[3],
+          [x, y],
+        );
+      await editor.getByText("Precise selection", { exact: true }).click();
+      const coordinates = editor.getByRole("region", {
+        name: "Pixel coordinates",
+      });
+      await checkFormControls(coordinates);
+      for (const name of ["Left", "Top", "Width", "Height"]) {
+        await coordinates.getByLabel(name + " (px)").focus();
+        await checkFormControls(coordinates);
+      }
+      await button("Select connected color").click();
+      expect(await alpha(159, 100)).toBe(255);
+      expect(await alpha(160, 100)).toBe(0);
+      await button("Store mask").click();
+      await button("Shrink 2 px").click();
+      expect(await alpha(159, 100)).toBe(0);
+      await button("Recall mask").click();
+      expect(await alpha(159, 100)).toBe(255);
+      await button("Subtract mask").click();
+      await coordinates.getByLabel("Width (px)").fill("32");
+      await coordinates.getByLabel("Height (px)").fill("32");
+      await button("Select rectangle").click();
+      expect(await alpha(31, 31)).toBe(0);
+      expect(await alpha(32, 32)).toBe(255);
+      await editor.getByText("Place an image in the selection").click();
+      const placement = editor.getByRole("region", { name: "Image placement" });
+      await checkFormControls(placement);
+      const local = placement.getByLabel("Local image");
+      await local.focus();
+      await checkFormControls(placement);
+      await local.setInputFiles("public/lantern.png");
+      await button("Preview cover").click();
+      await button("Recall mask").click();
+      await button("Apply placement").click();
+      await expect(placement.getByRole("alert")).toContainText(
+        "selection changed",
+      );
+      await button("Preview fit").click();
+      await button("Apply placement").click();
+      await button("Undo last edit").click();
+      await expect(button("Recall mask")).toHaveCount(0);
+      await editor.getByText("Repeat an AI edit").click();
+      const seed = editor.getByLabel("Edit seed");
+      await checkFormControls(editor);
+      await seed.focus();
+      await checkFormControls(editor);
+      await seed.fill("2147483648");
+      await button("Restore image").click();
+      await expect(editor.getByRole("alert")).toContainText("seed");
+      await seed.fill("0");
+      await button("Restore image").click();
+      await expect(button("Reuse seed 0")).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => JSON.parse(localStorage.getItem("render")!).seed,
+        ),
+      ).toBe(0);
+      await button("Undo last edit").click();
+      await coordinates.getByLabel("Width (px)").fill("160");
+      await coordinates.getByLabel("Height (px)").fill("240");
+      await button("Select rectangle").click();
+      await button("Animate image").click();
+      const panel = page.getByRole("dialog", { name: "Animate image" });
+      const action = (name: string) =>
+        panel.getByRole("button", { name, exact: true });
+      await action("Inside selection").click();
+      await panel.getByText("Wind and density", { exact: true }).click();
+      await action("Drift right").click();
+      await action("Dense").click();
+      await action("Rain").click();
+      await panel.getByText("Inspect and save a frame").click();
+      await action("Previous frame").click();
+      await expect(panel.getByText("Frame 80 of 80")).toBeVisible();
+      await action("Next frame").click();
+      await expect(panel.getByText("Frame 1 of 80")).toBeVisible();
+      await expect
+        .poll(() =>
+          panel
+            .getByLabel("Rain preview")
+            .evaluate((canvas: HTMLCanvasElement) => {
+              const data = canvas
+                .getContext("2d")!
+                .getImageData(0, 0, 320, 240).data;
+              let left = 0,
+                right = 0;
+              for (let i = 1; i < data.length; i += 4)
+                if (data[i] > 0) {
+                  if (Math.floor(i / 4) % 320 < 160) left++;
+                  else right++;
+                }
+              return left > 0 && right === 0;
+            }),
+        )
+        .toBe(true);
+      await action("Save frame PNG").click();
+      await expect(panel.getByText("Frame saved.")).toBeVisible();
+      const saved = () =>
+        page.evaluate(() =>
+          JSON.parse(sessionStorage.getItem("animationExport")!),
+        );
+      expect(await saved()).toEqual({
+        animated: false,
+        width: 320,
+        height: 240,
+      });
+      await action("Save animated PNG").click();
+      await expect(panel.getByText("Animated PNG saved.")).toBeVisible({
+        timeout: 15000,
+      });
+      expect(await saved()).toEqual({
+        animated: true,
+        width: 288,
+        height: 216,
+      });
+    },
+  );
+}

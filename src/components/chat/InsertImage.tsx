@@ -59,6 +59,7 @@ export default function InsertImage({
       ctx.drawImage(layer, 0, 0);
       ctx.globalCompositeOperation = "destination-over";
       ctx.drawImage(base, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
       set({ image, alpha });
       warn("");
     } catch (error) {

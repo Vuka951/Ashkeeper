@@ -46,7 +46,10 @@ export default function AnimateImage({
     setFrame(Math.floor(time.current / frameMs));
     play(false);
   }
-  async function save(launch: boolean, kind: "video" | "frame" = "video") {
+  async function save(
+    launch: boolean,
+    kind: "video" | "frame" | "animation" = "video",
+  ) {
     if (job.current || !screen) return;
     const controller = (job.current = new AbortController());
     pausePreview();
@@ -54,13 +57,19 @@ export default function AnimateImage({
     setStatus(
       kind === "video"
         ? "Encoding silent video locally…"
-        : "Preparing still frame…",
+        : kind === "frame"
+          ? "Preparing still frame…"
+          : "Encoding animated PNG locally…",
     );
     try {
       const data =
         kind === "frame"
           ? { kind: "png", data: screen.toDataURL("image/png").split(",")[1] }
-          : await renderVideo(image, effect, controller.signal, options);
+          : kind === "animation"
+            ? await (
+                await import("../../lib/utils/weatherPng")
+              ).renderAnimatedPNG(image, effect, controller.signal, options)
+            : await renderVideo(image, effect, controller.signal, options);
       if (!data.data) throw Error("No rendered frame available.");
       controller.signal.throwIfAborted();
       setStage("save");
@@ -70,7 +79,9 @@ export default function AnimateImage({
         saved
           ? kind === "video"
             ? "Video saved."
-            : "Frame saved."
+            : kind === "frame"
+              ? "Frame saved."
+              : "Animated PNG saved."
           : "Save cancelled.",
       );
     } catch (error) {
@@ -256,9 +267,22 @@ export default function AnimateImage({
           </>
         ) : (
           <span className="text-sm text-muted">
-            Preview only for video. You can still save a frame.
+            Preview only for video. Animated PNG and still frames are available.
           </span>
         )}
+      </div>
+      <div className="flex flex-wrap gap-x-3 items-center">
+        <button
+          type="button"
+          className={button}
+          disabled={!screen || !!stage}
+          onClick={() => save(false, "animation")}
+        >
+          Save animated PNG
+        </button>
+        <span className="text-muted text-sm">
+          8 fps · up to 288 px. Some viewers show the first frame only.
+        </span>
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-ember">

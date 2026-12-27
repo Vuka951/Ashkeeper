@@ -107,6 +107,12 @@ export default function PrecisionTools({
           </div>
         )}
         {!box && <p role="alert">Keep the entire area inside the image.</p>}
+        {box && (box.w < 4 || box.h < 4) && (
+          <p className="text-muted">
+            A crop needs at least four pixels per side. You can still select
+            this area.
+          </p>
+        )}
         <div className="flex flex-wrap gap-x-3">
           <button
             type="button"
