@@ -171,6 +171,7 @@ const Fire = memo(function Fire() {
 
 export default memo(function Camp({
   activity,
+  idle,
   reply,
   chatId,
   twilight = false,
@@ -182,6 +183,7 @@ export default memo(function Camp({
   result,
 }: {
   activity: Activity | "read";
+  idle?: "asleep" | "attentive";
   reply?: Message;
   chatId?: string;
   twilight?: boolean;
@@ -258,6 +260,7 @@ export default memo(function Camp({
         <div className="camp-seat" />
         <Keeper
           activity={activity}
+          idle={idle}
           pleased={pleased}
           reply={fresh && creation ? reply : undefined}
           visitor={visitor}

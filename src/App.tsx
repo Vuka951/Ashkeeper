@@ -1671,6 +1671,13 @@ export default function App() {
           >
             {camp && !home && (
               <Camp
+                idle={
+                  resting
+                    ? "asleep"
+                    : chat.text || chat.file
+                      ? "attentive"
+                      : undefined
+                }
                 chatId={chat.active?.id}
                 quiet={
                   !!panel ||

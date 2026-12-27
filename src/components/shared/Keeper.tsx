@@ -19,11 +19,13 @@ const gradients = {
 };
 export default memo(function Keeper({
   activity,
+  idle,
   pleased,
   reply,
   visitor,
 }: {
   activity: Activity | "read";
+  idle?: "asleep" | "attentive";
   pleased: boolean;
   reply?: Message;
   visitor?: "fox" | "owl";
@@ -41,31 +43,40 @@ export default memo(function Keeper({
   const think = activity === "think",
     listen = activity === "listen";
   const music = activity === "music";
-  const tilt =
-    visitor === "fox"
-      ? 9
-      : visitor === "owl"
-        ? -9
-        : think
-          ? -6
-          : listen
-            ? 6
-            : writing
-              ? 3
-              : music
-                ? -4
-                : pleased
-                  ? -3
-                  : 0;
-  const gaze = think
-    ? "8 -8"
-    : writing
-      ? "-1 10"
-      : listen
-        ? "-4 -1"
-        : music
-          ? "7 4"
-          : "0 0";
+  const pose =
+    activity === "rest" && !pleased && !reply && !visitor ? idle : undefined;
+  const asleep = pose === "asleep";
+  const attentive = pose === "attentive";
+  const tilt = asleep
+    ? -12
+    : attentive
+      ? 5
+      : visitor === "fox"
+        ? 9
+        : visitor === "owl"
+          ? -9
+          : think
+            ? -6
+            : listen
+              ? 6
+              : writing
+                ? 3
+                : music
+                  ? -4
+                  : pleased
+                    ? -3
+                    : 0;
+  const gaze = attentive
+    ? "4 9"
+    : think
+      ? "8 -8"
+      : writing
+        ? "-1 10"
+        : listen
+          ? "-4 -1"
+          : music
+            ? "7 4"
+            : "0 0";
   const gesture = listen || activity === "speak";
   const presenting = !!reply && pleased;
   const reviewing = presenting && reply?.media?.check?.match === false;
@@ -75,6 +86,7 @@ export default memo(function Keeper({
       viewBox="0 0 360 360"
       className="camp-keeper"
       data-activity={activity}
+      data-idle={pose}
       aria-hidden="true"
       focusable="false"
       strokeLinejoin="round"
@@ -296,12 +308,12 @@ export default memo(function Keeper({
             d="M92 179Q179 252 269 179Q243 222 180 222Q111 219 92 179Z"
           />
           <g transform={"translate(" + gaze + ")"}>
-            {(think || listen || writing || reviewing) && (
+            {(think || listen || attentive || writing || reviewing) && (
               <path
                 d={
                   think
                     ? "M128 128q8 2 17 -2M204 124q9 -5 19 1"
-                    : listen || reviewing
+                    : listen || attentive || reviewing
                       ? "M130 125Q140 117 150 122M207 121Q219 117 227 126"
                       : "M129 128l17 4M212 132l15 -4"
                 }
@@ -348,7 +360,7 @@ export default memo(function Keeper({
                     <circle cx="7" cy="-10" r="3" fill="white" />
                     <circle cx="-6" cy="8" r="2" fill="white" />
                   </g>
-                ) : humming ? (
+                ) : humming || asleep ? (
                   <path
                     d={"M" + (x - 12) + " 153q12 11 24 0"}
                     fill="none"
@@ -426,9 +438,11 @@ export default memo(function Keeper({
                 d={
                   think || reviewing
                     ? "M173 179Q178 174 186 177"
-                    : pleased
-                      ? "M165 175Q179 197 195 175"
-                      : "M169 176Q179 190 191 176"
+                    : asleep
+                      ? "M173 179q7 5 14 0"
+                      : pleased
+                        ? "M165 175Q179 197 195 175"
+                        : "M169 176Q179 190 191 176"
                 }
                 stroke="#ffd889"
                 strokeWidth="4"
@@ -608,6 +622,12 @@ export default memo(function Keeper({
               fill="none"
             />
           ))}
+        </g>
+      )}
+      {asleep && (
+        <g className="ck-doze" fill="none" stroke="#fff1bc" strokeWidth="5">
+          <path d="M288 100h16l-16 17h16M308 67h20l-20 21h20" />
+          <path d="M329 26h25l-25 26h25" opacity=".72" />
         </g>
       )}
       {listen && (

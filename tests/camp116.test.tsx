@@ -1,0 +1,21 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import Keeper from "../src/components/shared/Keeper";
+
+it("rests only when idle and yields to tasks and visitors", () => {
+  const pose = (props: Partial<React.ComponentProps<typeof Keeper>>) =>
+    renderToStaticMarkup(
+      <Keeper activity="rest" idle="asleep" pleased={false} {...props} />,
+    );
+  expect(pose({})).toContain("ck-doze");
+  expect(pose({})).not.toContain("ck-blink");
+  expect(pose({ idle: "attentive" })).toContain('data-idle="attentive"');
+  for (const props of [
+    { activity: "listen" },
+    { activity: "draw" },
+    { pleased: true },
+    { visitor: "owl" },
+  ] as const) {
+    expect(pose(props)).not.toContain("data-idle");
+  }
+});

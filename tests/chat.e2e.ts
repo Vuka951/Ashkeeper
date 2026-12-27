@@ -6541,6 +6541,7 @@ for (const width of [580, 1440])
       .click({ timeout: 4000 });
     await expect(scene).toHaveAttribute("data-visitor", "owl");
     await input.fill("Hi, how is your evening?");
+    await expect(keeper).toHaveAttribute("data-idle", "attentive");
     await expect(
       page.getByRole("button", { name: "Greet the owl" }),
     ).toHaveCount(0);
@@ -6941,8 +6942,10 @@ test("Fireside rests after inactivity and wakes on input", async ({ page }) => {
   await expect(main).toHaveAttribute("data-economy", "false");
   await page.clock.fastForward(30000);
   await expect(main).toHaveAttribute("data-economy", "true");
+  await expect(page.locator(".ck-doze")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(main).toHaveAttribute("data-economy", "false");
+  await expect(page.locator(".ck-doze")).toHaveCount(0);
 });
 test("Fireside performance sample", async ({ page, browserName }) => {
   test.skip(
