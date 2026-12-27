@@ -1,3 +1,5 @@
+import type { ScreenChange } from "../../lib/utils/screenChanges";
+import ChangedRegions from "./ChangedRegions";
 import { checkBlackout } from "../../lib/utils/redaction";
 import ScreenLens from "./ScreenLens";
 import WindowReview from "./WindowReview";
@@ -28,7 +30,7 @@ export default function ScreenReview({
   attach: (picture: Picture) => void;
   close: () => void;
   captured?: boolean;
-  change?: { count: number; box: Box };
+  change?: ScreenChange;
 }) {
   const [image, show] = useState(frame);
   const [undo, remember] = useState<HTMLCanvasElement>();
@@ -104,6 +106,9 @@ export default function ScreenReview({
           The suggested box can include unchanged areas. An edited copy replaces
           both attachments in this draft.
         </p>
+      )}
+      {change && image === frame && (
+        <ChangedRegions change={change} box={box} select={select} />
       )}
       <canvas
         className="block mx-auto max-w-full max-h-[45dvh] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:outline-ember"
