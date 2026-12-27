@@ -1,3 +1,4 @@
+import ScheduleReview from "./ScheduleReview";
 import { ACTION } from "../../lib/constants/styles";
 import type { TaskCommand } from "../../lib/utils/taskCommand";
 import type { ProjectTask } from "../../lib/utils/projectTasks";
@@ -22,6 +23,9 @@ export default function TaskReview({
       <p>
         <strong>{review.task.title}</strong> · {review.task.due ?? "No date"}
       </p>
+      {request.kind === "move" && (
+        <ScheduleReview items={review.next} affected={review.task.id} />
+      )}
       <button
         className={ACTION}
         disabled={busy}

@@ -1,3 +1,4 @@
+import ScheduleReview from "./ScheduleReview";
 import { nextStep } from "../../lib/utils/taskPath";
 import type { TaskCommand } from "../../lib/utils/taskCommand";
 import type { ProjectTask } from "../../lib/utils/projectTasks";
@@ -13,6 +14,7 @@ export default function AgendaAnswer({
   request: Extract<TaskCommand, { kind: "agenda" }>;
   now: Date;
 }) {
+  if (request.filter === "review") return <ScheduleReview items={items} />;
   if (request.filter === "next") {
     const next = nextStep(items);
     if (!next) return <p>All caught up. There are no open project tasks.</p>;

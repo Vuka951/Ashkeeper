@@ -1,7 +1,7 @@
 export type AgendaFilter =
   "open" | "overdue" | "today" | "tomorrow" | "undated" | "done";
 export type TaskCommand =
-  | { kind: "agenda"; filter: AgendaFilter | "next" }
+  | { kind: "agenda"; filter: AgendaFilter | "next" | "review" }
   | { kind: "move"; title: string; when: string }
   | { kind: "status"; title: string; done: boolean }
   | { kind: "add"; title: string };
@@ -20,6 +20,12 @@ export function taskCommand(text: string): TaskCommand | undefined {
     )
   )
     return { kind: "agenda", filter: "next" };
+  if (
+    /^(?:\/tasks review|review (?:my |the )?(?:project )?task schedule|check (?:my )?task deadlines)$/.test(
+      query,
+    )
+  )
+    return { kind: "agenda", filter: "review" };
   const agenda =
     /^(?:\/tasks|(?:show|list)(?: me)?(?: my| the)? (?:project )?tasks)(?: (open|overdue|today|tomorrow|undated|done))?$/.exec(
       query,
