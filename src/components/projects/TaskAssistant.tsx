@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { taskTiming } from "../../lib/utils/taskTiming";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import type { TaskCommand } from "../../lib/utils/taskCommand";
 import {
@@ -23,6 +25,8 @@ export default function TaskAssistant({
   finish: (workspace: boolean, clear: boolean) => void;
 }) {
   const { items, list, busy, save } = useProjectTasks(scope);
+  const [now] = useState(() => new Date());
+  const draft = taskTiming(request.title, now);
   function add(task: ProjectTask) {
     save.mutate((rows) => {
       const next = addTasks(rows, [task.title]);
@@ -63,12 +67,12 @@ export default function TaskAssistant({
           </p>
         ) : !list.data ? (
           <p role="status">Reading project tasks…</p>
-        ) : request.title.length > titleLimit ? (
+        ) : draft.title.length > titleLimit ? (
           <p role="alert">Shorten the task title to 240 characters or fewer.</p>
         ) : (
           <fieldset className="min-w-0" disabled={busy}>
             <TaskEditor
-              task={{ id: "", title: request.title, done: false }}
+              task={{ id: "", ...draft, done: false }}
               items={items}
               cancel={close}
               submit={add}
