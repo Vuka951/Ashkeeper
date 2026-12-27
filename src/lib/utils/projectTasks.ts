@@ -1,7 +1,9 @@
+import { validDay } from "./taskDate";
 export type ProjectTask = {
   id: string;
   title: string;
   done: boolean;
+  due?: string;
 };
 export type TaskList = { revision: string; items: ProjectTask[] };
 export const taskLimit = 500;
@@ -30,6 +32,7 @@ export function readTaskList(value: unknown): TaskList {
         !/^[a-zA-Z0-9-]{1,64}$/.test(item.id) ||
         ids.has(item.id) ||
         !validTitle(item.title) ||
+        (item.due !== undefined && !validDay(item.due)) ||
         typeof item.done !== "boolean"
       )
         return true;

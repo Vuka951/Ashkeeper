@@ -1,3 +1,4 @@
+import TaskEditor from "./TaskEditor";
 import { useState } from "react";
 import {
   ACTION,
@@ -17,6 +18,7 @@ function TaskBoard({
 }) {
   const { list, items, save, busy } = useProjectTasks(scope);
   const [title, type] = useState("");
+  const [editing, edit] = useState("");
   const shown = items.filter((t) => match(t.title));
   if (list.error)
     return (
@@ -61,39 +63,61 @@ function TaskBoard({
           {items.filter((t) => t.done).length} of {items.length} complete
         </p>
         {shown.map((task) => (
-          <div key={task.id} className="flex gap-2 items-center">
-            <label className="min-w-0 flex-1 flex items-center gap-2 min-h-control">
-              <input
-                className={CHECKBOX}
-                type="checkbox"
-                checked={task.done}
-                onChange={() =>
-                  save.mutate((rows) =>
-                    rows.map((t) =>
-                      t.id === task.id ? { ...task, done: !task.done } : t,
-                    ),
+          <div key={task.id} className="space-y-1">
+            <div className="flex flex-wrap gap-2 items-center">
+              <label className="min-w-0 flex-1 flex items-center gap-2 min-h-control">
+                <input
+                  className={CHECKBOX}
+                  type="checkbox"
+                  checked={task.done}
+                  onChange={() =>
+                    save.mutate((rows) =>
+                      rows.map((t) =>
+                        t.id === task.id ? { ...task, done: !task.done } : t,
+                      ),
+                    )
+                  }
+                />
+                <span
+                  className={
+                    "min-w-0 wrap-anywhere " +
+                    (task.done ? "line-through text-muted" : "")
+                  }
+                >
+                  {task.title}
+                </span>
+              </label>
+              <button
+                className={BUTTON + " min-h-control text-ember"}
+                aria-label={"Edit task " + task.title}
+                aria-expanded={editing === task.id}
+                onClick={() => edit(editing === task.id ? "" : task.id)}
+              >
+                {task.due ?? "Set date"}
+              </button>
+              <button
+                className={BUTTON + " min-h-control text-muted"}
+                aria-label={"Remove task " + task.title}
+                onClick={() => {
+                  if (window.confirm("Remove this task from the project?"))
+                    save.mutate((rows) => rows.filter((t) => t.id !== task.id));
+                }}
+              >
+                Remove
+              </button>
+            </div>
+            {editing === task.id && (
+              <TaskEditor
+                task={task}
+                cancel={() => edit("")}
+                submit={(next) =>
+                  save.mutate(
+                    (rows) => rows.map((t) => (t.id === task.id ? next : t)),
+                    { onSuccess: () => edit("") },
                   )
                 }
               />
-              <span
-                className={
-                  "min-w-0 wrap-anywhere " +
-                  (task.done ? "line-through text-muted" : "")
-                }
-              >
-                {task.title}
-              </span>
-            </label>
-            <button
-              className={BUTTON + " min-h-control text-muted"}
-              aria-label={"Remove task " + task.title}
-              onClick={() => {
-                if (window.confirm("Remove this task from the project?"))
-                  save.mutate((rows) => rows.filter((t) => t.id !== task.id));
-              }}
-            >
-              Remove
-            </button>
+            )}
           </div>
         ))}
       </fieldset>
