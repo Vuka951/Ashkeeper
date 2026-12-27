@@ -3,7 +3,12 @@ import { pixels } from "./files";
 import type { Picture } from "../types/chat";
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
-export type ScreenChange = { count: number; box: Box; regions: Box[] };
+export type ScreenChange = {
+  count: number;
+  box: Box;
+  regions: Box[];
+  first: () => Promise<HTMLCanvasElement>;
+};
 const tile = 32;
 function expand(area: Bounds, other: Bounds) {
   area.left = Math.min(area.left, other.left);
@@ -108,12 +113,18 @@ function samples(frame: HTMLCanvasElement) {
 export async function reviewScreens(images: Picture[], chatId: string) {
   if (images.length === 1) return { frame: await decode(images[0], chatId) };
   if (images.length !== 2) throw Error("Choose one image or two screenshots.");
-  const first = await decode(images[0], chatId);
+  // Pin the reviewed source bytes. Never reopen a possibly changed file
+  // when the user asks to compare a particular region later.
+  const source = { ...images[0], png: await pixels(images[0], chatId) };
+  const first = await decode(source, chatId);
   const old = samples(first);
   first.width = first.height = 0;
   const frame = await decode(images[1], chatId);
   const regions: Box[] = [];
   const change = changedArea(old, samples(frame), regions);
   if (!change) throw Error("No substantial pixel changes found.");
-  return { frame, change: { ...change, regions } };
+  return {
+    frame,
+    change: { ...change, regions, first: () => decode(source, chatId) },
+  };
 }

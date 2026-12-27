@@ -1,3 +1,4 @@
+import ScreenPair from "./ScreenPair";
 import type { ScreenChange } from "../../lib/utils/screenChanges";
 import ChangedRegions from "./ChangedRegions";
 import { checkBlackout } from "../../lib/utils/redaction";
@@ -230,6 +231,14 @@ export default function ScreenReview({
       )}
       {failure && (
         <p role="alert">Could not verify the blackout. No edit applied.</p>
+      )}
+      {change && image === frame && box && (
+        <ScreenPair
+          key={JSON.stringify(box)}
+          first={change.first}
+          second={frame}
+          box={box}
+        />
       )}
       <ScreenText
         model={model}
