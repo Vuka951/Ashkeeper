@@ -1,3 +1,4 @@
+import AgendaAnswer from "./AgendaAnswer";
 import { useState } from "react";
 import { taskTiming } from "../../lib/utils/taskTiming";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
@@ -26,7 +27,8 @@ export default function TaskAssistant({
 }) {
   const { items, list, busy, save } = useProjectTasks(scope);
   const [now] = useState(() => new Date());
-  const draft = taskTiming(request.title, now);
+  const draft =
+    request.kind === "add" ? taskTiming(request.title, now) : undefined;
   function add(task: ProjectTask) {
     save.mutate((rows) => {
       const next = addTasks(rows, [task.title]);
@@ -48,7 +50,7 @@ export default function TaskAssistant({
         " · Local review. No chat message, notification or calendar changes."
       }
       close={() => {
-        if (save.isSuccess) finish(false, true);
+        if (save.isSuccess || request.kind === "agenda") finish(false, true);
         else if (!save.isPending) close();
       }}
     >
@@ -67,7 +69,9 @@ export default function TaskAssistant({
           </p>
         ) : !list.data ? (
           <p role="status">Reading project tasks…</p>
-        ) : draft.title.length > titleLimit ? (
+        ) : request.kind === "agenda" ? (
+          <AgendaAnswer request={request} items={items} now={now} />
+        ) : !draft || draft.title.length > titleLimit ? (
           <p role="alert">Shorten the task title to 240 characters or fewer.</p>
         ) : (
           <fieldset className="min-w-0" disabled={busy}>
@@ -82,7 +86,7 @@ export default function TaskAssistant({
         {save.error && <p role="alert">{String(save.error)}</p>}
         {save.isPending && <p role="status">Saving tasks…</p>}
         <div className="flex items-center flex-wrap gap-3">
-          {save.isSuccess && (
+          {(save.isSuccess || request.kind === "agenda") && (
             <button className={ACTION} onClick={() => finish(false, true)}>
               Back to chat
             </button>
@@ -90,7 +94,9 @@ export default function TaskAssistant({
           <button
             className={BUTTON + " min-h-control text-ember"}
             disabled={save.isPending}
-            onClick={() => finish(true, save.isSuccess)}
+            onClick={() =>
+              finish(true, save.isSuccess || request.kind === "agenda")
+            }
           >
             Open workspace
           </button>
