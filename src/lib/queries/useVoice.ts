@@ -1,3 +1,4 @@
+import { sameDraft, restoreCaret } from "../utils/dictationEdit";
 import { enqueue } from "./downloads";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -53,6 +54,34 @@ export function useVoice(
   );
   const [progress, setProgress] = useState(0);
   const aborted = useRef(false);
+  const [last, remember] = useState<{
+    field: HTMLTextAreaElement;
+    value: string;
+    start: number;
+    end: number;
+    expected: string;
+  }>();
+  useEffect(() => {
+    if (last && !sameDraft(last.field, input.current, last.expected))
+      remember(undefined);
+  });
+  function undoDictation() {
+    remember(undefined);
+    if (
+      !last ||
+      document.hidden ||
+      !sameDraft(last.field, input.current, last.expected)
+    )
+      return;
+    change(last.value);
+    restoreCaret(
+      last.field,
+      () => input.current,
+      last.value,
+      last.start,
+      last.end,
+    );
+  }
   const download = useMutation({
     mutationFn: async () => {
       setProgress(0);
@@ -79,6 +108,8 @@ export function useVoice(
     onError: (e) => setError(String(e)),
   });
   const dictate = useMutation({
+    networkMode: "always",
+    gcTime: 0,
     mutationFn: async () => {
       const field = input.current;
       if (!field) return;
@@ -91,17 +122,20 @@ export function useVoice(
       if (
         !text ||
         aborted.current ||
-        field !== input.current ||
-        !field.isConnected ||
+        !sameDraft(field, input.current, value) ||
         document.hidden
       )
         return;
       const next = insertSpeech(value, text, selectionStart, selectionEnd);
       change(next.value);
-      requestAnimationFrame(() => {
-        field.focus();
-        field.setSelectionRange(next.caret, next.caret);
+      remember({
+        field,
+        value,
+        start: selectionStart,
+        end: selectionEnd,
+        expected: next.value,
       });
+      restoreCaret(field, () => input.current, next.value, next.caret);
     },
     onError: (e) => setError(String(e)),
   });
@@ -142,6 +176,7 @@ export function useVoice(
   };
   useEffect(() => {
     function lock() {
+      remember(undefined);
       aborted.current = true;
       void invoke("voice_control", { cancel: true }).catch(() => {});
     }
@@ -165,6 +200,7 @@ export function useVoice(
       localStorage.setItem(voiceKey, v);
     },
     dictate,
+    undoDictation: last ? undoDictation : undefined,
     speak,
     auto,
     speed,

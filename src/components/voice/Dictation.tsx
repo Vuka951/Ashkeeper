@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Mic, Check, X } from "lucide-react";
+import { Mic, Check, X, Undo2 } from "lucide-react";
 import { ICON, BUTTON } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 export default function Dictation({
@@ -24,19 +24,34 @@ export default function Dictation({
   }, [recording]);
   if (!voice.dictate.isPending)
     return (
-      <button
-        type="button"
-        className={ICON}
-        title="Dictate message"
-        aria-label="Dictate message"
-        disabled={busy || voice.speak.isPending}
-        onClick={() => {
-          if (!voice.status.data?.whisper || !voice.status.data.model) setup();
-          else voice.dictate.mutate();
-        }}
-      >
-        <Mic size={19} />
-      </button>
+      <>
+        {voice.undoDictation && (
+          <button
+            type="button"
+            className={ICON}
+            title="Undo dictation"
+            aria-label="Undo dictation"
+            disabled={busy}
+            onClick={voice.undoDictation}
+          >
+            <Undo2 size={18} />
+          </button>
+        )}
+        <button
+          type="button"
+          className={ICON}
+          title="Dictate message"
+          aria-label="Dictate message"
+          disabled={busy || voice.speak.isPending}
+          onClick={() => {
+            if (!voice.status.data?.whisper || !voice.status.data.model)
+              setup();
+            else voice.dictate.mutate();
+          }}
+        >
+          <Mic size={19} />
+        </button>
+      </>
     );
   return (
     <div className="flex flex-1 items-center gap-2">
