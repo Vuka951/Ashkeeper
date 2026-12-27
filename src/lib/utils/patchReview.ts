@@ -4,6 +4,8 @@ export type Hunk = {
   to: number;
   added: number;
   rows: string[];
+  oldBare?: boolean;
+  newBare?: boolean;
 };
 export type FilePatch = {
   name: string;
@@ -70,7 +72,11 @@ export function parsePatch(text: string): FilePatch[] {
         removed + added === 0
       )
         throw Error("Section positions do not agree.");
+      if (file.hunks.at(-1)?.oldBare || file.hunks.at(-1)?.newBare)
+        throw Error("Section follows the end of the file.");
       const rows: string[] = [];
+      let oldBare = false,
+        newBare = false;
       let a = removed,
         b = added,
         changes = 0;
@@ -90,9 +96,20 @@ export function parsePatch(text: string): FilePatch[] {
           changes++;
         }
         rows.push(row);
+        if (lines[i] === "\\ No newline at end of file") {
+          if (row[0] !== "+") {
+            if (a !== 0) throw Error("Unexpected end of original.");
+            oldBare = true;
+          }
+          if (row[0] !== "-") {
+            if (b !== 0) throw Error("Unexpected end of replacement.");
+            newBare = true;
+          }
+          i++;
+        }
       }
       if (!changes) throw Error("Each section must include a change.");
-      file.hunks.push({ from, removed, to, added, rows });
+      file.hunks.push({ from, removed, to, added, rows, oldBare, newBare });
       previous = start + removed;
     }
     if (!file.hunks.length) throw Error("Missing changed lines.");

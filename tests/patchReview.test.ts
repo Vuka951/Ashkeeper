@@ -32,3 +32,13 @@ test("numbering keeps separate positions after inserting lines", () => {
       .map((row) => row.trim()),
   ).toEqual(["2        -old", "2  +new", "3  +tail"]);
 });
+
+test("tracks missing final newlines on either side", () => {
+  const marker = "\\ No newline at end of file\n";
+  const h = parsePatch(sample.replace("-old\n", "-old\n" + marker) + marker)[0]
+    .hunks[0];
+  expect(h.oldBare && h.newBare).toBe(true);
+  expect(() =>
+    parsePatch(sample.replace(" keep\n", " keep\n" + marker)),
+  ).toThrow();
+});

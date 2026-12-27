@@ -42,16 +42,28 @@ export default function PatchReview({
             {file.name} · +{file.ins} −{file.del}
           </summary>
           {file.hunks.map((part, index) => (
-            <pre
-              tabIndex={0}
-              aria-label={
-                "Section " + (index + 1) + " with old and new line numbers"
-              }
-              key={index}
-              className="overflow-auto max-h-56 text-caption"
-            >
-              {numberedRows(part, changesOnly)}
-            </pre>
+            <div key={index}>
+              {(part.oldBare || part.newBare) && (
+                <p className="text-muted">
+                  No final newline in{" "}
+                  {part.oldBare && part.newBare
+                    ? "either version"
+                    : part.oldBare
+                      ? "the original"
+                      : "the replacement"}
+                  .
+                </p>
+              )}
+              <pre
+                tabIndex={0}
+                aria-label={
+                  "Section " + (index + 1) + " with old and new line numbers"
+                }
+                className="overflow-auto max-h-56 text-caption"
+              >
+                {numberedRows(part, changesOnly)}
+              </pre>
+            </div>
           ))}
         </details>
       ))}
