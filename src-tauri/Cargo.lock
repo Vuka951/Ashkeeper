@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "ashkeeper"
-version = "0.188.0"
+version = "0.189.0"
 dependencies = [
  "age",
  "base64 0.22.1",

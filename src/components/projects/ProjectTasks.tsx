@@ -1,3 +1,4 @@
+import TaskExport from "./TaskExport";
 import { removeCompleted, toggleTask } from "../../lib/utils/taskChanges";
 import { focusTasks } from "../../lib/utils/taskFocus";
 import type { ChatSummary } from "../../lib/types/chat";
@@ -20,11 +21,12 @@ import { useProjectTasks } from "../../lib/queries/projectTasks";
 
 type Props = {
   scope: string;
+  insert: (text: string) => void;
   match: (s: string) => boolean;
   chats: ChatSummary[];
   load: (chat: ChatSummary) => void;
 };
-function TaskBoard({ scope, match, chats, load }: Props) {
+function TaskBoard({ scope, match, chats, load, insert }: Props) {
   const sources = new Map(
     chats.filter((c) => c.project === scope).map((c) => [c.id, c]),
   );
@@ -264,6 +266,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
             Show more tasks
           </button>
         )}
+        <TaskExport tasks={shown} insert={insert} />
       </fieldset>
       {save.error && (
         <p role="alert" className="text-danger">

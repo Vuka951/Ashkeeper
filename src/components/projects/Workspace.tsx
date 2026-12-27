@@ -141,6 +141,7 @@ export default function Workspace({
       </label>
       <ProjectTasks
         key={"tasks:" + p.id}
+        insert={insert}
         scope={p.id}
         match={match}
         chats={chats}
