@@ -17,12 +17,43 @@ fn valid_text(text: &str) -> bool {
         })
 }
 
-fn save_new(path: &Path, text: &str) -> Result<std::fs::File, String> {
+fn valid_table(text: &str) -> bool {
+    if !valid_text(text) || text.encode_utf16().count() > 8000 {
+        return false;
+    }
+    let rows: Vec<_> = text.split('\n').collect();
+    let width = rows[0].split('\t').count();
+    (2..=120).contains(&rows.len())
+        && (2..=12).contains(&width)
+        && rows.len() * width <= 400
+        && rows.iter().all(|row| {
+            row.split('\t').count() == width
+                && row.split('\t').all(|cell| {
+                    cell.chars()
+                        .next()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '\'')
+                        && cell.encode_utf16().count() <= 301
+                        && !cell.contains(['"', '\u{2028}', '\u{2029}'])
+                })
+        })
+}
+
+fn save_new(path: &Path, text: &str, table: bool) -> Result<std::fs::File, String> {
     let Some(dir) = path.parent() else {
         return Err("Choose a local folder.".into());
     };
-    if !path.is_absolute() || path.extension().is_none_or(|ext| ext != "txt") || !valid_text(text) {
-        return Err("Choose a new .txt file and review the selected text.".into());
+    let extension = if table { "tsv" } else { "txt" };
+    if !path.is_absolute()
+        || path.extension().is_none_or(|ext| ext != extension)
+        || !(if table {
+            valid_table(text)
+        } else {
+            valid_text(text)
+        })
+    {
+        return Err(format!(
+            "Choose a new .{extension} file and review the selected text."
+        ));
     }
     let mut tmp =
         tempfile::NamedTempFile::new_in(dir).map_err(|_| "Cannot create the document here.")?;
@@ -53,26 +84,37 @@ pub async fn save_screen_text(
     window: WebviewWindow,
     text: String,
     open: bool,
+    table: Option<bool>,
 ) -> Result<bool, String> {
     allowed(&window)?;
-    if !valid_text(&text) || (open && !cfg!(target_os = "macos")) {
+    let table = table.unwrap_or(false);
+    if !valid_text(&text)
+        || (table && (open || !valid_table(&text)))
+        || (open && !cfg!(target_os = "macos"))
+    {
         return Err("Select plain text and a supported destination.".into());
     }
     let Some(file) = rfd::AsyncFileDialog::new()
-        .set_title(if open {
+        .set_title(if table {
+            "Save reviewed table"
+        } else if open {
             "Save a new text file and open it in TextEdit"
         } else {
             "Save reviewed screen text"
         })
-        .set_file_name("Screen notes.txt")
-        .add_filter("Plain text", &["txt"])
+        .set_file_name(if table {
+            "Screen table.tsv"
+        } else {
+            "Screen notes.txt"
+        })
+        .add_filter("Plain text", &[if table { "tsv" } else { "txt" }])
         .save_file()
         .await
     else {
         return Ok(false);
     };
     allowed(&window)?;
-    let copy = save_new(file.path(), &text)?;
+    let copy = save_new(file.path(), &text, table)?;
     #[cfg(not(target_os = "macos"))]
     drop(copy);
     #[cfg(target_os = "macos")]
@@ -322,11 +364,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("notes.txt");
         let text = "Project\n草稿\n$(not a command)";
-        save_new(&path, text).unwrap();
-        assert!(save_new(&path, "overwrite").is_err());
+        save_new(&path, text, false).unwrap();
+        assert!(save_new(&path, "overwrite", false).is_err());
         assert_eq!(std::fs::read_to_string(path).unwrap(), text);
         for name in ["notes.txt.app", "notes", "notes.zip"] {
-            assert!(save_new(&dir.path().join(name), text).is_err());
+            assert!(save_new(&dir.path().join(name), text, false).is_err());
         }
         for content in ["  ", "x\0y", "foo\u{202e}bar", &"x".repeat(32_001)] {
             assert!(!valid_text(content));
@@ -338,12 +380,12 @@ mod tests {
     fn screen_open_rejects_replaced_or_changed_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("notes.txt");
-        let copy = save_new(&path, "first").unwrap();
+        let copy = save_new(&path, "first", false).unwrap();
         assert!(same_copy(&path, &copy, "first"));
         std::fs::write(&path, "other").unwrap();
         assert!(!same_copy(&path, &copy, "first"));
         std::fs::rename(&path, dir.path().join("moved.txt")).unwrap();
-        save_new(&path, "first").unwrap();
+        save_new(&path, "first", false).unwrap();
         assert!(!same_copy(&path, &copy, "first"));
     }
 
@@ -406,6 +448,20 @@ mod tests {
             (ScrollUp, f64::NAN, -1.),
         ] {
             assert_eq!(calculate(action, 0.6, now, restore), None);
+        }
+    }
+
+    #[test]
+    fn screen_table_only_saves_reviewed_plain_cells() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = "Name\tCount\n草稿\t'=1";
+        let path = dir.path().join("notes.tsv");
+        save_new(&path, data, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), data);
+        assert!(save_new(&path, data, true).is_err());
+        assert!(save_new(&dir.path().join("table.txt"), data, true).is_err());
+        for value in ["=1", "+x", "-x", "@x", " @x", "\t", "\n", "\"x", "＝x", ""] {
+            assert!(!valid_table(&format!("Name\tCount\n草稿\t{value}")));
         }
     }
 }

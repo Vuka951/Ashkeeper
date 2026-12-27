@@ -1,8 +1,15 @@
+import TableExport from "./TableExport";
 import { useState } from "react";
 import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
-import { screenTable } from "../../lib/utils/screenTable";
+import { screenTable, tableText } from "../../lib/utils/screenTable";
 
-export default function ScreenTable({ text }: { text: string }) {
+export default function ScreenTable({
+  text,
+  attach,
+}: {
+  text: string;
+  attach: (text: string) => void;
+}) {
   const [active, toggle] = useState(false);
   const [original] = useState(() => screenTable(text));
   const [rows, change] = useState(original);
@@ -23,6 +30,7 @@ export default function ScreenTable({ text }: { text: string }) {
   const dirty = rows.some((cells, r) =>
     cells.some((cell, c) => original[r][c] !== cell),
   );
+  const tsv = tableText(rows);
   const button = BUTTON + " min-h-control text-ember";
   return (
     <section aria-label="Recognized table">
@@ -136,6 +144,7 @@ export default function ScreenTable({ text }: { text: string }) {
               </span>
             </div>
           )}
+          <TableExport key={tsv} text={tsv} attach={attach} />
         </>
       )}
     </section>

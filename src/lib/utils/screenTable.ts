@@ -30,3 +30,23 @@ export function screenTable(text: string) {
     return;
   return rows;
 }
+
+// Export strict tab-delimited text. Escape punctuation at cell starts as
+// plain text and reject ambiguous quoted or multiline records.
+export function tableText(rows: string[][]) {
+  const result = rows.map((row) =>
+    row.map((raw) => {
+      const cell = raw.trim();
+      if (
+        !cell ||
+        cell.length > 300 ||
+        /["\p{Cc}\p{Cf}\u2028\u2029]/u.test(raw)
+      )
+        return "";
+      return /^[\p{L}\p{N}']/u.test(cell) ? cell : "'" + cell;
+    }),
+  );
+  if (result.some((row) => row.some((cell) => !cell))) return;
+  const text = result.map((row) => row.join("\t")).join("\n");
+  return text.length <= 8000 ? text : undefined;
+}

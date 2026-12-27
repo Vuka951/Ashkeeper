@@ -140,7 +140,11 @@ export default function ScreenText({
             <ScreenExport key={JSON.stringify([...selected])} text={text} />
           )}
           {selected.size > 1 && (
-            <ScreenTable key={JSON.stringify([...selected])} text={text} />
+            <ScreenTable
+              attach={attachText}
+              key={JSON.stringify([...selected])}
+              text={text}
+            />
           )}
           {model && selected.size !== 1 && (
             <p className="text-muted">

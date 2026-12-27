@@ -21,3 +21,29 @@ test("OCR table guesses only consistent bounded delimiters", () => {
     ["Seattle", "3"],
   ]);
 });
+test("TSV preserves text with a literal prefix for formula-like cells and rejects ambiguous records", async () => {
+  const { tableText } = await import("../src/lib/utils/screenTable");
+  for (const value of ["=SUM(A1)", "+23", "@X", "-2", "＝1+1"]) {
+    expect(
+      tableText([
+        ["Name", "Data"],
+        ["草稿", "  " + value],
+      ]),
+    ).toBe("Name\tData\n草稿\t'" + value);
+  }
+  for (const value of [
+    '"hello"',
+    "foo\tbar",
+    "\nnew",
+    "a\u2028b",
+    "x\u202ey",
+    "",
+    "long".repeat(90),
+  ])
+    expect(
+      tableText([
+        ["Name", "Data"],
+        ["a", value],
+      ]),
+    ).toBeUndefined();
+});
