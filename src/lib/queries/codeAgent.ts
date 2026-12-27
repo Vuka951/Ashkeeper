@@ -31,6 +31,7 @@ export async function codeCall(
   const result = await generate({
     model,
     thinking: false,
+    responseFormat: system === editPrompt ? "code_edits" : undefined,
     settings: {
       ...profile,
       temperature: 0,

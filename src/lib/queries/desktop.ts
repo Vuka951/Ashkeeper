@@ -50,6 +50,7 @@ export function stop() {
 export async function reply({
   during,
   route,
+  responseFormat,
   images,
   settings,
   canvasPrompt,
@@ -61,6 +62,7 @@ export async function reply({
 }: {
   during?: boolean;
   route?: boolean;
+  responseFormat?: "code_edits" | "screen_advice";
   images?: string[];
   settings?: Inference;
   canvasPrompt?: boolean;
@@ -76,6 +78,7 @@ export async function reply({
     during,
     request: {
       route,
+      response_format: responseFormat,
       model,
       settings,
       thinking,

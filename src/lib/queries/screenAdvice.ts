@@ -51,6 +51,7 @@ export async function explainScreen(
   const result = await generate({
     model,
     thinking: false,
+    responseFormat: "screen_advice",
     settings: { ...profile, max_tokens: 160, temperature: 0.1 },
     messages: [
       { role: "system", content: instruction },

@@ -286,6 +286,23 @@ impl Encoder {
     }
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ResponseFormat {
+    CodeEdits,
+    ScreenAdvice,
+}
+
+impl ResponseFormat {
+    fn schema(&self) -> Result<serde_json::Value, String> {
+        let data = match self {
+            Self::CodeEdits => include_str!("code-edits.json"),
+            Self::ScreenAdvice => include_str!("screen-advice.json"),
+        };
+        serde_json::from_str(data).map_err(|e| format!("Invalid response schema {e}"))
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     #[serde(default)]
@@ -293,6 +310,7 @@ pub struct Request {
     model: String,
     #[serde(default)]
     route: bool,
+    response_format: Option<ResponseFormat>,
     #[serde(default)]
     canvas_prompt: bool,
     #[serde(default)]
@@ -504,6 +522,12 @@ async fn generate(
         ..Default::default()
     };
     let mut body = json!({"model":"local","messages":req.messages,"stream":true,"stream_options":{"include_usage":true},"max_tokens":options.max_tokens,"temperature":options.temperature,"top_p":options.top_p,"top_k":options.top_k,"repeat_penalty":options.repeat_penalty});
+    if let Some(format) = req.response_format {
+        if req.route || req.canvas_prompt || req.library || req.thinking || !req.images.is_empty() {
+            return Err("Choose one text response format.".into());
+        }
+        body["json_schema"] = format.schema()?;
+    }
     if req.route {
         body["json_schema"] = serde_json::from_str(include_str!("route.json"))
             .map_err(|e| format!("Invalid tool schema {e}"))?;
@@ -759,6 +783,7 @@ pub async fn example(
         model: id.into(),
         thinking: false,
         route: false,
+        response_format: None,
         canvas_prompt: false,
         library: true,
         images: image.into_iter().collect(),
@@ -867,6 +892,17 @@ mod tests {
         assert_eq!(engine.with_canvas(async { Ok(7) }).await.unwrap(), Some(7));
     }
     #[test]
+    fn response_schemas_are_local_and_closed() {
+        for name in ["code_edits", "screen_advice"] {
+            let format: ResponseFormat = serde_json::from_value(json!(name)).unwrap();
+            let schema = format.schema().unwrap();
+            assert_eq!(schema["additionalProperties"], false);
+            assert!(schema["required"].as_array().is_some_and(|v| !v.is_empty()));
+        }
+        assert!(serde_json::from_value::<ResponseFormat>(json!("unknown")).is_err());
+    }
+
+    #[test]
     fn rejects_invalid_inference_settings() {
         let mut settings = Inference::default();
         settings.check().unwrap();
@@ -949,6 +985,7 @@ mod tests {
                     settings: Inference::default(),
                     model: model.id,
                     route: false,
+                    response_format: None,
                     canvas_prompt: false,
                     library: false,
                     thinking: false,
@@ -977,7 +1014,7 @@ mod tests {
                     .encode(std::fs::read(second).unwrap());
                 let request = Request {
                     settings:Inference::default(),model: server.id.clone(),
-                    route:false,canvas_prompt: false,library:false,
+                    route:false,response_format:None,canvas_prompt: false,library:false,
                     thinking: false,
                     images: vec![img.clone(), other],
                     messages: vec![Message {
@@ -1038,6 +1075,7 @@ mod tests {
                 settings,
                 model: "test".into(),
                 route: false,
+                response_format: None,
                 canvas_prompt: false,
                 library: false,
                 images: vec![],
