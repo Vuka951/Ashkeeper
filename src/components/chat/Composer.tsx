@@ -36,6 +36,7 @@ import * as Switch from "@radix-ui/react-switch";
 import { useMutation } from "@tanstack/react-query";
 import { ACTION, BUTTON, ICON } from "../../lib/constants/styles";
 import ExcerptPreview from "./ExcerptPreview";
+import CodeEntry from "./CodeEntry";
 import DocumentSelection from "./DocumentSelection";
 import { documentSet, readAttachment } from "../../lib/utils/files";
 import type { Attachment, Model, Cinder, Panel } from "../../lib/types/chat";
@@ -314,6 +315,13 @@ export default function Composer({
               <span className="truncate">{file.name}</span>
               <X size={14} />
             </button>
+          )}
+          {file?.coverage && !file.images && !file.audio && !during && (
+            <CodeEntry
+              file={file}
+              question={text}
+              busy={busy || lockDraft || listening || read.isPending}
+            />
           )}
           {(file?.images || file?.asText) && (
             <ImageTools
