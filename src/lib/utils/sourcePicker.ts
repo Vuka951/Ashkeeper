@@ -11,7 +11,23 @@ export function candidates(list: ArrayLike<File>) {
   const seen = new Set<string>();
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
-    const path = file.name;
+    // A folder grants a temporary list. Never put its root name into chat.
+    const relative = file.webkitRelativePath;
+    const parts = relative ? relative.split("/") : [file.name];
+    if (
+      parts.at(-1) !== file.name ||
+      parts.some(
+        (part) =>
+          !part ||
+          part.startsWith(".") ||
+          /^(?:node_modules|target|build|dist|out|coverage|vendor|__pycache__|venv)$/i.test(
+            part,
+          ),
+      )
+    )
+      continue;
+    const path = relative ? parts.slice(1).join("/") : file.name;
+    if (!path) continue;
     if (
       !file.size ||
       file.size > 240000 ||
@@ -50,7 +66,9 @@ export async function selectedSources(files: Candidate[]) {
     }
     if (!text.trim() || text.includes("\0"))
       throw Error(path + " is empty or binary.");
-    docs.push({ name: path, text });
+    const prefix = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+    const bom = prefix[0] === 239 && prefix[1] === 187 && prefix[2] === 191;
+    docs.push({ name: path, text, ...(bom ? { bom } : {}) });
   }
   return documentSet(docs)!;
 }

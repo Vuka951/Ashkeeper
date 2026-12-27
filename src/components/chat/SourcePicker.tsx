@@ -36,6 +36,7 @@ function Picker({
   attach: (file: Attachment) => void;
   close: () => void;
 }) {
+  const folder = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [files, list] = useState<Candidate[]>([]);
   const [total, count] = useState(0);
@@ -82,6 +83,14 @@ function Picker({
         ref={picker}
         onChange={(e) => open(e.currentTarget)}
       />
+      <input
+        type="file"
+        multiple
+        hidden
+        aria-label="Select source folder"
+        ref={folder}
+        onChange={(e) => open(e.currentTarget)}
+      />
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -91,10 +100,26 @@ function Picker({
         >
           Choose files
         </button>
+        {"webkitdirectory" in HTMLInputElement.prototype && (
+          <button
+            type="button"
+            className={BUTTON + " min-h-control text-ember"}
+            disabled={busy}
+            onClick={() => {
+              if (folder.current) {
+                folder.current.webkitdirectory = true;
+                folder.current.click();
+              }
+            }}
+          >
+            Choose folder
+          </button>
+        )}
       </div>
       <p className="text-sm text-muted">
         UTF-8 source files up to 240 KB each. Hidden, generated and some
-        sensitive filenames are excluded.
+        sensitive filenames are excluded. Folders share relative paths with your
+        draft.
       </p>
       {!!total && (
         <p role="status" className="text-sm">

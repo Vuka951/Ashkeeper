@@ -19,3 +19,22 @@ test("keeps a small, explicit source selection", async () => {
   ).rejects.toThrow("binary");
   expect(() => candidates([file("a.ts"), file("a.ts")])).toThrow("Duplicate");
 });
+function member(path: string, text = "a") {
+  const f = file(path.split("/").at(-1)!, text);
+  Object.defineProperty(f, "webkitRelativePath", { value: path });
+  return f;
+}
+test("a folder omits roots, hidden and generated entries and records UTF-8 markers", async () => {
+  const entries = candidates([
+    member("PersonalName/src/main.ts", "\ufeffok"),
+    member("repo/node_modules/a.ts"),
+    member("repo/.cache/a.ts"),
+    member("repo/../x.ts"),
+  ]);
+  expect(entries.map((f) => f.path)).toEqual(["src/main.ts"]);
+  expect(await selectedSources(entries)).toMatchObject({
+    name: "src/main.ts",
+    text: "ok",
+    bom: true,
+  });
+});
