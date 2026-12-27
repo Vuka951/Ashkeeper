@@ -1,3 +1,4 @@
+import PatchCopy from "./PatchCopy";
 import { patchWarnings, visibleCharacters } from "../../lib/utils/patchChecks";
 import { useState, useMemo } from "react";
 import { BUTTON } from "../../lib/constants/styles";
@@ -42,6 +43,7 @@ export default function PatchReview({
           <summary className="cursor-pointer break-all">
             {file.name} · +{file.ins} −{file.del}
           </summary>
+          <PatchCopy file={file} />
           {file.hunks.map((part, index) => (
             <div key={index}>
               {patchWarnings(part).map((warning) => (
