@@ -62,3 +62,26 @@ export function connectedColor(
   for (let i = 0; i < n; i++) pixels[i] = seen[i] === 2 ? 0xffffffff : 0;
   return count;
 }
+
+// A reusable white mask only needs alpha. Read and restore short strips to
+// avoid keeping another full RGBA canvas around while trying other edits.
+export function snapshotMask(ctx: CanvasRenderingContext2D) {
+  const { width, height } = ctx.canvas;
+  const mask = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 32) {
+    const { data } = ctx.getImageData(0, y, width, Math.min(32, height - y));
+    for (let i = 3, p = y * width; i < data.length; i += 4) mask[p++] = data[i];
+  }
+  return mask;
+}
+export function putMask(ctx: CanvasRenderingContext2D, mask: Uint8Array) {
+  const { width, height } = ctx.canvas;
+  if (mask.length !== width * height) throw Error("Mask dimensions changed.");
+  const strip = ctx.createImageData(width, Math.min(32, height));
+  strip.data.fill(255);
+  for (let y = 0; y < height; y += 32) {
+    const count = Math.min(32, height - y) * width;
+    for (let i = 0; i < count; i++) strip.data[4 * i + 3] = mask[y * width + i];
+    ctx.putImageData(strip, 0, y);
+  }
+}

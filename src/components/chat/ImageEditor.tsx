@@ -1,3 +1,4 @@
+import { snapshotMask, putMask } from "../../lib/utils/pixelSelection";
 import PrecisionTools from "./PrecisionTools";
 import AnimateImage from "./AnimateImage";
 import PortraitLock from "./PortraitLock";
@@ -151,6 +152,7 @@ export default function ImageEditor({
   const [references, expand] = useState(false);
   const [sample, sampleAt] = useState<XY>();
   const [radius, resize] = useState(16);
+  const [savedMask, saveMask] = useState<Uint8Array>();
   const [marked, mark] = useState(false);
   const [text, set] = useState("");
   const shown = useRef<HTMLCanvasElement>(null),
@@ -206,7 +208,7 @@ export default function ImageEditor({
         .data.some((v, i) => i % 4 === 3 && v > 0),
     );
   }
-  function adjust(mode: "grow" | "feather") {
+  function adjust(mode: "grow" | "feather" | "shrink") {
     const layer = overlay.current!,
       ctx = layer.getContext("2d")!;
     const mask = ctx.getImageData(0, 0, layer.width, layer.height);
@@ -227,6 +229,7 @@ export default function ImageEditor({
     layer.getContext("2d")!.clearRect(0, 0, base.width, base.height);
     layer.getContext("2d")!.drawImage(base, 0, 0);
     clear();
+    saveMask(undefined);
   }, [base]);
   function push(next: HTMLCanvasElement) {
     remember([]);
@@ -660,12 +663,45 @@ export default function ImageEditor({
                   <button
                     type="button"
                     className={BUTTON + " min-h-control text-ember"}
+                    title="Remove two pixels along the inside edge"
+                    onClick={() => adjust("shrink")}
+                  >
+                    Shrink 2 px
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
+                    title="Keep one mask in memory until the image changes"
+                    onClick={() =>
+                      saveMask(snapshotMask(overlay.current!.getContext("2d")!))
+                    }
+                  >
+                    {savedMask ? "Update stored mask" : "Store mask"}
+                  </button>
+                  <button
+                    type="button"
+                    className={BUTTON + " min-h-control text-ember"}
                     title="Soften the inside edge without touching unselected pixels"
                     onClick={() => adjust("feather")}
                   >
                     Feather inward
                   </button>
                 </>
+              )}
+              {savedMask && (
+                <button
+                  type="button"
+                  className={BUTTON + " min-h-control text-ember"}
+                  onClick={() => {
+                    clear();
+                    putMask(overlay.current!.getContext("2d")!, savedMask);
+                    mark(true);
+                    choose("Brush");
+                    warn("");
+                  }}
+                >
+                  Recall mask
+                </button>
               )}
               <button
                 className={ICON}

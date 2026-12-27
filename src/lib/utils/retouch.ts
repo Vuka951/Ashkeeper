@@ -127,9 +127,9 @@ export function refineMask(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
-  mode: "grow" | "feather",
+  mode: "grow" | "feather" | "shrink",
 ) {
-  const limit = mode === "grow" ? 3 : 5;
+  const limit = mode === "feather" ? 5 : 3;
   const distance = new Uint8Array(width * height);
   for (let i = 0; i < distance.length; i++) {
     const inside = pixels[i * 4 + 3] > 0;
@@ -149,6 +149,8 @@ export function refineMask(
     const j = i * 4;
     if (mode === "grow") {
       if (d < limit && pixels[j + 3] !== 255) pixels.fill(255, j, j + 4);
+    } else if (mode === "shrink") {
+      if (d < limit) pixels[j + 3] = 0;
     } else pixels[j + 3] *= d / limit;
   }
 }

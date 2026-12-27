@@ -37,3 +37,15 @@ test("Connected color samples stay inside edges and avoid gradients, diagonals a
   expect(connectedColor(alpha, 3, 1, 0)).toBe(2);
   expect(() => connectedColor(input(), 4, 3, 0)).toThrow();
 });
+
+test("Shrinking removes two inside pixels without changing survivors or growing transparent regions", async () => {
+  const { refineMask } = await import("../src/lib/utils/retouch");
+  const data = new Uint8ClampedArray(4 * 9 * 9);
+  for (let y = 1; y < 8; y++)
+    for (let x = 1; x < 8; x++) data[(y * 9 + x) * 4 + 3] = 183;
+  refineMask(data, 9, 9, "shrink");
+  expect(data.filter((n, i) => i % 4 === 3 && n > 0)).toEqual(
+    new Uint8ClampedArray(9).fill(183),
+  );
+  expect(data[(4 * 9 + 4) * 4 + 3]).toBe(183);
+});
