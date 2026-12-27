@@ -1,3 +1,4 @@
+import CodeCriteria from "./CodeCriteria";
 import { original, revise, type Copies } from "../../lib/utils/codeRevisions";
 import { step } from "../../lib/utils/editHistory";
 import CodeSyntax from "./CodeSyntax";
@@ -35,6 +36,7 @@ export default function CodeWorkshop({
   const [index, select] = useState(0);
   const [refIndex, reference] = useState(-1);
   const [search, find] = useState(initialGoal);
+  const [rules, setRules] = useState(() => files.map(() => ""));
   const [versions, keep] = useState(() => files.map(original));
   const history = versions[index];
   const { source: file, number, previous } = history.present;
@@ -228,6 +230,12 @@ export default function CodeWorkshop({
               {rows.map(([n, s]) => n + " | " + s).join("\n")}
             </pre>
             <CodeSyntax file={file} />
+            <CodeCriteria
+              value={rules[index]}
+              change={(value) =>
+                setRules(rules.map((old, i) => (index === i ? value : old)))
+              }
+            />
             <button
               type="button"
               className={BUTTON + " text-ember min-h-control"}
@@ -240,6 +248,7 @@ export default function CodeWorkshop({
             </button>
             {manual ? (
               <CodeReview
+                criteria={rules[index]}
                 key={[index, number, target].join("-")}
                 manual
                 initial={anchor}
@@ -258,6 +267,7 @@ export default function CodeWorkshop({
               <p>Describe the change in 1–600 characters.</p>
             ) : (
               <CodeSession
+                criteria={rules[index]}
                 key={JSON.stringify([
                   index,
                   number,

@@ -13,11 +13,13 @@ import {
 import { stop } from "../../lib/queries/desktop";
 
 export default function CodeSession({
+  criteria,
   model,
   file,
   accept,
   brief,
 }: {
+  criteria: string;
   model: string;
   file: Source;
   accept: Accept;
@@ -150,6 +152,7 @@ export default function CodeSession({
       )}
       {edits.length > 0 && (
         <CodeReview
+          criteria={criteria}
           key={revision}
           assessment={assessment}
           file={file}

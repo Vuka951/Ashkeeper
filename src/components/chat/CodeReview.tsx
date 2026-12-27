@@ -1,3 +1,5 @@
+import { checkCriteria } from "../../lib/utils/codeCriteria";
+import { CriteriaResults } from "./CodeCriteria";
 import type { Accept } from "../../lib/utils/codeRevisions";
 import { hasParser, useInspection } from "./CodeSyntax";
 import CodeExport from "./CodeExport";
@@ -8,6 +10,7 @@ import type { Source } from "../../lib/utils/codeSource";
 import { BUTTON, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
 
 export default function CodeReview({
+  criteria,
   manual,
   initial,
   assessment,
@@ -15,6 +18,7 @@ export default function CodeReview({
   accept,
   pending,
 }: {
+  criteria: string;
   manual?: boolean;
   initial: Edit[];
   assessment: string;
@@ -38,7 +42,17 @@ export default function CodeReview({
     [file, review, attempt],
   );
   const result = useInspection(request);
-  const blocked = pending || !!(request && (!result || result.issue));
+  const items = useMemo(
+    () =>
+      review.result
+        ? checkCriteria({ ...file, text: review.result.text }, criteria)
+        : [],
+    [review, file, criteria],
+  );
+  const blocked =
+    items.some((item) => !!item.error) ||
+    pending ||
+    !!(request && (!result || result.issue));
   return (
     <section className="space-y-2" aria-label="Proposed changes">
       <h3 className="font-semibold">Proposed changes</h3>
@@ -159,6 +173,7 @@ export default function CodeReview({
                 )}
               </>
             ))}
+          <CriteriaResults items={items} />
           {review.result.warnings.map((w) => (
             <p key={w} className="text-ember">
               {w}
