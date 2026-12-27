@@ -32,7 +32,7 @@ export default function Context({
   const [prefs, set] = useState<Preferences>(messages[0]?.preferences ?? {}),
     [find, search] = useState(""),
     [replacement, replace] = useState(""),
-    [suggestion, review] = useState("");
+    [suggestion, review] = useState<{ text: string; source: string }>();
   const snippets = useRecord<string[]>(c.project ?? "", "snippets", []);
   const notes = useQuery({
     queryKey: ["memories", c.project ?? null],
@@ -81,8 +81,17 @@ export default function Context({
             prefs.summary,
             controller.signal,
           );
-          if (!controller.signal.aborted)
-            (action === "summary" ? stage : review)(text);
+          if (!controller.signal.aborted) {
+            if (action === "summary") stage(text);
+            else {
+              const turn = turns.find(
+                (t) =>
+                  !t.userClipped &&
+                  t.user.split(/\r?\n/).some((line) => line.trim() === text),
+              );
+              if (turn) review({ text, source: turn.user });
+            }
+          }
         } finally {
           active.current = null;
         }
@@ -93,16 +102,16 @@ export default function Context({
           await chat.organize.mutateAsync({ ...c, title: name.trim() });
         close();
       }
-      if (action === "remember") {
+      if (action === "remember" && suggestion && enabled) {
         await invoke("save_memory", {
           project: c.project ?? null,
           id: null,
-          text: suggestion,
+          text: suggestion.text.trim(),
           tag: "Reviewed",
           days: 0,
         });
         await notes.refetch();
-        review("");
+        review(undefined);
       }
       if (action === "replace") {
         await chat.replaceCopy(find, replacement);
@@ -284,22 +293,61 @@ export default function Context({
           >
             Suggest a memory
           </button>
-          {suggestion && (
+          {enabled && turns.some((t) => !t.userClipped) && (
+            <details>
+              <summary className="cursor-pointer">Use my own wording</summary>
+              <p className="text-muted">
+                Choose a complete message from recent eligible exchanges. Edit
+                it before approval.
+              </p>
+              {turns
+                .filter((t) => !t.userClipped)
+                .map((turn) => (
+                  <button
+                    type="button"
+                    className={
+                      BUTTON + " block min-h-control text-left wrap-anywhere"
+                    }
+                    key={turn.index}
+                    onClick={() => {
+                      run.reset();
+                      review({ text: turn.user, source: turn.user });
+                    }}
+                  >
+                    Review · {turn.user}
+                  </button>
+                ))}
+            </details>
+          )}
+          {enabled && suggestion && (
             <>
+              <p className="text-muted wrap-anywhere">
+                Your message · {suggestion.source}
+              </p>
               <label className="block">
                 Review before saving
                 <textarea
                   className={LABELED_FIELD}
-                  value={suggestion}
-                  onChange={(e) => review(e.target.value)}
+                  value={suggestion.text}
+                  maxLength={800}
+                  onChange={(e) =>
+                    review({ ...suggestion, text: e.target.value })
+                  }
                 />
               </label>
               <button
                 className={ACTION}
-                disabled={!suggestion.trim()}
+                disabled={!suggestion.text.trim()}
                 onClick={() => run.mutate("remember")}
               >
                 Approve memory
+              </button>
+              <button
+                type="button"
+                className={BUTTON + " min-h-control"}
+                onClick={() => review(undefined)}
+              >
+                Discard suggestion
               </button>
             </>
           )}

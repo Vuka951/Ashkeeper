@@ -38,7 +38,7 @@ export function eligibleTurns(messages: Message[]) {
     user: string;
     assistant: string;
     index: number;
-    clipped: boolean;
+    userClipped: boolean;
   }[] = [];
   for (let i = messages.length - 1; i > 0 && turns.length < 7; i--) {
     const answer = messages[i],
@@ -69,7 +69,7 @@ export function eligibleTurns(messages: Message[]) {
       user: excerpt(question.content),
       assistant: excerpt(answer.content),
       index: i,
-      clipped: question.content.length > 440 || answer.content.length > 440,
+      userClipped: question.content.length > 440,
     });
     i--;
   }
@@ -110,18 +110,21 @@ export async function memoryDraft(
     throw Error("No completed turns with memory enabled to summarise.");
   const prior = kind === "summary" ? previous : "";
   const recent: { user: string; assistant?: string }[] = [];
-  for (const { user, assistant } of turns.reverse()) {
+  for (const { user, assistant, userClipped } of turns.reverse()) {
+    if (kind === "suggest" && userClipped) continue;
     const item = kind === "summary" ? { user, assistant } : { user };
     if (JSON.stringify({ prior, recent: [item, ...recent] }).length > budget)
       break;
     recent.unshift(item);
   }
+  if (!recent.length && kind === "suggest")
+    throw Error("No short complete user messages to suggest a memory from.");
   if (!recent.length)
     throw Error("Shorten the previous summary or increase the context size.");
   const system =
     kind === "summary"
       ? "Summarise the prior summary and recent turns in under 180 words. Preserve exact names, important facts, constraints, decisions and open questions. Separate proposals from user decisions. Newer corrections supersede earlier statements."
-      : "Quote one short durable preference explicitly stated by the user. Return only the exact quote without enclosing quotation marks or return NONE if no preference is clear.";
+      : "Choose one complete line from a user message stating a durable preference. Copy that entire line exactly, including punctuation. Return NONE if no preference is clear.";
   const limit = kind === "summary" ? 2000 : 500;
   let answer = "";
   if (signal?.aborted) throw Error("Stopped.");
@@ -151,6 +154,20 @@ export async function memoryDraft(
     (kind === "suggest" && /^NONE[.!]?$/i.test(answer.trim()))
   )
     throw Error("No clear draft was returned.");
+  if (kind === "suggest") {
+    const quote = answer.trim();
+    const plain = quote.replace(/^["“](.+)["”]$/, "$1");
+    for (const { user } of recent) {
+      const line = user
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .find((x) => x === quote || x === plain);
+      if (line) return line;
+    }
+    throw Error(
+      "The suggestion did not match a complete line you wrote. Choose your own wording below.",
+    );
+  }
   return answer.trim();
 }
 export const recap = (id: string, messages: Message[], previous = "") =>

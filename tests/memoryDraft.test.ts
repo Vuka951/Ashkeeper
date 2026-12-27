@@ -53,3 +53,30 @@ it("rejects cancelled, oversized or truncated drafts without committing a partia
   ).rejects.toThrow("Stopped");
   expect(generate).toHaveBeenCalledTimes(2);
 });
+it("accepts only a complete user line and rejects invented, clipped and polarity-reversed suggestions", async () => {
+  const generate =
+    (text: string): typeof reply =>
+    async (r) => {
+      r.emit(text);
+      return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+    };
+  const q = {
+    role: "user" as const,
+    content: "I do not like tea.\nI prefer coffee.",
+  };
+  const pick = (text: string) =>
+    memoryDraft("m", [q, a], "suggest", "", undefined, generate(text));
+  expect(await pick('"I prefer coffee."')).toBe("I prefer coffee.");
+  for (const bad of ["I like tea.", "like tea.", "Which tea?", "NONE"])
+    await expect(pick(bad)).rejects.toThrow();
+  await expect(
+    memoryDraft(
+      "m",
+      [{ ...q, content: "x".repeat(900) }, a],
+      "suggest",
+      "",
+      undefined,
+      generate("x"),
+    ),
+  ).rejects.toThrow("short complete");
+});
