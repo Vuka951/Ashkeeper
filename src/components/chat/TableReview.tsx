@@ -1,8 +1,12 @@
+import TableSave from "./TableSave";
 import TableColumns from "./TableColumns";
-import { between } from "../../lib/utils/dataAnalysis";
 import TableChart from "./TableChart";
-import { inspectColumn } from "../../lib/utils/dataAnalysis";
-import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
+import {
+  between,
+  inspectColumn,
+  orderRecords,
+  profileColumn,
+} from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import {
@@ -17,9 +21,11 @@ import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import Sheet from "../shared/Sheet";
 export default function TableReview({
   file,
+  attach,
   close,
 }: {
   file: Attachment;
+  attach: (copy: Attachment) => void;
   close: () => void;
 }) {
   const [separator, choose] = useState(() =>
@@ -53,11 +59,15 @@ export default function TableReview({
         </select>
       </label>
       {result.error && <p role="alert">{result.error}</p>}
-      {result.data && <View key={separator} table={result.data} />}
+      {result.data && (
+        <View attach={attach} key={separator} table={result.data} />
+      )}
     </Sheet>
   );
 }
-function View({ table }: { table: DataTable }) {
+type ViewProps = { table: DataTable; attach: (copy: Attachment) => void };
+function View({ table, attach }: ViewProps) {
+  const [pending, block] = useState(false);
   const [current, apply] = useState(() => new Set(table.headers.keys()));
   const selected = useMemo(
     () => projectTable(table, current),
@@ -66,16 +76,21 @@ function View({ table }: { table: DataTable }) {
   return (
     <>
       <TableColumns
-        key={[...current].join()}
+        block={block}
         current={current}
         apply={apply}
         headers={table.headers}
       />
-      <Grid key={[...current].join()} table={selected} />
+      <Grid
+        pending={pending}
+        attach={attach}
+        key={[...current].join()}
+        table={selected}
+      />
     </>
   );
 }
-function Grid({ table }: { table: DataTable }) {
+function Grid({ table, attach, pending }: ViewProps & { pending: boolean }) {
   const { headers } = table;
   const [query, find] = useState("");
   const [column, focus] = useState(-1);
@@ -286,6 +301,7 @@ function Grid({ table }: { table: DataTable }) {
           Next
         </button>
       </div>
+      {!pending && <TableSave headers={headers} rows={rows} attach={attach} />}
     </div>
   );
 }

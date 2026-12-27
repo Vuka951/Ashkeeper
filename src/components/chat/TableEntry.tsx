@@ -4,9 +4,11 @@ import { BUTTON } from "../../lib/constants/styles";
 const Review = lazy(() => import("./TableReview"));
 export default function TableEntry({
   file,
+  attach,
   busy,
 }: {
   file: Attachment;
+  attach: (copy: Attachment) => void;
   busy: boolean;
 }) {
   const [active, open] = useState<Attachment>();
@@ -27,7 +29,7 @@ export default function TableEntry({
       </button>
       {active === file && !busy && (
         <Suspense fallback={<span role="status">Reading table…</span>}>
-          <Review file={file} close={() => open(undefined)} />
+          <Review attach={attach} file={file} close={() => open(undefined)} />
         </Suspense>
       )}
     </>

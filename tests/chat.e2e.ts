@@ -9390,3 +9390,89 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440]) {
+  test(
+    "Table explorer shared form controls and selected local records at " +
+      width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: { data: string; kind: string },
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const call = api.invoke;
+        api.invoke = async (cmd, args) => {
+          if (cmd !== "export_media") return call(cmd, args);
+          if (args.kind !== "json") throw Error("Expected JSON");
+          localStorage.setItem("tableCheck", atob(args.data));
+          return true;
+        };
+      });
+      await page
+        .locator("form input[type=file]")
+        .setInputFiles({
+          name: "count.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "Item;Price;Personal\nBlue;0.1;private\nRed;0.2;private\nOther;10;private",
+          ),
+        });
+      await page.getByRole("button", { name: "Explore table" }).click();
+      const d = page.getByRole("dialog", { name: "Explore table" });
+      await checkFormControls(d);
+      await d.getByLabel("Find records").focus();
+      await checkFormControls(d);
+      await d.getByText("Choose columns", { exact: false }).click();
+      const sensitive = d.getByRole("checkbox", { name: /Personal/ });
+      await checkFormControls(d, true);
+      await sensitive.focus();
+      await checkFormControls(d, true);
+      await sensitive.uncheck();
+      await expect(d.getByText("Save matches as JSON")).toHaveCount(0);
+      await d.getByText("Apply columns").click();
+      await d.getByLabel("Find records").fill("private");
+      await expect(d.getByRole("status")).toContainText("0 records");
+      await d.getByLabel("Find records").fill("");
+      await d
+        .getByRole("combobox", { name: "Column", exact: true })
+        .selectOption("1");
+      await d.getByText("Numeric range", { exact: false }).click();
+      await d.getByLabel("Maximum").fill("0.2");
+      await checkFormControls(d);
+      await d.getByLabel("Sort records").selectOption("desc");
+      await expect(d.getByText(/Sum 0.3 · Mean 0.15/)).toBeVisible();
+      await d.getByText("Save matches as JSON").click();
+      await expect(d.getByText("Saved records.")).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          JSON.parse(localStorage.getItem("tableCheck")!),
+        ),
+      ).toEqual({
+        headers: ["Item", "Price"],
+        rows: [
+          { record: 3, cells: ["Red", "0.2"] },
+          { record: 2, cells: ["Blue", "0.1"] },
+        ],
+      });
+      await d.getByText("Replace attachment with matches").click();
+      await expect(d).toHaveCount(0);
+      await page.getByRole("button", { name: "Code workshop" }).click();
+      const workshop = page.getByRole("dialog", { name: "Code workshop" });
+      await expect(workshop).toContainText("Blue");
+      await expect(workshop).not.toContainText("private");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+}

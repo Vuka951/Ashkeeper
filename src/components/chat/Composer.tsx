@@ -338,6 +338,7 @@ export default function Composer({
           )}
           {file?.coverage && !file.images && !file.audio && !during && (
             <TableEntry
+              attach={attach}
               file={file}
               busy={busy || lockDraft || listening || read.isPending}
             />

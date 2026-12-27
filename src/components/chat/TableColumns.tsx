@@ -3,14 +3,20 @@ import { visibleCharacters } from "../../lib/utils/patchChecks";
 import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 export default function TableColumns({
   headers,
+  block,
   current,
   apply,
 }: {
   headers: string[];
+  block: (state: boolean) => void;
   current: ReadonlySet<number>;
   apply: (columns: Set<number>) => void;
 }) {
-  const [pending, set] = useState(current);
+  const [pending, change] = useState(current);
+  function set(next: ReadonlySet<number>) {
+    change(next);
+    block(next !== current);
+  }
   return (
     <details className="mb-3 text-sm">
       <summary className="cursor-pointer">
@@ -60,7 +66,12 @@ export default function TableColumns({
           type="button"
           className={ACTION}
           disabled={!pending.size || current === pending}
-          onClick={() => apply(new Set(pending))}
+          onClick={() => {
+            const chosen = new Set(pending);
+            apply(chosen);
+            change(chosen);
+            block(false);
+          }}
         >
           Apply columns
         </button>
