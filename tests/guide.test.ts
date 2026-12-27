@@ -78,6 +78,15 @@ test.each([
 });
 
 test.each([
+  ["patch review", "Patch review and unified diffs"],
+  ["acceptance checks", "Code syntax and acceptance checks"],
+  ["CSV", "Explore CSV and TSV records"],
+  ["calc", "Local calculator and /calc"],
+  ["dictation review", "Dictation review and corrections"],
+  ["calendar tasks", "Import calendar tasks"],
+  ["time zones", "Calendar arithmetic, elapsed time and time zones"],
+  ["animated PNG", "Animated PNG and frame export"],
+  ["preview memory", "Preview memory and review preferences"],
   ["code workshop", "Code workshop and /code"],
   ["related source files", "Choose related source files"],
   ["mac window tools", "Mac window tools"],

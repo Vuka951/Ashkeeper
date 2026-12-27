@@ -14,6 +14,19 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Offline workflows and release checks in 0.291–0.300](docs/releases-291-300.md).
+
+| Try this in chat | What you can do offline |
+| --- | --- |
+| `/calc 15% of 80` | Check the steps without a model. |
+| Attach a CSV, TSV or unified diff | Inspect all matching records or review a patch against an original you choose. |
+| Attach a source and type `/code Fix line 12` | Edit a copy, check syntax and save the diff. A local model can suggest a plan and proposed replacements. |
+| `/task Return books tomorrow` | Review a task in a saved project chat, then ask `/tasks next`. |
+| `/help dictation review` | Look up a feature in the offline handbook. |
+
+<details>
+<summary>Browse earlier version guides</summary>
+
 [Check everyday calculations from chat in 0.281–0.290](docs/releases-281-290.md).
 
 [Dictation and voice conversations in 0.271–0.280](docs/releases-271-280.md).
@@ -86,6 +99,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 [Read the 0.67–0.70 feature guide and known limits](docs/releases-067-070.md).
 
+</details>
+
 With a local chat model selected, describe your goal in one message. The model uses your request and short excerpts from recent messages to choose tools. **Send as text only** skips this step.
 
 [Read the 0.63–0.66 feature guide and known limits](docs/releases-063-066.md).
@@ -116,7 +131,7 @@ Choose **Assistants** under a new chat or **Settings → More settings → Cinde
 
 ## Download a preview
 
-Grab the installer for your computer from [GitHub Releases](https://github.com/Vuka951/Ashkeeper/releases). Look for **v0.3.0** or newer. The chat and dictation engines travel with the Keeper. Builds from 0.10.0 also include the Canvas image engine. You choose the model after you open the app.
+Grab the installer for your computer from [GitHub Releases](https://github.com/Vuka951/Ashkeeper/releases). Choose the tagged preview for your platform and check the release notes for known limits. The chat and dictation engines travel with the Keeper. Builds from 0.10.0 also include the Canvas image engine. You choose the model after you open the app.
 
 | Computer | What to open |
 | --- | --- |

@@ -387,3 +387,48 @@ In a saved project chat, ask for a numbered checklist. Use Save project tasks un
 
 Agenda and prerequisites
 In Project tasks, choose Edit to set a due date, priority or prerequisite. Due now shows overdue items and today’s work. Next 7 days starts tomorrow. Focus suggests unblocked work and the prerequisites of important tasks. Complete those first. Undo task change is available while the list stays open.
+
+Code syntax and acceptance checks
+In Code workshop, choose Check source syntax for JS, TS, JSX or TSX. Add acceptance checks such as + export, a JSON value like at /enabled = true, or add(2, 3) = 5 for simple arithmetic returns. Compare the original with the revised result. Static checks do not run the program or establish type safety. With a local model, Repair failed check requests a single new proposal.
+
+Patch review and unified diffs
+Attach one .patch or .diff in chat and choose Review patch. Choose an existing file in the list and check it against an original you select. Context and removed lines must match their positions. Check the directory yourself. Choose sections to save as a separate ZIP or replace the attachment with supported revised source. Review the entire copy for private values before sharing.
+
+Screenshot table and OCR cells
+Choose Read selection in a screenshot. For aligned text, try Review as table. Compare values with the image, correct cells and select the rows you need before exporting tab-separated text. OCR can miss content or rearrange columns. Never rely on it alone to confirm an action.
+
+Plan a week from chat
+In a saved project chat, enter /task Call Pat tomorrow, /tasks today or /tasks next. Check the project and any suggested dates before saving. Use /tasks week to spread ready work over seven days. The Keeper counts tasks and deadlines. It cannot see calendar availability. For examples enter /tasks help.
+
+Import calendar tasks
+In a saved project chat, enter /tasks calendar. Choose a local .ics file and review all-day titles and dates. Select entries and choose Add selected tasks. This copies only selected titles and dates without invitations or calendar sync. Recurring and timed events are unsupported.
+
+Explore CSV and TSV records
+Attach one CSV or TSV and choose Explore table. Confirm the separator and headings. Choose columns and apply them before filtering. Select a column to check repeated values, blanks, common entries and plain decimal totals. Use Numeric range to include values between two endpoints. The summary uses all matching records.
+
+Save filtered records
+In Explore table, Save matches as JSON includes all matching records and their numbers across all pages. Values remain unencrypted. Replace attachment with matches puts that JSON into your draft. Closing without replacing keeps the original attachment. Chat works with excerpts, so use the local table for totals.
+
+Preview memory and review preferences
+Choose Explore then Context and Preview memory for a question. Check which notes may fit the next reply. This estimate uses the selected assistant, project and exclusions. Compare suggested preferences with what you wrote. Review audience and expiry before approving. Open Settings then Memories to find or remove saved details.
+
+Conversation summaries and excerpts
+Open Explore then Context. Choose Keep excerpts in this conversation to select messages for a summary without a model. Review the draft before saving. If you ask a local model for a summary, check it for missing facts. Stop or discard a suggestion to keep the previous summary.
+
+Precise selection and masked placement
+Open Edit image then Precise selection. Choose coordinates for a crop, rectangle, ellipse or connected color. Combine marks with Add, Subtract or Intersect. Try Place an image in the selection and preview the fit before applying. Changing the selection clears that preview.
+
+Animated PNG and frame export
+Mark part of an image and choose Animate image. Pick Inside selection or Outside selection for the weather. Pause to inspect frames and save a PNG. Save animated PNG makes a silent four-second loop up to 288 pixels per side at eight frames per second. It needs no video encoder. The underlying picture stays still.
+
+Dictation review and corrections
+Open Voice settings and turn on Review dictation before inserting. Edit a transcript, format spoken punctuation and try Saved corrections. Saved pairs stay with the current project or the shared list outside projects. Choose Insert in draft when ready. Use Undo dictation before making another edit.
+
+Voice turn approval and replay speed
+In Voice chat, choose Review each turn to check your words before sending. One spoken reply or One text reply stops the microphone after that turn. In a continuous session, say “repeat that slower” to replay a completed reply without repeating the request. Set your project’s speed and language in Voice settings.
+
+Local calculator and /calc
+In an idle chat without attachments, enter /calc 32 * (7 + 4), /calc 0.1 + 0.2 = 0.3 or /calc 15% off 60. Try Calculate 8/2 or Convert 30 min to s. Choose Show calculation steps to inspect the result. Replace draft with result lets you reuse it without sending. Draft storage works as usual.
+
+Calendar arithmetic, elapsed time and time zones
+Try /calc 2028-02-28 + 1 day or /calc days from 2028-02-28 to 2028-03-01. For durations use /calc duration 1:15 + 0:44:59 in hours, minutes and optional seconds. For a meeting, enter /calc 2028-03-01 16:00 UTC to Europe/London. The displayed offset uses the time zone data on this computer.

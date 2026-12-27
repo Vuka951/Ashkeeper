@@ -111,19 +111,24 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
-            Attach a source file and type /code followed by your goal. Review
-            the proposed changes in Code workshop and save a separate copy.
+            Try /calc 15% of 80. Attach a CSV to explore records or a .diff to
+            review a patch. These work without a model.
           </p>
           <p>
-            Ask for a checklist in a project chat, then choose Save project
-            tasks. Set dates and prerequisites in Workspace.
+            Use /code with a source file. Check syntax and simple examples
+            before keeping an edit. In a saved project chat, ask /tasks next.
           </p>
           <p>
-            Select text in a screenshot to read a line locally. On a Mac, Window
-            tools can help you navigate Preview and TextEdit with permission.
+            Review voice turns before sending, preview memories in Context and
+            animate selected parts of an image. Type /help for more.
           </p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.161–0.200 · Review code changes and project checklists, read a
+              screenshot or navigate Preview and TextEdit on Mac with
+              permission.
+            </p>
             <p>
               0.111–0.160 · Use /check for a second pass or /team to plan, draft
               and review. Try /keeper camp Aurora to change the sky.

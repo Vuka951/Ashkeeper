@@ -10155,3 +10155,54 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440]) {
+  test(
+    "Table separator shared form controls and local command ownership at " +
+      width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      const draft = page.getByLabel("Message Ashkeeper");
+      await page
+        .locator("form input[type=file]")
+        .setInputFiles({
+          name: "mixed.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from("group;name,detail\n100;A," + "x".repeat(220)),
+        });
+      const explore = page.getByRole("button", { name: "Explore table" });
+      await expect(explore).toBeVisible();
+      await draft.fill("/calc 2 + 3");
+      await draft.press("Enter");
+      await expect(
+        page.getByText("Remove the attachment to calculate locally."),
+      ).toBeVisible();
+      await explore.click();
+      const table = page.getByRole("dialog", { name: "Explore table" });
+      await expect(table.getByRole("alert")).toContainText(
+        "Multiple field separators",
+      );
+      const separator = table.getByRole("combobox", {
+        name: "Field separator",
+      });
+      await checkFormControls(table);
+      await separator.focus();
+      await checkFormControls(table);
+      await separator.selectOption(";");
+      await table.getByText("Show full cell").click();
+      await expect(table.getByText("Collapse cell")).toBeVisible();
+      await table.getByText("Choose columns", { exact: false }).click();
+      await table.getByRole("checkbox").first().uncheck();
+      await table.getByText("Discard column changes").click();
+      await expect(table.getByText("Apply columns")).toBeDisabled();
+      await expect(table.getByText("Save matches as JSON")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(draft).toHaveValue("/calc 2 + 3");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+}

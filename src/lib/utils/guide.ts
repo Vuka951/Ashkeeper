@@ -136,6 +136,12 @@ export function guideMatches(question: string): Passage[] {
 export function guideAction(p: Passage) {
   if (p.book || p.shelf !== "Ashkeeper guide") return;
   const destinations: Record<string, Panel> = {
+    "Dictation review and corrections": "voice",
+    "Voice turn approval and replay speed": "voice",
+    "Preview memory and review preferences": "explore",
+    "Conversation summaries and excerpts": "explore",
+    "Plan a week from chat": "workspace",
+    "Import calendar tasks": "workspace",
     "Project tasks and checklists": "workspace",
     "Agenda and prerequisites": "workspace",
     "Keeper personality, outfit and camp": "settings",
@@ -195,6 +201,7 @@ export function toolOverview(ready: import("./mediaPlan").Catalogue) {
   const models = missing.filter((x) => x !== "songs with vocals");
   return [
     "Ask me to write, code, check selected Library documents or build a map.",
+    "Use /calc 15% of 80, attach a CSV to explore records, or attach a .diff to review a patch.",
     available.length ? "**Ready to generate** · " + available.join(", ") : "",
     models.length
       ? "**Check setup** · " +
