@@ -1,3 +1,6 @@
+import { privateLocations } from "./sourcePrivacy";
+import { codeLines } from "./codeSource";
+import type { Attachment } from "../types/chat";
 import type { FilePatch } from "./patchReview";
 import { patchWarnings } from "./patchChecks";
 
@@ -64,6 +67,11 @@ export function checkCopy(
     throw Error(
       "No text changes remain. Line endings follow the chosen original.",
     );
+  const locations = privateLocations({ name: "Revised copy", text: revised });
+  for (const location of locations)
+    warnings.add(
+      location + " · Possible private value. Review before sharing.",
+    );
   return { text: revised, warnings: [...warnings] };
 }
 export async function readOriginal(file: File) {
@@ -76,8 +84,6 @@ export async function readOriginal(file: File) {
   return { text, name: file.name };
 }
 
-import { codeLines } from "./codeSource";
-import type { Attachment } from "../types/chat";
 // A replacement attachment is still a draft. Never submit it or import the
 // patch's directory into the file picker.
 export function reviewedSource(

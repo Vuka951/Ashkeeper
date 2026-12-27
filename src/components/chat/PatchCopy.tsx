@@ -111,7 +111,20 @@ export default function PatchCopy({
               : "Select at least one section to save a copy."}
           </p>
           {preview && !("error" in preview) && (
-            <PatchSave file={file} base={base} parts={parts} />
+            <>
+              {preview.warnings.map((warning) => (
+                <p key={warning} className="text-ember">
+                  {warning}
+                </p>
+              ))}
+              {!preview.draft && (
+                <p>
+                  Workshop handoff needs a supported source with no hidden
+                  controls, up to 240,000 characters and 12,000 lines.
+                </p>
+              )}
+              <PatchSave file={file} base={base} parts={parts} />
+            </>
           )}
           {preview &&
             ("error" in preview ? (

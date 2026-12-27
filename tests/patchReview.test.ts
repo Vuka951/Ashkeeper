@@ -60,3 +60,7 @@ test("file navigation rejects invisible path separators and duplicate paths", ()
   expect(() => parsePatch(source + source)).toThrow();
   expect(() => parsePatch(source.replaceAll("file", "file\u2028"))).toThrow();
 });
+test("checks indented conflict markers", () => {
+  const h = parsePatch(sample.replace("+new", "+  <<<<<<< ours"))[0].hunks[0];
+  expect(patchWarnings(h).join(" ")).toContain("conflict");
+});

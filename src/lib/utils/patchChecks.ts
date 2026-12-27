@@ -16,7 +16,7 @@ export function patchWarnings(part: Hunk) {
   const warnings: string[] = [];
   if (part.rows.some((row) => hidden.test(row)))
     warnings.push("Hidden control characters shown in brackets.");
-  if (part.rows.some((row) => /^\+(?:<{7}|>{7}|={7})/.test(row)))
+  if (part.rows.some((row) => /^\+[ \t]*(?:<{7}|>{7}|={7})(?:\s|$)/.test(row)))
     warnings.push("Check possible conflict markers.");
   if (part.rows.some((row) => row[0] === "+" && /\s$/.test(row)))
     warnings.push("Added lines have trailing whitespace.");

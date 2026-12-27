@@ -79,3 +79,11 @@ test("review counts selected context separately from edits", () => {
     selectedChecks([...patch.hunks, ...patch.hunks], new Set([0])),
   ).toEqual({ inserted: 2, deleted: 1, context: 1 });
 });
+test("warns about unchanged private values outside the patch without echoing them", () => {
+  const copy = checkCopy(patch, {
+    ...original,
+    text: original.text + "\r\n".repeat(12001) + 'password="example-value"',
+  });
+  expect(copy.warnings.join(" ")).toContain("Revised copy · line 12006");
+  expect(copy.warnings.join(" ")).not.toContain("example-value");
+});

@@ -5,7 +5,7 @@ import type { Attachment } from "../types/chat";
 export function privateLocations(input: Attachment) {
   const hints: string[] = [];
   for (const doc of input.documents ?? [input]) {
-    const lines = doc.text.split("\n", 12001);
+    const lines = doc.text.split("\n", 42001);
     for (let i = 0; i < lines.length; i++) {
       if (
         /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:api[_-]?key|password|access[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'`][^"'\s`]{4,}|\bauthorization["']?\s*[:=]\s*["']?bearer\s+\S+/i.test(

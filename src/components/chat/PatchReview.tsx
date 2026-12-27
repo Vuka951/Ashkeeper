@@ -64,9 +64,13 @@ export default function PatchReview({
           <h3 className="break-all">
             {file.name} · +{file.ins} −{file.del}
           </h3>
+          <p>Revised copies use the original file’s line endings.</p>
           <PatchCopy attach={attach} file={file} />
           {file.hunks.map((part, index) => (
             <div key={index}>
+              <h4 className="mt-3 font-medium">
+                Section {index + 1} · line {part.from}
+              </h4>
               {patchWarnings(part).map((warning) => (
                 <p key={warning} className="text-ember">
                   {warning}
