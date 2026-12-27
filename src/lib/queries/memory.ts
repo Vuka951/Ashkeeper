@@ -63,6 +63,7 @@ function visible(note: Memory, project: string | null, now: number) {
 }
 function describe(text: string) {
   const normal = text
+    .normalize("NFC")
     .trim()
     .toLowerCase()
     .replace(/’/g, "'")
@@ -221,12 +222,37 @@ export function resolveNotes(
   const skip = new Set<number>();
   const references = (s: string) =>
     s
+      .normalize("NFC")
       .toLowerCase()
       .replace(/\bcolour\b/g, "color")
       .replace(/\bfavourite\b/g, "favorite")
       .replace(/\btime zone\b/g, "timezone")
-      .match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+      .match(/[\p{L}\p{N}]{2,}/gu) ?? [];
   const ignored = new Set([
+    "is",
+    "my",
+    "it",
+    "of",
+    "in",
+    "an",
+    "as",
+    "do",
+    "on",
+    "or",
+    "to",
+    "be",
+    "we",
+    "at",
+    "by",
+    "if",
+    "me",
+    "so",
+    "us",
+    "which",
+    "who",
+    "did",
+    "that",
+    "about",
     "what",
     "how",
     "when",
@@ -311,6 +337,13 @@ export function resolveNotes(
       let relevance = 0;
       for (const token of new Set(references(n.text)))
         if (terms.has(token)) relevance++;
+      // A fact about the requested subject outranks an incidental mention
+      // of that subject in the value of an unrelated preference.
+      const label = stored(n).key;
+      const keys = label
+        ? references(label).filter((w) => !ignored.has(w))
+        : [];
+      if (keys.length && keys.every((w) => terms.has(w))) relevance += 2;
       group.score = Math.max(
         group.score,
         relevance * 8 + weight + (n.project === project ? 2 : 0),
