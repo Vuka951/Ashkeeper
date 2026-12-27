@@ -525,3 +525,38 @@
     transform: translateY(-2px);
   }
 }
+
+/* Recolour the cloth independently of the face, firelight and held artwork. */
+.camp-keeper :is(.ck-ranger, .ck-navigator, .ck-scholar) {
+  display: none;
+}
+[data-outfit="Ranger"] .camp-keeper {
+  --wool-0: #9ab588;
+  --wool-1: #3e756a;
+  --wool-2: #193849;
+  --arm-0: #376864;
+  --arm-1: #132d39;
+  .ck-ranger {
+    display: inline;
+  }
+}
+[data-outfit="Navigator"] .camp-keeper {
+  --wool-0: #70badd;
+  --wool-1: #375990;
+  --wool-2: #1d234b;
+  --arm-0: #416191;
+  --arm-1: #141d3a;
+  .ck-navigator {
+    display: inline;
+  }
+}
+[data-outfit="Scholar"] .camp-keeper {
+  --wool-0: #f39e82;
+  --wool-1: #9b4256;
+  --wool-2: #531d39;
+  --arm-0: #86374b;
+  --arm-1: #381930;
+  .ck-scholar {
+    display: inline;
+  }
+}

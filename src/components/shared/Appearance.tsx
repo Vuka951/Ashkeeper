@@ -68,7 +68,7 @@ export default function Appearance({ close }: { close: () => void }) {
                 "energy",
               ],
             ],
-            ["Keeper", Flame, ["personality"]],
+            ["Keeper", Flame, ["personality", "outfit"]],
             ["Navigation", LayoutPanelLeft, ["start", "order"]],
             ["Shortcuts · " + mod + " + key", Keyboard, ["commands", "create"]],
           ] as const

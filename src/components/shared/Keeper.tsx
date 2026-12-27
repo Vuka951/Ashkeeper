@@ -112,7 +112,13 @@ export default memo(function Keeper({
             y2="1"
           >
             {colors.map((c, i) => (
-              <stop key={i} offset={i / (colors.length - 1)} stopColor={c} />
+              <stop
+                key={i}
+                offset={i / (colors.length - 1)}
+                stopColor={
+                  k === "wool" || k === "arm" ? `var(--${k}-${i}, ${c})` : c
+                }
+              />
             ))}
           </linearGradient>
         ))}
@@ -154,7 +160,7 @@ export default memo(function Keeper({
       <path d={robe} fill={fill("arm")} stroke="#201328" strokeWidth="5" />
       <path
         d="M75 253Q54 319 24 312Q81 337 126 316L117 266M283 240Q293 308 337 311Q288 329 254 310Z"
-        fill="#795186"
+        fill="var(--wool-1, #795186)"
       />
       <path
         d="M30 313Q52 337 114 319M329 314Q301 330 242 320"
@@ -253,7 +259,7 @@ export default memo(function Keeper({
           />
           <path
             d="M164 39Q211 29 241 57L275 65L237 65L251 83Q209 41 164 39Z"
-            fill="#3c215b"
+            fill="var(--wool-2, #3c215b)"
           />
           <path
             d="M76 128Q136 73 148 29Q159 52 115 93Z"
@@ -262,11 +268,11 @@ export default memo(function Keeper({
           />
           <path
             d="M257 92Q244 91 214 61Q231 88 261 107L284 126Z"
-            fill="#48235f"
+            fill="var(--wool-2, #48235f)"
           />
           <path
             d="M67 155Q117 66 180 66Q240 66 291 153Q254 101 223 97L107 149L75 174Z"
-            fill="#562b64"
+            fill="var(--wool-2, #562b64)"
           />
           <path d="M76 144Q132 63 182 68Q134 70 76 144" fill="#db91d6" />
           <path
@@ -492,6 +498,52 @@ export default memo(function Keeper({
             opacity=".58"
             strokeWidth="2"
           />
+          <g
+            className="ck-ranger"
+            stroke="#264132"
+            strokeWidth="3"
+            fill="#c6d886"
+          >
+            <path d="M119 83Q75 83 82 35Q115 37 119 83Z" />
+            <path d="M114 81Q94 50 117 20Q143 52 114 81Z" />
+            <path
+              d="M126 95L90 46M117 84L116 34"
+              fill="none"
+              stroke="#617f48"
+            />
+            <circle cx="119" cy="82" r="8" fill="#ffb562" />
+          </g>
+          <g className="ck-navigator" fill="#ffe5a0" stroke="#ffe5a0">
+            <path
+              d="M184 47L201 32L232 47L255 53"
+              fill="none"
+              strokeWidth="1.8"
+            />
+            <path d={glint} transform="translate(184 47)" />
+            <circle cx="201" cy="32" r="3" />
+            <path d={glint} transform="translate(232 47) scale(.8)" />
+            <circle cx="255" cy="53" r="2.5" />
+          </g>
+          <g className="ck-scholar">
+            <path
+              d="M112 87Q68 67 64 16Q86 18 98 32L95 40L103 38Q120 58 112 87Z"
+              fill="#ffdfa3"
+              stroke="#742d37"
+              strokeWidth="3"
+            />
+            <path
+              d="M74 29Q105 64 119 96"
+              fill="none"
+              stroke="#b46046"
+              strokeWidth="3"
+            />
+            <path
+              d="M104 84L116 75L126 89L115 98Z"
+              fill={fill("gold")}
+              stroke="#713345"
+              strokeWidth="2"
+            />
+          </g>
           <g className="ck-bell">
             <path d="M286 61V91" stroke="#f8bd73" strokeWidth="2" />
             <circle

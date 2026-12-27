@@ -5448,6 +5448,7 @@ for (const width of [1440, 580])
     await checkFormControls(dialog);
     for (const [label, value] of [
       ["Keeper personality", "Mentor"],
+      ["Keeper outfit", "Ranger"],
     ]) {
       const field = dialog.getByRole("combobox", { name: label });
       await field.focus();
@@ -5459,6 +5460,7 @@ for (const width of [1440, 580])
     await dialog.getByLabel("Redo appearance change").click();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-personality", "Mentor");
+    await expect(page.locator("html")).toHaveAttribute("data-outfit", "Ranger");
     const input = page.getByLabel("Message Ashkeeper");
     await input.fill("Help me understand fractions");
     await input.press("Enter");

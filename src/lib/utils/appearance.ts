@@ -13,6 +13,7 @@ export const choices = {
     "Storyteller",
     "Pragmatist",
   ],
+  outfit: ["Keeper outfit", "Classic", "Ranger", "Navigator", "Scholar"],
   start: ["Open on startup", "Chat", "Home"],
   order: [
     "Sidebar order",
