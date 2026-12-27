@@ -35,3 +35,23 @@ test("Animation particles stay bounded and repeat exactly for preview and export
     }
   }
 });
+test("Wind direction and particle density preserve seamless loops", () => {
+  for (const effect of weather) {
+    const dense = particles(effect, "Dense");
+    expect(dense.length).toBeLessThanOrEqual(360);
+    expect(dense.slice(0, particles(effect).length)).toEqual(particles(effect));
+    expect(particles(effect, "Sparse").length).toBeLessThan(
+      particles(effect).length,
+    );
+    for (const direction of [-1, 0, 1] as const) {
+      const sample = { ...dense[0], start: 0.4, lane: 0.5 };
+      expect(particleAt(sample, effect, 0, direction)).toEqual(
+        particleAt(sample, effect, loopMs, direction),
+      );
+      const dx =
+        particleAt(sample, effect, 0, direction).x -
+        particleAt(sample, effect, 0, 0).x;
+      expect(Math.sign(dx)).toBe(direction);
+    }
+  }
+});

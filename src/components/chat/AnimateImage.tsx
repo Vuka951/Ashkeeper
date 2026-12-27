@@ -10,6 +10,8 @@ import {
   fps,
   type Weather,
   type WeatherScope,
+  type Wind,
+  type Density,
 } from "../../lib/utils/weatherAnimation";
 import Sheet from "../shared/Sheet";
 
@@ -23,7 +25,12 @@ export default function AnimateImage({
   close: () => void;
 }) {
   const [scope, setScope] = useState<WeatherScope>("Everywhere");
-  const options = useMemo(() => ({ mask, scope }), [mask, scope]);
+  const [direction, wind] = useState<Wind>(-1);
+  const [density, amount] = useState<Density>("Normal");
+  const options = useMemo(
+    () => ({ mask, scope, direction, density }),
+    [mask, scope, direction, density],
+  );
   const [effect, setEffect] = useState<Weather>("Snow");
   const [playing, play] = useState(false);
   const [format] = useState(videoFormat);
@@ -99,6 +106,49 @@ export default function AnimateImage({
         height={height}
         className="block mx-auto max-w-full max-h-[50dvh] rounded-lg"
       />
+      <details className="text-sm mt-2">
+        <summary className="cursor-pointer text-ember">
+          Wind and density
+        </summary>
+        <div role="group" aria-label="Wind" className="flex flex-wrap gap-x-3">
+          {([-1, 0, 1] as const).map((x) => (
+            <button
+              type="button"
+              className={button}
+              key={x}
+              disabled={!!stage}
+              aria-pressed={x === direction}
+              onClick={() => {
+                setStatus("");
+                wind(x);
+              }}
+            >
+              {x === 0 ? "Calm" : x < 0 ? "Drift left" : "Drift right"}
+            </button>
+          ))}
+        </div>
+        <div
+          role="group"
+          aria-label="Particle density"
+          className="flex flex-wrap gap-x-3"
+        >
+          {(["Sparse", "Normal", "Dense"] as const).map((name) => (
+            <button
+              type="button"
+              className={button}
+              key={name}
+              disabled={!!stage}
+              aria-pressed={density === name}
+              onClick={() => {
+                setStatus("");
+                amount(name);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </details>
       {mask && (
         <div
           role="group"
