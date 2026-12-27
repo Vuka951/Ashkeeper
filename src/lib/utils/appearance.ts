@@ -15,6 +15,7 @@ export const choices = {
   ],
   outfit: ["Keeper outfit", "Classic", "Ranger", "Navigator", "Scholar"],
   camp: ["Campsite", "Classic", "Aurora", "Lanterns"],
+  replies: ["Default replies", "Classic", "Brief", "Balanced", "Detailed"],
   start: ["Open on startup", "Chat", "Home"],
   order: [
     "Sidebar order",
@@ -62,4 +63,18 @@ export function keeperStyle(personality: string) {
     default:
       return "";
   }
+}
+
+export function keeperDefaults(
+  current: { style?: string; length?: string } | undefined,
+  spoken: boolean,
+) {
+  const personality = current?.style
+    ? ""
+    : keeperStyle(preference("personality"));
+  if (current?.length || spoken) return personality;
+  const length = preference("replies");
+  return (
+    personality + (length === "Classic" ? "" : "\nResponse length: " + length)
+  );
 }

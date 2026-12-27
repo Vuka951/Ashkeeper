@@ -5448,6 +5448,7 @@ for (const width of [1440, 580])
     await checkFormControls(dialog);
     for (const [label, value] of [
       ["Keeper personality", "Mentor"],
+      ["Default replies", "Detailed"],
       ["Keeper outfit", "Ranger"],
       ["Campsite", "Lanterns"],
     ]) {
@@ -5469,7 +5470,9 @@ for (const width of [1440, 580])
     await input.fill("Help me understand fractions");
     await input.press("Enter");
     await expect(page.getByText("Example reply", { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem("lastRequest"))).toContain("Teach patiently");
+    const request = await page.evaluate(() => localStorage.getItem("lastRequest"));
+    expect(request).toContain("Teach patiently");
+    expect(request).toContain("Response length: Detailed");
   });
 
 for (const width of [580, 1440])

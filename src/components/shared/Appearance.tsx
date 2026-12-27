@@ -68,7 +68,7 @@ export default function Appearance({ close }: { close: () => void }) {
                 "energy",
               ],
             ],
-            ["Keeper", Flame, ["personality", "outfit", "camp"]],
+            ["Keeper", Flame, ["personality", "replies", "outfit", "camp"]],
             ["Navigation", LayoutPanelLeft, ["start", "order"]],
             ["Shortcuts · " + mod + " + key", Keyboard, ["commands", "create"]],
           ] as const
@@ -80,8 +80,9 @@ export default function Appearance({ close }: { close: () => void }) {
             </h2>
             {name === "Keeper" && (
               <p className="col-span-2 text-caption text-muted">
-                Applies to regular chat replies. Temporary chats, Cinders and
-                custom chat styles keep their own instructions.
+                Personality and reply length apply to regular chats. Individual
+                chat settings take priority. Temporary chats and Cinders keep
+                their own instructions.
               </p>
             )}
             {fields.map((k) => (
