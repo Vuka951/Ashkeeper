@@ -1,3 +1,4 @@
+import TableColumns from "./TableColumns";
 import { between } from "../../lib/utils/dataAnalysis";
 import TableChart from "./TableChart";
 import { inspectColumn } from "../../lib/utils/dataAnalysis";
@@ -5,6 +6,7 @@ import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import {
+  projectTable,
   filterRecords,
   detectSeparator,
   readTable,
@@ -51,8 +53,26 @@ export default function TableReview({
         </select>
       </label>
       {result.error && <p role="alert">{result.error}</p>}
-      {result.data && <Grid key={separator} table={result.data} />}
+      {result.data && <View key={separator} table={result.data} />}
     </Sheet>
+  );
+}
+function View({ table }: { table: DataTable }) {
+  const [current, apply] = useState(() => new Set(table.headers.keys()));
+  const selected = useMemo(
+    () => projectTable(table, current),
+    [table, current],
+  );
+  return (
+    <>
+      <TableColumns
+        key={[...current].join()}
+        current={current}
+        apply={apply}
+        headers={table.headers}
+      />
+      <Grid key={[...current].join()} table={selected} />
+    </>
   );
 }
 function Grid({ table }: { table: DataTable }) {

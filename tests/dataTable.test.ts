@@ -28,3 +28,11 @@ test("finds canonically equivalent labels and keeps record references", () => {
   expect(filterRecords(rows, "e\u0301", -1).map((r) => r.record)).toEqual([3]);
   expect(filterRecords(rows, "200", 0)).toEqual([]);
 });
+import { projectTable } from "../src/lib/utils/dataTable";
+test("projection keeps repeated headings separate and drops hidden cells", () => {
+  const data = readTable("a,a,b\nprivate,public,123", ",");
+  const view = projectTable(data, new Set([1]));
+  expect(view.headers).toEqual(["a"]);
+  expect(view.rows).toEqual([{ record: 2, cells: ["public"] }]);
+  expect(filterRecords(view.rows, "private", -1)).toHaveLength(0);
+});

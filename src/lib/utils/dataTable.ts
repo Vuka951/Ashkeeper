@@ -82,3 +82,17 @@ export function filterRecords(rows: DataRow[], query: string, column: number) {
     column < 0 ? row.cells.some(matches) : matches(row.cells[column]),
   );
 }
+
+export function projectTable(
+  table: DataTable,
+  selected: ReadonlySet<number>,
+): DataTable {
+  const pick = (fields: string[]) => fields.filter((_, i) => selected.has(i));
+  return {
+    headers: pick(table.headers),
+    rows: table.rows.map(({ record, cells }) => ({
+      record,
+      cells: pick(cells),
+    })),
+  };
+}
