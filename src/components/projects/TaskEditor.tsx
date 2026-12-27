@@ -1,3 +1,4 @@
+import { prerequisites } from "../../lib/utils/taskLinks";
 import { useState } from "react";
 import {
   ACTION,
@@ -10,13 +11,16 @@ import { titleLimit, type ProjectTask } from "../../lib/utils/projectTasks";
 
 export default function TaskEditor({
   task,
+  items,
   submit,
   cancel,
 }: {
   task: ProjectTask;
+  items: ProjectTask[];
   submit: (task: ProjectTask) => void;
   cancel: () => void;
 }) {
+  const [after, setAfter] = useState(task.after ?? "");
   const [title, type] = useState(task.title);
   const [linked, link] = useState(!!task.chat);
   const [due, setDue] = useState(task.due ?? "");
@@ -30,6 +34,7 @@ export default function TaskEditor({
           submit({
             ...task,
             title,
+            after: after || undefined,
             chat: linked ? task.chat : undefined,
             due: due || undefined,
           });
@@ -45,6 +50,24 @@ export default function TaskEditor({
           onChange={(e) => type(e.target.value)}
         />
       </label>
+      {items.length > 1 && (
+        <label className="block">
+          Wait for task
+          <select
+            className={LABELED_FIELD}
+            value={after}
+            onChange={(e) => setAfter(e.target.value)}
+          >
+            <option value="">No prerequisite</option>
+            {prerequisites(items, task).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+                {t.done ? " · Done" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {task.chat && (
         <label className="flex items-center gap-2 min-h-control">
           <input

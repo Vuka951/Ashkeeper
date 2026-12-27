@@ -51,6 +51,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
     view,
     now,
   );
+  const lookup = new Map(items.map((t) => [t.id, t]));
   const overdue = items.filter((t) => !t.done && t.due && t.due < today).length;
   if (list.error)
     return (
@@ -129,6 +130,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
                   className={CHECKBOX}
                   type="checkbox"
                   checked={task.done}
+                  disabled={!!task.after && !lookup.get(task.after)?.done}
                   onChange={() =>
                     save.mutate((rows) =>
                       rows.map((t) =>
@@ -166,6 +168,12 @@ function TaskBoard({ scope, match, chats, load }: Props) {
                 Remove
               </button>
             </div>
+            {task.after && (
+              <p className="text-caption text-muted wrap-anywhere">
+                {lookup.get(task.after)?.done ? "After" : "Waiting for"} ·{" "}
+                {lookup.get(task.after)?.title}
+              </p>
+            )}
             {task.chat &&
               (sources.has(task.chat) ? (
                 <button
@@ -184,6 +192,7 @@ function TaskBoard({ scope, match, chats, load }: Props) {
             {editing === task.id && (
               <TaskEditor
                 task={task}
+                items={items}
                 cancel={() => edit("")}
                 submit={(next) =>
                   save.mutate((rows) => editTask(rows, task, next), {

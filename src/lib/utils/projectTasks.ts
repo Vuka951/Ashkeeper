@@ -1,9 +1,11 @@
+import { checkTaskLinks } from "./taskLinks";
 import { validDay } from "./taskDate";
 export type ProjectTask = {
   id: string;
   title: string;
   done: boolean;
   due?: string;
+  after?: string;
   chat?: string;
 };
 export type TaskList = { revision: string; items: ProjectTask[] };
@@ -48,6 +50,7 @@ export function readTaskList(value: unknown): TaskList {
     throw Error(
       "This project task list could not be read safely. It has not been changed.",
     );
+  checkTaskLinks(data.items);
   return data;
 }
 
@@ -99,6 +102,8 @@ export function editTask(
   )
     throw Error("That task is already open.");
   return items.map((t) =>
-    t === current ? { ...current, title, due: next.due, chat: next.chat } : t,
+    t === current
+      ? { ...current, title, due: next.due, after: next.after, chat: next.chat }
+      : t,
   );
 }
