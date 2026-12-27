@@ -8958,3 +8958,175 @@ test("Code verification checks a JSON pointer across the complete revision", asy
   await after.fill('{"items":[{"x":2}]}');
   await expect(d.getByLabel("Acceptance results")).toContainText("now passes");
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Screen checks review and export only selected OCR cells at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: Record<string, unknown>,
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const orig = api.invoke;
+        const readings = [
+          "Status\nNot saved",
+          "Status\nSaved",
+          "Name | Total\nMap | 7\nPassword | secret",
+        ];
+        api.invoke = async (cmd, args) => {
+          if (cmd === "extract_text") return readings.shift();
+          if (cmd === "save_screen_text") {
+            sessionStorage.setItem("tableExport", JSON.stringify(args));
+            return true;
+          }
+          return orig(cmd, args);
+        };
+      });
+      await page
+        .locator("input[type=file]")
+        .setInputFiles("public/lantern.png");
+      await page.getByRole("button", { name: "Crop or redact" }).click();
+      const review = page.getByRole("dialog", { name: "Review image" });
+      const button = (name: string) =>
+        review.getByRole("button", { name, exact: true });
+      const region = (name: string) =>
+        review.getByRole("region", { name, exact: true });
+      const area = review.getByLabel("Select image area");
+      await area.press("ArrowRight");
+      await button("Magnify selection").click();
+      await button("400%").click();
+      await expect(review.getByLabel("Selected area at 400%")).toBeVisible();
+      await button("Black out").click();
+      await expect(review.getByText(/verified opaque black/)).toBeVisible();
+      await button("Undo last edit").click();
+      await expect(area).toBeFocused();
+      await area.press("ArrowRight");
+      await button("Check another screenshot").click();
+      const followup = region("Follow-up check");
+      const file = followup.getByLabel("Later screenshot");
+      await checkFormControls(followup);
+      await file.focus();
+      await expect(file).toBeFocused();
+      await checkFormControls(followup);
+      await file.setInputFiles({
+        name: "notes.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("bad"),
+      });
+      await expect(followup.getByRole("alert")).toContainText("Choose a PNG");
+      await file.setInputFiles("public/lantern.png");
+      await expect(followup.getByRole("alert")).toContainText(
+        "Selected pixels are identical",
+      );
+      const newer = await area.evaluate((source: HTMLCanvasElement) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = source.width;
+        canvas.height = source.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.fillStyle = "red";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL().split(",")[1];
+      });
+      await file.setInputFiles({
+        name: "later.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(newer, "base64"),
+      });
+      await button("Compare recognized lines").click();
+      await expect(region("Text comparison")).toContainText("Not saved");
+      await button("Check expected text").click();
+      const expected = region("Expected text");
+      await checkFormControls(expected);
+      const target = expected.getByLabel("Exact line to find");
+      await target.focus();
+      await checkFormControls(expected);
+      await target.fill("Saved");
+      await expect(expected).toContainText("First image · no matching line");
+      await expect(expected).toContainText("Second image · matched on line 2");
+      await area.press("ArrowLeft");
+      await expect(target).toHaveCount(0);
+      await button("Read selection").click();
+      await button("Select unmarked").click();
+      await button("Review as table").click();
+      const table = region("Recognized table");
+      await checkFormControls(table);
+      const cell = table.getByLabel("Cell to correct");
+      await cell.focus();
+      await checkFormControls(table);
+      await cell.selectOption("3");
+      const value = table.getByLabel("Cell text");
+      await expect(value).toHaveValue("7");
+      await value.focus();
+      await checkFormControls(table);
+      await value.fill("=2+2");
+      await button("Restore cell").click();
+      await expect(value).toHaveValue("7");
+      await value.fill("=2+2");
+      await button("Preview corrected TSV").click();
+      await expect(region("TSV preview").locator("pre")).toHaveText(
+        "Name\tTotal\nMap\t'=2+2",
+      );
+      await button("Save new TSV").click();
+      await expect(table.getByText("New table saved.")).toBeVisible();
+      expect(
+        await page.evaluate(() =>
+          JSON.parse(sessionStorage.getItem("tableExport")!),
+        ),
+      ).toEqual({ text: "Name\tTotal\nMap\t'=2+2", table: true, open: false });
+      await value.fill("6");
+      await expect(region("TSV preview")).toHaveCount(0);
+      await button("Preview corrected TSV").click();
+      await button("Attach table as text").click();
+      await expect(page.getByText("Reviewed text.txt")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Remove image 1" }),
+      ).toHaveCount(0);
+    },
+  );
+}
+test("Screen checks separate changed areas and discard stale comparisons", async ({
+  page,
+}) => {
+  const images = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 240;
+    canvas.height = 120;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 240, 120);
+    const first = canvas.toDataURL();
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, 8, 8);
+    ctx.fillRect(216, 80, 8, 8);
+    return [first, canvas.toDataURL()];
+  });
+  await page.locator("input[type=file]").setInputFiles(
+    images.map((src, i) => ({
+      name: i + ".png",
+      mimeType: "image/png",
+      buffer: Buffer.from(src.split(",")[1], "base64"),
+    })),
+  );
+  await page.getByRole("button", { name: "Find screen changes" }).click();
+  const review = page.getByRole("dialog", { name: "Review image" });
+  const button = (name: string) =>
+    review.getByRole("button", { name, exact: true });
+  await button("Next change").click();
+  await expect(review.getByText("Area 1 of 2")).toBeVisible();
+  await button("Compare same area").click();
+  await expect(review.getByLabel("First image selection")).toBeVisible();
+  await button("Previous change").click();
+  await expect(review.getByLabel("First image selection")).toHaveCount(0);
+  await expect(review.getByText("Area 2 of 2")).toBeVisible();
+  await expect(review.getByRole("status")).toContainText("x 216, y 80");
+});

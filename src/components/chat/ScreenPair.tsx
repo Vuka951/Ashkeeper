@@ -62,18 +62,31 @@ export default function ScreenPair({ first, second, box }: Pair) {
       </button>
       {before.error && <p role="alert">{String(before.error)}</p>}
       {before.data && (
-        <>
-          <div className="grid gap-3 grid-cols-2">
-            <Preview image={before.data} box={box} label="First image" />
-            <Preview image={second} box={box} label="Second image" />
-          </div>
-          <p className="text-muted">
-            These crops use identical coordinates. Check that the windows line
-            up.
-          </p>
-          <ScreenDifferences first={before.data} second={second} box={box} />
-        </>
+        <Comparison first={before.data} second={second} box={box} />
       )}
     </section>
+  );
+}
+
+export function Comparison({
+  first,
+  second,
+  box,
+}: {
+  first: HTMLCanvasElement;
+  second: HTMLCanvasElement;
+  box: Box;
+}) {
+  return (
+    <>
+      <div className="grid gap-3 grid-cols-2">
+        <Preview image={first} box={box} label="First image" />
+        <Preview image={second} box={box} label="Second image" />
+      </div>
+      <p className="text-muted">
+        These crops use identical coordinates. Check that the windows line up.
+      </p>
+      <ScreenDifferences first={first} second={second} box={box} />
+    </>
   );
 }

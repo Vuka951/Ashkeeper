@@ -144,7 +144,7 @@ export default function ScreenText({
           {selected.size > 1 && (
             <ScreenTable
               attach={attachText}
-              key={JSON.stringify([...selected])}
+              key={"table-" + JSON.stringify([...selected])}
               text={text}
             />
           )}

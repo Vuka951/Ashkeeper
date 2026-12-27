@@ -75,6 +75,9 @@ export default function ScreenTable({
                     {row.map((cell, c) => (
                       <td
                         key={c}
+                        aria-current={
+                          idx === r && column === c ? "true" : undefined
+                        }
                         className={
                           "px-2 py-1 whitespace-nowrap " +
                           (idx === r && column === c
@@ -113,6 +116,9 @@ export default function ScreenTable({
             <label className="block min-w-0">
               Cell text
               <input
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
                 type="text"
                 className={LABELED_FIELD}
                 value={rows[idx][column]}

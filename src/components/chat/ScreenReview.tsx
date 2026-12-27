@@ -1,3 +1,4 @@
+import ScreenFollowup from "./ScreenFollowup";
 import ScreenPair from "./ScreenPair";
 import type { ScreenChange } from "../../lib/utils/screenChanges";
 import ChangedRegions from "./ChangedRegions";
@@ -239,6 +240,9 @@ export default function ScreenReview({
           second={frame}
           box={box}
         />
+      )}
+      {!change && image === frame && box && (
+        <ScreenFollowup key={JSON.stringify(box)} image={frame} box={box} />
       )}
       <ScreenText
         model={model}

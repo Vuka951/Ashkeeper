@@ -128,3 +128,21 @@ export async function reviewScreens(images: Picture[], chatId: string) {
     change: { ...change, regions, first: () => decode(source, chatId) },
   };
 }
+
+// A repeated frame cannot provide new evidence in the selected area.
+// Compare the whole region exactly before paying for two OCR calls.
+export function samePixels(
+  first: HTMLCanvasElement,
+  second: HTMLCanvasElement,
+  box: Box,
+) {
+  const a = first.getContext("2d")!,
+    b = second.getContext("2d")!;
+  for (let y = 0; y < box.h; y += 32) {
+    const h = Math.min(box.h - y, 32);
+    const p = a.getImageData(box.left, box.top + y, box.w, h).data;
+    const q = b.getImageData(box.left, box.top + y, box.w, h).data;
+    for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return false;
+  }
+  return true;
+}
