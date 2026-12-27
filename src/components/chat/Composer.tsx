@@ -1,4 +1,5 @@
 import ScreenCapture from "./ScreenCapture";
+import SourcePicker from "./SourcePicker";
 import {
   checkFileDrop,
   takeDrag,
@@ -199,7 +200,12 @@ export default function Composer({
   return (
     <form
       onKeyDown={(e) => {
-        if (e.key === "Escape" && creating) {
+        if (
+          e.key === "Escape" &&
+          creating &&
+          !e.defaultPrevented &&
+          e.currentTarget.contains(e.target as Node)
+        ) {
           e.stopPropagation();
           create(false);
           input.current?.focus();
@@ -586,6 +592,16 @@ export default function Composer({
                 <FileText size={17} />
                 Send as text only
               </button>
+            )}
+            {!file && !dropLocked && (
+              <SourcePicker
+                key={"sources-" + chatId}
+                attach={(source) => {
+                  attach(source);
+                  create(false);
+                  input.current?.focus();
+                }}
+              />
             )}
             {ideas.map(([name, Glyph, prompt]) => (
               <button
