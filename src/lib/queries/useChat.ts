@@ -29,7 +29,7 @@ import {
   type Memory,
 } from "./memory";
 import type { Project } from "./projects";
-import { searchLibrary, type Passage } from "./library";
+import { selectPassages, searchLibrary, type Passage } from "./library";
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { useState, useRef } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -626,7 +626,12 @@ export function useChat(project?: Project, defaults: number[] = []) {
             throw Error(
               "Clear the attachment or disconnect Library before sending.",
             );
-          passages = (await searchLibrary(search, body)).slice(0, depth);
+          const query = checkRequest(body) || body;
+          passages = selectPassages(
+            await searchLibrary(search, query),
+            query,
+            depth,
+          );
           if (!passages.length)
             throw Error("No passages found. Check your Library selection.");
         }

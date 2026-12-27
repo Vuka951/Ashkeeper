@@ -11,7 +11,11 @@ import { MapPreview } from "./MapPreview";
 import { guideAction } from "../../lib/utils/guide";
 import type { Panel } from "../../lib/types/chat";
 import Reader from "../library/Reader";
-import { location, type Passage } from "../../lib/queries/library";
+import {
+  citationWarning,
+  location,
+  type Passage,
+} from "../../lib/queries/library";
 import { Children, memo, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
@@ -618,6 +622,14 @@ export default function MessageList({
                   <p className="text-caption text-muted">
                     Passages sent to the model
                   </p>
+                  {!m.guideRoute &&
+                    !m.stopped &&
+                    !m.interrupted &&
+                    !(preview && i === messages.length - 1) && (
+                      <p className="text-caption text-ember empty:hidden">
+                        {citationWarning(m.content, m.passages.length)}
+                      </p>
+                    )}
                   {m.passages.map((h, j) => (
                     <details key={j} className="py-1">
                       <summary className="cursor-pointer wrap-anywhere text-lilac">
