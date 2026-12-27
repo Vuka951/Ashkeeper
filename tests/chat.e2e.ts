@@ -7613,3 +7613,16 @@ test("Check answer keeps the draft out of chat", async ({ page }) => {
   expect(request.messages.at(-1).content).toContain('Draft (may be partial): "Example reply"');
   expect(request.messages.at(-1).content).toMatch(/How many wings does a bee have\?$/);
 });
+
+test("Specialists check and revise a team request in order", async ({ page }) => {
+  const box = page.getByRole("textbox", { name: "Message Ashkeeper" });
+  await box.fill("/team Write a short Python function");
+  await box.press("Enter");
+  await page.getByRole("button", { name: "Run plan" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("savedVision") ?? "null")?.messages.length)).toBe(8);
+  const request = await page.evaluate(() => JSON.parse(localStorage.getItem("lastRequest")!));
+  const content = request.messages.at(-1).content;
+  expect(content).toContain("Step 2 · Developer");
+  expect(content).toContain("Step 3 · Researcher");
+  expect(content).toContain("Deliver a self-contained final answer");
+});

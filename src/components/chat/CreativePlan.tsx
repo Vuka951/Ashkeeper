@@ -1,4 +1,4 @@
-import { handoff } from "../../lib/utils/team";
+import { handoff, verifyOutput } from "../../lib/utils/team";
 import { pinEngine, readChoices } from "../../lib/utils/toolPreferences";
 import Hearth from "../shared/Hearth";
 import { safeRestart } from "../../lib/queries/background";
@@ -191,6 +191,7 @@ export default function CreativePlan({
           thinking,
         );
         paint(undefined);
+        verifyOutput(task, result);
         results.push(result);
         update([...results]);
         await save();

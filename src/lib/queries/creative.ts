@@ -70,6 +70,10 @@ export async function write(
     emit: (s) => (text += s),
   });
   if (!result || !text.trim()) throw Error("No text returned.");
+  if (result.truncated)
+    throw Error(
+      "The specialist reply reached its limit. Shorten this step and retry.",
+    );
   return text.trim();
 }
 export async function designLayout(

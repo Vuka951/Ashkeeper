@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Plan, draft and review a task in chat in 0.136–0.140](docs/releases-136-140.md).
+
 [Branch a story and explore connected places in 0.131–0.135](docs/releases-131-135.md).
 
 [Replay speech and balance local recordings in 0.126–0.130](docs/releases-126-130.md).

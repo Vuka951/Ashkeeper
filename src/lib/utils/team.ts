@@ -97,3 +97,49 @@ export function handoff(
     })
     .join("\n");
 }
+
+// Validate the returned payload before a later step can rely on it. A media
+// description alone does not demonstrate a successful render.
+export function verifyOutput(
+  task: Task,
+  result: import("../queries/creative").Output,
+) {
+  let ok = !!result.content.trim();
+  switch (task.type) {
+    case "image":
+      ok = ok && result.media?.kind === "image" && !!result.images?.[0]?.png;
+      break;
+    case "song":
+    case "music":
+    case "sfx": {
+      const take = result.audio?.[0];
+      ok =
+        ok &&
+        result.media?.kind === "audio" &&
+        !!take &&
+        take.id === result.media.id &&
+        Number.isFinite(take.seconds) &&
+        take.seconds > 0 &&
+        take.kind === (task.type === "sfx" ? "sfx" : "music");
+      break;
+    }
+    case "map":
+      ok =
+        ok &&
+        (!!result.map ||
+          (result.media?.kind === "image" && !!result.images?.[0]?.png));
+      break;
+    case "project":
+      ok = ok && !!result.projectId;
+      break;
+    case "world":
+      ok = ok && !!(result.changesProject || result.undoEventId);
+      break;
+  }
+  if (!ok)
+    throw Error(
+      "Incomplete " +
+        task.type +
+        " result. Check the local output before retrying this step.",
+    );
+}

@@ -1,4 +1,4 @@
-import { handoff } from "../utils/team";
+import { handoff, verifyOutput } from "../utils/team";
 import { linkProblem } from "../utils/plan";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -214,6 +214,7 @@ export function useBackground() {
                 undefined,
                 "thinking" in job && job.thinking === true,
               );
+              verifyOutput(task, result);
               job.done = checkpoint(job.request, job.tasks, [
                 ...job.done,
                 result,
