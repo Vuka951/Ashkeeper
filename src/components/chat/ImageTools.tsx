@@ -1,3 +1,4 @@
+import ScreenReview from "./ScreenReview";
 import { enqueue } from "../../lib/queries/downloads";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,6 +49,22 @@ export default function ImageTools({
   attach: (f: Attachment | null) => void;
   busy: boolean;
 }) {
+  const review = useMutation({
+    gcTime: 0,
+    mutationFn: async () => {
+      const img = new Image();
+      img.src =
+        "data:image/png;base64," + (await pixels(file.images![0], chatId));
+      await img.decode();
+      if (img.naturalWidth > 2048 || img.naturalHeight > 2048)
+        throw Error("Choose an image up to 2048 pixels.");
+      const frame = document.createElement("canvas");
+      frame.width = img.naturalWidth;
+      frame.height = img.naturalHeight;
+      frame.getContext("2d")!.drawImage(img, 0, 0);
+      return frame;
+    },
+  });
   const extract = useMutation({
     mutationFn: async () => {
       const lines = [];
@@ -67,7 +84,9 @@ export default function ImageTools({
   const { id, status, install, progress } = v;
   const adapter = status.data;
   const error =
-    extract.error || (!file.asText && (status.error || install.error));
+    review.error ||
+    extract.error ||
+    (!file.asText && (status.error || install.error));
   return (
     <div className="w-full space-y-2 px-2 text-sm">
       {file.images && (
@@ -77,7 +96,7 @@ export default function ImageTools({
               <button
                 key={p.id}
                 type="button"
-                disabled={busy || extract.isPending}
+                disabled={busy || extract.isPending || review.isPending}
                 className={
                   BUTTON + " bg-hover px-2 py-1 text-muted hover:text-ink"
                 }
@@ -184,10 +203,34 @@ export default function ImageTools({
                       : "Choose a vision model or extract the text."}
                   </p>
                 )}
+                {file.images.length === 1 && (
+                  <button
+                    type="button"
+                    className={BUTTON + " text-ember min-h-control"}
+                    disabled={busy || extract.isPending || review.isPending}
+                    onClick={() => review.mutate()}
+                  >
+                    Crop or redact
+                  </button>
+                )}
+                {review.data && !busy && (
+                  <ScreenReview
+                    frame={review.data}
+                    close={() => review.reset()}
+                    attach={(picture) => {
+                      review.reset();
+                      attach({
+                        name: picture.name,
+                        text: "",
+                        images: [picture],
+                      });
+                    }}
+                  />
+                )}
                 <button
                   type="button"
                   className={BUTTON + " text-ember min-h-control"}
-                  disabled={busy || extract.isPending}
+                  disabled={busy || extract.isPending || review.isPending}
                   onClick={() =>
                     file.text
                       ? attach({ ...file, asText: true })

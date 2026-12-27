@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
-import { ACTION, BUTTON } from "../../lib/constants/styles";
-import { oneFrame, screenPicture } from "../../lib/utils/screenCapture";
+import { BUTTON } from "../../lib/constants/styles";
+import { oneFrame } from "../../lib/utils/screenCapture";
 import type { Picture } from "../../lib/types/chat";
-import Sheet from "../shared/Sheet";
+import ScreenReview from "./ScreenReview";
 
 export default function ScreenCapture({
   attach,
@@ -16,7 +16,11 @@ export default function ScreenCapture({
   const [failed, setFailed] = useState(false);
   useEffect(() => () => request.current?.abort(), []);
   if (typeof navigator.mediaDevices?.getDisplayMedia !== "function")
-    return null;
+    return (
+      <span className="text-sm text-muted">
+        To share your screen, paste a screenshot in chat.
+      </span>
+    );
   async function pick() {
     if (request.current) return;
     const controller = (request.current = new AbortController());
@@ -25,12 +29,8 @@ export default function ScreenCapture({
     try {
       const data = await oneFrame(controller.signal);
       if (!controller.signal.aborted) setFrame(data);
-    } catch (error) {
-      if (
-        !controller.signal.aborted &&
-        !(error instanceof DOMException && error.name === "NotAllowedError")
-      )
-        setFailed(true);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -50,38 +50,16 @@ export default function ScreenCapture({
       </button>
       {failed && (
         <span role="alert" className="text-sm">
-          Capture unavailable. Paste a screenshot instead.
+          No screen captured. Paste a screenshot instead.
         </span>
       )}
       {frame && (
-        <Sheet
-          wide
-          title="Review screenshot"
-          description="Capture stopped. Check for private details before attaching this still image to your draft."
+        <ScreenReview
+          captured
+          frame={frame}
+          attach={attach}
           close={() => setFrame(undefined)}
-        >
-          <img
-            className="max-h-[52dvh] mx-auto object-contain"
-            src={frame.toDataURL()}
-            alt="Screenshot preview"
-          />
-          <div className="flex flex-wrap justify-end gap-3 mt-3">
-            <button
-              type="button"
-              className={BUTTON + " min-h-control"}
-              onClick={() => setFrame(undefined)}
-            >
-              Discard
-            </button>
-            <button
-              type="button"
-              className={ACTION}
-              onClick={() => attach(screenPicture(frame))}
-            >
-              Attach screenshot
-            </button>
-          </div>
-        </Sheet>
+        />
       )}
     </>
   );

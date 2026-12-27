@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { ACTION, BUTTON } from "../../lib/constants/styles";
+import {
+  screenPicture,
+  screenBox,
+  editFrame,
+  type Box,
+} from "../../lib/utils/screenCapture";
+import type { Picture } from "../../lib/types/chat";
+import Sheet from "../shared/Sheet";
+
+export default function ScreenReview({
+  frame,
+  attach,
+  close,
+  captured = false,
+}: {
+  frame: HTMLCanvasElement;
+  attach: (picture: Picture) => void;
+  close: () => void;
+  captured?: boolean;
+}) {
+  const [image, show] = useState(frame);
+  const [box, select] = useState<Box>();
+  const { width, height } = image;
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(image, 0, 0);
+    if (box) {
+      ctx.fillStyle = "rgba(255,154,22,.35)";
+      ctx.fillRect(box.left, box.top, box.w, box.h);
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = Math.max(1, width / 500);
+      ctx.strokeRect(box.left, box.top, box.w, box.h);
+    }
+  }, [canvas, image, width, height, box]);
+  function point(e: PointerEvent<HTMLCanvasElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) * width) / rect.width,
+      y = ((e.clientY - rect.top) * height) / rect.height;
+    if (e.type === "pointerdown" && e.button === 0 && !drag.current) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { id: e.pointerId, x, y };
+    }
+    const start = drag.current;
+    if (start?.id === e.pointerId)
+      select(screenBox(width, height, start.x, start.y, x, y));
+  }
+  function apply(next: HTMLCanvasElement) {
+    show(next);
+    select(undefined);
+    drag.current = null;
+  }
+  const button = BUTTON + " min-h-control text-ember";
+  return (
+    <Sheet
+      wide
+      title={captured ? "Review screenshot" : "Review image"}
+      description={
+        (captured ? "Capture stopped. " : "") +
+        "Select private details before attaching. Drag or use arrow keys to move a box and Shift + arrows to resize."
+      }
+      close={close}
+    >
+      <canvas
+        className="block mx-auto max-w-full max-h-[45dvh] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:outline-ember"
+        aria-label="Select image area"
+        tabIndex={0}
+        width={width}
+        height={height}
+        ref={setCanvas}
+        onPointerDown={point}
+        onPointerMove={point}
+        onPointerUp={point}
+        onLostPointerCapture={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = null;
+        }}
+        onKeyDown={(e) => {
+          if (!e.key.startsWith("Arrow")) return;
+          e.preventDefault();
+          const dx =
+            e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+          const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+          const step = e.altKey ? 1 : 10;
+          const { left, top, w, h } = box ?? {
+            left: 0,
+            top: 0,
+            w: Math.ceil(width / 3),
+            h: Math.ceil(height / 3),
+          };
+          select(
+            e.shiftKey
+              ? {
+                  left,
+                  top,
+                  w: Math.max(1, Math.min(width - left, w + dx * step)),
+                  h: Math.max(1, Math.min(height - top, h + dy * step)),
+                }
+              : {
+                  left: Math.max(0, Math.min(width - w, left + dx * step)),
+                  top: Math.max(0, Math.min(height - h, top + dy * step)),
+                  w,
+                  h,
+                },
+          );
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3">
+        {box ? (
+          <>
+            <span className="text-sm text-muted" role="status">
+              {box.w} × {box.h}
+            </span>
+            <button
+              type="button"
+              className={button}
+              onClick={() => apply(editFrame(image, box, "redact"))}
+            >
+              Black out
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => apply(editFrame(image, box, "crop"))}
+            >
+              Crop
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => select(undefined)}
+            >
+              Clear selection
+            </button>
+          </>
+        ) : (
+          <>
+            {image !== frame && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => apply(frame)}
+              >
+                Reset edits
+              </button>
+            )}
+            <button
+              type="button"
+              className={BUTTON + " ml-auto min-h-control"}
+              onClick={close}
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              className={ACTION}
+              onClick={() => attach(screenPicture(image))}
+            >
+              {captured ? "Attach screenshot" : "Use edited copy"}
+            </button>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

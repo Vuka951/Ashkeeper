@@ -84,3 +84,38 @@ export function screenPicture(frame: HTMLCanvasElement): Picture {
     png: frame.toDataURL().split(",")[1],
   };
 }
+
+export type Box = { left: number; top: number; w: number; h: number };
+export function screenBox(
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  u: number,
+  v: number,
+): Box | undefined {
+  const left = Math.max(0, Math.floor(Math.min(x, u))),
+    top = Math.max(0, Math.floor(Math.min(y, v)));
+  const w = Math.min(width, Math.ceil(Math.max(x, u))) - left,
+    h = Math.min(height, Math.ceil(Math.max(y, v))) - top;
+  if (w > 0 && h > 0) return { left, top, w, h };
+}
+
+// Bake the edit into fresh pixels. Never reuse original metadata or previews.
+export function editFrame(
+  frame: HTMLCanvasElement,
+  box: Box,
+  mode: "crop" | "redact",
+) {
+  const next = document.createElement("canvas");
+  next.width = mode === "crop" ? box.w : frame.width;
+  next.height = mode === "crop" ? box.h : frame.height;
+  const ctx = next.getContext("2d")!;
+  if (mode === "crop") ctx.drawImage(frame, -box.left, -box.top);
+  else {
+    ctx.drawImage(frame, 0, 0);
+    ctx.fillStyle = "black";
+    ctx.fillRect(box.left, box.top, box.w, box.h);
+  }
+  return next;
+}

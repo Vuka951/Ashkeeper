@@ -30,3 +30,35 @@ test("A user-picked screen always releases all tracks on success, error or cance
     for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
   }
 });
+
+import { screenBox, editFrame } from "../src/lib/utils/screenCapture";
+test("Even thin and backwards drags round outward so a selected edge is never left exposed", () => {
+  expect(screenBox(60, 40, 58.5, 50, -1, 39.8)).toEqual({
+    left: 0,
+    top: 39,
+    w: 59,
+    h: 1,
+  });
+  expect(screenBox(60, 40, 50, 5, 50.1, 10)).toEqual({
+    left: 50,
+    top: 5,
+    w: 1,
+    h: 5,
+  });
+  expect(screenBox(60, 40, 90, 90, 80, 80)).toBeUndefined();
+});
+test("Redacted and cropped exports start from fresh pixels and never mutate the original", () => {
+  const ctx = { drawImage: vi.fn(), fillRect: vi.fn(), fillStyle: "" };
+  vi.stubGlobal("document", {
+    createElement: () => ({ getContext: () => ctx }),
+  });
+  const source = { width: 70, height: 60 } as HTMLCanvasElement;
+  const box = { left: 10, top: 14, w: 25, h: 23 };
+  const redacted = editFrame(source, box, "redact");
+  expect(redacted).not.toBe(source);
+  expect(ctx.fillRect).toHaveBeenCalledWith(10, 14, 25, 23);
+  expect(ctx.fillStyle).toBe("black");
+  const cropped = editFrame(redacted, box, "crop");
+  expect(cropped).toMatchObject({ width: 25, height: 23 });
+  expect(ctx.drawImage).toHaveBeenLastCalledWith(redacted, -10, -14);
+});
