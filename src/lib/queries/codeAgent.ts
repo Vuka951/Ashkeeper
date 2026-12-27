@@ -9,6 +9,7 @@ export type Brief = {
   goal: string;
   name: string;
   source: WindowLine[];
+  readOnlyReference?: { name: string; lines: string };
   draftPlan?: string;
   correction?: string;
 };

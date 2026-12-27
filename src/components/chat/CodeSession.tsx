@@ -58,8 +58,8 @@ export default function CodeSession({
   return (
     <>
       <p className="text-caption text-muted">
-        The local model sees the goal, filename, shown lines and the plan if
-        present. A failed edit check allows one correction.
+        The local model sees the goal, selected filenames, preview lines and any
+        plan. A failed edit check allows one correction.
       </p>
       <div className="flex flex-wrap gap-3">
         <button

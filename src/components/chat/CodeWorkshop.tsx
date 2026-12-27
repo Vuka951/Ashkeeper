@@ -1,8 +1,9 @@
 import CodeSession from "./CodeSession";
 import { readProfile } from "../../lib/utils/inference";
 import { useMemo, useState } from "react";
-import { LABELED_FIELD } from "../../lib/constants/styles";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import {
+  referenceExcerpt,
   codeLines,
   locateLine,
   lineWindow,
@@ -27,12 +28,22 @@ export default function CodeWorkshop({
     [model],
   );
   const [index, select] = useState(0);
+  const [refIndex, reference] = useState(-1);
+  const [search, find] = useState(initialGoal);
   const file = files[index];
+  const context = useMemo(
+    () =>
+      refIndex < 0
+        ? undefined
+        : referenceExcerpt(files[refIndex], search, budget),
+    [files, refIndex, search, budget],
+  );
+  const sourceBudget = refIndex < 0 ? budget : Math.floor((2 * budget) / 3);
   const source = useMemo(() => codeLines(file), [file]);
   const [position, jump] = useState("");
   const focus = useMemo(
-    () => (source.lines ? locateLine(source.lines, initialGoal) : 1),
-    [source, initialGoal],
+    () => (source.lines ? locateLine(source.lines, search) : 1),
+    [source, search],
   );
   const rows = useMemo(
     () =>
@@ -40,10 +51,10 @@ export default function CodeWorkshop({
         ? lineWindow(
             source.lines,
             position === "" ? focus : Number(position),
-            budget,
+            sourceBudget,
           )
         : [],
-    [source, focus, position, budget],
+    [source, focus, position, sourceBudget],
   );
   return (
     <Sheet
@@ -69,6 +80,7 @@ export default function CodeWorkshop({
               value={index}
               onChange={(e) => {
                 select(Number(e.target.value));
+                reference(-1);
                 jump("");
               }}
             >
@@ -92,6 +104,51 @@ export default function CodeWorkshop({
             />
           </label>
         </div>
+        {(goal !== search || position) && (
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            type="button"
+            onClick={() => {
+              find(goal);
+              jump("");
+            }}
+          >
+            Find lines for goal
+          </button>
+        )}
+        {files.length > 1 && (
+          <label className="block">
+            Read-only reference
+            <select
+              className={LABELED_FIELD}
+              value={refIndex}
+              onChange={(event) => reference(Number(event.target.value))}
+            >
+              <option value={-1}>None</option>
+              {files.map(
+                (f, i) =>
+                  i !== index && (
+                    <option key={i} value={i}>
+                      {i + 1} · {f.name}
+                    </option>
+                  ),
+              )}
+            </select>
+          </label>
+        )}
+        {context && (
+          <details>
+            <summary className="cursor-pointer">
+              Preview reference lines
+            </summary>
+            <pre
+              className="max-h-40 overflow-auto rounded-lg bg-coal p-3 text-xs"
+              tabIndex={0}
+            >
+              {context.lines}
+            </pre>
+          </details>
+        )}
         {source.lines && rows.length ? (
           <>
             <p className="text-muted">
@@ -105,16 +162,32 @@ export default function CodeWorkshop({
             >
               {rows.map(([n, s]) => n + " | " + s).join("\n")}
             </pre>
-            {!model ? (
+            {refIndex >= 0 && !context ? (
+              <p role="alert">
+                This reference does not fit. Choose a smaller file or None.
+              </p>
+            ) : !model ? (
               <p>Choose an installed chat model to plan changes.</p>
             ) : !goal.trim() || goal.length > 600 ? (
               <p>Describe the change in 1–600 characters.</p>
             ) : (
               <CodeSession
-                key={JSON.stringify([index, position, goal, model])}
+                key={JSON.stringify([
+                  index,
+                  refIndex,
+                  position,
+                  goal,
+                  search,
+                  model,
+                ])}
                 model={model}
                 file={file}
-                brief={{ goal: goal.trim(), name: file.name, source: rows }}
+                brief={{
+                  goal: goal.trim(),
+                  name: file.name,
+                  source: rows,
+                  readOnlyReference: context,
+                }}
               />
             )}
           </>

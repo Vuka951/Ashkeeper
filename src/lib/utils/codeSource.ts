@@ -91,3 +91,19 @@ export function lineWindow(lines: string[], focus: number, budget = 2400) {
   }
   return rows;
 }
+
+// A second attachment is opt-in. It contributes evidence, never edit anchors.
+export function referenceExcerpt(file: Source, goal: string, budget: number) {
+  const source = codeLines(file);
+  if (!source.lines) return;
+  const focus = locateLine(
+    source.lines,
+    goal.replace(/\blines?\s+#?\d+\b/gi, ""),
+  );
+  const rows = lineWindow(source.lines, focus, Math.floor(budget / 3));
+  if (!rows.length) return;
+  return {
+    name: file.name,
+    lines: rows.map(([n, s]) => n + " | " + s).join("\n"),
+  };
+}
