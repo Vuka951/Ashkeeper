@@ -1,3 +1,4 @@
+import TaskWeek from "./TaskWeek";
 import TaskReview from "./TaskReview";
 import AgendaAnswer from "./AgendaAnswer";
 import { useState } from "react";
@@ -70,6 +71,14 @@ export default function TaskAssistant({
           </p>
         ) : !list.data ? (
           <p role="status">Reading project tasks…</p>
+        ) : request.kind === "week" ? (
+          <TaskWeek
+            key={list.data.revision}
+            items={items}
+            busy={busy}
+            submit={save.mutate}
+            now={now}
+          />
         ) : request.kind === "agenda" ? (
           <AgendaAnswer request={request} items={items} now={now} />
         ) : request.kind === "status" || request.kind === "move" ? (
