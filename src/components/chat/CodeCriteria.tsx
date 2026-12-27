@@ -17,9 +17,11 @@ export function CriteriaResults({ items }: { items: Criterion[] }) {
   );
 }
 export default function CodeCriteria({
+  filename,
   value,
   change,
 }: {
+  filename: string;
   value: string;
   change: (input: string) => void;
 }) {
@@ -33,6 +35,13 @@ export default function CodeCriteria({
         line. Start with + to require text or - to exclude it. These checks stay
         local to this file.
       </p>
+      {/\.json$/i.test(filename) && (
+        <p className="text-muted mt-2">
+          Use a JSON pointer to check a value, for example{" "}
+          <code>at /items/0/enabled = true</code>. Use double quotes for strings
+          and no spaces in the pointer.
+        </p>
+      )}
       <label className="block mt-2">
         Requirements for revised code
         <textarea
