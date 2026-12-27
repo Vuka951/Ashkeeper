@@ -17,7 +17,11 @@ import {
 } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
-import { voiceCommand, voiceRecovery } from "../../lib/utils/speech";
+import {
+  voiceCommand,
+  voiceRecovery,
+  replaySpeed,
+} from "../../lib/utils/speech";
 export type VoiceTurn = {
   onToken: (chunk: string) => void;
   release: () => void;
@@ -151,7 +155,7 @@ export default function Conversation({
     const session = crypto.randomUUID();
     const warm = read && voice.speaker.startsWith("kokoro:");
     let recording = 0;
-    const listen = async (stream?: string) => {
+    const listen = async (stream?: string, rate = voice.speed) => {
       const turn = ++recording;
       const notify = new Channel<Phase>((p) => {
         if (!running.current || turn !== recording) return;
@@ -175,7 +179,7 @@ export default function Conversation({
             ? {
                 stream,
                 text: "",
-                speed: voice.speed,
+                speed: rate,
                 speaker: voice.speaker || null,
               }
             : null,
@@ -207,7 +211,8 @@ export default function Conversation({
         answer("");
         const command = voiceCommand(text);
         if (command === "end") break;
-        const replay = command === "repeat";
+        const replay = command !== "ask";
+        const rate = replaySpeed(voice.speed, command);
         if (!replay) previous = "";
         change("thinking");
         let content = "";
@@ -219,10 +224,11 @@ export default function Conversation({
               async (stream) => {
                 if (!running.current || interrupted) return;
                 change("speaking");
-                if (overlap) captured = await listen(stream);
+                if (overlap) captured = await listen(stream, rate);
                 else
                   await voice.speak.mutateAsync({
                     stream,
+                    rate,
                     text: "",
                     index: -1,
                   });
@@ -478,7 +484,7 @@ export default function Conversation({
                 (continuous
                   ? "Mic resumes after saved creations within 3 minutes."
                   : "Tools end voice chat.")
-              : "Say “repeat that” to hear the reply again. Say “stop listening” or press Esc to end."}
+              : "Say “repeat that”, “repeat that slower” or “repeat that faster”. Say “stop listening” or press Esc to end."}
         </p>
       )}
     </div>

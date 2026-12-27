@@ -65,6 +65,11 @@ export function voiceCommand(text: string) {
     .toLowerCase()
     .replace(/[.!?…]+$/, "")
     .replace(/^please,?\s+|,?\s+please$/g, "");
+  const paced =
+    /^(?:repeat that|say that(?: again)?) (slower|more slowly|faster)$/.exec(
+      request,
+    );
+  if (paced) return paced[1] === "faster" ? "faster" : "slower";
   if (/^(?:end voice chat|stop listening)$/.test(request)) return "end";
   if (
     /^(?:repeat (?:that|your (?:last )?(?:reply|answer))|say that again)$/.test(
@@ -73,4 +78,12 @@ export function voiceCommand(text: string) {
   )
     return "repeat";
   return "ask";
+}
+
+export function replaySpeed(
+  speed: number,
+  command: ReturnType<typeof voiceCommand>,
+) {
+  const shift = command === "slower" ? -40 : command === "faster" ? 40 : 0;
+  return Math.min(260, Math.max(100, speed + shift));
 }

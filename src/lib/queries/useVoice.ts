@@ -158,17 +158,19 @@ export function useVoice(
       index,
       text,
       stream,
+      rate = speed,
     }: {
       index: number;
       text: string;
       stream?: string;
+      rate?: number;
     }) => {
       setPlaying(index);
       setError("");
       await invoke("speak", {
         text: spokenText(text),
         stream,
-        speed,
+        speed: rate,
         speaker: speaker || null,
       });
     },
