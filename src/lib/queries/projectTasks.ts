@@ -36,6 +36,7 @@ export function useProjectTasks(scope: string) {
   const list = useQuery({
     queryKey: key,
     queryFn: () => fetchTasks(scope),
+    networkMode: "always",
     gcTime: 0,
     retry: false,
     staleTime: Infinity,
@@ -46,6 +47,7 @@ export function useProjectTasks(scope: string) {
       if (!list.data) throw Error("Wait for the task list to load.");
       return commitTasks(scope, list.data, change(list.data.items));
     },
+    networkMode: "always",
     gcTime: 0,
     onSuccess: (next) => {
       client.setQueryData(key, next);

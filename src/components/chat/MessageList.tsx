@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type RefObject } from "react";
+import { lazy, Suspense, useSyncExternalStore, type RefObject } from "react";
 import type { ReplyPreview } from "../../lib/utils/replyPreview";
 import { useTranscriptWindow } from "./useTranscriptWindow";
 import Hearth from "../shared/Hearth";
@@ -26,6 +26,7 @@ import CodeBlock from "./CodeBlock";
 import Sheet, { InlineSheet } from "../shared/Sheet";
 import {
   Ellipsis,
+  ListChecks,
   Pencil,
   RotateCcw,
   GitBranch,
@@ -55,6 +56,7 @@ import type {
   Message,
   AudioTake,
 } from "../../lib/types/chat";
+const CaptureTasks = lazy(() => import("../projects/CaptureTasks"));
 // Streaming a token or editing the draft should not re-highlight every earlier answer.
 const Answer = memo(function Answer({
   content,
@@ -218,6 +220,11 @@ export default function MessageList({
   rerun: (request: RevisionRequest) => void;
   fork: (index: number) => void;
 }) {
+  const [capture, reviewTasks] = useState<{
+    scope: string;
+    reply: string;
+    chat: string;
+  }>();
   const regenerate = useAction(regenerateProp);
   const playAction = useAction(playActionProp);
   const saveEdit = useAction(saveEditProp);
@@ -828,6 +835,28 @@ export default function MessageList({
                       Save speech WAV
                     </button>
                   )}
+                {project &&
+                  chatId &&
+                  !temporary &&
+                  !m.tool &&
+                  m.content &&
+                  (!simple || more === i) && (
+                    <button
+                      className={ICON}
+                      title="Save project tasks"
+                      aria-label="Save project tasks"
+                      disabled={busy}
+                      onClick={() =>
+                        reviewTasks({
+                          scope: project,
+                          reply: m.content,
+                          chat: chatId,
+                        })
+                      }
+                    >
+                      <ListChecks size={17} />
+                    </button>
+                  )}
                 {m.content && (
                   <button
                     className={ICON}
@@ -950,6 +979,22 @@ export default function MessageList({
       onScroll={scroll}
       style={{ overflowAnchor: "none" }}
     >
+      {capture &&
+        capture.scope === project &&
+        capture.chat === chatId &&
+        !temporary && (
+          <Suspense fallback={<p role="status">Opening tasks…</p>}>
+            <CaptureTasks
+              scope={capture.scope}
+              reply={capture.reply}
+              close={() => reviewTasks(undefined)}
+              open={() => {
+                reviewTasks(undefined);
+                open("workspace");
+              }}
+            />
+          </Suspense>
+        )}
       {citation?.book && (
         <Reader
           book={citation.book}
