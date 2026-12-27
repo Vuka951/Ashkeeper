@@ -318,6 +318,7 @@ export default function Composer({
           )}
           {file?.coverage && !file.images && !file.audio && !during && (
             <CodeEntry
+              model={ready ? model?.id : undefined}
               file={file}
               question={text}
               busy={busy || lockDraft || listening || read.isPending}

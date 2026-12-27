@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { useEffect, lazy, Suspense, useMemo, useState } from "react";
 import { FileCode2 } from "lucide-react";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Attachment } from "../../lib/types/chat";
@@ -6,10 +6,12 @@ import { isSource } from "../../lib/utils/codeSource";
 const CodeWorkshop = lazy(() => import("./CodeWorkshop"));
 export default function CodeEntry({
   file,
+  model,
   question,
   busy,
 }: {
   file: Attachment;
+  model?: string;
   question: string;
   busy: boolean;
 }) {
@@ -18,6 +20,9 @@ export default function CodeEntry({
     [file],
   );
   const [active, open] = useState<Attachment>();
+  useEffect(() => {
+    if (busy || active !== file) open(undefined);
+  }, [busy, active, file]);
   if (!files.length) return null;
   return (
     <>
@@ -33,6 +38,7 @@ export default function CodeEntry({
         <Suspense fallback={<span role="status">Opening…</span>}>
           <CodeWorkshop
             files={files}
+            model={model}
             initialGoal={question.trim()}
             close={() => open(undefined)}
           />
