@@ -17,6 +17,7 @@ export default function ScreenReview({
   model,
   close,
   captured = false,
+  change,
 }: {
   frame: HTMLCanvasElement;
   model?: string;
@@ -24,10 +25,11 @@ export default function ScreenReview({
   attach: (picture: Picture) => void;
   close: () => void;
   captured?: boolean;
+  change?: { count: number; box: Box };
 }) {
   const [image, show] = useState(frame);
   const [revision, advance] = useState(0);
-  const [box, select] = useState<Box>();
+  const [box, select] = useState<Box | undefined>(change?.box);
   const { width, height } = image;
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -74,6 +76,13 @@ export default function ScreenReview({
       }
       close={close}
     >
+      {change && image === frame && (
+        <p className="text-sm text-muted mb-2">
+          {change.count.toLocaleString()} pixels changed in the second image.
+          The suggested box can include unchanged areas. An edited copy replaces
+          both attachments in this draft.
+        </p>
+      )}
       <canvas
         className="block mx-auto max-w-full max-h-[45dvh] touch-none cursor-crosshair focus-visible:outline-2 focus-visible:outline-ember"
         aria-label="Select image area"

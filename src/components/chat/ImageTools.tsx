@@ -1,3 +1,4 @@
+import { reviewScreens } from "../../lib/utils/screenChanges";
 import { reviewedText } from "../../lib/utils/reviewedText";
 import ScreenReview from "./ScreenReview";
 import { enqueue } from "../../lib/queries/downloads";
@@ -84,19 +85,7 @@ export default function ImageTools({
   }
   const review = useMutation({
     gcTime: 0,
-    mutationFn: async () => {
-      const img = new Image();
-      img.src =
-        "data:image/png;base64," + (await pixels(file.images![0], chatId));
-      await img.decode();
-      if (img.naturalWidth > 2048 || img.naturalHeight > 2048)
-        throw Error("Choose an image up to 2048 pixels.");
-      const frame = document.createElement("canvas");
-      frame.width = img.naturalWidth;
-      frame.height = img.naturalHeight;
-      frame.getContext("2d")!.drawImage(img, 0, 0);
-      return frame;
-    },
+    mutationFn: () => reviewScreens(file.images!, chatId),
   });
   const extract = useMutation({
     gcTime: 0,
@@ -241,20 +230,23 @@ export default function ImageTools({
                       : "Choose a vision model or extract the text."}
                   </p>
                 )}
-                {file.images.length === 1 && (
+                {file.images.length <= 2 && (
                   <button
                     type="button"
                     className={BUTTON + " text-ember min-h-control"}
                     disabled={busy || extract.isPending || review.isPending}
                     onClick={() => review.mutate()}
                   >
-                    Crop or redact
+                    {file.images.length === 2
+                      ? "Find screen changes"
+                      : "Crop or redact"}
                   </button>
                 )}
                 {review.data && !busy && (
                   <ScreenReview
                     model={id}
-                    frame={review.data}
+                    frame={review.data.frame}
+                    change={review.data.change}
                     attachText={(text) => {
                       review.reset();
                       attach(reviewedText(text, 0, 0));
