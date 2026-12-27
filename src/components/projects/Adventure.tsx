@@ -1,5 +1,6 @@
 import {
   branchStory,
+  storyEvidence,
   recordTurn,
   reachable,
   previousPlace,
@@ -102,9 +103,6 @@ export default function Adventure({
   }
   const play = useMutation({
     mutationFn: async (cmd: string) => {
-      const journal = slot.log
-        .map((t) => t.action + "\n" + t.reply)
-        .join("\n\n");
       if (["pack", "media", "world", "private"].includes(cmd)) {
         const full = cmd === "world" || cmd === "private";
         const { zipSync, strToU8 } = await import("fflate");
@@ -216,25 +214,24 @@ export default function Adventure({
       if (cmd === "export")
         return exportFile(
           "md",
-          "# " + slot.name + "\n\n" + slot.recap + "\n\n" + journal,
+          "# " +
+            slot.name +
+            "\n\n" +
+            slot.recap +
+            "\n\n" +
+            slot.log.map((t) => t.action + "\n" + t.reply).join("\n\n"),
         );
-      const data = JSON.stringify({
-        previous: slot.recap.slice(-900),
-        recent: journal.slice(-3000),
-        location: [place.name, place.description.slice(0, 800)],
-        party: cast
-          .slice(0, 5)
-          .map((e) => [e.name, e.description.slice(0, 180)]),
-        inventory: slot.inventory,
-        quests: slot.quests,
-        rules: slot.rules,
-        action,
-      });
+      const data = storyEvidence(
+        slot,
+        place,
+        cast,
+        cmd === "recap" ? "" : action,
+      );
       const answer = await infer(
         model!,
         cmd === "recap"
           ? "Write a short session recap listing decisions, consequences and open quests."
-          : "Narrate one turn of this interactive story in under 150 words. Follow the established world and resolve the action, then offer two choices. Leave decisions to the player.",
+          : "Narrate one turn of this interactive story in under 150 words. Respect the player character, inventory, previous visits and nearby characters. Resolve the current action and offer two choices. Leave decisions to the player.",
         data,
       );
       if (cmd === "recap") edit({ recap: answer });
