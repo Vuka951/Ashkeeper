@@ -95,6 +95,8 @@ import ModelMenu from "./components/models/ModelMenu";
 import Memories from "./components/chat/Memories";
 const Library = lazy(() => import("./components/models/Library"));
 const Workspace = lazy(() => import("./components/projects/Workspace"));
+import { taskCommand } from "./lib/utils/taskCommand";
+const TaskAssistant = lazy(() => import("./components/projects/TaskAssistant"));
 const Projects = lazy(() => import("./components/projects/Projects"));
 import {
   ProjectContext,
@@ -576,6 +578,8 @@ export default function App() {
     },
     onError: (e) => chat.setError(String(e)),
   });
+  const taskRequest =
+    !chat.file && !clarification ? taskCommand(chat.text) : undefined;
   const keeper = useKeeperCommand(
     chat.text,
     chat.temporary,
@@ -717,6 +721,17 @@ export default function App() {
         return;
       }
     } else if (blocked) return;
+    if (!speech && taskRequest && answer === chat.text) {
+      if (!project || chat.temporary) {
+        chat.setError(
+          "Choose a project and use a saved chat to review project tasks.",
+        );
+        return;
+      }
+      chat.setError("");
+      setPanel("task-review");
+      return;
+    }
     if (!offline && !action && !chat.file && !clarification && !speech) {
       const tasks = teamPlan(answer);
       if (tasks) {
@@ -2565,7 +2580,12 @@ export default function App() {
                     }
                     dropAllowed={!chat.books.length}
                     open={nav.open}
-                    localAction={!!action || !!destination || keeper.matched}
+                    localAction={
+                      !!action ||
+                      !!destination ||
+                      !!taskRequest ||
+                      keeper.matched
+                    }
                     key={chat.draftId}
                     voice={voice}
                     talk={() => setPanel("conversation")}
@@ -2684,6 +2704,23 @@ export default function App() {
               <Settings news={panel === "news"} close={close} open={setPanel} />
             )}
             {panel === "guide" && <Guide close={close} />}
+            {panel === "task-review" &&
+              project &&
+              taskRequest &&
+              !chat.temporary && (
+                <TaskAssistant
+                  key={project.id}
+                  scope={project.id}
+                  name={project.name}
+                  request={taskRequest}
+                  close={close}
+                  finish={(workspace, clear) => {
+                    if (clear) chat.setText("");
+                    close();
+                    if (workspace) setPanel("workspace");
+                  }}
+                />
+              )}
             {panel === "workspace" && project && (
               <WorkspaceDock>
                 <Workspace

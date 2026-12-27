@@ -61,7 +61,7 @@ export default function TaskEditor({
         />
         Prioritise this task
       </label>
-      {items.length > 1 && (
+      {items.length > (task.id ? 1 : 0) && (
         <label className="block">
           Wait for task
           <select

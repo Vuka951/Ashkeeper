@@ -131,6 +131,7 @@ export type Panel =
   | "conversation"
   | "memories"
   | "edit-project"
+  | "task-review"
   | "workspace"
   | "projects"
   | "library"
