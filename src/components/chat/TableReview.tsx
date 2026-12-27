@@ -1,4 +1,4 @@
-import { orderRecords } from "../../lib/utils/dataAnalysis";
+import { orderRecords, profileColumn } from "../../lib/utils/dataAnalysis";
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import {
@@ -65,6 +65,10 @@ function Grid({ table }: { table: DataTable }) {
     () => orderRecords(filtered, column, order),
     [filtered, column, order],
   );
+  const stats = useMemo(
+    () => (column < 0 ? undefined : profileColumn(rows, column)),
+    [rows, column],
+  );
   const [start, jump] = useState(0);
   const page = rows.slice(start, start + 20);
   return (
@@ -119,6 +123,21 @@ function Grid({ table }: { table: DataTable }) {
             <option value="desc">Descending</option>
           </select>
         </label>
+      )}
+      {stats && (
+        <div className="break-words">
+          <p>
+            {stats.distinct} distinct nonblank values · {stats.blank} blank ·{" "}
+            {stats.numbers} plain decimals
+          </p>
+          {!!stats.numbers && (
+            <p>
+              Numeric cells only · Sum {stats.total} · Mean{" "}
+              {stats.rounded ? "≈ " : ""}
+              {stats.mean} · Range {stats.low} to {stats.high}
+            </p>
+          )}
+        </div>
       )}
       <p role="status">
         {rows.length} records · {headers.length} columns

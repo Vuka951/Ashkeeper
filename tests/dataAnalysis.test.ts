@@ -10,3 +10,19 @@ test("sorts decimals exactly with stable ties, blanks last and no source mutatio
   expect(decimal("9007199254740993")).toBe(9007199254740993000000000n);
   expect(decimal("1e5")).toBeNull();
 });
+import { profileColumn } from "../src/lib/utils/dataAnalysis";
+test("reports blanks and exact decimal statistics separately from text", () => {
+  expect(profileColumn(rows, 1)).toMatchObject({
+    blank: 1,
+    distinct: 4,
+    numbers: 4,
+    total: "-2.49",
+    mean: "-0.6225",
+    rounded: false,
+    low: "-3",
+    high: "0.2",
+  });
+  expect(
+    profileColumn(readTable("a,b\nx,0\ny,0\nz,-1", ",").rows, 1),
+  ).toMatchObject({ mean: "-0.333333333", rounded: true });
+});

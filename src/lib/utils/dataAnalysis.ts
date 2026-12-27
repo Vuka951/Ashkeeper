@@ -35,3 +35,37 @@ export function orderRecords(rows: DataRow[], column: number, order: string) {
     })
     .map((v) => v.row);
 }
+
+export function formatValue(value: bigint) {
+  const digits = (value < 0n ? -value : value).toString().padStart(10, "0");
+  const fraction = digits.slice(-9).replace(/0+$/, "");
+  return (
+    (value < 0n ? "-" : "") +
+    digits.slice(0, -9) +
+    (fraction ? "." + fraction : "")
+  );
+}
+
+export function profileColumn(rows: DataRow[], column: number) {
+  const cells = rows.map((row) => row.cells[column].trim());
+  const values = cells.map(decimal).filter((v) => v !== null);
+  const sum = values.reduce((a, b) => a + b, 0n);
+  const count = BigInt(values.length);
+  const mean = count
+    ? (sum + (sum < 0n ? -1n : 1n) * (count / 2n)) / count
+    : 0n;
+  return {
+    blank: cells.filter((c) => !c).length,
+    distinct: new Set(cells.filter(Boolean)).size,
+    numbers: values.length,
+    total: formatValue(sum),
+    mean: formatValue(mean),
+    rounded: !!count && !!(sum % count),
+    low: values.length
+      ? formatValue(values.reduce((a, b) => (a < b ? a : b)))
+      : "",
+    high: values.length
+      ? formatValue(values.reduce((a, b) => (a > b ? a : b)))
+      : "",
+  };
+}
