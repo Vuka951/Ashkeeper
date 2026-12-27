@@ -1,13 +1,16 @@
 import { useState, useEffect } from "react";
 import { BUTTON } from "../../lib/constants/styles";
 import type { Source } from "../../lib/utils/codeSource";
-import type { Inspection } from "../../lib/utils/codeInspection";
+import type {
+  Inspection,
+  InspectionRequest,
+} from "../../lib/utils/codeInspection";
 
 export const hasParser = (file: Source) => /\.[cm]?[jt]sx?$/i.test(file.name);
 
 // Dispose of the parser after one use. Ignore late replies from a previous
 // working copy, even while the next effect hasn't started yet.
-export function useInspection(file: Source | undefined) {
+export function useInspection(file: InspectionRequest | undefined) {
   const [last, record] = useState<{
     file: Source;
     result: Inspection | null;

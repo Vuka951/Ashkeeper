@@ -18,7 +18,7 @@ function diagnostic(issue: ParseIssue) {
 
 // Parse data only. Do not resolve imports, read config files or run plugins
 // from attachments. Send back a small diagnostic instead of transferring an AST.
-export async function inspectSource(file: Source) {
+async function parseSource(file: Source) {
   const parser = /\.[cm]?tsx?$/i.test(file.name) ? "babel-ts" : "babel";
   let ast: Parsed;
   try {
@@ -32,4 +32,13 @@ export async function inspectSource(file: Source) {
   return { issue: ast.errors?.length ? diagnostic(ast.errors[0]) : undefined };
 }
 
+export type InspectionRequest = Source & { baseline?: string };
+export async function inspectSource(file: InspectionRequest) {
+  const { issue } = await parseSource(file);
+  const originalIssue =
+    file.baseline === undefined
+      ? undefined
+      : (await parseSource({ ...file, text: file.baseline })).issue;
+  return { issue, originalIssue };
+}
 export type Inspection = Awaited<ReturnType<typeof inspectSource>>;

@@ -1,4 +1,5 @@
 import type { Accept } from "../../lib/utils/codeRevisions";
+import { hasParser, useInspection } from "./CodeSyntax";
 import CodeExport from "./CodeExport";
 import { useMemo, useState } from "react";
 import { reviewEdits } from "../../lib/utils/codeChecks";
@@ -28,6 +29,16 @@ export default function CodeReview({
     [edits, skipped],
   );
   const review = useMemo(() => reviewEdits(file, included), [file, included]);
+  const [attempt, later] = useState(0);
+  const request = useMemo(
+    () =>
+      review.result && hasParser(file)
+        ? { ...file, baseline: file.text, text: review.result.text, attempt }
+        : undefined,
+    [file, review, attempt],
+  );
+  const result = useInspection(request);
+  const blocked = pending || !!(request && (!result || result.issue));
   return (
     <section className="space-y-2" aria-label="Proposed changes">
       <h3 className="font-semibold">Proposed changes</h3>
@@ -111,6 +122,38 @@ export default function CodeReview({
             </div>
           )}
           <p role="status">Passed · {review.result.checks.join(" · ")}</p>
+          {request &&
+            (result === null ? (
+              <div>
+                <p role="alert">Could not check the revised syntax.</p>
+                <button
+                  type="button"
+                  className={BUTTON + " text-ember min-h-control"}
+                  onClick={() => later(attempt + 1)}
+                >
+                  Retry syntax check
+                </button>
+              </div>
+            ) : !result ? (
+              <p role="status">Checking revised syntax…</p>
+            ) : (
+              <>
+                {result.issue ? (
+                  <p role="alert" className="text-danger">
+                    Revised syntax · {result.issue}
+                  </p>
+                ) : (
+                  <p role="status">
+                    Babel parsed the revision. Types and behavior are unchecked.
+                  </p>
+                )}
+                {result.originalIssue && (
+                  <p className="text-muted">
+                    Original syntax · {result.originalIssue}
+                  </p>
+                )}
+              </>
+            ))}
           {review.result.warnings.map((w) => (
             <p key={w} className="text-ember">
               {w}
@@ -128,7 +171,7 @@ export default function CodeReview({
           <button
             type="button"
             className={BUTTON + " min-h-control text-ember"}
-            disabled={pending}
+            disabled={blocked}
             onClick={() => accept(review.result.text, review.result.selected)}
           >
             Continue from revised copy
@@ -136,7 +179,7 @@ export default function CodeReview({
           <CodeExport
             file={file}
             edits={review.result.selected}
-            disabled={pending}
+            disabled={blocked}
           />
         </>
       )}

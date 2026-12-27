@@ -19,3 +19,17 @@ it("reports both thrown and recovered parse errors with 1-based positions", asyn
     /Line 1, column 12 .*redeclaration/,
   );
 });
+it("compares revised syntax with the original independently", async () => {
+  const text = "export const okay = true;",
+    baseline = "export const broken =";
+  const repair = await inspectSource({ name: "x.ts", text, baseline });
+  expect(repair.issue).toBeUndefined();
+  expect(repair.originalIssue).toContain("unexpected token");
+  const regression = await inspectSource({
+    name: "x.ts",
+    text: baseline,
+    baseline: text,
+  });
+  expect(regression.issue).toContain("unexpected token");
+  expect(regression.originalIssue).toBeUndefined();
+});
