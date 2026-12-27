@@ -1,4 +1,4 @@
-import { Keyboard, Palette, LayoutPanelLeft } from "lucide-react";
+import { Flame, Keyboard, Palette, LayoutPanelLeft } from "lucide-react";
 import { useState } from "react";
 import { actions } from "./HistoryActions";
 import { record, start, step } from "../../lib/utils/editHistory";
@@ -55,9 +55,22 @@ export default function Appearance({ close }: { close: () => void }) {
       <div className="grid grid-cols-2 gap-3 text-sm">
         {(
           [
-            ["Look and feel", Palette, keys.slice(0, 7)],
-            ["Navigation", LayoutPanelLeft, keys.slice(7, 9)],
-            ["Shortcuts · " + mod + " + key", Keyboard, keys.slice(9)],
+            [
+              "Look and feel",
+              Palette,
+              [
+                "theme",
+                "accent",
+                "font",
+                "reading",
+                "spacing",
+                "motion",
+                "energy",
+              ],
+            ],
+            ["Keeper", Flame, ["personality"]],
+            ["Navigation", LayoutPanelLeft, ["start", "order"]],
+            ["Shortcuts · " + mod + " + key", Keyboard, ["commands", "create"]],
           ] as const
         ).map(([name, Icon, fields]) => (
           <section className="col-span-2 grid grid-cols-2 gap-3" key={name}>
@@ -65,6 +78,12 @@ export default function Appearance({ close }: { close: () => void }) {
               <Icon size={16} className="text-ember" />
               {name}
             </h2>
+            {name === "Keeper" && (
+              <p className="col-span-2 text-caption text-muted">
+                Applies to regular chat replies. Temporary chats, Cinders and
+                custom chat styles keep their own instructions.
+              </p>
+            )}
             {fields.map((k) => (
               <label key={k}>
                 {choices[k][0]}{" "}

@@ -5434,6 +5434,38 @@ for (const width of [580, 1440])
     await expect(d.locator("audio")).toHaveCount(1);
   });
 
+for (const width of [1440, 580])
+  test("Keeper shared form controls at " + width, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+    await page.reload();
+    await expect(page.getByLabel("Message Ashkeeper")).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Find a command").fill("Appearance");
+    await dialog.getByLabel("Find a command").press("Enter");
+    await expect(dialog.getByLabel("Keeper personality")).toBeVisible();
+    await checkFormControls(dialog);
+    for (const [label, value] of [
+      ["Keeper personality", "Mentor"],
+    ]) {
+      const field = dialog.getByRole("combobox", { name: label });
+      await field.focus();
+      await checkFormControls(dialog);
+      await field.selectOption(value);
+      await expect(field).toHaveValue(value);
+    }
+    await dialog.getByLabel("Undo appearance change").click();
+    await dialog.getByLabel("Redo appearance change").click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-personality", "Mentor");
+    const input = page.getByLabel("Message Ashkeeper");
+    await input.fill("Help me understand fractions");
+    await input.press("Enter");
+    await expect(page.getByText("Example reply", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("lastRequest"))).toContain("Teach patiently");
+  });
+
 for (const width of [580, 1440])
   test("Home dashboard and appearance at " + width, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });

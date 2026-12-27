@@ -37,6 +37,7 @@ import { historyOptions, remove, reply, save, stop } from "./desktop";
 import { imageInputs } from "../utils/files";
 import { readProfile, type Stats } from "../utils/inference";
 import { prompt } from "../utils/prompt";
+import { keeperStyle, preference } from "../utils/appearance";
 import { label } from "../utils/models";
 import type {
   Chat,
@@ -705,7 +706,16 @@ export function useChat(project?: Project, defaults: number[] = []) {
                   (current?.length
                     ? "\nResponse length: " + current.length
                     : "") +
-                  (current?.style ? "\nResponse style: " + current.style : "") +
+                  (current?.style
+                    ? "\nResponse style: " + current.style
+                    : temporary ||
+                        cinder ||
+                        specialist ||
+                        passages?.length ||
+                        media ||
+                        sections
+                      ? ""
+                      : keeperStyle(preference("personality"))) +
                   (spoken
                     ? "\nThis is a spoken conversation. Keep your reply short and easy to hear."
                     : "") +

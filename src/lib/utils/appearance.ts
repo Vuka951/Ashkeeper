@@ -6,6 +6,13 @@ export const choices = {
   spacing: ["Spacing", "Comfortable", "Compact"],
   motion: ["Motion", "System", "Reduced"],
   energy: ["Fireside power", "Automatic", "Saver", "Full"],
+  personality: [
+    "Keeper personality",
+    "Classic",
+    "Mentor",
+    "Storyteller",
+    "Pragmatist",
+  ],
   start: ["Open on startup", "Chat", "Home"],
   order: [
     "Sidebar order",
@@ -39,4 +46,18 @@ export function appearance() {
     ) + "px",
   );
   window.dispatchEvent(new Event("appearance"));
+}
+
+// Only fixed, local text may become part of a chat prompt.
+export function keeperStyle(personality: string) {
+  switch (personality) {
+    case "Mentor":
+      return "\nTeach patiently. Explain the key idea with a concrete example when useful.";
+    case "Storyteller":
+      return "\nUse vivid, conversational language. Keep invented details out of factual answers.";
+    case "Pragmatist":
+      return "\nLead with the practical answer, then give the next actionable step and its tradeoffs.";
+    default:
+      return "";
+  }
 }
