@@ -1,3 +1,4 @@
+import { voiceMode, type VoiceMode } from "../../lib/utils/voiceMode";
 import { reviewVoiceTurn } from "../../lib/utils/reviewVoiceTurn";
 import { useTranscriptReview } from "../../lib/queries/useTranscriptReview";
 import TranscriptEditor from "./TranscriptEditor";
@@ -7,7 +8,13 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { AudioLines, Mic, Volume2, Square, X } from "lucide-react";
 import Sheet from "../shared/Sheet";
 import { speechFlow } from "../../lib/utils/speechFlow";
-import { ACTION, BUTTON, CHECKBOX, ICON } from "../../lib/constants/styles";
+import {
+  ACTION,
+  BUTTON,
+  CHECKBOX,
+  ICON,
+  LABELED_FIELD,
+} from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
 import { voiceCommand, voiceRecovery } from "../../lib/utils/speech";
@@ -61,7 +68,8 @@ export default function Conversation({
   problem: string;
 }) {
   const [phase, set] = useState<Phase>("ready");
-  const [overlap, setOverlap] = useState(
+  const [mode, chooseMode] = useState<VoiceMode>("continuous");
+  const [canOverlap, setOverlap] = useState(
     localStorage.getItem("voice.overlap") === "yes",
   );
   const [reviewFirst, reviewTurns] = useState(false);
@@ -78,10 +86,13 @@ export default function Conversation({
   const cut = useRef<() => void>(() => {});
   const latest = useRef(ask);
   latest.current = ask;
-  const ready =
-    voice.status.data?.whisper &&
-    voice.status.data.model &&
-    voice.status.data.playback;
+  const ready = voice.status.data?.whisper && voice.status.data.model;
+  const { active, single, read, overlap, followup } = voiceMode(
+    mode,
+    !!voice.status.data?.playback,
+    canOverlap,
+    continuous,
+  );
   const pose: Activity =
     phase === "ready"
       ? "rest"
@@ -138,7 +149,7 @@ export default function Conversation({
     fail("");
     voice.clear();
     const session = crypto.randomUUID();
-    const warm = voice.speaker.startsWith("kokoro:");
+    const warm = read && voice.speaker.startsWith("kokoro:");
     let recording = 0;
     const listen = async (stream?: string) => {
       const turn = ++recording;
@@ -202,17 +213,24 @@ export default function Conversation({
         let content = "";
         let playbackError: unknown;
         let interrupted = false;
-        const flow = speechFlow(
-          async (stream) => {
-            if (!running.current || interrupted) return;
-            change("speaking");
-            if (overlap) captured = await listen(stream);
-            else await voice.speak.mutateAsync({ stream, text: "", index: -1 });
-          },
-          (err) => {
-            playbackError = err;
-          },
-        );
+        const flow = !read
+          ? undefined
+          : speechFlow(
+              async (stream) => {
+                if (!running.current || interrupted) return;
+                change("speaking");
+                if (overlap) captured = await listen(stream);
+                else
+                  await voice.speak.mutateAsync({
+                    stream,
+                    text: "",
+                    index: -1,
+                  });
+              },
+              (err) => {
+                playbackError = err;
+              },
+            );
         const interruptGeneration = () => {
           interrupted = true;
           if (generating.current) stop();
@@ -223,7 +241,7 @@ export default function Conversation({
           let waiting: Promise<boolean> | undefined;
           const turn: VoiceTurn = {
             pause:
-              inline && allowFollowup && continuous
+              inline && allowFollowup && followup
                 ? (until) => {
                     waiting = until;
                     generating.current = false;
@@ -238,7 +256,7 @@ export default function Conversation({
               if (!running.current || interrupted) return;
               content += chunk;
               if (!inline) answer(content);
-              flow.push(chunk);
+              flow?.push(chunk);
             },
           };
           const chat = replay || (await latest.current(text, turn));
@@ -248,7 +266,7 @@ export default function Conversation({
             );
           generating.current = false;
           if (waiting) {
-            await flow.finish(true);
+            await flow?.finish(true);
             if (!(await waiting) || !running.current) break;
             // Let the new history and tray commit before the next turn.
             await new Promise((resolve) => setTimeout(resolve, 50));
@@ -257,16 +275,17 @@ export default function Conversation({
           }
           if (!chat && !interrupted) {
             if (running.current) voice.cancel();
-            await flow.finish(true);
+            await flow?.finish(true);
             break;
           }
         } catch (e) {
           voice.cancel();
-          await flow.finish(true);
+          await flow?.finish(true);
           throw e;
         }
-        await flow.finish(!running.current || interrupted);
+        await flow?.finish(!running.current || interrupted);
         if (playbackError && !interrupted) throw playbackError;
+        if (single) break;
         if (!interrupted && !replay) previous = content;
         // Yield for the latest chat history and clarification before routing
         // a follow-up that was captured during playback.
@@ -317,6 +336,27 @@ export default function Conversation({
             : labels[phase]}
         </div>
         {phase === "ready" && ready && (
+          <label className="block min-w-0">
+            Conversation mode
+            <select
+              className={LABELED_FIELD}
+              value={active}
+              onChange={(e) => {
+                chooseMode(e.target.value as VoiceMode);
+                keepListening(false);
+              }}
+            >
+              {voice.status.data?.playback && (
+                <>
+                  <option value="continuous">Continuous</option>
+                  <option value="once">One spoken reply</option>
+                </>
+              )}
+              <option value="text">One text reply</option>
+            </select>
+          </label>
+        )}
+        {phase === "ready" && ready && !single && (
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -342,7 +382,7 @@ export default function Conversation({
             Review each turn
           </label>
         )}
-        {inline && allowFollowup && phase === "ready" && ready && (
+        {inline && allowFollowup && phase === "ready" && ready && !single && (
           <label
             className="flex items-center gap-2"
             title="This session only. The microphone stays off while creating."
@@ -426,17 +466,19 @@ export default function Conversation({
       )}
       {ready && !review && phase !== "working" && (
         <p className="text-caption text-muted">
-          {phase === "ready"
-            ? (reviewFirst ? "Review before sending. " : "") +
-              (overlap
-                ? "Mic stays on during replies. Use headphones. "
-                : reviewFirst
-                  ? "Mic off during replies. "
-                  : "Pause to send. Mic off during replies. ") +
-              (continuous
-                ? "Mic resumes after saved creations within 3 minutes."
-                : "Tools end voice chat.")
-            : "Say “repeat that” to hear the reply again. Say “stop listening” or press Esc to end."}
+          {single
+            ? "The microphone stops after one turn. Start again for another question."
+            : phase === "ready"
+              ? (reviewFirst ? "Review before sending. " : "") +
+                (overlap
+                  ? "Mic stays on during replies. Use headphones. "
+                  : reviewFirst
+                    ? "Mic off during replies. "
+                    : "Pause to send. Mic off during replies. ") +
+                (continuous
+                  ? "Mic resumes after saved creations within 3 minutes."
+                  : "Tools end voice chat.")
+              : "Say “repeat that” to hear the reply again. Say “stop listening” or press Esc to end."}
         </p>
       )}
     </div>
