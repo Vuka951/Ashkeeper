@@ -1,6 +1,26 @@
+// A closed or unfinished Markdown block gets one spoken cue. Keep only the
+// fence marker between lines, so a streamed code sample is never rescanned.
+export function speechLines() {
+  let fence = "";
+  return (line: string) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && !marker[2].trim())
+        fence = "";
+      return "";
+    }
+    if (!marker) return line;
+    fence = marker[1];
+    return " Code block. ";
+  };
+}
+
 export function spokenText(text: string) {
   return text
-    .replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*/gm, " Code block. ")
+    .split(/\r?\n/)
+    .map(speechLines())
+    .filter((line) => line !== "")
+    .join("\n")
     .replace(/!?\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "link")
     .replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, "")

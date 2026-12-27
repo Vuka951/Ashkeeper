@@ -1,37 +1,39 @@
 import { invoke } from "@tauri-apps/api/core";
-import { spokenText } from "./speech";
+import { speechLines, spokenText } from "./speech";
 
 // Wait for whitespace after punctuation so split decimals and URLs stay intact.
 export function sentenceBuffer(send: (sentence: string) => void) {
+  const line = speechLines();
   let pending = "";
-  return (chunk: string, final = false) => {
-    pending += chunk;
-    const fence = pending.lastIndexOf("\x60\x60\x60");
-    const safe =
-      !final && pending.split("\x60\x60\x60").length % 2 === 0
-        ? fence
-        : pending.length;
+  function emit(text: string) {
+    const clean = spokenText(text);
+    if (clean) send(clean);
+  }
+  function split(text: string) {
     let start = 0;
-    for (const hit of pending
-      .slice(0, safe)
-      .matchAll(/[.!?。！？]+["’”)]*(?=\s)|[。！？]|\n+/gu)) {
-      const end = hit.index! + hit[0].length;
-      const part = pending.slice(start, end);
+    for (const hit of text.matchAll(/[.!?…]+["'’”)]*(?=\s)|[。！？]/gu)) {
+      const end = hit.index + hit[0].length;
+      const part = text.slice(start, end);
       if (
-        part.split("\x60\x60\x60").length % 2 === 0 ||
-        /\b(Mr|Ms|Dr|Mrs|Prof|St|e\.g|i\.e)\.$/i.test(part)
+        /\b(Mr|Ms|Dr|Mrs|Prof|St|e\.g|i\.e)\.$/i.test(part) ||
+        /^\s*\d+\.$/.test(part) ||
+        part.lastIndexOf("[") > part.lastIndexOf("]")
       )
         continue;
-      const clean = spokenText(part);
-      if (clean) send(clean);
+      emit(part);
       start = end;
     }
-    pending = pending.slice(start);
-    if (final) {
-      const clean = spokenText(pending);
-      if (clean) send(clean);
-      pending = "";
-    }
+    return text.slice(start);
+  }
+  return (chunk: string, final = false) => {
+    pending += chunk;
+    if (!final && !/[\s。！？]/u.test(chunk)) return;
+    const lines = pending.split(/\r?\n/);
+    pending = final ? "" : lines.pop()!;
+    for (const complete of lines) emit(split(line(complete)));
+    // A partial fence must never change the block state.
+    if (/^ {0,3}(?:`{3}|~{3})/.test(pending) || !line(pending)) return;
+    pending = split(pending);
   };
 }
 
