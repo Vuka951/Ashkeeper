@@ -22,3 +22,9 @@ test("recognizes semicolons without counting commas inside quoted labels", () =>
   expect(detectSeparator('"a,b,c";first\n1;2', "data.csv")).toBe(";");
   expect(detectSeparator("a,b,c", "data.tsv")).toBe("\t");
 });
+import { filterRecords } from "../src/lib/utils/dataTable";
+test("finds canonically equivalent labels and keeps record references", () => {
+  const { rows } = readTable("name,value\nAnn,100\nÉlise,200", ",");
+  expect(filterRecords(rows, "e\u0301", -1).map((r) => r.record)).toEqual([3]);
+  expect(filterRecords(rows, "200", 0)).toEqual([]);
+});

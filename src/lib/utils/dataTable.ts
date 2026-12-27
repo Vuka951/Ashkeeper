@@ -72,3 +72,13 @@ export function detectSeparator(text: string, name: string) {
   }
   return candidates[counts.indexOf(Math.max(...counts))];
 }
+
+export function filterRecords(rows: DataRow[], query: string, column: number) {
+  const needle = query.normalize("NFC").toLowerCase();
+  if (!needle) return rows;
+  const matches = (value: string) =>
+    value.normalize("NFC").toLowerCase().includes(needle);
+  return rows.filter((row) =>
+    column < 0 ? row.cells.some(matches) : matches(row.cells[column]),
+  );
+}

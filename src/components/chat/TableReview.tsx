@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Attachment } from "../../lib/types/chat";
 import {
+  filterRecords,
   detectSeparator,
   readTable,
   type DataTable,
@@ -51,11 +52,50 @@ export default function TableReview({
   );
 }
 function Grid({ table }: { table: DataTable }) {
-  const { headers, rows } = table;
+  const { headers } = table;
+  const [query, find] = useState("");
+  const [column, focus] = useState(-1);
+  const rows = useMemo(
+    () => filterRecords(table.rows, query, column),
+    [table, query, column],
+  );
   const [start, jump] = useState(0);
   const page = rows.slice(start, start + 20);
   return (
     <div className="space-y-3 text-sm">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>
+          Find records
+          <input
+            type="search"
+            maxLength={200}
+            className={LABELED_FIELD}
+            value={query}
+            onChange={(e) => {
+              find(e.target.value);
+              jump(0);
+            }}
+          />
+        </label>
+        <label>
+          Column
+          <select
+            className={LABELED_FIELD}
+            value={column}
+            onChange={(e) => {
+              focus(Number(e.target.value));
+              jump(0);
+            }}
+          >
+            <option value={-1}>All columns</option>
+            {headers.map((value, i) => (
+              <option key={i} value={i}>
+                {i + 1} · {visibleCharacters(value.slice(0, 80))}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p role="status">
         {rows.length} records · {headers.length} columns
       </p>
