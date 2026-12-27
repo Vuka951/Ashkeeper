@@ -2841,6 +2841,141 @@ for (const area of ["Canvas", "Studio"]) {
     },
   );
 }
+for (const width of [580, 1440])
+  test(
+    "Private screenshot review and OCR excerpt at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.reload();
+      await page
+        .locator("input[type=file]")
+        .setInputFiles("public/lantern.png");
+      await page.getByRole("button", { name: "Crop or redact" }).click();
+      const review = page.getByRole("dialog", { name: "Review image" });
+      const area = review.getByLabel("Select image area");
+      await area.press("ArrowRight");
+      await area.press("Shift+ArrowDown");
+      await expect(review.getByText("Use edited copy")).toHaveCount(0);
+      await review.getByRole("button", { name: "Black out" }).click();
+      await expect
+        .poll(() =>
+          area.evaluate((canvas: HTMLCanvasElement) =>
+            Array.from(canvas.getContext("2d")!.getImageData(12, 5, 1, 1).data),
+          ),
+        )
+        .toEqual([0, 0, 0, 255]);
+      await area.press("ArrowDown");
+      await review.getByRole("button", { name: "Crop", exact: true }).click();
+      await review.getByRole("button", { name: "Use edited copy" }).click();
+      await expect(review).toHaveCount(0);
+      await page.getByRole("button", { name: "Extract text" }).click();
+      const editor = page.getByRole("textbox", { name: /Extracted text/ });
+      await checkFormControls(editor.locator(".."));
+      await editor.focus();
+      await checkFormControls(editor.locator(".."));
+      await editor.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(16, 16));
+      for (let i = 0; i < 8; i++) await editor.press("Shift+ArrowLeft");
+      await page.getByRole("button", { name: "Keep selection only" }).click();
+      await expect(editor).toHaveValue("KJ-70429");
+      await expect(
+        page.getByRole("button", { name: "Use image instead" }),
+      ).toHaveCount(0);
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("Which number?");
+      await input.press("Enter");
+      await expect(page.getByText("Example reply")).toBeVisible();
+      const request = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lastRequest")!),
+      );
+      expect(request.images).toBeUndefined();
+      expect(request.messages.at(-1).content).toContain("KJ-70429");
+      expect(request.messages.at(-1).content).not.toContain("Invoice");
+    },
+  );
+
+test("Weather loop pauses and encodes a local video where supported", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 580, height: 520 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    const image = document.createElement("canvas");
+    image.width = 320;
+    image.height = 240;
+    const thumb = image.toDataURL();
+    localStorage.setItem("art-1", thumb.split(",")[1]);
+    localStorage.setItem(
+      "priorChats",
+      JSON.stringify([
+        {
+          id: "art",
+          title: "Weather source",
+          messages: [
+            {
+              role: "assistant",
+              content: "",
+              tool: true,
+              media: { kind: "image", id: 1, prompt: "Trees", seed: 1 },
+              images: [{ id: "1", name: "drawing", thumb }],
+            },
+          ],
+        },
+      ]),
+    );
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    const api = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (
+            cmd: string,
+            args: { kind: string; data: string },
+          ) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    const original = api.invoke;
+    api.invoke = async (cmd, args) => {
+      if (cmd !== "export_media") return original(cmd, args);
+      const bytes = atob(args.data);
+      if (
+        bytes.length < 1000 ||
+        (args.kind === "mp4"
+          ? bytes.slice(4, 8) !== "ftyp"
+          : !bytes.startsWith("\x1a\x45\xdf\xa3"))
+      )
+        throw Error("Invalid clip");
+      sessionStorage.setItem("savedMovie", args.kind);
+      return true;
+    };
+  });
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await page.getByText("Weather source", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit image", exact: true }).click();
+  await page.getByRole("button", { name: "Animate image" }).click();
+  const panel = page.getByRole("dialog", { name: "Animate image" });
+  await panel.getByRole("button", { name: "Rain" }).click();
+  await panel.getByRole("button", { name: "Play animation" }).click();
+  await panel.getByRole("button", { name: "Pause animation" }).click();
+  const save = panel.getByRole("button", { name: /Save (WEBM|MP4)/ });
+  if (await save.count()) {
+    await save.click();
+    await panel.getByRole("button", { name: "Stop export" }).click();
+    await expect(panel.getByRole("status")).toHaveText("Export stopped.");
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("savedMovie")),
+    ).toBeNull();
+    await save.click();
+    await expect(panel.getByRole("status")).toHaveText("Video saved.", {
+      timeout: 14000,
+    });
+  } else await expect(panel.getByText(/Preview only/)).toBeVisible();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(panel).toHaveCount(0);
+});
+
 for (const width of [1440, 580]) {
   test(
     "Vision and OCR keep full PNGs out of chat JSON at " + width,

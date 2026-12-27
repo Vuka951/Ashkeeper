@@ -713,6 +713,8 @@ pub async fn export_media(
         "png"
             | "jpeg"
             | "webp"
+            | "webm"
+            | "mp4"
             | "wav"
             | "srt"
             | "aiff"

@@ -1,5 +1,7 @@
+import { invoke } from "@tauri-apps/api/core";
+import { videoFormat, renderVideo } from "../../lib/utils/weatherVideo";
 import { useEffect, useRef, useState } from "react";
-import { BUTTON } from "../../lib/constants/styles";
+import { ACTION, BUTTON } from "../../lib/constants/styles";
 import {
   weather,
   videoSize,
@@ -19,6 +21,35 @@ export default function AnimateImage({
 }) {
   const [effect, setEffect] = useState<Weather>("Snow");
   const [playing, play] = useState(false);
+  const [format] = useState(videoFormat);
+  const [status, setStatus] = useState("");
+  const [stage, setStage] = useState<"render" | "save">();
+  const job = useRef<AbortController | null>(null);
+  useEffect(() => () => job.current?.abort(), []);
+  async function save() {
+    if (job.current) return;
+    const controller = (job.current = new AbortController());
+    play(false);
+    setStage("render");
+    setStatus("Encoding silent video locally…");
+    try {
+      const data = await renderVideo(image, effect, controller.signal);
+      controller.signal.throwIfAborted();
+      setStage("save");
+      setStatus("Choose a destination…");
+      const saved = await invoke<boolean>("export_media", data);
+      setStatus(saved ? "Video saved." : "Save cancelled.");
+    } catch (error) {
+      setStatus(
+        controller.signal.aborted
+          ? "Export stopped."
+          : "Could not export video. " + String(error),
+      );
+    } finally {
+      job.current = null;
+      setStage(undefined);
+    }
+  }
   const [screen, setScreen] = useState<HTMLCanvasElement | null>(null);
   const [width, height] = videoSize(image.width, image.height);
   const time = useRef(0);
@@ -72,8 +103,12 @@ export default function AnimateImage({
           <button
             type="button"
             className={button}
+            disabled={!!stage}
             key={name}
-            onClick={() => setEffect(name)}
+            onClick={() => {
+              setStatus("");
+              setEffect(name);
+            }}
             aria-pressed={name === effect}
           >
             {name}
@@ -82,11 +117,39 @@ export default function AnimateImage({
         <button
           type="button"
           className={BUTTON + " ml-auto min-h-control text-ember"}
+          disabled={!!stage}
           onClick={() => play(!playing)}
         >
           {playing ? "Pause animation" : "Play animation"}
         </button>
+        {stage === "render" ? (
+          <button
+            type="button"
+            className={ACTION}
+            onClick={() => job.current?.abort()}
+          >
+            Stop export
+          </button>
+        ) : format ? (
+          <button
+            type="button"
+            className={ACTION}
+            disabled={!!stage}
+            onClick={save}
+          >
+            Save {format.kind.toUpperCase()}
+          </button>
+        ) : (
+          <span className="text-sm text-muted">
+            Preview only. This device has no supported video encoder.
+          </span>
+        )}
       </div>
+      {status && (
+        <p role="status" className="mt-2 text-sm text-muted">
+          {status}
+        </p>
+      )}
     </Sheet>
   );
 }
