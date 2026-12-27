@@ -56,3 +56,21 @@ export function voiceRecovery(error: unknown) {
     return "I lost the microphone. Check your default input device, then restart voice chat.";
   return reason;
 }
+
+// Only standalone commands belong to the running voice conversation. A
+// quoted command or a longer request must reach the normal chat router.
+export function voiceCommand(text: string) {
+  const request = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?…]+$/, "")
+    .replace(/^please,?\s+|,?\s+please$/g, "");
+  if (/^(?:end voice chat|stop listening)$/.test(request)) return "end";
+  if (
+    /^(?:repeat (?:that|your (?:last )?(?:reply|answer))|say that again)$/.test(
+      request,
+    )
+  )
+    return "repeat";
+  return "ask";
+}

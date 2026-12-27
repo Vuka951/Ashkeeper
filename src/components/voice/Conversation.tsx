@@ -7,7 +7,7 @@ import { speechFlow } from "../../lib/utils/speechFlow";
 import { ACTION, BUTTON, CHECKBOX, ICON } from "../../lib/constants/styles";
 import type { Voice } from "../../lib/queries/useVoice";
 import type { Chat } from "../../lib/types/chat";
-import { voiceRecovery } from "../../lib/utils/speech";
+import { voiceCommand, voiceRecovery } from "../../lib/utils/speech";
 export type VoiceTurn = {
   onToken: (chunk: string) => void;
   release: () => void;
@@ -167,6 +167,8 @@ export default function Conversation({
     };
     try {
       let captured: string | null = null;
+      // Session-local only. Never fetch history or dispatch a tool to replay speech.
+      let previous = "";
       while (running.current) {
         if (!captured) change("starting");
         if (warm && current.current === "starting")
@@ -177,7 +179,10 @@ export default function Conversation({
         if (!running.current || !text) break;
         show(text);
         answer("");
-        if (/^\s*(end voice chat|stop listening)[.!?]*\s*$/i.test(text)) break;
+        const command = voiceCommand(text);
+        if (command === "end") break;
+        const replay = command === "repeat";
+        if (!replay) previous = "";
         change("thinking");
         let content = "";
         let playbackError: unknown;
@@ -198,10 +203,10 @@ export default function Conversation({
           if (generating.current) stop();
         };
         cut.current = interruptGeneration;
-        generating.current = true;
+        generating.current = !replay;
         try {
           let waiting: Promise<boolean> | undefined;
-          const chat = await latest.current(text, {
+          const turn: VoiceTurn = {
             pause:
               inline && allowFollowup && continuous
                 ? (until) => {
@@ -216,13 +221,16 @@ export default function Conversation({
             },
             onToken: (chunk) => {
               if (!running.current || interrupted) return;
-              if (!inline) {
-                content += chunk;
-                answer(content);
-              }
+              content += chunk;
+              if (!inline) answer(content);
               flow.push(chunk);
             },
-          });
+          };
+          const chat = replay || (await latest.current(text, turn));
+          if (replay)
+            turn.onToken(
+              previous || "Nothing to repeat in this conversation yet.",
+            );
           generating.current = false;
           if (waiting) {
             await flow.finish(true);
@@ -244,6 +252,7 @@ export default function Conversation({
         }
         await flow.finish(!running.current || interrupted);
         if (playbackError && !interrupted) throw playbackError;
+        if (!interrupted && !replay) previous = content;
         // Yield for the latest chat history and clarification before routing
         // a follow-up that was captured during playback.
         if (running.current)
@@ -391,7 +400,7 @@ export default function Conversation({
               (continuous
                 ? "Mic resumes after saved creations within 3 minutes."
                 : "Tools end voice chat.")
-            : "Say “stop listening” on your turn or press Esc to end."}
+            : "Say “repeat that” to hear the reply again. Say “stop listening” or press Esc to end."}
         </p>
       )}
     </div>
