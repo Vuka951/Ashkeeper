@@ -146,24 +146,68 @@ export async function readAttachment(
   };
 }
 export function excerpt(source: string, question: string, limit = 4) {
-  const words = new Set(
-    question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
-  );
-  const chunks = Array.from(
-    source.matchAll(/[\s\S]{1,950}/gu),
-    ([text], i) => ({
-      text,
-      i,
-      score: [...words].filter((word) => text.toLowerCase().includes(word))
-        .length,
-    }),
-  );
-  return chunks
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .sort((a, b) => a.i - b.i)
-    .map((x) => x.text)
-    .join("\n");
+  if (!Number.isInteger(limit) || limit < 1 || !source) return "";
+  const normal = question.slice(0, 2000).normalize("NFC").toLowerCase();
+  const words = [...new Set(normal.match(/[\p{L}\p{N}_]{3,}/gu))]
+    .filter(
+      (w) =>
+        ![
+          "the",
+          "and",
+          "what",
+          "how",
+          "for",
+          "this",
+          "that",
+          "with",
+          "from",
+          "which",
+          "where",
+          "when",
+          "does",
+          "about",
+          "please",
+        ].includes(w),
+    )
+    .slice(0, 24);
+  const phrase = normal.match(/["“]([^"”\n]{2,100})["”]/u)?.[1];
+  // Hold at most four candidates, including when a 20 MB file is attached.
+  // A small lookahead catches phrases crossing the boundary of a chunk.
+  const best: { start: number; end: number; score: number }[] = [];
+  limit = Math.min(limit, 4);
+  for (let start = 0; start < source.length;) {
+    let end = Math.min(source.length, start + 950);
+    if (end < source.length) {
+      const line = start + source.slice(start, end).lastIndexOf("\n");
+      if (line >= start + 650) end = line + 1;
+      else if (/[\uD800-\uDBFF]/.test(source[end - 1])) end--;
+    }
+    const snippet = source
+      .slice(start, end + 100)
+      .normalize("NFC")
+      .toLowerCase();
+    let score = phrase && snippet.includes(phrase) ? 50 : 0;
+    for (const word of words) if (snippet.includes(word)) score++;
+    if (best.length < limit || score > best.at(-1)!.score) {
+      best.push({ start, end, score });
+      best.sort((a, b) => b.score - a.score);
+      if (best.length > limit) best.pop();
+    }
+    if (!words.length && !phrase && best.length === limit) break;
+    start = end;
+  }
+  best.sort((a, b) => a.start - b.start);
+  return best
+    .map(({ start, end }, i) => {
+      const adjacent = best[i + 1]?.start === end;
+      let to = adjacent ? end : Math.min(source.length, end + 100);
+      if (to < source.length && /[\uD800-\uDBFF]/.test(source[to - 1])) to--;
+      return (
+        source.slice(start, to) +
+        (adjacent || i === best.length - 1 ? "" : "\n…\n")
+      );
+    })
+    .join("");
 }
 
 export function attachmentText(file: Attachment, question: string) {
