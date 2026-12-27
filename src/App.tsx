@@ -1,3 +1,4 @@
+import { teamPlan } from "./lib/utils/team";
 import { ContextEstimate } from "./components/chat/ContextEstimate";
 import { useCampRest } from "./lib/queries/useCampRest";
 import { MessageQueue, useMessageQueue } from "./components/chat/MessageQueue";
@@ -710,6 +711,13 @@ export default function App() {
         return;
       }
     } else if (blocked) return;
+    if (!offline && !action && !chat.file && !clarification && !speech) {
+      const tasks = teamPlan(answer);
+      if (tasks) {
+        chat.setText(answer);
+        return dispatch({ kind: "plan", tasks }, [], answer);
+      }
+    }
     const autoReference =
       !useAttachment &&
       mode === "Automatic" &&
