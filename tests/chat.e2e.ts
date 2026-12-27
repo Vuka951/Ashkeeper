@@ -8755,3 +8755,76 @@ test("Task capture privacy excludes temporary chats and never writes when dismis
     ),
   ).toBeNull();
 });
+
+for (const width of [580, 1440]) {
+  test(
+    "Source picker shared form controls and reviewed code requests at " + width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.reload();
+      await page.evaluate(() => {
+        const read = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = function () {
+          if (this.name === "unused.ts" || this.name === "secrets.json")
+            throw Error("Read an unselected file");
+          return read.call(this);
+        };
+      });
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("/code Fix the rounding");
+      await input.press("Enter");
+      await page
+        .getByRole("button", { name: "Source files", exact: true })
+        .click();
+      const picker = page.getByRole("dialog", { name: "Choose source files" });
+      const files = picker.getByLabel("Select source files", { exact: true });
+      const source = (name: string, text: string) => ({
+        name,
+        mimeType: "text/plain",
+        buffer: Buffer.from(text),
+      });
+      await files.setInputFiles([
+        source("main.ts", "import { round } from './round';"),
+        source("round.ts", "export const round = Math.ceil;"),
+        source("unused.ts", "do not read"),
+        source("secrets.json", "do not read"),
+        source("private.ts", 'const password = "sample-value"'),
+      ]);
+      await expect(picker.getByRole("status")).toContainText("1 excluded");
+      const filter = picker.getByLabel("Filter source paths");
+      await checkFormControls(picker);
+      await filter.focus();
+      await checkFormControls(picker);
+      await picker.getByLabel("private.ts").check();
+      await picker.getByText("Attach selected files").click();
+      await expect(picker.getByRole("alert")).toContainText(
+        "private.ts · line 1",
+      );
+      await expect(picker.getByRole("alert")).not.toContainText("sample-value");
+      await picker.getByText("Clear selection").click();
+      await filter.fill("MAIN");
+      await picker.getByLabel("main.ts").check();
+      await picker.getByText("Find related files").click();
+      await picker.getByText("Add round.ts").click();
+      await picker.getByText("Attach selected files").click();
+      await expect(picker).toHaveCount(0);
+      await input.press("Enter");
+      const workshop = page.getByRole("dialog", { name: "Code workshop" });
+      await expect(workshop.getByLabel("Coding goal")).toHaveValue(
+        "Fix the rounding",
+      );
+      await expect(
+        workshop.getByRole("combobox", { name: "Source file", exact: true }).locator("option"),
+      ).toHaveCount(2);
+      await expect(workshop.getByLabel("Source lines")).toContainText(
+        "from './round'",
+      );
+      await page.keyboard.press("Escape");
+      await expect(input).toHaveValue("/code Fix the rounding");
+      expect(
+        await page.evaluate(() => localStorage.getItem("lastRequest")),
+      ).toBeNull();
+    },
+  );
+}

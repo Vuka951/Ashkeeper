@@ -78,6 +78,11 @@ test.each([
 });
 
 test.each([
+  ["code workshop", "Code workshop and /code"],
+  ["related source files", "Choose related source files"],
+  ["mac window tools", "Mac window tools"],
+  ["project tasks", "Project tasks and checklists"],
+  ["agenda", "Agenda and prerequisites"],
   ["check an answer", "Check an answer"],
   ["team", "Team planning and review"],
   ["keeper outfit", "Keeper personality, outfit and camp"],

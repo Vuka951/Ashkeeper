@@ -61,6 +61,8 @@ ASHKEEPER_WEBKIT=1 npm run test:ui -- -g "shared form controls"
 
 To exercise a real model, set `ASHKEEPER_TEST_MODEL` to the absolute path of a local Qwen 3.5 2B GGUF and run `cargo test --locked local_inference -- --ignored` inside `src-tauri/`. The test starts llama-server, requests a short numeric answer and stops it.
 
+To compare code edits on synthetic fixtures, run `python3 scripts/evaluate-code.py --constrain /path/to/llama-server /path/to/local.gguf`. Add model paths to compare them sequentially. This checks exact text on six small changes. No generated code is run. Use the same hardware, model files and context settings when comparing changes. The test only measures the initial edit response.
+
 Before submitting a UI change, check keyboard focus, reduced motion, narrow windows and the empty model library. For engine changes, check cancellation during startup, switching models and reopening offline. Include the OS, model and llama.cpp version when reporting a failure. Remove private content from logs.
 
 ## Desktop previews

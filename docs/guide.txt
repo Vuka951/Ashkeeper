@@ -366,3 +366,24 @@ Choose + then Screenshot where supported, or paste a still. Review the image bef
 
 Animate an image and save video
 In the image editor, choose Animate image and preview snow, rain or embers. On supported devices you can save a silent four-second WebM or MP4 clip. Keep the window visible during recording. The local encoder records only the animation over the still image. Save and open locally also sends the saved clip to your default video player.
+
+Code workshop and /code
+Attach a UTF-8 source file. Type /code followed by a goal such as “Fix the rounding on line 32” and press Enter. Without an attachment, choose Source files, attach selected files and press Enter again. Choose a focus line to show the surrounding code. Select a second attachment as a read-only reference if needed. The workshop works on temporary copies.
+
+Plan and check a code change
+In Code workshop, choose Plan change or Propose changes. The model sees only the goal, source name, excerpt and any selected supporting material. Review the proposed lines, fix errors and save a ZIP before leaving. The Keeper checks original lines and parses JSON. Suggested tests have not run. Review any saved changes before using them.
+
+Choose related source files
+Open + then Source files. Select individual files or a small folder where supported. Search by path. Select a JavaScript or TypeScript file, then choose Find related files to look for direct relative imports among names in the list. Only selected files are read. Check for private values yourself. Warnings can miss sensitive details. Attach up to four files to your draft.
+
+Read a selection on screen
+In screenshot review, draw a rectangle over the text, then choose Read selection. Check the recognised words. Choose a single line for an explanation with your local model. It can misread the evidence. Choosing text to copy, save or attach is separate from sharing the screenshot.
+
+Mac window tools
+Window tools can inspect an open Preview or TextEdit window on macOS with Accessibility permission. Confirm the target window and each action yourself. If the selection expires or changes, inspect it again. The local model cannot operate these controls. Revoke Accessibility permission in System Settings whenever you wish.
+
+Project tasks and checklists
+In a saved project chat, ask for a numbered checklist. Use Save project tasks under the reply and review which items to keep. In compact chat, open More reply actions first. Find the list under Workspace then Project tasks. The checklist also works without a chat model. Temporary conversations cannot save tasks from replies.
+
+Agenda and prerequisites
+In Project tasks, choose Edit to set a due date, priority or prerequisite. Due now shows overdue items and today’s work. Next 7 days starts tomorrow. Focus suggests unblocked work and the prerequisites of important tasks. Complete those first. Undo task change is available while the list stays open.

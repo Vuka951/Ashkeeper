@@ -111,19 +111,23 @@ export default function Settings({
         <section className="space-y-2 text-sm mb-5">
           <h2 className="font-display text-xl">What’s new · {version}</h2>
           <p>
-            Try /check before a question for a second pass, or /team before a
-            brief to plan, draft and review with one local model.
+            Attach a source file and type /code followed by your goal. Review
+            the proposed changes in Code workshop and save a separate copy.
           </p>
           <p>
-            Ask about lines in your code, compare up to four documents or redact
-            a screenshot before sharing it with the Keeper.
+            Ask for a checklist in a project chat, then choose Save project
+            tasks. Set dates and prerequisites in Workspace.
           </p>
           <p>
-            Type /keeper camp Aurora to change the sky. Try /help animate an
-            image to turn a still into a short weather clip.
+            Select text in a screenshot to read a line locally. On a Mac, Window
+            tools can help you navigate Preview and TextEdit with permission.
           </p>
           <details className="space-y-2 text-muted">
             <summary className="cursor-pointer">Earlier releases</summary>
+            <p>
+              0.111–0.160 · Use /check for a second pass or /team to plan, draft
+              and review. Try /keeper camp Aurora to change the sky.
+            </p>
             <p>
               0.107–0.110 · Fix a picture, view maps fullscreen and resume
               creative work.
