@@ -8561,3 +8561,197 @@ for (const width of [580, 1440]) {
     },
   );
 }
+
+for (const width of [580, 1440])
+  test(
+    "Project tasks and shared form controls at " + width,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        localStorage.setItem("project", "coast");
+        localStorage.setItem(
+          "projects",
+          JSON.stringify([
+            {
+              id: "coast",
+              name: "Coast",
+              shelves: [],
+              studio: "",
+              canvas: "",
+              instructions: "",
+            },
+          ]),
+        );
+        localStorage.setItem(
+          "sampleReply",
+          "- Book hall\n- [ ] Send invites\n- [x] Archive",
+        );
+      });
+      await page.reload();
+      await page.evaluate(() => {
+        const api = (
+          window as unknown as {
+            __TAURI_INTERNALS__: {
+              invoke: (
+                cmd: string,
+                args: { kind: string; data: string; launch?: boolean },
+              ) => Promise<unknown>;
+            };
+          }
+        ).__TAURI_INTERNALS__;
+        const original = api.invoke;
+        api.invoke = async (cmd, args) => {
+          if (cmd === "export_media") {
+            if (args.launch) throw Error("Unexpected automatic launch");
+            sessionStorage.setItem("tasks." + args.kind, atob(args.data));
+            return true;
+          }
+          if (
+            cmd === "workspace_record" &&
+            args.kind === "project-tasks-v1" &&
+            args.data &&
+            sessionStorage.getItem("testTaskSave") === "fail"
+          )
+            throw Error("Disk unavailable");
+          return original(cmd, args);
+        };
+      });
+      const input = page.getByLabel("Message Ashkeeper");
+      await input.fill("Help plan the meetup");
+      await input.press("Enter");
+      await page.getByRole("button", { name: "Save project tasks" }).click();
+      const d = page.getByRole("dialog");
+      await checkFormControls(d, true);
+      await d.getByLabel("Book hall").focus();
+      await checkFormControls(d, true);
+      await expect(
+        d.getByLabel("Keep a link to this conversation"),
+      ).not.toBeChecked();
+      await expect(
+        d.getByRole("button", { name: "Save selected tasks" }),
+      ).toBeDisabled();
+      await d.getByRole("button", { name: "Select all" }).click();
+      await d.getByLabel("Keep a link to this conversation").check();
+      await d.getByRole("button", { name: "Save selected tasks" }).click();
+      await expect(d.getByText("Saved to project tasks.")).toBeVisible();
+      await d.getByRole("button", { name: "Open workspace" }).click();
+      await d.getByText("Project tasks", { exact: true }).click();
+      const board = d.getByRole("region", { name: "Task list" });
+      const button = (name: string) =>
+        board.getByRole("button", { name, exact: true });
+      await checkFormControls(board);
+      const add = board.getByLabel("New task");
+      await add.focus();
+      await checkFormControls(board);
+      await page.evaluate(() => sessionStorage.setItem("testTaskSave", "fail"));
+      await add.fill("Prepare room");
+      await button("Add task").click();
+      await expect(board.getByRole("alert")).toContainText("Disk unavailable");
+      await expect(add).toHaveValue("Prepare room");
+      await page.evaluate(() => sessionStorage.removeItem("testTaskSave"));
+      await button("Add task").click();
+      await expect(add).toHaveValue("");
+      await button("Edit task Send invites").click();
+      await checkFormControls(board);
+      for (const field of await board
+        .locator("select:visible,input:visible")
+        .all()) {
+        await field.focus();
+        await checkFormControls(board);
+      }
+      await board
+        .getByLabel("Wait for task")
+        .selectOption({ label: "Book hall" });
+      await board.getByLabel("Prioritise this task").check();
+      await board.getByLabel(/Due date/).fill("2026-02-29");
+      await expect(button("Save task")).toBeDisabled();
+      await button("Today").click();
+      await button("Save task").click();
+      await expect(board.getByText(/Waiting for · Book hall/)).toBeVisible();
+      await expect(
+        board.getByRole("checkbox", { name: /Send invites/ }),
+      ).toBeDisabled();
+      await button("Focus").click();
+      await expect(board.getByText(/Needed for 1 more/)).toBeVisible();
+      await board.getByRole("checkbox", { name: "Book hall" }).click();
+      await expect(
+        board.getByRole("checkbox", { name: /Send invites/ }),
+      ).toBeEnabled();
+      await button("Undo task change").click();
+      await expect(
+        board.getByRole("checkbox", { name: "Book hall" }),
+      ).toBeVisible();
+      await button("Redo task change").click();
+      await button("Due now").click();
+      await button("Save calendar · 1").click();
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem("tasks.ics")))
+        .toContain("SUMMARY:Send invites");
+      await button("Save Markdown · 1").click();
+      await expect
+        .poll(() => page.evaluate(() => sessionStorage.getItem("tasks.md")))
+        .toContain("Send invites");
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("tasks.md")),
+      ).not.toContain("Book hall");
+      await button("Draft plan · 1").click();
+      await expect(input).toHaveValue(/Send invites/);
+      await expect(input).not.toHaveValue(/Prepare room/);
+      await page.reload();
+      await page.getByTitle("Project workspace").click();
+      await d.getByText("Project tasks", { exact: true }).click();
+      await expect(
+        board.getByRole("checkbox", { name: "Book hall" }),
+      ).toBeChecked();
+      await expect(
+        board.getByText("Source chat unavailable").first(),
+      ).toBeVisible();
+    },
+  );
+
+test("Task capture privacy excludes temporary chats and never writes when dismissed", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("project", "solo");
+    localStorage.setItem(
+      "projects",
+      JSON.stringify([
+        {
+          id: "solo",
+          name: "Solo",
+          shelves: [],
+          studio: "",
+          canvas: "",
+          instructions: "",
+        },
+      ]),
+    );
+    localStorage.setItem("sampleReply", "- Private task");
+  });
+  await page.reload();
+  const input = page.getByLabel("Message Ashkeeper");
+  const capture = page.getByRole("button", { name: "Save project tasks" });
+  await input.fill("Suggest a task");
+  await input.press("Enter");
+  await capture.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("checkbox", { name: "Private task" })
+    .check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("Temporary chat").click();
+  await input.fill("Suggest a task");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("article").getByText("Private task"),
+  ).toBeVisible();
+  await expect(capture).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("work.solo.project-tasks-v1"),
+    ),
+  ).toBeNull();
+});

@@ -246,6 +246,7 @@ function TaskBoard({ scope, match, chats, load, insert }: Props) {
               ))}
             {editing === task.id && (
               <TaskEditor
+                key={JSON.stringify(task)}
                 task={task}
                 items={items}
                 cancel={() => edit("")}

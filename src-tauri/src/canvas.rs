@@ -723,6 +723,7 @@ pub async fn export_media(
             | "dd2vtt"
             | "pdf"
             | "txt"
+            | "ics"
             | "md"
     ) || data.len() > 100_000_000
     {

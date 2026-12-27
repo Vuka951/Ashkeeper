@@ -31,3 +31,7 @@ test("reject stale or unreadable lists and failed writes without acknowledging a
   });
   expect(initial.items).toHaveLength(0);
 });
+test("an existing record containing literal null is not treated as an absent list", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce("null");
+  await expect(fetchTasks("b")).rejects.toThrow("safely");
+});

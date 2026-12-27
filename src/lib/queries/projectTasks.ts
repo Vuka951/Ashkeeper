@@ -17,7 +17,11 @@ export async function fetchTasks(scope: string) {
     kind,
     data: null,
   });
-  return readTaskList(raw === null ? null : JSON.parse(raw));
+  if (raw === null) return readTaskList(null);
+  const data: unknown = JSON.parse(raw);
+  if (data === null)
+    throw Error("This project task list could not be read safely.");
+  return readTaskList(data);
 }
 
 // All editors use the same per-project mutation scope. Read again inside

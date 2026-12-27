@@ -16,3 +16,8 @@ test("bound suggestions and avoid silently truncating long item titles", () => {
     ),
   ).toHaveLength(24);
 });
+test("exclude the final incomplete item at the scan boundary", () => {
+  expect(taskSuggestions("X".repeat(31990) + "\n- first ten chapters")).toEqual(
+    [],
+  );
+});

@@ -1,3 +1,4 @@
+import { taskCalendar } from "../../lib/utils/taskCalendar";
 import { useMutation } from "@tanstack/react-query";
 import { BUTTON } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
@@ -14,8 +15,13 @@ export default function TaskExport({
   const save = useMutation({
     networkMode: "always",
     gcTime: 0,
-    mutationFn: () => exportFile("md", taskMarkdown(tasks)),
+    mutationFn: (format: "md" | "ics") =>
+      exportFile(
+        format,
+        format === "md" ? taskMarkdown(tasks) : taskCalendar(tasks),
+      ),
   });
+  const dated = tasks.filter((t) => !t.done && t.due).length;
   const draft = taskDraft(tasks);
   if (!tasks.length) return null;
   return (
@@ -33,15 +39,31 @@ export default function TaskExport({
         <button
           className={BUTTON + " text-ember min-h-control"}
           disabled={save.isPending}
-          onClick={() => save.mutate()}
+          onClick={() => save.mutate("md")}
         >
           Save Markdown · {tasks.length}
         </button>
+        {dated > 0 && (
+          <button
+            className={BUTTON + " text-ember min-h-control"}
+            title="Export unfinished dated tasks as all-day events, with no invitations or alerts"
+            disabled={save.isPending}
+            onClick={() => save.mutate("ics")}
+          >
+            Save calendar · {dated}
+          </button>
+        )}
       </div>
       <p className="text-caption text-muted">
         Uses the matching tasks in this view. Conversation links stay private.
       </p>
-      {save.data && <p role="status">Checklist saved.</p>}
+      {save.data && (
+        <p role="status">
+          {save.variables === "md"
+            ? "Checklist saved."
+            : "Calendar saved. Import the .ics file in a calendar app of your choice."}
+        </p>
+      )}
       {save.error && <p role="alert">{String(save.error)}</p>}
     </div>
   );

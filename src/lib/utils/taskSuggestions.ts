@@ -7,7 +7,9 @@ export function taskSuggestions(reply: string) {
   const readLine = speechLines();
   const suggestions: string[] = [];
   const seen = new Set<string>();
-  for (const line of reply.slice(0, 32000).split(/\r?\n/)) {
+  const lines = reply.slice(0, 32000).split(/\r?\n/);
+  if (reply.length > 32000) lines.pop(); // Never suggest a cut-off title.
+  for (const line of lines) {
     const match = /^ {0,3}(?:[-+*•]|\d{1,4}[.)])\s+(.+)$/.exec(readLine(line));
     if (!match || /^\[[xX]\]/.test(match[1])) continue;
     const title = match[1]
