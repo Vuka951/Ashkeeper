@@ -1,0 +1,25 @@
+import { expect, test } from "vitest";
+import { parsePatch } from "../src/lib/utils/patchReview";
+const sample =
+  "--- a/src/sum.ts\n+++ b/src/sum.ts\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
+test("reads only complete, bounded changes for existing files", () => {
+  expect(parsePatch(sample)[0]).toMatchObject({
+    name: "src/sum.ts",
+    ins: 1,
+    del: 1,
+  });
+  expect(parsePatch(sample.replaceAll("\n", "\r\n"))[0].hunks[0].rows).toEqual([
+    " keep",
+    "-old",
+    "+new",
+  ]);
+  for (const invalid of [
+    sample.slice(0, -6),
+    sample + sample,
+    sample.replaceAll("src", ".."),
+    sample.replace("+1,2", "+2,2"),
+    sample.replace("old", "\0"),
+    sample.replace("old", "a".repeat(5001)),
+  ])
+    expect(() => parsePatch(invalid)).toThrow();
+});
