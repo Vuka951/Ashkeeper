@@ -1,7 +1,8 @@
 export type AgendaFilter =
   "open" | "overdue" | "today" | "tomorrow" | "undated" | "done";
 export type TaskCommand =
-  { kind: "agenda"; filter: AgendaFilter } | { kind: "add"; title: string };
+  | { kind: "agenda"; filter: AgendaFilter | "next" }
+  | { kind: "add"; title: string };
 
 // Match only a direct, single-line request from the composer. Titles are
 // opaque text, even when they contain other commands or tool names.
@@ -11,6 +12,12 @@ export function taskCommand(text: string): TaskCommand | undefined {
     .trim()
     .replace(/^(?:(?:can|could|would) you )?(?:please )?/i, "");
   const query = q.toLowerCase().replace(/[.?!]$/, "");
+  if (
+    /^(?:\/tasks next|what(?: should i work on| task should i do) next|what(?:['’]s| is) my next task)$/.test(
+      query,
+    )
+  )
+    return { kind: "agenda", filter: "next" };
   const agenda =
     /^(?:\/tasks|(?:show|list)(?: me)?(?: my| the)? (?:project )?tasks)(?: (open|overdue|today|tomorrow|undated|done))?$/.exec(
       query,
