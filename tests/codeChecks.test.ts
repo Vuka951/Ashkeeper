@@ -25,3 +25,14 @@ it("blocks stale lines and conflict markers, warns on placeholders and indentati
     checkEdits(file, [{ ...change, after: "pass # TODO " }]).warnings,
   ).toHaveLength(3);
 });
+
+it("rechecks manual replacements and excludes unselected edits", () => {
+  expect(reviewEdits(json, []).error).toContain("Select");
+  expect(reviewEdits(json, [{ ...edit, after: "\u202e" }]).error).toContain(
+    "Hidden",
+  );
+  expect(reviewEdits(json, [{ ...edit, after: edit.before }]).error).toContain(
+    "No line",
+  );
+  expect(reviewEdits(json, [edit]).result?.selected).toEqual([edit]);
+});

@@ -1,0 +1,112 @@
+import { useMemo, useState } from "react";
+import { reviewEdits } from "../../lib/utils/codeChecks";
+import { lineDiff, type Edit } from "../../lib/utils/codeEdits";
+import type { Source } from "../../lib/utils/codeSource";
+import { BUTTON, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
+
+export default function CodeReview({
+  initial,
+  file,
+  pending,
+}: {
+  initial: Edit[];
+  file: Source;
+  pending: boolean;
+}) {
+  const [edits, set] = useState(initial);
+  const [skipped, skip] = useState<number[]>([]);
+  const included = useMemo(
+    () => edits.filter((e) => !skipped.includes(e.line)),
+    [edits, skipped],
+  );
+  const review = useMemo(() => reviewEdits(file, included), [file, included]);
+  return (
+    <section className="space-y-2" aria-label="Proposed changes">
+      <h3 className="font-semibold">Proposed changes</h3>
+      <p>
+        Original lines begin with − and replacements with +. Nothing has run or
+        changed on disk.
+      </p>
+      {edits.map((edit) => (
+        <div key={edit.line}>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              disabled={pending}
+              checked={!skipped.includes(edit.line)}
+              onChange={(event) =>
+                skip(
+                  event.target.checked
+                    ? skipped.filter((n) => n !== edit.line)
+                    : [...skipped, edit.line],
+                )
+              }
+            />
+            Include line {edit.line}
+          </label>
+          <pre className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-coal p-3 text-xs select-text">
+            {lineDiff(edit)}
+          </pre>
+          <details>
+            <summary className="cursor-pointer text-ember">
+              Revise line {edit.line}
+            </summary>
+            <label className="block mt-2">
+              Replacement for line {edit.line}
+              <textarea
+                className={LABELED_FIELD + " font-mono"}
+                value={edit.after}
+                maxLength={4000}
+                spellCheck={false}
+                disabled={pending || skipped.includes(edit.line)}
+                onChange={(event) =>
+                  set(
+                    edits.map((e) =>
+                      e === edit ? { ...e, after: event.target.value } : e,
+                    ),
+                  )
+                }
+              />
+            </label>
+          </details>
+        </div>
+      ))}
+      <button
+        type="button"
+        className={BUTTON + " text-ember min-h-control"}
+        disabled={pending || (initial === edits && !skipped.length)}
+        onClick={() => {
+          set(initial);
+          skip([]);
+        }}
+      >
+        Restore model draft
+      </button>
+      {review?.error && (
+        <p role="alert" className="text-danger">
+          {review.error}
+        </p>
+      )}
+      {review?.result && (
+        <>
+          <p role="status">Passed · {review.result.checks.join(" · ")}</p>
+          {review.result.warnings.map((w) => (
+            <p key={w} className="text-ember">
+              {w}
+            </p>
+          ))}
+          <details>
+            <summary className="cursor-pointer">Preview revised file</summary>
+            <pre
+              className="max-h-60 overflow-auto rounded-lg bg-coal p-3 text-xs select-text"
+              tabIndex={0}
+            >
+              {review.result.text}
+            </pre>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}

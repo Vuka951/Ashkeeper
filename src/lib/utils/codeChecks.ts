@@ -1,5 +1,5 @@
 import { codeLines, type Source } from "./codeSource";
-import { EditProblem, type Edit } from "./codeEdits";
+import { readEdits, EditProblem, type Edit } from "./codeEdits";
 
 export function checkEdits(file: Source, edits: Edit[]) {
   const source = codeLines(file);
@@ -45,7 +45,12 @@ export function checkEdits(file: Source, edits: Edit[]) {
 }
 export function reviewEdits(file: Source, edits: Edit[]) {
   try {
-    return { result: checkEdits(file, edits) };
+    if (!edits.length) return { error: "Select at least one change." };
+    const selected = readEdits(
+      JSON.stringify({ edits }),
+      edits.map((e) => [e.line, e.before]),
+    );
+    return { result: { ...checkEdits(file, selected), selected } };
   } catch (e) {
     return {
       error: e instanceof Error ? e.message : "Could not check the changes.",

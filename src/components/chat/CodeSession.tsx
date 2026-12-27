@@ -1,7 +1,7 @@
-import { reviewEdits } from "../../lib/utils/codeChecks";
+import CodeReview from "./CodeReview";
 import type { Source } from "../../lib/utils/codeSource";
-import { lineDiff, type Edit } from "../../lib/utils/codeEdits";
-import { useMemo, useEffect, useRef, useState } from "react";
+import { type Edit } from "../../lib/utils/codeEdits";
+import { useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import { proposeCode, planCode, type Brief } from "../../lib/queries/codeAgent";
 import { stop } from "../../lib/queries/desktop";
@@ -19,10 +19,7 @@ export default function CodeSession({
   const [pending, status] = useState("");
   const [error, warn] = useState("");
   const [edits, propose] = useState<Edit[]>([]);
-  const review = useMemo(
-    () => (edits.length ? reviewEdits(file, edits) : undefined),
-    [file, edits],
-  );
+  const [revision, renew] = useState(0);
   const [repair, retrying] = useState("");
   const [plan, note] = useState("");
   function cancel() {
@@ -98,7 +95,10 @@ export default function CodeSession({
                   retrying(issue);
                 },
               );
-              if (!signal.aborted) propose(changes);
+              if (!signal.aborted) {
+                propose(changes);
+                renew((n) => n + 1);
+              }
             })
           }
         >
@@ -118,47 +118,12 @@ export default function CodeSession({
         </p>
       )}
       {edits.length > 0 && (
-        <section className="space-y-2" aria-label="Proposed changes">
-          <h3 className="font-semibold">Proposed changes</h3>
-          <p>
-            Original lines begin with − and replacements with +. Nothing has run
-            or changed on disk.
-          </p>
-          {edits.map((edit) => (
-            <div key={edit.line}>
-              <div className="text-caption text-muted">Line {edit.line}</div>
-              <pre className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-coal p-3 text-xs select-text">
-                {lineDiff(edit)}
-              </pre>
-            </div>
-          ))}
-          {review?.error && (
-            <p role="alert" className="text-danger">
-              {review.error}
-            </p>
-          )}
-          {review?.result && (
-            <>
-              <p role="status">Passed · {review.result.checks.join(" · ")}</p>
-              {review.result.warnings.map((w) => (
-                <p key={w} className="text-ember">
-                  {w}
-                </p>
-              ))}
-              <details>
-                <summary className="cursor-pointer">
-                  Preview revised file
-                </summary>
-                <pre
-                  className="max-h-60 overflow-auto rounded-lg bg-coal p-3 text-xs select-text"
-                  tabIndex={0}
-                >
-                  {review.result.text}
-                </pre>
-              </details>
-            </>
-          )}
-        </section>
+        <CodeReview
+          key={revision}
+          file={file}
+          initial={edits}
+          pending={!!pending}
+        />
       )}
       {plan && (
         <div>
