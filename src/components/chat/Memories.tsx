@@ -1,3 +1,4 @@
+import { previewImport, readMemoryFile } from "../../lib/utils/memoryImport";
 import { useCurrentNotes, findNotes } from "../../lib/queries/useCurrentNotes";
 import Versions from "../shared/Versions";
 import { exportFile } from "../../lib/utils/export";
@@ -106,7 +107,10 @@ export default function Memories({
   const [incoming, review] = useState<
     Pick<Memory, "text" | "expires" | "tag">[]
   >([]);
-  const staged = incoming.map((n, i) => ({ ...n, project, id: -1 - i }));
+  const preview = useMemo(
+    () => previewImport(active, project, incoming),
+    [active, project, incoming],
+  );
   const transfer = useMutation({
     mutationFn: async (action: "merge" | "export" | File) => {
       if (action === "export") {
@@ -124,7 +128,7 @@ export default function Memories({
       if (action === "merge") {
         const count = await invoke<number>("import_memories", {
           project,
-          notes: incoming,
+          notes: preview.accepted,
         });
         review([]);
         await notes.refetch();
@@ -132,22 +136,7 @@ export default function Memories({
       }
       review([]);
       if (action.size > 128000) throw Error("Choose a smaller JSON file.");
-      const data = JSON.parse(await action.text());
-      if (
-        !Array.isArray(data) ||
-        !data.length ||
-        !data.every(
-          (n) =>
-            typeof n?.text === "string" &&
-            n.text.trim() &&
-            Array.from(n.text.trim()).length <= 800 &&
-            (n.tag == null || typeof n.tag === "string") &&
-            (n.expires == null || Number.isSafeInteger(n.expires)),
-        )
-      )
-        throw Error("Choose a memory JSON export.");
-      if (data.length > 800) throw Error("Choose a smaller memory set.");
-      review(data);
+      review(readMemoryFile(await action.text()));
       return "";
     },
   });
@@ -255,11 +244,28 @@ export default function Memories({
                   }}
                 />
               </label>
-              {staged.map((n, i) => {
-                const match = memoryReview(n, [
-                  ...(notes.data ?? []),
-                  ...staged.slice(0, i),
-                ])[0];
+              {incoming.length > 0 && (
+                <div className="space-y-2 mt-2">
+                  <p role="status">
+                    {preview.accepted.length} new · {preview.duplicates}{" "}
+                    duplicate · {preview.expired} expired · {preview.size} / 800
+                    characters after import
+                  </p>
+                  {preview.size > 800 && (
+                    <p role="alert" className="text-danger">
+                      Skip notes to fit this set before reviewing conflicts.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className={BUTTON + " text-ember min-h-control"}
+                    onClick={() => review([])}
+                  >
+                    Discard import
+                  </button>
+                </div>
+              )}
+              {preview.staged.map(({ note: n, index: i, match }) => {
                 return (
                   <div
                     key={i}
@@ -267,6 +273,12 @@ export default function Memories({
                   >
                     <p className="whitespace-pre-wrap">{n.text}</p>
                     {n.tag && <small className="text-muted">{n.tag}</small>}
+                    {n.expires && (
+                      <small className="block text-muted">
+                        Expires{" "}
+                        {new Date(n.expires * 1000).toLocaleDateString()}
+                      </small>
+                    )}
                     {match && (
                       <p className="text-caption text-ember">
                         {match.kind} ·{" "}
@@ -293,7 +305,11 @@ export default function Memories({
               {incoming.length > 0 && (
                 <button
                   className={ACTION}
-                  disabled={!notes.data}
+                  disabled={
+                    !notes.data ||
+                    preview.size > 800 ||
+                    !preview.accepted.length
+                  }
                   onClick={() => transfer.mutate("merge")}
                 >
                   Add reviewed memories
