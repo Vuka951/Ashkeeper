@@ -72,3 +72,39 @@ export async function selectedSources(files: Candidate[]) {
   }
   return documentSet(docs)!;
 }
+
+// Search file names without opening unselected files.
+export function matchSources(files: Candidate[], query: string) {
+  const terms = [
+    ...new Set(
+      query
+        .slice(0, 200)
+        .normalize("NFC")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ].slice(0, 8);
+  if (!terms.length) return files;
+  return files
+    .flatMap((file) => {
+      const path = file.path.normalize("NFC").toLowerCase();
+      if (!terms.every((term) => path.includes(term))) return [];
+      const name = path.split("/").at(-1)!;
+      const score = terms.reduce(
+        (n, term) =>
+          n +
+          (name === term
+            ? 5
+            : name.startsWith(term)
+              ? 3
+              : name.includes(term)
+                ? 1
+                : 0),
+        0,
+      );
+      return [{ file, score }];
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((hit) => hit.file);
+}

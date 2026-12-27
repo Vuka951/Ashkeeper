@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { candidates, selectedSources } from "../src/lib/utils/sourcePicker";
+import {
+  matchSources,
+  candidates,
+  selectedSources,
+} from "../src/lib/utils/sourcePicker";
 const file = (name: string, text = "a") => new File([text], name);
 test("keeps a small, explicit source selection", async () => {
   const files = candidates([
@@ -37,4 +41,15 @@ test("a folder omits roots, hidden and generated entries and records UTF-8 marke
     text: "ok",
     bom: true,
   });
+});
+test("matches all search terms across folders, preferring basenames", () => {
+  const items = candidates([
+    member("root/fix/café/z.ts"),
+    member("root/fix/café.ts"),
+    member("root/z/café.ts"),
+  ]);
+  expect(matchSources(items, "fix cafe\u0301").map((f) => f.path)).toEqual([
+    "fix/café.ts",
+    "fix/café/z.ts",
+  ]);
 });

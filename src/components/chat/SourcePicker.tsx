@@ -1,7 +1,13 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useMemo } from "react";
 import { Files } from "lucide-react";
-import { ACTION, BUTTON, CHECKBOX } from "../../lib/constants/styles";
 import {
+  ACTION,
+  BUTTON,
+  CHECKBOX,
+  LABELED_FIELD,
+} from "../../lib/constants/styles";
+import {
+  matchSources,
   candidates,
   selectedSources,
   type Candidate,
@@ -43,10 +49,15 @@ function Picker({
   const [selected, choose] = useState<Candidate[]>([]);
   const [error, warn] = useState("");
   const [busy, read] = useState(false);
+  const [query, filter] = useState("");
+  const [limit, more] = useState(40);
+  const hits = useMemo(() => matchSources(files, query), [files, query]);
   function open(input: HTMLInputElement) {
     if (!input.files?.length) return;
     warn("");
     choose([]);
+    filter("");
+    more(40);
     list([]);
     count(input.files.length);
     try {
@@ -121,14 +132,32 @@ function Picker({
         sensitive filenames are excluded. Folders share relative paths with your
         draft.
       </p>
+      {!!files.length && (
+        <label className="block my-2 text-sm">
+          Filter source paths
+          <input
+            type="search"
+            className={LABELED_FIELD}
+            value={query}
+            maxLength={200}
+            onChange={(e) => {
+              filter(e.target.value);
+              more(40);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
+          />
+        </label>
+      )}
       {!!total && (
         <p role="status" className="text-sm">
-          {files.length} available · {total - files.length} excluded ·{" "}
+          {hits.length} matching · {total - files.length} excluded ·{" "}
           {selected.length} of 4 selected
         </p>
       )}
       <div className="max-h-[34dvh] overflow-y-auto my-2">
-        {files.map((item) => (
+        {hits.slice(0, limit).map((item) => (
           <label
             key={item.path}
             className="min-h-control flex items-center gap-2 text-sm wrap-anywhere"
@@ -151,7 +180,25 @@ function Picker({
             {item.path}
           </label>
         ))}
+        {hits.length > limit && (
+          <button
+            type="button"
+            className={BUTTON + " min-h-control text-ember"}
+            onClick={() => more(limit + 40)}
+          >
+            Show more files
+          </button>
+        )}
       </div>
+      {selected.some((f) => !hits.slice(0, limit).includes(f)) && (
+        <p className="text-sm break-all">
+          Also selected:{" "}
+          {selected
+            .filter((f) => !hits.slice(0, limit).includes(f))
+            .map((f) => f.path)
+            .join(", ")}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
