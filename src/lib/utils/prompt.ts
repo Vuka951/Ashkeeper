@@ -163,32 +163,59 @@ export function prompt(
     const cost = pair[0].content.length + pair[1].content.length + 64;
     if (cost > budget) {
       // An extractive recap stays within the remaining budget and preserves roles.
-      if (budget >= 420 && i >= 4) {
-        const older = prior
-          .slice(0, i + 2)
-          .filter(
-            (m, i, all) =>
-              !m.tool &&
-              !m.stopped &&
-              !m.interrupted &&
-              (m.role === "assistant" ||
-                (!all[i + 1]?.stopped &&
-                  !all[i + 1]?.interrupted &&
-                  !all[i + 1]?.tool)),
+      if (budget >= 420 && (i >= 4 || (!history.length && budget >= 1400))) {
+        const older: Message[] = [];
+        for (let j = i; j >= 0 && older.length < 6; j -= 2) {
+          const q = prior[j],
+            a = prior[j + 1];
+          if (
+            q.role !== "user" ||
+            a.role !== "assistant" ||
+            q.tool ||
+            a.tool ||
+            a.stopped ||
+            a.interrupted ||
+            q.ignoreMemory ||
+            a.ignoreMemory
           )
-          .slice(-6);
+            continue;
+          older.unshift(q, a);
+        }
         const length = Math.floor(
-          (Math.min(budget, 1400) - 160) / Math.max(1, older.length),
+          (Math.min(budget, 1400) - 180) / Math.max(1, older.length),
         );
+        const topics = [
+          ...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)),
+        ]
+          .slice(0, 32)
+          .sort((a, b) => b.length - a.length);
+        const focus = (s: string) => {
+          if (s.length <= length) return s;
+          const lower = s.slice(-16000).toLowerCase();
+          const hit = topics
+            .map((w) => lower.lastIndexOf(w))
+            .find((x) => x >= 0);
+          const end =
+            hit == null
+              ? s.length
+              : Math.min(
+                  s.length,
+                  Math.max(
+                    length - 2,
+                    s.length - lower.length + hit + Math.ceil(length * 0.7),
+                  ),
+                );
+          return (
+            "…" + s.slice(end - length + 2, end) + (end < s.length ? "…" : "")
+          );
+        };
         if (older.length)
           history.unshift(
             {
               role: "user",
               content:
                 "Earlier conversation excerpts for context only:\n" +
-                older
-                  .map((m) => m.role + " · " + m.content.slice(0, length))
-                  .join("\n"),
+                older.map((m) => m.role + " · " + focus(m.content)).join("\n"),
             },
             { role: "assistant", content: "Understood." },
           );
