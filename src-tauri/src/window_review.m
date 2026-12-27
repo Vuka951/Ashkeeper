@@ -17,6 +17,8 @@ bool ash_window_access(bool prompt) {
 @property(nonatomic,strong) NSRunningApplication *app;
 @property(nonatomic,strong) id window;
 @property(nonatomic,copy) NSString *title;
+@property(nonatomic,strong) id bar;
+@property(nonatomic,strong) NSNumber *position;
 @property(nonatomic,copy) NSString *token;
 @property(nonatomic) NSTimeInterval expires;
 @end
@@ -32,6 +34,47 @@ static id readAX(id element, CFStringRef name) {
     AXUIElementSetMessagingTimeout(ref, 0.25f);
     if (AXUIElementCopyAttributeValue(ref, name, &value) != kAXErrorSuccess) return nil;
     return CFBridgingRelease(value);
+}
+
+// Look only at layout containers and scrollbars. Never request text,
+// selected content, document paths or a potentially unbounded child list.
+static id scrollBar(id window) {
+    NSMutableArray *nodes = [NSMutableArray arrayWithObject:window];
+    id bar = nil;
+    NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 0.6;
+    for (NSUInteger i = 0; i < nodes.count; i++) {
+        if (NSProcessInfo.processInfo.systemUptime > deadline) return nil;
+        id node = nodes[i];
+        NSString *role = readAX(node, kAXRoleAttribute);
+        if (!role) return nil;
+        if ([role isEqual:(__bridge NSString *)kAXScrollAreaRole]) {
+            if (bar) return nil;
+            bar = readAX(node, kAXVerticalScrollBarAttribute);
+            if (![readAX(bar, kAXRoleAttribute) isEqual:(__bridge NSString *)kAXScrollBarRole]) return nil;
+            continue;
+        }
+        if (i && ![role isEqual:(__bridge NSString *)kAXGroupRole] &&
+            ![role isEqual:(__bridge NSString *)kAXSplitGroupRole]) continue;
+        AXUIElementRef ref = (__bridge AXUIElementRef)node;
+        CFIndex count = 0;
+        if (AXUIElementGetAttributeValueCount(ref, kAXChildrenAttribute, &count) != kAXErrorSuccess ||
+            count < 0 || count > 40 - (CFIndex)nodes.count) return nil;
+        if (!count) continue;
+        CFArrayRef children = NULL;
+        if (AXUIElementCopyAttributeValues(ref, kAXChildrenAttribute, 0, count, &children) != kAXErrorSuccess) return nil;
+        [nodes addObjectsFromArray:CFBridgingRelease(children)];
+    }
+    Boolean writable = false;
+    if (bar && AXUIElementIsAttributeSettable((__bridge AXUIElementRef)bar, kAXValueAttribute,
+                                              &writable) == kAXErrorSuccess && writable) return bar;
+    return nil;
+}
+
+static NSNumber *scrollPosition(id bar) {
+    NSNumber *value = readAX(bar, kAXValueAttribute);
+    if (![value isKindOfClass:NSNumber.class] || !isfinite(value.doubleValue) ||
+        value.doubleValue < 0 || value.doubleValue > 1) return nil;
+    return value;
 }
 
 static AshWindowTarget *inspectWindow(bool preview) {
@@ -57,6 +100,8 @@ static AshWindowTarget *inspectWindow(bool preview) {
     target.app = app;
     target.window = window;
     target.title = title;
+    target.bar = scrollBar(window);
+    target.position = scrollPosition(target.bar);
     return target;
 }
 
@@ -66,7 +111,7 @@ static void forget(NSString *token) {
     }
 }
 
-char *ash_window_inspect(bool preview, const char *key) {
+char *ash_window_inspect(bool preview, const char *key, double *position) {
     @autoreleasepool {
         @try {
             AshWindowTarget *target = inspectWindow(preview);
@@ -77,6 +122,7 @@ char *ash_window_inspect(bool preview, const char *key) {
             @synchronized(AshWindowTarget.class) { selected = target; }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC),
                            dispatch_get_main_queue(), ^{ forget(token); });
+            *position = target.position ? target.position.doubleValue : -1;
             return strdup(target.title.UTF8String);
         } @catch (NSException *exception) {
             return NULL;
@@ -117,6 +163,14 @@ int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
             AshWindowTarget *live = inspectWindow([old.app.bundleIdentifier isEqualToString:@"com.apple.Preview"]);
             if (!live || ![old.app isEqual:live.app] || ![old.title isEqual:live.title] ||
                 !CFEqual((__bridge CFTypeRef)old.window, (__bridge CFTypeRef)live.window)) return 0;
+            double next = 0;
+            if (action == 2 || action == 3) {
+                if (!old.position || !live.position ||
+                    !CFEqual((__bridge CFTypeRef)old.bar, (__bridge CFTypeRef)live.bar) ||
+                    fabs(old.position.doubleValue - live.position.doubleValue) > 0.001) return 0;
+                next = fmin(1.0, fmax(0.0, live.position.doubleValue + (action == 2 ? -0.2 : 0.2)));
+                if (fabs(next - live.position.doubleValue) < 0.001) return 0;
+            } else if (action != 1) return 0;
             @synchronized(AshWindowTarget.class) {
                 if (old != lookup(key) || !unlocked()) return 0;
                 selected = nil;
@@ -125,7 +179,11 @@ int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
                 AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)live.window, kAXRaiseAction);
                 return result == kAXErrorSuccess ? 1 : -1;
             }
-            return 0;
+            AXError result = AXUIElementSetAttributeValue((__bridge AXUIElementRef)live.bar,
+                kAXValueAttribute, (__bridge CFTypeRef)@(next));
+            if (result != kAXErrorSuccess) return -1;
+            NSNumber *after = scrollPosition(live.bar);
+            return after && fabs(after.doubleValue - next) <= 0.001 ? 2 : -1;
         } @catch (NSException *exception) {
             return -1;
         }

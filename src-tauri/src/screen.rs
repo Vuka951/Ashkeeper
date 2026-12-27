@@ -112,6 +112,7 @@ pub struct Target {
     token: String,
     app: ReaderApp,
     title: String,
+    position: Option<f64>,
 }
 
 #[tauri::command]
@@ -138,15 +139,19 @@ pub async fn inspect_window(window: WebviewWindow, app: ReaderApp) -> Result<Tar
 #[cfg(target_os = "macos")]
 fn inspect(app: ReaderApp) -> Result<Target, String> {
     extern "C" {
-        fn ash_window_inspect(preview: bool, key: *const std::ffi::c_char)
-            -> *mut std::ffi::c_char;
+        fn ash_window_inspect(
+            preview: bool,
+            key: *const std::ffi::c_char,
+            position: *mut f64,
+        ) -> *mut std::ffi::c_char;
         fn free(p: *mut std::ffi::c_void);
     }
     let token = uuid::Uuid::new_v4().to_string();
     let key = std::ffi::CString::new(token.as_str()).unwrap();
     // The bridge returns only a strdup-owned title; the AX handle stays native.
+    let mut offset = -1.0;
     let title = unsafe {
-        let p = ash_window_inspect(matches!(app, ReaderApp::Preview), key.as_ptr());
+        let p = ash_window_inspect(matches!(app, ReaderApp::Preview), key.as_ptr(), &mut offset);
         if p.is_null() {
             return Err("Open a regular document in the selected app, dismiss dialogs and check Accessibility access.".into());
         }
@@ -154,7 +159,12 @@ fn inspect(app: ReaderApp) -> Result<Target, String> {
         free(p.cast());
         result
     };
-    Ok(Target { token, app, title })
+    Ok(Target {
+        token,
+        app,
+        title,
+        position: (0.0..=1.0).contains(&offset).then_some(offset),
+    })
 }
 
 #[tauri::command]
@@ -177,6 +187,8 @@ pub fn forget_window(token: String) {
 #[repr(i32)]
 pub enum WindowAction {
     Raise = 1,
+    ScrollUp = 2,
+    ScrollDown = 3,
 }
 
 #[cfg(target_os = "macos")]
@@ -213,6 +225,8 @@ async fn confirm_action(
     };
     let effect = match action {
         WindowAction::Raise => "Raise this window once?",
+        WindowAction::ScrollUp => "Scroll up by up to 20% of the vertical scroll range once?",
+        WindowAction::ScrollDown => "Scroll down by up to 20% of the vertical scroll range once?",
     };
     let result = rfd::AsyncMessageDialog::new()
         .set_title("Ashkeeper window control")
@@ -235,6 +249,7 @@ async fn confirm_action(
     .map_err(|_| "Could not verify the request. Check the window.")?;
     match result {
         1 => Ok("macOS accepted the raise request. Check the window order.".into()),
+        2 => Ok("The scrollbar reached the requested position. Check the document.".into()),
         0 => Err(stale.into()),
         _ => Err("macOS could not confirm the action. Check the window.".into()),
     }
