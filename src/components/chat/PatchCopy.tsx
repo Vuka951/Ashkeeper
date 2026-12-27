@@ -1,3 +1,4 @@
+import { visibleCharacters } from "../../lib/utils/patchChecks";
 import PatchSave from "./PatchSave";
 import { useRef, useState, useMemo } from "react";
 import type { FilePatch } from "../../lib/utils/patchReview";
@@ -100,7 +101,11 @@ export default function PatchCopy({ file }: { file: FilePatch }) {
                   Preview revised copy · {parts.size} selected
                 </summary>
                 <pre tabIndex={0} className="max-h-60 overflow-auto">
-                  {preview.text}
+                  {visibleCharacters(
+                    preview.text.replaceAll("\r\n", "\n").slice(0, 60000),
+                  )}
+                  {preview.text.length > 60000 &&
+                    "\n… Showing up to 60,000 characters."}
                 </pre>
               </details>
             ))}

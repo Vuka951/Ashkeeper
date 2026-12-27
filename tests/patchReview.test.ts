@@ -52,3 +52,11 @@ test("exposes confusing text and flags private values without repeating them", (
   expect(patchWarnings(h).join(" ")).not.toContain("example-value");
   expect(visibleCharacters("a\u202eb")).toBe("a[U+202E]b");
 });
+test("file navigation rejects invisible path separators and duplicate paths", () => {
+  const source = "--- a/file.ts\n+++ b/file.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  expect(parsePatch(source + source.replaceAll("file", "other"))).toHaveLength(
+    2,
+  );
+  expect(() => parsePatch(source + source)).toThrow();
+  expect(() => parsePatch(source.replaceAll("file", "file\u2028"))).toThrow();
+});

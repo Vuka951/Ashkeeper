@@ -18,7 +18,9 @@ function readName(header: string) {
   const name = header.slice(4).split("\t")[0];
   if (
     name.length > 280 ||
-    /[\x00-\x1f\x7f\\:"\u202a-\u202e\u2066-\u2069]/.test(name) ||
+    /[\x00-\x1f\x7f-\x9f\\:"\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(
+      name,
+    ) ||
     name.split("/").some((part) => !part || part === "." || part === "..")
   )
     throw Error("Choose ordinary relative filenames for review.");

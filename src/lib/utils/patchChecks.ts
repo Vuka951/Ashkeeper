@@ -2,15 +2,15 @@ import { privateLocations } from "./sourcePrivacy";
 import type { Hunk } from "./patchReview";
 
 const hidden =
-  /[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u;
+  /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/u;
 export function visibleCharacters(text: string) {
-  return Array.from(text, (c) =>
-    hidden.test(c)
-      ? "[U+" +
-        c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0") +
-        "]"
-      : c,
-  ).join("");
+  return text.replace(
+    new RegExp(hidden.source, "gu"),
+    (c) =>
+      "[U+" +
+      c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0") +
+      "]",
+  );
 }
 export function patchWarnings(part: Hunk) {
   const warnings: string[] = [];

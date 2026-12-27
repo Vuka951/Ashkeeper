@@ -1,7 +1,7 @@
 import PatchCopy from "./PatchCopy";
 import { patchWarnings, visibleCharacters } from "../../lib/utils/patchChecks";
 import { useState, useMemo } from "react";
-import { BUTTON } from "../../lib/constants/styles";
+import { BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { numberedRows, parsePatch } from "../../lib/utils/patchReview";
 import Sheet from "../shared/Sheet";
 
@@ -12,6 +12,7 @@ export default function PatchReview({
   source: string;
   close: () => void;
 }) {
+  const [index, choose] = useState(0);
   const [changesOnly, toggle] = useState(false);
   const result = useMemo(() => {
     try {
@@ -20,6 +21,7 @@ export default function PatchReview({
       return { error: String(error) };
     }
   }, [source]);
+  const file = result.files?.[index];
   return (
     <Sheet
       title="Review patch"
@@ -28,6 +30,22 @@ export default function PatchReview({
       wide
     >
       {result.error && <p role="alert">{result.error}</p>}
+      {result.files && result.files.length > 1 && (
+        <label className="block text-sm">
+          File to review · switching forgets the checked original
+          <select
+            className={LABELED_FIELD}
+            value={index}
+            onChange={(event) => choose(Number(event.target.value))}
+          >
+            {result.files.map((entry, i) => (
+              <option value={i} key={entry.name}>
+                {entry.name} · +{entry.ins} −{entry.del}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {result.files && (
         <button
           type="button"
@@ -38,11 +56,11 @@ export default function PatchReview({
           {changesOnly ? "Show context" : "Changes only"}
         </button>
       )}
-      {result.files?.map((file) => (
-        <details key={file.name} className="my-2 text-sm">
-          <summary className="cursor-pointer break-all">
+      {file && (
+        <section key={file.name} className="my-2 text-sm">
+          <h3 className="break-all">
             {file.name} · +{file.ins} −{file.del}
-          </summary>
+          </h3>
           <PatchCopy file={file} />
           {file.hunks.map((part, index) => (
             <div key={index}>
@@ -73,8 +91,8 @@ export default function PatchReview({
               </pre>
             </div>
           ))}
-        </details>
-      ))}
+        </section>
+      )}
     </Sheet>
   );
 }
