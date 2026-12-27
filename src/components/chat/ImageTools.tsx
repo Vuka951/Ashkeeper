@@ -56,6 +56,10 @@ export default function ImageTools({
   async function excerpt(copy: boolean) {
     const field = editor.current;
     if (!field || busy) return;
+    if (selected && field.selectionStart === field.selectionEnd) {
+      report("Select the text again.");
+      return;
+    }
     try {
       const value = reviewedText(
         field.value,

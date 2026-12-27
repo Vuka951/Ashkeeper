@@ -55,3 +55,13 @@ test("stops and ordinary text never trigger another pass", async () => {
   );
   expect(calls).toBe(1);
 });
+test("an already stopped check never starts inference", async () => {
+  const result = await checkAnswer(
+    { messages, model: "a", thinking: false, emit: () => {} },
+    () => true,
+    async () => {
+      throw Error("unexpected generation");
+    },
+  );
+  expect(result).toBeNull();
+});

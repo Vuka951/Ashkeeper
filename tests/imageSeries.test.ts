@@ -121,3 +121,20 @@ test("Untrusted planner data and invalid sizes cannot set source model or dimens
       ?.sourceModel,
   ).toBeUndefined();
 });
+test("A missing source checkpoint keeps framing but scales the automatic fallback to the smaller model", () => {
+  const original = imageScene(
+    { ...task, engine: "sdxl-oak", image: { frame: "tall" } },
+    task.prompt,
+    8,
+    [],
+    models,
+  );
+  const edit = { ...task, ...editSettings(original, {}), edit: true };
+  expect(imageScene(edit, task.prompt, 8, ["turbo"], [])).toMatchObject({
+    variant: "turbo",
+    controls: { size: [512, 768] },
+  });
+  expect(imageScene(edit, task.prompt, 8, [], models).controls?.size).toEqual([
+    832, 1216,
+  ]);
+});

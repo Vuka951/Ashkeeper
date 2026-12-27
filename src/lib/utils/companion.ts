@@ -137,6 +137,7 @@ export function recentWork(prior: Message[], budget = Infinity, request = "") {
     i--
   ) {
     const message = prior[i];
+    if (message.ignoreMemory) continue;
     const description = creationSummary(message);
     if (description)
       items.unshift({

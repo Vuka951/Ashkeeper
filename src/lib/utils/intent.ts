@@ -8,7 +8,7 @@ export function discussionOnly(text: string) {
     /^(?:explain|discuss|critique|translate|summari[sz]e|proofread|review (?:the |this |my )?(?:prompt|request|example)|how (?:can|could|would|do|should) (?:we|i|you)|what (?:if|would happen|does|is|are)|why (?:does|did|is|are)|(?:give me |write )?(?:an? )?(?:example|prompt|tutorial) (?:of|for|to|on))\b/i.test(
       request,
     ) ||
-    /^(?:"[^"]+"|“[^”]+”|`[^`]+`)[.!?]?$/u.test(request) ||
+    /^(?:"[^"]+"|'[^']+'|‘[^’]+’|“[^”]+”|`[^`]+`)[.!?]?$/u.test(request) ||
     /\b(?:do not|don['’]t|never|without) (?:actually |please |ever )?(?:create|generate|draw|render|paint|compose|sing|play|open|save|change|edit|use|run|undo|redo|creating|generating|drawing|running|saving|opening|editing)\b/i.test(
       request,
     )
@@ -23,7 +23,7 @@ export function historyCommand(input: string, tool: "undo" | "redo") {
     ? /^(?:undo|go back)(?: (?:the |my )?(?:last |previous |one |a )?(?:chat )?(?:message|turn|reply|response|step))?$/i.test(
         command,
       )
-    : /^(?:redo|restore)(?: (?:the |my )?(?:last |previous |one |a )?(?:chat )?(?:message|turn|reply|response|step))?$/i.test(
+    : /^(?:redo|restore(?= .*?(?:turn|message|reply|response|step)$))(?: (?:the |my )?(?:last |previous |one |a )?(?:chat )?(?:message|turn|reply|response|step))?$/i.test(
         command,
       );
 }

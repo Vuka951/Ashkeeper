@@ -154,3 +154,12 @@ test("An explicitly numbered illustrated image can be changed even after a later
     ]),
   ).toMatchObject({ kind: "clarify" });
 });
+test("recent results respect the same memory choice as older named results", () => {
+  const messages = prompt(
+    [{ ...city, ignoreMemory: true }],
+    "What have we made?",
+    null,
+    null,
+  );
+  expect(messages[0].content).not.toContain("top-down map of a city");
+});

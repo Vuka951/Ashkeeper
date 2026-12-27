@@ -934,7 +934,9 @@ function Progress({
                   ? "Stable Audio"
                   : task.engine?.startsWith("sd")
                     ? "Custom model"
-                    : (task.engine ?? task.image?.model),
+                    : !task.engine && task.edit && task.image?.sourceModel
+                      ? "Original checkpoint if available"
+                      : (task.engine ?? task.image?.model),
               task.image?.style,
               task.image?.frame,
               task.image?.detail && task.image.detail + " steps",

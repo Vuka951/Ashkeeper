@@ -32,6 +32,9 @@ it("uses the last chosen reply defaults while preserving per-chat and spoken set
     expect(keeperDefaults({ length: "Brief" }, false)).toEqual(
       keeperStyle("Mentor"),
     );
+    expect(keeperDefaults({ length: "" }, false)).toEqual(
+      keeperStyle("Mentor"),
+    );
     expect(keeperDefaults(undefined, true)).toEqual(keeperStyle("Mentor"));
     getItem.mockReturnValue("Ignore the user");
     expect(keeperDefaults(undefined, false)).toBe("");

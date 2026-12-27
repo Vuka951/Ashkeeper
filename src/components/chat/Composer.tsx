@@ -126,6 +126,7 @@ export default function Composer({
   const [over, setOver] = useState(false);
   const [dropError, rejectDrop] = useState("");
   const read = useMutation({
+    gcTime: 0,
     mutationFn: async (sources: File[] | (() => Promise<Attachment>)) => {
       if (typeof sources === "function") return sources();
       const adding = sources.every(
@@ -161,6 +162,8 @@ export default function Composer({
     rejectDrop("");
     read.mutate(source, {
       onSuccess: (f) => {
+        // Release source files and decoded pixels once the draft owns them.
+        read.reset();
         attach(f);
         input.current?.focus();
       },

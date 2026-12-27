@@ -47,3 +47,7 @@ test("Contradictory matches need review, while mixed verdicts and hidden control
     match: true,
   });
 });
+test("A model cannot disguise a second verdict with direction overrides or unicode line separators", () => {
+  for (const control of ["\u2028", "\u202e", "\u2066", "\u0085"])
+    expect(parseCheck("MATCH: a city" + control + "wrong")).toBeUndefined();
+});

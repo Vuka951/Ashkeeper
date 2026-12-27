@@ -53,3 +53,9 @@ test("A failed encoder releases its video stream and memory even when constructi
   expect(stop).toHaveBeenCalledOnce();
   expect(screen.width + screen.height).toBe(0);
 });
+test("An already-hidden window never captures a video stream", async () => {
+  vi.stubGlobal("document", { hidden: true });
+  await expect(
+    renderVideo({} as HTMLCanvasElement, "Rain", new AbortController().signal),
+  ).rejects.toThrow("visible");
+});

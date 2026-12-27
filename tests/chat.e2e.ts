@@ -632,6 +632,7 @@ test.beforeEach(async ({ page }) => {
               sessionStorage.setItem("audience", JSON.stringify(args));
               return null;
             case "chat_audio":
+            case "edit_song":
             case "studio_audio": {
               const bytes = 2 * 44100 * 4;
               const wav = new ArrayBuffer(44 + bytes);
@@ -906,6 +907,11 @@ test.beforeEach(async ({ page }) => {
               return "What is two plus two?";
             }
             case "speak":
+              if (sessionStorage.getItem("replayNext")) {
+                sessionStorage.removeItem("replayNext");
+                localStorage.setItem("utterance", "Repeat that.");
+                return;
+              }
               if (localStorage.getItem("diagnostic")) return;
               localStorage.setItem(
                 "previewVoice",
@@ -4191,6 +4197,113 @@ test("Fireside leaving voice chat cancels a late tool plan", async ({
   await expect(page.locator("[data-map-scroll]")).toHaveCount(0);
 });
 
+test("Voice replay stays in the active session and never resends a chat turn", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("utterance", "Tell me about fireflies.");
+    sessionStorage.setItem("replayNext", "yes");
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Voice chat").click();
+  await button("Start conversation").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(sessionStorage.getItem("ipc")!).filter(
+            (v: string) => v === "speak",
+          ).length,
+      ),
+    )
+    .toBe(2);
+  await expect(
+    page.getByRole("dialog").getByText("Repeat that."),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("ipc")!).filter(
+        (v: string) => v === "reply",
+      ),
+    ),
+  ).toHaveLength(1);
+  await button("End").click();
+  await expect(page.getByText("Example reply", { exact: true })).toHaveCount(1);
+});
+
+for (const width of [580, 1440])
+  test(
+    "Story branches restore party state after map travel at " + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 580 ? 520 : 860 });
+      await page.evaluate(() => {
+        localStorage.setItem("project", "coast");
+        localStorage.setItem(
+          "projects",
+          JSON.stringify([
+            {
+              id: "coast",
+              name: "Coast",
+              shelves: [],
+              studio: "",
+              canvas: "",
+              instructions: "",
+            },
+          ]),
+        );
+        const map = {
+          id: "isle",
+          name: "Island",
+          type: "Map",
+          description: "An island",
+          detail: "",
+          links: [],
+          pins: [
+            { target: "bay", x: 1, y: 2 },
+            { target: "cave", x: 12, y: 12 },
+          ],
+          fog: [11],
+          cues: [],
+        };
+        localStorage.setItem(
+          "work.coast.world",
+          JSON.stringify({
+            value: [
+              map,
+              { ...map, name: "Bay", id: "bay", pins: [] },
+              { ...map, name: "Cave", id: "cave", pins: [] },
+            ],
+          }),
+        );
+      });
+      await page.reload();
+      await page.getByTitle("Project workspace").click();
+      const d = page.getByRole("dialog");
+      await d.getByText(/Scene Builder and world/).click();
+      await d.getByText("Check names and links").click();
+      await expect(d.getByText(/No broken links/)).toBeVisible();
+      await d.getByText(/Play a story ·/).click();
+      const inventory = d.getByRole("textbox", { name: /^inventory$/i });
+      await inventory.fill("Compass");
+      await expect(d.getByText("Visit Cave")).toHaveCount(0);
+      await d.getByText("Visit Bay").click();
+      await expect(d.getByText("Return to Island")).toBeVisible();
+      await inventory.fill("Gold");
+      await d.getByText("Branch before this turn").click();
+      await expect(inventory).toHaveValue("Compass");
+      await expect(d.getByText("Visit Bay")).toBeVisible();
+      await page.evaluate(() => localStorage.setItem("slowSpeech", "yes"));
+      await d.getByLabel("What do you do?").fill("Wait");
+      await d.getByText("Take turn", { exact: true }).click();
+      await d.getByRole("button", { name: "Stop narration" }).click();
+      await page.evaluate(() => window.dispatchEvent(new Event("finishReply")));
+      await expect(d.getByText(/Narration stopped/)).toBeVisible();
+      await expect(d.getByLabel("What do you do?")).toHaveValue("Wait");
+      await expect(d.getByText(/Play a story · 0 turns/)).toBeVisible();
+    },
+  );
+
 test("voice starts before the reply finishes", async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem("slowSpeech", "yes");
@@ -5537,6 +5650,15 @@ for (const width of [580, 1440])
       await checkFormControls(d);
     }
     await d.getByLabel("Normalise").check();
+    await d
+      .getByRole("combobox", { name: "Layer", exact: true })
+      .selectOption({ index: 1 });
+    const duck = d.getByLabel("Lower the original while the layer plays");
+    await expect(duck).not.toBeChecked();
+    await checkFormControls(d);
+    await duck.focus();
+    await checkFormControls(d);
+    await duck.check();
     await d.getByLabel("Start (s)").fill("0.1");
     await d.getByText("Preview mix").click();
     await expect(d.locator("audio")).toHaveCount(2);
@@ -5569,17 +5691,85 @@ for (const width of [580, 1440])
     await expect(d.locator("audio")).toHaveCount(1);
   });
 
-test("Keeper commands preserve temporary drafts and never change persistent preferences", async ({page}) => {
+test("Keeper preserves a draft when local preference writes fail", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("/keeper outfit Navigator");
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "appearance.outfit") throw new Error("Quota");
+      write.call(this, key, value);
+    };
+  });
+  await input.press("Enter");
+  await expect(
+    page.getByText("Couldn’t save the Keeper setting on this device."),
+  ).toBeVisible();
+  await expect(input).toHaveValue("/keeper outfit Navigator");
+  await expect(page.locator("html")).toHaveAttribute("data-outfit", "Classic");
+});
+test("Keeper ignores model text and bypasses styles in temporary mode", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await page.evaluate(() => {
+    localStorage.setItem("sampleReply", "/keeper outfit Scholar");
+    localStorage.setItem("appearance.personality", "Mentor");
+  });
+  await page.getByLabel("Temporary chat").click();
+  await input.fill("Hi there");
+  await input.press("Enter");
+  await expect(
+    page.getByText("/keeper outfit Scholar", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).not.toContain("Teach patiently");
+  await expect(page.locator("html")).toHaveAttribute("data-outfit", "Classic");
+});
+test("Keeper rejects excessive commands and restores defaults", async ({
+  page,
+}) => {
+  const input = page.getByLabel("Message Ashkeeper");
+  await input.fill("/keeper outfit Scholar" + " ".repeat(6000));
+  await input.press("Enter");
+  await expect(
+    page.getByText("Use one Keeper setting per message."),
+  ).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-outfit", "Classic");
+  await input.fill("/keeper outfit Scholar");
+  await input.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-outfit", "Scholar");
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Find a command").fill("Appearance");
+  await dialog.getByLabel("Find a command").press("Enter");
+  await expect(dialog.getByLabel("Keeper outfit")).toHaveValue("Scholar");
+  await dialog.getByText("Restore defaults").click();
+  await expect(page.locator("html")).toHaveAttribute("data-outfit", "Classic");
+});
+
+test("Keeper commands preserve temporary drafts and never change persistent preferences", async ({
+  page,
+}) => {
   await page.getByLabel("Temporary chat").click();
   const input = page.getByLabel("Message Ashkeeper");
   await input.fill("/keeper personality Mentor");
   await input.press("Enter");
-  await expect(page.getByText("Change Keeper settings outside temporary chat.")).toBeVisible();
+  await expect(
+    page.getByText("Change Keeper settings outside temporary chat."),
+  ).toBeVisible();
   await expect(input).toHaveValue("/keeper personality Mentor");
-  expect(await page.evaluate(() => localStorage.getItem("appearance.personality"))).toBeNull();
+  expect(
+    await page.evaluate(() => localStorage.getItem("appearance.personality")),
+  ).toBeNull();
 });
 
-test("Keeper changes the scene in chat without a model or a saved turn", async ({ page }, info) => {
+test("Keeper changes the scene in chat without a model or a saved turn", async ({
+  page,
+}, info) => {
   await page.evaluate(() => {
     sessionStorage.setItem("test-fireside", "1");
     localStorage.removeItem("chat.view");
@@ -5594,13 +5784,19 @@ test("Keeper changes the scene in chat without a model or a saved turn", async (
   await input.fill("/keeper camp Aurora");
   await input.press("Enter");
   await expect(page.locator(".forest-aurora")).toBeVisible();
-  await expect(page.getByText("Campsite · Aurora saved on this device.")).toBeVisible();
-  await page.screenshot({path: info.outputPath("keeper-aurora.png")});
+  await expect(
+    page.getByText("Campsite · Aurora saved on this device."),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("keeper-aurora.png") });
   await input.fill("/keeper camp Aurora and open settings");
   await input.press("Enter");
   await expect(input).toHaveValue("/keeper camp Aurora and open settings");
-  expect(await page.evaluate(() => localStorage.getItem("savedVision"))).toBeNull();
-  expect(await page.evaluate(() => localStorage.getItem("lastRequest"))).toBeNull();
+  expect(
+    await page.evaluate(() => localStorage.getItem("savedVision")),
+  ).toBeNull();
+  expect(
+    await page.evaluate(() => localStorage.getItem("lastRequest")),
+  ).toBeNull();
 });
 
 for (const width of [1440, 580])
@@ -5630,7 +5826,10 @@ for (const width of [1440, 580])
     await dialog.getByLabel("Undo appearance change").click();
     await dialog.getByLabel("Redo appearance change").click();
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-personality", "Mentor");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-personality",
+      "Mentor",
+    );
     await expect(page.locator("html")).toHaveAttribute("data-outfit", "Ranger");
     await page.getByLabel("Fireside view").click();
     await expect(page.locator(".ck-ranger")).toBeVisible();
@@ -5638,8 +5837,12 @@ for (const width of [1440, 580])
     const input = page.getByLabel("Message Ashkeeper");
     await input.fill("Help me understand fractions");
     await input.press("Enter");
-    await expect(page.getByText("Example reply", { exact: true })).toBeVisible();
-    const request = await page.evaluate(() => localStorage.getItem("lastRequest"));
+    await expect(
+      page.getByText("Example reply", { exact: true }),
+    ).toBeVisible();
+    const request = await page.evaluate(() =>
+      localStorage.getItem("lastRequest"),
+    );
     expect(request).toContain("Teach patiently");
     expect(request).toContain("Response length: Detailed");
   });
@@ -6592,6 +6795,12 @@ for (const width of [580, 1440]) {
     await checkFormControls(section);
     await section.getByLabel("Next lyrics").focus();
     await checkFormControls(section);
+    await section.getByText("Vocals + backing").click();
+    for (const name of ["Vocals forward", "Softer vocals", "Backing"]) {
+      const choice = section.getByRole("button", { name, exact: true });
+      await choice.click();
+      await expect(choice).toHaveAttribute("aria-pressed", "true");
+    }
     await tools.click();
     await page.getByText("Trim and export", { exact: true }).last().click();
     await checkFormControls(d);
@@ -6716,7 +6925,9 @@ for (const width of [580, 1440])
     );
   });
 
-test("Fireside reacts to complete questions without echoing text or cheering for a cutoff", async ({ page }) => {
+test("Fireside reacts to complete questions without echoing text or cheering for a cutoff", async ({
+  page,
+}) => {
   await page.evaluate(() => {
     sessionStorage.setItem("test-fireside", "1");
     localStorage.removeItem("chat.view");
@@ -6728,7 +6939,9 @@ test("Fireside reacts to complete questions without echoing text or cheering for
   await input.fill("Tell me more");
   await input.press("Enter");
   await expect(keeper).toHaveAttribute("data-idle", "curious");
-  expect(await keeper.evaluate(el => el.outerHTML)).not.toContain("private orchard");
+  expect(await keeper.evaluate((el) => el.outerHTML)).not.toContain(
+    "private orchard",
+  );
   await page.evaluate(() => localStorage.setItem("limited", "yes"));
   await input.fill("Try again");
   await input.press("Enter");
@@ -6738,7 +6951,9 @@ test("Fireside reacts to complete questions without echoing text or cheering for
   await expect(page.locator(".camp-heart")).toHaveCount(0);
 });
 
-test("Fireside follows local light and weather across a clock boundary", async ({ page }) => {
+test("Fireside follows local light and weather across a clock boundary", async ({
+  page,
+}) => {
   await page.evaluate(() => {
     sessionStorage.setItem("test-fireside", "1");
     localStorage.removeItem("chat.view");
@@ -6749,9 +6964,12 @@ test("Fireside follows local light and weather across a clock boundary", async (
   await page.reload();
   const scene = page.locator(".camp-backdrop");
   await expect(scene).toHaveAttribute("data-twilight", "true");
-  const precipitating = () => scene.evaluate(el =>
-    el.getAttribute("data-rain") === "true" || el.getAttribute("data-snow") === "true"
-  );
+  const precipitating = () =>
+    scene.evaluate(
+      (el) =>
+        el.getAttribute("data-rain") === "true" ||
+        el.getAttribute("data-snow") === "true",
+    );
   await page.clock.fastForward(30_000);
   await expect(scene).toHaveAttribute("data-day", "true");
   const before = await precipitating();
@@ -6789,7 +7007,9 @@ for (const width of [580, 1440])
     if (width === 580) await wave.click();
     else await wave.press("Enter");
     await expect(keeper.locator(".ck-hello")).toBeVisible();
-    await expect(scene.getByRole("status")).toHaveText("The Keeper waves back.");
+    await expect(scene.getByRole("status")).toHaveText(
+      "The Keeper waves back.",
+    );
     await expect(input).toHaveValue("");
     await page
       .getByRole("button", { name: "Pet the fox" })

@@ -29,6 +29,7 @@ export async function renderVideo(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  if (document.hidden) throw Error("Keep Ashkeeper visible during export.");
   const format = videoFormat();
   if (!format) throw Error("This device cannot encode video.");
   const output = document.createElement("canvas");
@@ -42,6 +43,7 @@ export async function renderVideo(
     });
     const chunks: Blob[] = [];
     let bytes = 0;
+    let complete = false;
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(
         () => finish(Error("The video encoder stopped responding.")),
@@ -72,7 +74,11 @@ export async function renderVideo(
         else if (e.data.size) chunks.push(e.data);
       };
       recorder.onstop = () =>
-        finish(!bytes ? Error("No video frames were encoded.") : undefined);
+        finish(
+          !complete || !bytes
+            ? Error("The encoder did not finish the clip.")
+            : undefined,
+        );
       recorder.onerror = () => finish(Error("Video encoding failed."));
       try {
         recorder.start();
@@ -83,6 +89,7 @@ export async function renderVideo(
             const elapsed = performance.now() - start;
             if (elapsed >= loopMs) {
               clearInterval(interval);
+              complete = true;
               recorder.stop();
             } else paint(elapsed);
           } catch (error) {

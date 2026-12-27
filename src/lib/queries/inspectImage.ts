@@ -6,7 +6,9 @@ export type ImageCheck = { match: boolean; note: string };
 export function parseCheck(text: string): ImageCheck | undefined {
   const result = text
     .trim()
-    .match(/^(MATCH|REVIEW)\s*[-:]\s*([^<>\x00-\x1f\x7f]{4,180})$/i);
+    .match(
+      /^(MATCH|REVIEW)\s*[-:]\s*([^<>\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]{4,180})$/i,
+    );
   if (!result) return;
   const note = result[2].trim();
   if (

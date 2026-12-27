@@ -235,12 +235,16 @@ export function imageScene(
         : installed[0];
   const selected = imageModels.find((m) => m.id === variant);
   if (!selected) throw Error("Install a Canvas image model first.");
-  const size = validCanvasSize(source?.sourceSize)
-    ? source.sourceSize
-    : canvasSize(!!pinned?.id.startsWith("sdxl-"), {
-        landscape: frame === "wide",
-        portrait: frame === "tall",
-      });
+  // A removed XL model must not silently turn a lightweight fallback
+  // into a million-pixel job. Preserve the inherited aspect instead.
+  const missingSource = !!source?.sourceModel && !original && !pinned;
+  const size =
+    !missingSource && validCanvasSize(source?.sourceSize)
+      ? source.sourceSize
+      : canvasSize(!!pinned?.id.startsWith("sdxl-"), {
+          landscape: frame === "wide",
+          portrait: frame === "tall",
+        });
   return {
     description,
     prompt: canvasPrompt(description, preset),

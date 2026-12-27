@@ -72,7 +72,8 @@ export function keeperDefaults(
   const personality = current?.style
     ? ""
     : keeperStyle(preference("personality"));
-  if (current?.length || spoken) return personality;
+  // The per-chat “Model default” option explicitly stores the empty string.
+  if (current?.length !== undefined || spoken) return personality;
   const length = preference("replies");
   return (
     personality + (length === "Classic" ? "" : "\nResponse length: " + length)

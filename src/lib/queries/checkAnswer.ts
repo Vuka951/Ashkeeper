@@ -11,6 +11,7 @@ export async function checkAnswer(
   cancelled: () => boolean,
   generate = reply,
 ) {
+  if (cancelled()) return null;
   let draft = "";
   const result = await generate({
     ...request,

@@ -12,9 +12,10 @@ import {
   playerArtwork,
   type ProjectMedia,
 } from "../../lib/utils/adventureMedia";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useRecord } from "../../lib/queries/work";
+import { stop } from "../../lib/queries/desktop";
 import { infer } from "../../lib/queries/intelligence";
 import { ACTION, BUTTON, LABELED_FIELD } from "../../lib/constants/styles";
 import { exportFile } from "../../lib/utils/export";
@@ -101,6 +102,16 @@ export default function Adventure({
     slots.set([...slots.value, copy]);
     type("");
   }
+  const discarded = useRef(false);
+  const cancel = useMutation({
+    mutationFn: stop,
+  });
+  useEffect(
+    () => () => {
+      discarded.current = true;
+    },
+    [scope],
+  );
   const play = useMutation({
     mutationFn: async (cmd: string) => {
       if (["pack", "media", "world", "private"].includes(cmd)) {
@@ -221,6 +232,8 @@ export default function Adventure({
             "\n\n" +
             slot.log.map((t) => t.action + "\n" + t.reply).join("\n\n"),
         );
+      discarded.current = false;
+      cancel.reset();
       const data = storyEvidence(
         slot,
         place,
@@ -233,7 +246,12 @@ export default function Adventure({
           ? "Write a short session recap listing decisions, consequences and open quests."
           : "Narrate one turn of this interactive story in under 150 words. Respect the player character, inventory, previous visits and nearby characters. Resolve the current action and offer two choices. Leave decisions to the player.",
         data,
-      );
+      ).catch((error) => {
+        if (!discarded.current) throw error;
+        return "";
+      });
+      if (discarded.current)
+        return "Narration stopped. Your journal is unchanged.";
       if (cmd === "recap") edit({ recap: answer });
       else {
         audio.react("turn");
@@ -581,8 +599,22 @@ export default function Adventure({
               : play.variables === "export"
                 ? "Saving journal…"
                 : "Packing adventure…"}
+          {(play.variables === "turn" || play.variables === "recap") && (
+            <button
+              type="button"
+              className={BUTTON + " min-h-control text-ember"}
+              disabled={cancel.isPending}
+              onClick={() => {
+                discarded.current = true;
+                cancel.mutate();
+              }}
+            >
+              Stop narration
+            </button>
+          )}
         </div>
       )}
+      {cancel.error && <p role="alert">{String(cancel.error)}</p>}
       {(play.error || slots.error) && (
         <p role="alert">{String(play.error || slots.error)}</p>
       )}
