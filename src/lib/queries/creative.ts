@@ -1,3 +1,4 @@
+import { referenceLayout } from "../utils/referenceLayout";
 import { inspectImage } from "./inspectImage";
 import { atlasOptions, atlasRecipe } from "../utils/atlas";
 import { refineImagePrompt } from "../utils/visualPrompt";
@@ -265,21 +266,16 @@ export function toolCatalogue(refresh = false) {
 async function fittedReference(
   t: Task,
   [width, height]: [number, number],
+  cancelled: () => boolean,
   reference?: (id?: string) => Promise<string | undefined>,
 ) {
   const ids = [t.imageId, ...(t.additionalImageIds ?? []).slice(0, 3)];
-  const out = document.createElement("canvas");
-  out.width = width;
-  out.height = height;
-  const c = out.getContext("2d")!;
-  c.fillStyle = "#eee";
-  c.fillRect(0, 0, width, height);
-  const columns =
-    ids.length === 1 || (ids.length === 2 && height > width) ? 1 : 2;
-  const dx = width / columns,
-    dy = height / Math.ceil(ids.length / columns);
+  const panels = referenceLayout(width, height, ids.length, t.prompt);
+  let out: HTMLCanvasElement | undefined;
   for (const [i, id] of ids.entries()) {
+    if (cancelled()) throw Error("Image cancelled.");
     const png = await reference?.(id);
+    if (cancelled()) throw Error("Image cancelled.");
     if (!png)
       throw Error("Open a chat containing the source image before editing.");
     const image = new Image();
@@ -291,18 +287,26 @@ async function fittedReference(
       image.naturalHeight === height
     )
       return png;
+    if (cancelled()) throw Error("Image cancelled.");
+    // Matching sources can be used without allocating another canvas.
+    if (!out) {
+      out = document.createElement("canvas");
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext("2d")!;
+      ctx.fillStyle = "#eee";
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingQuality = "high";
+    }
+    const { x, y, w: dx, h: dy } = panels[i];
     const scale = Math.min(dx / image.naturalWidth, dy / image.naturalHeight);
     const w = scale * image.naturalWidth,
       h = scale * image.naturalHeight;
-    c.drawImage(
-      image,
-      (i % columns) * dx + (dx - w) / 2,
-      Math.floor(i / columns) * dy + (dy - h) / 2,
-      w,
-      h,
-    );
+    out
+      .getContext("2d")!
+      .drawImage(image, x + (dx - w) / 2, y + (dy - h) / 2, w, h);
   }
-  return out.toDataURL().split(",")[1];
+  return out!.toDataURL().split(",")[1];
 }
 // Resolve from completed outputs, including restored checkpoints. Don't
 // copy image bytes into the task or expose hidden map locations.
@@ -610,7 +614,7 @@ export async function runTask(
         .split(",")[1];
     }
     const png = t.edit
-      ? await fittedReference(t, scene.controls!.size!, reference)
+      ? await fittedReference(t, scene.controls!.size!, cancelled, reference)
       : (portrait?.reference ?? guide);
     if (png)
       scene.controls!.denoise = guide
