@@ -1,16 +1,9 @@
+import { canvasSize } from "../../lib/utils/canvasSize";
 import { LABELED_FIELD, BUTTON } from "../../lib/constants/styles";
 import type { CanvasState, Controls } from "../../lib/queries/useCanvas";
 
 export function dimensions({ controls: c, xl }: CanvasState) {
-  if (c.size) return c.size.join(" × ");
-  const [short, long] = xl ? [832, 1216] : [512, 768];
-  return c.landscape
-    ? long + " × " + short
-    : c.portrait
-      ? short + " × " + long
-      : xl
-        ? "1024 × 1024"
-        : "512 × 512";
+  return canvasSize(xl, c).join(" × ");
 }
 
 export default function Generation({ canvas: a }: { canvas: CanvasState }) {

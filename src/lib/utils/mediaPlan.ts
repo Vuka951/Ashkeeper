@@ -1,3 +1,4 @@
+import { canvasSize } from "./canvasSize";
 import {
   canvasPrompt,
   imageModels,
@@ -174,7 +175,13 @@ export function imageScene(
     throw Error(
       "The chosen image model is missing. Choose Automatic or install it again.",
     );
-  const custom = pinned ?? (!installed.length ? choices[0] : undefined);
+  // Automatic mode prefers the lighter family when only custom models
+  // are installed. Never change a pinned engine or enlarge an automatic job.
+  const custom =
+    pinned ??
+    (!installed.length
+      ? (choices.find((m) => m.id.startsWith("sd15-")) ?? choices[0])
+      : undefined);
   const checkpoint =
     custom && custom.id !== "dreamshaper" && custom.id !== "turbo"
       ? custom
@@ -192,8 +199,10 @@ export function imageScene(
         : installed[0];
   const selected = imageModels.find((m) => m.id === variant);
   if (!selected) throw Error("Install a Canvas image model first.");
-  const size: [number, number] =
-    frame === "wide" ? [768, 512] : frame === "tall" ? [512, 768] : [512, 512];
+  const size = canvasSize(!!pinned?.id.startsWith("sdxl-"), {
+    landscape: frame === "wide",
+    portrait: frame === "tall",
+  });
   return {
     description,
     prompt: canvasPrompt(description, preset),

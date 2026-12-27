@@ -1,3 +1,4 @@
+import { canvasSize } from "../utils/canvasSize";
 import { useSession, writeWork, readWork } from "./work";
 import type { Project } from "./projects";
 import { enqueue } from "./downloads";
@@ -463,19 +464,7 @@ export function useCanvas(enabled: boolean, project?: Project, home = false) {
     if (id === "turbo" || xl) setExtra(undefined);
     selectPreset(plain);
   }
-  const size =
-    controls.size ??
-    (controls.landscape
-      ? xl
-        ? [1216, 832]
-        : [768, 512]
-      : controls.portrait
-        ? xl
-          ? [832, 1216]
-          : [512, 768]
-        : xl
-          ? [1024, 1024]
-          : [512, 512]);
+  const size = canvasSize(xl, controls);
   const changed =
     reference && (size[0] !== reference.width || size[1] !== reference.height);
   const canRender = !!(
