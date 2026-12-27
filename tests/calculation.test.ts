@@ -38,3 +38,10 @@ test("distinguishes percent of, discounts and signed relative change", () => {
   expect(calculate("percent change from 20 to 15").value).toBe("(-25)%");
   expect(() => calculate("percent change from 0 to 1")).toThrow();
 });
+test("converts like units across metric and customary scales", () => {
+  expect(calculate("1 mi to m").value).toBe("1609.344 m");
+  expect(calculate("12 in in ft").value).toBe("1 ft");
+  expect(calculate("1 lb to kg").value).toBe("0.45359237 kg");
+  expect(calculate("1.5h to min").value).toBe("90 min");
+  expect(() => calculate("12 m to kg")).toThrow("matching");
+});

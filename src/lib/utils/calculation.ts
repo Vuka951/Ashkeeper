@@ -36,11 +36,50 @@ function format({ n, d }: Ratio) {
   return numerator % d ? n + "/" + d + " ≈ " + result : result;
 }
 
+// Ratios to metres, grams, seconds and litres respectively.
+const units = new Map<string, readonly [number, string]>([
+  ["m", [0, "1"]],
+  ["km", [0, "1000"]],
+  ["mm", [0, "0.001"]],
+  ["cm", [0, "0.01"]],
+  ["ft", [0, "0.3048"]],
+  ["in", [0, "0.0254"]],
+  ["mi", [0, "1609.344"]],
+  ["yd", [0, "0.9144"]],
+  ["g", [1, "1"]],
+  ["kg", [1, "1000"]],
+  ["mg", [1, "0.001"]],
+  ["lb", [1, "453.59237"]],
+  ["oz", [1, "28.349523125"]],
+  ["s", [2, "1"]],
+  ["min", [2, "60"]],
+  ["h", [2, "3600"]],
+  ["ms", [2, "0.001"]],
+  ["days", [2, "86400"]],
+  ["l", [3, "1"]],
+  ["ml", [3, "0.001"]],
+] as const);
+
+function convert(value: string, from: string, to: string): Answer {
+  const a = units.get(from.toLowerCase());
+  const b = units.get(to.toLowerCase());
+  if (!a || !b || a[0] !== b[0])
+    throw Error(
+      "Choose matching units, such as km to mi, kg to lb, ml to l or min to h.",
+    );
+  const result = calculate(value + " * " + a[1] + " / " + b[1]);
+  return { ...result, value: result.value + " " + to };
+}
+
 // Arithmetic only. No interpreter, functions, external data or implicit
 // multiplication. The total input bound also limits intermediate digit counts.
 export function calculate(text: string): Answer {
   if (!text.trim()) throw Error("Try /calc 32 * (7 + 4).");
   if (text.length > 240) throw Error("Use at most 240 characters.");
+  const conversion = text
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)$/i);
+  if (conversion) return convert(conversion[1], conversion[2], conversion[3]);
   const percent = text
     .trim()
     .match(/^(-?\d+(?:\.\d+)?)\s*%\s+(of|off)\s+(-?\d+(?:\.\d+)?)$/i);
