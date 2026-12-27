@@ -1,3 +1,5 @@
+import ConversationNotes from "./ConversationNotes";
+import { eligibleTurns } from "../../lib/queries/intelligence";
 import { stop } from "../../lib/queries/desktop";
 import ConversationApproach from "./ConversationApproach";
 import RecallPreview from "./RecallPreview";
@@ -39,6 +41,7 @@ export default function Context({
     gcTime: 0,
   });
   const current = useCurrentNotes(notes.data);
+  const turns = useMemo(() => eligibleTurns(messages), [messages]);
   const uses = useMemo(() => {
     const counts = new Map<number, number>();
     for (const message of messages)
@@ -194,6 +197,13 @@ export default function Context({
         >
           Summarise locally
         </button>
+        {enabled && (
+          <ConversationNotes
+            turns={turns}
+            summary={prefs.summary ?? ""}
+            change={(summary) => set({ ...prefs, summary })}
+          />
+        )}
         {!enabled && (
           <p className="text-muted">
             Enable memory to draft a summary or preference.
