@@ -1,3 +1,4 @@
+import TableCell from "./TableCell";
 import TableSave from "./TableSave";
 import TableColumns from "./TableColumns";
 import TableChart from "./TableChart";
@@ -258,7 +259,7 @@ function Grid({ table, attach, pending }: ViewProps & { pending: boolean }) {
               <th scope="col">Record</th>
               {headers.map((value, i) => (
                 <th key={i} scope="col" className="p-2 max-w-64 break-words">
-                  {visibleCharacters(value) || "Column " + (i + 1)}
+                  <TableCell value={value || "Column " + (i + 1)} />
                 </th>
               ))}
             </tr>
@@ -272,7 +273,7 @@ function Grid({ table, attach, pending }: ViewProps & { pending: boolean }) {
                     key={i}
                     className="p-2 max-w-64 break-words whitespace-pre-wrap"
                   >
-                    {visibleCharacters(cell)}
+                    <TableCell value={cell} />
                   </td>
                 ))}
               </tr>

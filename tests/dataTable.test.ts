@@ -43,3 +43,10 @@ test("draft and export encode hidden formatting without losing data", () => {
   expect(output).not.toMatch(/[\u202e\u2066]/);
   expect(JSON.parse(output)).toEqual(data);
 });
+test("keeps a short 5000-row handoff within the workshop source budget", () => {
+  const data = readTable("name,n\n" + "A,1\n".repeat(5000), ",");
+  const output = tableJSON(data.headers, data.rows);
+  expect(output.length).toBeLessThan(240000);
+  expect(output.split("\n")).toHaveLength(5002);
+  expect(JSON.parse(output)).toEqual(data);
+});

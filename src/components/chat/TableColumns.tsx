@@ -43,7 +43,8 @@ export default function TableColumns({
                 set(next);
               }}
             />
-            {i + 1} · {visibleCharacters(value)}
+            {i + 1} · {visibleCharacters(value.slice(0, 128))}
+            {value.length > 128 ? "…" : ""}
           </label>
         ))}
       </div>
