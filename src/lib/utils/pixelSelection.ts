@@ -92,3 +92,38 @@ export function editSeed(value: string) {
     throw Error("Enter an edit seed from 0 to 2147483647 or leave it empty.");
   return Number(value);
 }
+
+export function insertBounds(
+  mask: Uint8Array,
+  width: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  cover: boolean,
+) {
+  let left = width,
+    top = mask.length,
+    right = -1,
+    bottom = -1;
+  for (let i = 0; i < mask.length; i++)
+    if (mask[i]) {
+      const x = i % width,
+        y = Math.floor(i / width);
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = y;
+    }
+  if (right < left) throw Error("Select an area before placing an image.");
+  const w = right - left + 1,
+    h = bottom - top + 1;
+  const scale = (cover ? Math.max : Math.min)(
+    w / sourceWidth,
+    h / sourceHeight,
+  );
+  return {
+    left: left + (w - sourceWidth * scale) / 2,
+    top: top + (h - sourceHeight * scale) / 2,
+    w: sourceWidth * scale,
+    h: sourceHeight * scale,
+  };
+}

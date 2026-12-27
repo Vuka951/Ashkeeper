@@ -1,3 +1,4 @@
+import InsertImage from "./InsertImage";
 import {
   snapshotMask,
   putMask,
@@ -755,6 +756,16 @@ export default function ImageEditor({
                 work.reset();
               }}
             />
+            {marked && (
+              <InsertImage
+                base={base}
+                mask={() => overlay.current!}
+                apply={(image) => {
+                  push(image);
+                  work.reset();
+                }}
+              />
+            )}
             <label className="block">
               Replace with
               <input

@@ -57,3 +57,23 @@ test("Edit seeds preserve zero and reject fractions or signed overflow", async (
   for (const value of ["2147483648", "-1", "1.5", "3e6", "x"])
     expect(() => editSeed(value)).toThrow("seed");
 });
+
+test("Masked composition uses tight nontransparent bounds, centered cover or fit", async () => {
+  const { insertBounds } = await import("../src/lib/utils/pixelSelection");
+  const alpha = new Uint8Array(8 * 8);
+  expect(() => insertBounds(alpha, 8, 4, 2, true)).toThrow("Select");
+  alpha[18] = 1;
+  alpha[45] = 255;
+  expect(insertBounds(alpha, 8, 4, 2, true)).toEqual({
+    left: 0,
+    top: 2,
+    w: 8,
+    h: 4,
+  });
+  expect(insertBounds(alpha, 8, 4, 2, false)).toEqual({
+    left: 2,
+    top: 3,
+    w: 4,
+    h: 2,
+  });
+});
