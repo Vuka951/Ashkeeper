@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ACTION, BUTTON } from "../../lib/constants/styles";
 import {
   assessCode,
+  repairDiagnostic,
   proposeCode,
   planCode,
   type Brief,
@@ -33,6 +34,10 @@ export default function CodeSession({
   const [assessment, report] = useState("");
   const [repair, retrying] = useState("");
   const [plan, note] = useState("");
+  const latestCriteria = useRef(criteria);
+  useEffect(() => {
+    latestCriteria.current = criteria;
+  }, [criteria]);
   function cancel() {
     const controller = active.current;
     if (!controller || controller.signal.aborted) return;
@@ -152,6 +157,24 @@ export default function CodeSession({
       )}
       {edits.length > 0 && (
         <CodeReview
+          correct={(diagnostic) =>
+            void run("Repairing failed check…", async (signal) => {
+              retrying("");
+              const changes = await repairDiagnostic(
+                model,
+                file,
+                brief,
+                diagnostic,
+                signal,
+              );
+              if (signal.aborted) return;
+              if (latestCriteria.current !== criteria)
+                throw Error("The checks changed. Request a fresh repair.");
+              report("");
+              propose(changes);
+              renew((n) => n + 1);
+            })
+          }
           criteria={criteria}
           key={revision}
           assessment={assessment}

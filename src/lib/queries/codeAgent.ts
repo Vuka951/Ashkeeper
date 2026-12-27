@@ -117,3 +117,36 @@ export async function assessCode(
     generate,
   );
 }
+
+// An explicit repair sends one visible failure and the original source excerpt.
+// No failed draft, additional files, other checks or automatic second attempt.
+export async function repairDiagnostic(
+  model: string,
+  file: Source,
+  brief: Brief,
+  diagnostic: string,
+  signal: AbortSignal,
+  generate = reply,
+) {
+  if (!diagnostic.trim() || diagnostic.length > 320)
+    throw Error("Choose a shorter diagnostic.");
+  const text = await codeCall(
+    model,
+    editPrompt,
+    {
+      name: brief.name,
+      goal: brief.goal,
+      source: brief.source,
+      readOnlyReference: brief.readOnlyReference,
+      correction:
+        "Previous revision failed this check: " +
+        diagnostic +
+        " Propose a corrected edit against the original source.",
+    },
+    signal,
+    generate,
+  );
+  const changes = readEdits(text, brief.source);
+  checkEdits(file, changes);
+  return changes;
+}

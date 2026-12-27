@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   assessCode,
+  repairDiagnostic,
   proposeCode,
   codeCall,
   type Brief,
@@ -147,4 +148,34 @@ it("rejects off-window model review and oversized streams", async () => {
   await expect(codeCall("m", "plan", input, signal, generate)).rejects.toThrow(
     "early",
   );
+});
+it("uses a single repair attempt with the requested diagnostic and no stale edits or plan", async () => {
+  const signal = new AbortController().signal;
+  const generate = vi.fn<typeof reply>(async (r) => {
+    const request = JSON.parse(r.messages[1].content);
+    expect(request.correction).toContain("add(2, 3) = 5");
+    expect(request.candidate).toBeUndefined();
+    expect(request.draftPlan).toBeUndefined();
+    r.emit("bad");
+    return { truncated: false } as Awaited<ReturnType<typeof reply>>;
+  });
+  const draft = {
+    ...input,
+    draftPlan: "old plan",
+    candidate: JSON.parse(good).edits,
+  };
+  await expect(
+    repairDiagnostic(
+      "m",
+      file,
+      draft,
+      "Calculated 1. Check: add(2, 3) = 5",
+      signal,
+      generate,
+    ),
+  ).rejects.toThrow("JSON");
+  await expect(
+    repairDiagnostic("m", file, draft, "a".repeat(321), signal, generate),
+  ).rejects.toThrow("shorter");
+  expect(generate).toHaveBeenCalledTimes(1);
 });

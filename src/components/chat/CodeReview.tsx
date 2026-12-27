@@ -11,6 +11,7 @@ import { BUTTON, LABELED_FIELD, CHECKBOX } from "../../lib/constants/styles";
 
 export default function CodeReview({
   criteria,
+  correct,
   manual,
   initial,
   assessment,
@@ -19,6 +20,7 @@ export default function CodeReview({
   pending,
 }: {
   criteria: string;
+  correct?: (diagnostic: string) => void;
   manual?: boolean;
   initial: Edit[];
   assessment: string;
@@ -63,6 +65,11 @@ export default function CodeReview({
     () => checkCriteria(file, criteria, result?.previousExamples),
     [file, criteria, result],
   );
+  const failure = items.find((item) => item.error);
+  const diagnostic =
+    review.error ??
+    result?.issue ??
+    (failure ? failure.error + " Check: " + failure.rule : "");
   const blocked =
     items.some((item) => !!item.error) ||
     pending ||
@@ -139,6 +146,27 @@ export default function CodeReview({
           </p>
         )
       )}
+      {correct &&
+        initial === edits &&
+        !skipped.length &&
+        diagnostic &&
+        diagnostic.length <= 320 && (
+          <div className="space-y-1">
+            <p className="text-muted wrap-anywhere">
+              Send this diagnostic and the original brief to the local model for
+              one replacement draft.
+            </p>
+            <p className="wrap-anywhere">{diagnostic}</p>
+            <button
+              type="button"
+              className={BUTTON + " text-ember min-h-control"}
+              disabled={pending}
+              onClick={() => correct(diagnostic)}
+            >
+              Repair failed check
+            </button>
+          </div>
+        )}
       {review?.result && (
         <>
           {assessment && initial === edits && !skipped.length && (
