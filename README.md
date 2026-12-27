@@ -14,6 +14,8 @@ This is an early desktop build. The macOS version has run on Apple silicon with 
 
 ## Ask Ashkeeper
 
+[Keep visual references consistent and refine edits in 0.121–0.125](docs/releases-121-125.md).
+
 [Talk beside a more expressive fire in 0.116–0.120](docs/releases-116-120.md).
 
 [Check an answer and recall earlier decisions in 0.111–0.115](docs/releases-111-115.md).
