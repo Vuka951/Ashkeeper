@@ -37,17 +37,27 @@ export default function CodeReview({
   const request = useMemo(
     () =>
       review.result && hasParser(file)
-        ? { ...file, baseline: file.text, text: review.result.text, attempt }
+        ? {
+            ...file,
+            baseline: file.text,
+            text: review.result.text,
+            criteria,
+            attempt,
+          }
         : undefined,
-    [file, review, attempt],
+    [file, review, criteria, attempt],
   );
   const result = useInspection(request);
   const items = useMemo(
     () =>
-      review.result
-        ? checkCriteria({ ...file, text: review.result.text }, criteria)
+      review.result && (!request || (result && !result.issue))
+        ? checkCriteria(
+            { ...file, text: review.result.text },
+            criteria,
+            result?.examples,
+          )
         : [],
-    [review, file, criteria],
+    [review, file, criteria, request, result],
   );
   const blocked =
     items.some((item) => !!item.error) ||

@@ -1,8 +1,13 @@
+import type { ExampleResults } from "./codeExamples";
 import { pointerIssue } from "./codePointer";
 import { hiddenCode, type Source } from "./codeSource";
 export type Criterion = { rule: string; error?: string };
 
-export function checkCriteria(file: Source, input: string): Criterion[] {
+export function checkCriteria(
+  file: Source,
+  input: string,
+  examples?: ExampleResults,
+): Criterion[] {
   const rules = input
     .split("\n")
     .map((line) => line.trim())
@@ -33,6 +38,22 @@ export function checkCriteria(file: Source, input: string): Criterion[] {
         return { rule, error: "Required text is missing." };
       if (rule[0] === "-" && match)
         return { rule, error: "Forbidden text is still present." };
+      return { rule };
+    }
+    const example = examples?.find((entry) => entry.rule === rule);
+    if (example) {
+      if (!example.comparison)
+        return {
+          rule,
+          error:
+            "Cannot check this expression. Use a single arithmetic return and safe integers.",
+        };
+      const { expected, value } = example.comparison;
+      if (expected !== value)
+        return {
+          rule,
+          error: "Calculated " + value + " instead of " + expected + ".",
+        };
       return { rule };
     }
     return { rule, error: "Use a supported acceptance check." };

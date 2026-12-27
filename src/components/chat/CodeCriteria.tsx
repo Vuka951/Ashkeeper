@@ -42,6 +42,13 @@ export default function CodeCriteria({
           and no spaces in the pointer.
         </p>
       )}
+      {/\.[cm]?[jt]sx?$/i.test(filename) && (
+        <p className="text-muted mt-2">
+          Try <code>add(2, 3) = 5</code> for a named function declaration with
+          one arithmetic return. Only safe integers and + - * / % are supported.
+          This compares the expression without calling the function.
+        </p>
+      )}
       <label className="block mt-2">
         Requirements for revised code
         <textarea

@@ -1,3 +1,4 @@
+import { compareExamples } from "./codeExamples";
 import { moduleSurface, compareSurface, type Statement } from "./codeSurface";
 import { parsers } from "prettier/plugins/babel";
 import type { ParserOptions } from "prettier";
@@ -19,7 +20,7 @@ function diagnostic(issue: ParseIssue) {
 
 // Parse data only. Do not resolve imports, read config files or run plugins
 // from attachments. Send back a small diagnostic instead of transferring an AST.
-async function parseSource(file: Source) {
+async function parseSource(file: InspectionRequest) {
   const parser = /\.[cm]?tsx?$/i.test(file.name) ? "babel-ts" : "babel";
   let ast: Parsed;
   try {
@@ -31,10 +32,16 @@ async function parseSource(file: Source) {
     return { issue: diagnostic((e as Error).cause as ParseIssue) };
   }
   if (ast.errors?.length) return { issue: diagnostic(ast.errors[0]) };
-  return { surface: moduleSurface(ast.program.body) };
+  return {
+    surface: moduleSurface(ast.program.body),
+    examples: compareExamples(ast.program.body, file.criteria),
+  };
 }
 
-export type InspectionRequest = Source & { baseline?: string };
+export type InspectionRequest = Source & {
+  baseline?: string;
+  criteria?: string;
+};
 export async function inspectSource(file: InspectionRequest) {
   const current = await parseSource(file);
   const original =
@@ -42,6 +49,7 @@ export async function inspectSource(file: InspectionRequest) {
       ? undefined
       : await parseSource({ ...file, text: file.baseline });
   return {
+    examples: current.examples,
     issue: current.issue,
     originalIssue: original?.issue,
     notes: compareSurface(original?.surface, current.surface),
