@@ -151,6 +151,7 @@ fn main() {
             screen::window_access,
             screen::inspect_window,
             screen::forget_window,
+            screen::act_on_window,
             sound::listen,
             sound::chat_audio,
             studio::studio_status,

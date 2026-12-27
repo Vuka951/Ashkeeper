@@ -87,3 +87,47 @@ char *ash_window_inspect(bool preview, const char *key) {
 void ash_window_forget(const char *key) {
     @autoreleasepool { forget([NSString stringWithUTF8String:key]); }
 }
+
+// Fetch the confirmation text from the native lease. Calling code cannot
+// substitute a document name or request an operation on a different window.
+static AshWindowTarget *lookup(const char *key) {
+    @synchronized(AshWindowTarget.class) {
+        return selected.expires > NSDate.timeIntervalSinceReferenceDate &&
+               [selected.token isEqualToString:[NSString stringWithUTF8String:key]] ? selected : nil;
+    }
+}
+
+char *ash_window_describe(const char *key) {
+    @autoreleasepool {
+        AshWindowTarget *target = lookup(key);
+        if (!target) return NULL;
+        NSString *name = [target.app.bundleIdentifier isEqualToString:@"com.apple.Preview"]
+            ? @"Preview" : @"TextEdit";
+        return strdup([NSString stringWithFormat:@"%@ — “%@”", name, target.title].UTF8String);
+    }
+}
+
+// Re-read the app's focused window after consent, then consume the lease.
+// Never fall back to another window, pointer events, app activation or keys.
+int ash_window_act(const char *key, int action, bool (*unlocked)(void)) {
+    @autoreleasepool {
+        @try {
+            AshWindowTarget *old = lookup(key);
+            if (!old) return 0;
+            AshWindowTarget *live = inspectWindow([old.app.bundleIdentifier isEqualToString:@"com.apple.Preview"]);
+            if (!live || ![old.app isEqual:live.app] || ![old.title isEqual:live.title] ||
+                !CFEqual((__bridge CFTypeRef)old.window, (__bridge CFTypeRef)live.window)) return 0;
+            @synchronized(AshWindowTarget.class) {
+                if (old != lookup(key) || !unlocked()) return 0;
+                selected = nil;
+            }
+            if (action == 1) {
+                AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)live.window, kAXRaiseAction);
+                return result == kAXErrorSuccess ? 1 : -1;
+            }
+            return 0;
+        } @catch (NSException *exception) {
+            return -1;
+        }
+    }
+}

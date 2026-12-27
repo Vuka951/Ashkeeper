@@ -31,19 +31,30 @@ export default function WindowTarget() {
       forget(target);
     };
   }, [target]);
-  async function inspect(app: Reader) {
+  async function run(app: Reader, request?: Target) {
     if (busy) return;
     const n = ++current.current;
     wait(true);
     report("");
     try {
+      if (request) {
+        const status = await invoke<string>("act_on_window", {
+          token: request.token,
+          action: "Raise",
+        });
+        if (current.current === n) report(status);
+        return;
+      }
       const result = await invoke<Target>("inspect_window", { app });
       if (current.current === n) select(result);
       else forget(result);
     } catch (error) {
       if (current.current === n) report(String(error));
     } finally {
-      if (current.current === n) wait(false);
+      if (current.current === n) {
+        if (request) select(undefined);
+        wait(false);
+      }
     }
   }
   const button = BUTTON + " min-h-control text-ember";
@@ -57,13 +68,27 @@ export default function WindowTarget() {
           <p className="text-muted">
             Selected for up to 45 seconds. The window title stays out of chat.
           </p>
-          <button
-            type="button"
-            className={button}
-            onClick={() => select(undefined)}
-          >
-            Forget window
-          </button>
+          <p>
+            Raise this window once. Review the title in the system dialog before
+            approving.
+          </p>
+          <div className="flex flex-wrap gap-x-3">
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => run(target.app, target)}
+            >
+              Raise window…
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => select(undefined)}
+            >
+              Forget window
+            </button>
+          </div>
         </>
       ) : (
         <>
@@ -79,7 +104,7 @@ export default function WindowTarget() {
                 className={button}
                 key={app}
                 disabled={busy}
-                onClick={() => inspect(app)}
+                onClick={() => run(app)}
               >
                 Inspect {app}
               </button>
